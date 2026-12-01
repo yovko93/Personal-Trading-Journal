@@ -47,7 +47,18 @@
 
                 <WrapPanel>
                     <Button x:Name="SaveRule" Content="Save rule" Command="{Binding SaveCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" Margin="0,0,8,8" AutomationProperties.Name="Save rule" />
-                    <Button Content="Cancel editing" Command="{Binding CancelEditCommand}" AutomationProperties.Name="Cancel Rule editing with unsaved-change protection" />
+                    <Button Margin="0,0,8,8" Content="Cancel editing" Command="{Binding CancelEditCommand}" AutomationProperties.Name="Cancel Rule editing with unsaved-change protection" >
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                            <Setter Property="Visibility" Value="Hidden" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    </Button>
                 </WrapPanel>
             </StackPanel>
         </DataTemplate>
@@ -91,10 +102,18 @@
                 <!-- Keep the action slot stable while a drop is being persisted. Hidden idle
                      content is not focusable/exposed, but cannot insert a new line mid-drop. -->
                 <Button Content="Cancel operation" Command="{Binding CancelOperationCommand}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Cancel Rule loading or saving">
-                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
                         <Setter Property="Visibility" Value="Hidden" />
-                        <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                    </Style></Button.Style>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+
+
                 </Button>
             </WrapPanel>
 
@@ -148,7 +167,7 @@
                             </StackPanel>
                             </ScrollViewer>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
-                                <Button Content="Edit" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" Padding="10,6" MinHeight="34" FontSize="14" Margin="0,0,6,0" Command="{Binding DataContext.EditRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat=Edit rule {0}}" />
+                                <Button Content="Edit" Padding="10,6" MinHeight="34" FontSize="14" Margin="0,0,6,0" Command="{Binding DataContext.EditRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat=Edit rule {0}}"  Style="{DynamicResource PtjEditButtonStyle}" />
                                 <Button Content="Delete" Style="{StaticResource PtjDangerButtonStyle}" Padding="10,6" MinHeight="34" FontSize="14" Margin="0" Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat=Delete rule {0}}" />
                             </StackPanel>
                             <ContentControl x:Name="InlineEditorHost" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource EditorHostStyle}" Margin="0,12,0,0">

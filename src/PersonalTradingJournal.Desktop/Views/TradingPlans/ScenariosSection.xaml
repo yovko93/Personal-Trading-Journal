@@ -80,7 +80,16 @@
                               <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" Style="{StaticResource PlanInput}" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="80" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Error}" validation:FormValidation.IsInvalid="{Binding IsInvalid}" />
                               <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
                              </StackPanel>
-                             <Button Grid.Column="3" Content="Delete" Command="{Binding RemoveCommand}" Style="{StaticResource PlanRemove}" AutomationProperties.Name="Delete Draft scenario" VerticalAlignment="Top" />
+                             <Button Grid.Column="3" Content="Delete" Command="{Binding RemoveCommand}" AutomationProperties.Name="Delete Draft scenario" VerticalAlignment="Top" >
+                             <Button.Style>
+                                 <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                                     <Setter Property="FontSize" Value="13" />
+                                     <Setter Property="Padding" Value="8,4" />
+                                     <Setter Property="MinHeight" Value="32" />
+                                     <Setter Property="Margin" Value="4,2" />
+                                 </Style>
+                             </Button.Style>
+                             </Button>
                             </Grid>
                             <ContentControl Tag="IF" Content="{Binding Condition}" ContentTemplate="{StaticResource Field}" />
                             <ContentControl Tag="THEN" Content="{Binding Response}" ContentTemplate="{StaticResource Field}" />

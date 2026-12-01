@@ -22,8 +22,8 @@ internal static class JournalExpansionAssertions
             : name.StartsWith("Open", StringComparison.Ordinal) || name.StartsWith("View", StringComparison.Ordinal));
         if (expanded)
         {
-            Assert.Equal(((SolidColorBrush)button.FindResource("PtjDangerBrush")).Color, ((SolidColorBrush)button.Foreground).Color);
-            Assert.Equal(Colors.Transparent, ((SolidColorBrush)button.Background).Color);
+            Assert.Equal(((SolidColorBrush)button.FindResource("PtjCloseActionTextBrush")).Color, ((SolidColorBrush)button.Foreground).Color);
+            Assert.Equal(((SolidColorBrush)button.FindResource("PtjCloseActionBrush")).Color, ((SolidColorBrush)button.Background).Color);
         }
     }
 

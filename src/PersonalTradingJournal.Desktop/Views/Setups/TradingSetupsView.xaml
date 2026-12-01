@@ -25,9 +25,9 @@
                                 <TextBox Text="{Binding Timeframe, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
                                          AutomationProperties.Name="{Binding FileName, StringFormat=Timeframe for {0}}"
                                          Style="{StaticResource PtjTextBoxStyle}" />
-                                <Button Margin="0,6,0,0" Content="Remove" Style="{StaticResource PtjSecondaryButtonStyle}"
+                                <Button Margin="0,6,0,0" Content="Remove"
                                         AutomationProperties.Name="{Binding FileName, StringFormat=Remove {0}}"
-                                        Command="{Binding DataContext.RemoveStagedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                        Command="{Binding DataContext.RemoveStagedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"  Style="{DynamicResource PtjRemoveButtonStyle}" />
                             </StackPanel>
                         </Border>
                     </DataTemplate></ItemsControl.ItemTemplate>
@@ -82,7 +82,7 @@
                         <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasValidationError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
                     <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelCreateCommand}" Content="Cancel" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                        <Button Command="{Binding CancelCreateCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                         <Button Margin="8,0,0,0" Command="{Binding CreateCommand}" Content="Create Setup" Style="{StaticResource PtjPrimaryButtonStyle}" />
                     </StackPanel>
                 </StackPanel>
@@ -136,16 +136,16 @@
                                      Text="{Binding ExampleTimeframe, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
                             <WrapPanel Margin="0,6">
                                 <Button Content="Save image" Command="{Binding SaveExampleCommand}" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                                <Button Margin="6,0" Content="Cancel" Command="{Binding CancelExampleCommand}" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                                <Button Margin="6,0" Content="Cancel" Command="{Binding CancelExampleCommand}"  Style="{DynamicResource PtjCancelButtonStyle}" />
                             </WrapPanel>
                         </StackPanel>
                         <ItemsControl x:Name="SetupExampleCards" ItemsSource="{Binding ExampleCards}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate>
                                 <StackPanel Width="144" Margin="0,4,8,8">
-                                    <Button x:Name="OpenExampleCard" Height="152" Padding="8,4" HorizontalContentAlignment="Stretch" ToolTip="{Binding Label}" Style="{StaticResource PtjSecondaryButtonStyle}"
+                                    <Button x:Name="OpenExampleCard" Height="152" Padding="8,4" HorizontalContentAlignment="Stretch" ToolTip="{Binding Label}"
                                             AutomationProperties.Name="{Binding Label, StringFormat=Open {0}}"
-                                            Command="{Binding DataContext.ViewExampleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                            Command="{Binding DataContext.ViewExampleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{DynamicResource PtjViewButtonStyle}">
                                         <StackPanel>
                                             <Grid x:Name="ThumbnailArea" Height="72">
                                                 <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
@@ -154,9 +154,15 @@
                                             <TextBlock Height="22" Text="{Binding Example.Timeframe}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Content="Remove" Height="38" Margin="0,4,0,0" Style="{StaticResource PtjWorkspaceRemoveButtonStyle}"
+                                    <Button Content="Remove" Height="38" Margin="0,4,0,0"
                                             AutomationProperties.Name="{Binding Label, StringFormat=Remove {0}}"
-                                            Command="{Binding DataContext.RemoveExampleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                            Command="{Binding DataContext.RemoveExampleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" >
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                                                    <Setter Property="FontSize" Value="16" />
+                                                </Style>
+                                            </Button.Style>
+                                            </Button>
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -165,16 +171,23 @@
                         <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
                             <DataTrigger Binding="{Binding Preview}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                         </Style.Triggers></Style></StackPanel.Style>
-                        <Button x:Name="BackToCards" Content="Close Preview" HorizontalAlignment="Left"
-                                Style="{StaticResource PtjSecondaryButtonStyle}" Command="{Binding BackToCardsCommand}" Click="ReturnToGallery" />
+                        <Button x:Name="BackToCards" Content="Close Preview" HorizontalAlignment="Left" Command="{Binding BackToCardsCommand}" Click="ReturnToGallery"  Style="{DynamicResource PtjCloseButtonStyle}" />
                         <TextBlock Margin="0,8" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Preview.Card.Label}" TextWrapping="Wrap" />
                         <Image x:Name="OriginalExample" Source="{Binding Preview.Original, NotifyOnTargetUpdated=True}" TargetUpdated="PreviewImageUpdated" AutomationProperties.Name="{Binding Preview.Card.Label}"
                                Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" />
                     </StackPanel>
                     <StackPanel Margin="0,20,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CloseDetailsCommand}" Content="Close" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                        <Button Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
                         <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingSetup.Id}"
-                                Content="Edit" Style="{StaticResource PtjEntityActionButtonStyle}" />
+                                Content="Edit" >
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+                                        <Setter Property="FontSize" Value="13" />
+                                        <Setter Property="Padding" Value="10,6" />
+                                        <Setter Property="MinHeight" Value="32" />
+                                    </Style>
+                                </Button.Style>
+                                </Button>
                         <Button Margin="8,0,0,0" AutomationProperties.Name="More trading setup actions"
                                 interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjIconButtonStyle}"
                                 Tag="{Binding}" ToolTip="More trading setup actions">
@@ -221,7 +234,7 @@
                         <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasEditError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
                     <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelEditCommand}" Content="Cancel" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                        <Button Command="{Binding CancelEditCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                         <Button Margin="8,0,0,0" Command="{Binding SaveChangesCommand}" Content="Save Changes" Style="{StaticResource PtjPrimaryButtonStyle}" />
                     </StackPanel>
                 </StackPanel>
@@ -262,7 +275,14 @@
                             <TextBlock Grid.Column="2" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjCaptionTextStyle}"><Setter Property="Text" Value="Inactive" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" /><Style.Triggers><DataTrigger Binding="{Binding IsActive}" Value="True"><Setter Property="Text" Value="Active" /><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                             <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
                                 <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="View trading setup" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                                        CommandParameter="{Binding Id}" Style="{StaticResource PtjEntityActionButtonStyle}" ToolTip="View trading setup details">
+                                        CommandParameter="{Binding Id}" ToolTip="View trading setup details">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+                                                <Setter Property="FontSize" Value="13" />
+                                                <Setter Property="MinHeight" Value="32" />
+                                            </Style>
+                                        </Button.Style>
+
                                     <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14"><Path Data="{StaticResource PtjIconView}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" StrokeThickness="1.7" /></Viewbox><TextBlock Margin="6,0,0,0" Text="View" /></StackPanel>
                                 </Button>
                                 <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="More trading setup actions"
@@ -271,8 +291,8 @@
                                         ToolTip="More trading setup actions">
                                     <Button.ContextMenu>
                                         <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
-                                            <MenuItem x:Name="RowEdit" Header="Edit" Style="{StaticResource PtjEntityActionMenuItemStyle}"
-                                                      Command="{Binding Tag.EditCommand}" CommandParameter="{Binding DataContext.Id}" />
+                                            <MenuItem x:Name="RowEdit" Header="Edit"
+                                                      Command="{Binding Tag.EditCommand}" CommandParameter="{Binding DataContext.Id}"  Style="{DynamicResource PtjEditMenuItemStyle}" />
                                             <MenuItem Command="{Binding Tag.ToggleActiveCommand}" CommandParameter="{Binding DataContext}" Header="Activate">
                                                 <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconActivate}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
                                                 <MenuItem.Style><Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource PtjLifecycleMenuItemStyle}"><Setter Property="Visibility" Value="Visible" /><Style.Triggers><DataTrigger Binding="{Binding DataContext.IsActive}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></MenuItem.Style>

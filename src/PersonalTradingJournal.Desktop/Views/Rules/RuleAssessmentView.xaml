@@ -22,7 +22,13 @@
      <Button x:Name="RunChecks" Content="Run checks" Command="{Binding RunChecksCommand}" Style="{DynamicResource PtjJournalSaveButtonStyle}" Visibility="{Binding HasTarget, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Run deterministic checks for this exact target" AutomationProperties.HelpText="Evaluates all applicable typed criteria against saved data. Never executes free-text rules or modifies manual assessments."/>
      <Button Content="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh assessments with unsaved change protection"/>
      <Button Content="Rule assessment history" Command="{Binding RuleHistoryCommand}" AutomationProperties.Name="Read all retained assessments for this rule"/>
-     <Button Content="Cancel operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Cancel assessment loading or saving"/>
+     <Button Content="Cancel operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Cancel assessment loading or saving">
+     <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+             <Setter Property="Margin" Value="0,4,8,4" />
+         </Style>
+     </Button.Style>
+     </Button>
     </WrapPanel>
     <StackPanel Visibility="{Binding HasTarget, Converter={StaticResource VisibleIf}}">
      <Label Content="_Rule" Target="{Binding ElementName=RuleSelector}" Foreground="{DynamicResource PtjTextPrimaryBrush}"/>
@@ -97,6 +103,12 @@
     <WrapPanel><Button Content="Newer assessments" Command="{Binding NewerCommand}"/><Button Content="Older assessments" Command="{Binding OlderCommand}"/></WrapPanel>
    </StackPanel>
   </ScrollViewer>
-  <Button x:Name="CloseAssessment" Grid.Row="1" Content="Close" Command="{Binding CloseCommand}" HorizontalAlignment="Right" AutomationProperties.Name="Close manual assessments with unsaved change protection"/>
+  <Button x:Name="CloseAssessment" Grid.Row="1" Content="Close" Command="{Binding CloseCommand}" HorizontalAlignment="Right" AutomationProperties.Name="Close manual assessments with unsaved change protection">
+  <Button.Style>
+      <Style TargetType="Button" BasedOn="{StaticResource PtjCloseButtonStyle}">
+          <Setter Property="Margin" Value="0,4,8,4" />
+      </Style>
+  </Button.Style>
+  </Button>
  </Grid>
 </UserControl>

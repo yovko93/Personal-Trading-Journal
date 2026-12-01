@@ -54,8 +54,14 @@
                 <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Style="{DynamicResource JournalBody}"
                            AutomationProperties.LiveSetting="Polite" />
                 <Button Content="Cancel history loading" Command="{Binding CancelCommand}" Margin="0,6,0,6"
-                        HorizontalAlignment="Left" Style="{StaticResource JournalButton}"
-                        Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" />
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" >
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                                <Setter Property="FontSize" Value="16" />
+                            </Style>
+                        </Button.Style>
+                        </Button>
                 <Grid x:Name="HistoryColumns" Margin="10,12,10,4">
                     <Grid.Style>
                         <Style TargetType="Grid">

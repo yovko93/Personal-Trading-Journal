@@ -36,8 +36,7 @@
                     <WrapPanel Margin="0,12,0,8">
                         <Button x:Name="SaveApiKey" Content="Save / Replace key" Click="SaveKeyClick"
                                 Style="{StaticResource PtjPrimaryButtonStyle}" Margin="0,0,8,8" />
-                        <Button Content="Remove saved key" Command="{Binding RemoveKeyCommand}"
-                                Style="{StaticResource PtjButtonStyle}" Margin="0,0,0,8" />
+                        <Button Content="Remove saved key" Command="{Binding RemoveKeyCommand}" Margin="0,0,0,8"  Style="{DynamicResource PtjRemoveButtonStyle}" />
                     </WrapPanel>
                     <TextBlock Text="{Binding CredentialStatus}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}"
                                AutomationProperties.LiveSetting="Polite" />

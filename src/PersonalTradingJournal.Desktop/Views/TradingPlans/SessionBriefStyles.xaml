@@ -107,7 +107,7 @@
   <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="12,4" />
   <Setter Property="Margin" Value="0,2,6,2" />
  </Style>
- <Style x:Key="PlanRemove" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceCloseButtonStyle}">
+ <Style x:Key="PlanRemove" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRemoveButtonStyle}">
   <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="8,4" /><Setter Property="Margin" Value="4,2" />
  </Style>
  <Style x:Key="PlanPill" TargetType="Button" BasedOn="{StaticResource PlanAction}">

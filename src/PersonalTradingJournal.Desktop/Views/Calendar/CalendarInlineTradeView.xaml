@@ -38,8 +38,7 @@
                 </WrapPanel>
             </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Content="Edit" Command="{Binding ShowSelectedTradeEditCommand}" HorizontalAlignment="Left" Margin="0,8"
-                Style="{DynamicResource PtjSecondaryButtonStyle}" AutomationProperties.Name="Edit expanded Trade" />
+        <Button Content="Edit" Command="{Binding ShowSelectedTradeEditCommand}" HorizontalAlignment="Left" Margin="0,8" AutomationProperties.Name="Edit expanded Trade"  Style="{DynamicResource PtjEditButtonStyle}" />
         <ContentControl Content="{Binding}" ContentTemplate="{DynamicResource TradeEntryFormTemplate}" />
     </StackPanel>
 </UserControl>

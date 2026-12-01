@@ -103,4 +103,26 @@
     <SolidColorBrush x:Key="PtjWorkspaceRemovePressedBrush" Color="#F7BCC5" />
     <SolidColorBrush x:Key="PtjTradeExecutionFactsBrush" Color="#172D42" />
     <SolidColorBrush x:Key="PtjTradeExecutionSourceBrush" Color="#30253D" />
+    <SolidColorBrush x:Key="PtjCloseActionBrush" Color="#E5BBC3" />
+    <SolidColorBrush x:Key="PtjCloseActionHoverBrush" Color="#DCA5B0" />
+    <SolidColorBrush x:Key="PtjCloseActionPressedBrush" Color="#CE909F" />
+    <SolidColorBrush x:Key="PtjCloseActionTextBrush" Color="#491725" />
+    <SolidColorBrush x:Key="PtjViewActionBrush" Color="#B7D3EB" />
+    <SolidColorBrush x:Key="PtjViewActionHoverBrush" Color="#A2C4E2" />
+    <SolidColorBrush x:Key="PtjViewActionPressedBrush" Color="#8DB4D6" />
+    <SolidColorBrush x:Key="PtjViewActionTextBrush" Color="#122E49" />
+    <SolidColorBrush x:Key="PtjEditActionBrush" Color="#CFC1E1" />
+    <SolidColorBrush x:Key="PtjEditActionHoverBrush" Color="#BEACD6" />
+    <SolidColorBrush x:Key="PtjEditActionPressedBrush" Color="#AD98CA" />
+    <SolidColorBrush x:Key="PtjEditActionTextBrush" Color="#30213F" />
+    <SolidColorBrush x:Key="PtjRemoveActionBrush" Color="#B6324C" />
+    <SolidColorBrush x:Key="PtjRemoveActionHoverBrush" Color="#A22841" />
+    <SolidColorBrush x:Key="PtjRemoveActionPressedBrush" Color="#8D2038" />
+    <SolidColorBrush x:Key="PtjRemoveActionTextBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PtjCancelActionBrush" Color="#BFC5CE" />
+    <SolidColorBrush x:Key="PtjCancelActionHoverBrush" Color="#AEB7C2" />
+    <SolidColorBrush x:Key="PtjCancelActionPressedBrush" Color="#9DA8B6" />
+    <SolidColorBrush x:Key="PtjCancelActionTextBrush" Color="#232C38" />
+    <SolidColorBrush x:Key="PtjDisabledActionBrush" Color="#363C49" />
+    <SolidColorBrush x:Key="PtjDisabledActionTextBrush" Color="#BCC3CF" />
 </ResourceDictionary>

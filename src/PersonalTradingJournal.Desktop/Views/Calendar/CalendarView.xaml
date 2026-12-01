@@ -211,8 +211,7 @@
                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             <Button Content="Cancel" Margin="12,0,0,0" Command="{Binding CancelCommand}"
                     Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"
-                    AutomationProperties.Name="Cancel Calendar refresh"
-                    Style="{DynamicResource PtjSecondaryButtonStyle}" />
+                    AutomationProperties.Name="Cancel Calendar refresh"  Style="{DynamicResource PtjCancelButtonStyle}" />
             <TextBlock Text="{Binding ErrorMessage}" Margin="12,0,0,0" MaxWidth="400"
                        VerticalAlignment="Center" Foreground="{DynamicResource PtjWarningBrush}"
                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />

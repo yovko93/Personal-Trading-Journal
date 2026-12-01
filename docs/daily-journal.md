@@ -288,6 +288,8 @@ The expanded review shows compact, labeled previews directly below **Open in edi
 
 **Open review** uses amber, **Open in editor** slate, and **View revision** sky theme resources. These are distinct from mint/teal Add/Continue, green Save, violet Cancel/Draft, red-outline Close and solid-red Delete. Actions retain explicit labels, hover/pressed states, dashed keyboard focus and readable disabled states. Revision actions move below metadata at narrow widths; previews and snapshots share the page scroller.
 
+The October palette above is historical. As of 1 December 2026, [shared semantic action styles](semantic-actions.md) make review/revision View actions pale blue, Open in editor lavender, Close pale red and Cancel neutral gray. Their existing commands, draft-saving semantics, expansion state and accessibility behavior are unchanged.
+
 ### Permanent older-snapshot deletion
 
 `IDailyJournalRevisionWriter.DeleteRevisionAsync(JournalId, Revision, ExpectedCurrentRevision)` deletes one selected older snapshot inside a SQLite writer transaction. It checks the journal root's expected revision before deleting. Outcomes are `Deleted`, `NotFound`, `Conflict` or `CurrentRevisionProtected`; cancellation and write failure roll back removal. The confirmation identifies the New York trading date, exact Account name/ID, revision and Draft/Completed state, and warns that removal is permanent. It never deletes the journal or another snapshot. Inactive/unavailable reference names remain explicit; no scope fallback occurs.

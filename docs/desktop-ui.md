@@ -6,6 +6,10 @@
 
 This document explains how to extend the Desktop layer without moving trading logic or persistence access into the UI.
 
+## Semantic action styling
+
+Close, View, Edit, Remove and Cancel use shared role styles and Light/Dark resources throughout the application, including compact row-menu Edit entries and image/dialog actions. Close is pale red and remains distinct from destructive Remove. Existing commands, geometry and confirmation behavior are preserved. See [the semantic action guide](semantic-actions.md) for the inventory, state/contrast checks, exact changed files and verification limits.
+
 ## Mistakes workspace
 
 The Mistakes list shows Name, Description, Status and Actions with matching header and row columns. The table shares horizontal scrolling at narrow widths and uses the Setups row action geometry. View opens the selected Mistake. The row overflow menu contains Edit, the applicable Activate/Deactivate action and Delete.

@@ -79,6 +79,13 @@ public sealed class TradingPlanImages(IPlaybookImageStorage storage) : ITradingP
         var chart = new Image { Source = bitmap, Stretch = Stretch.None, Focusable = true };
         System.Windows.Automation.AutomationProperties.SetName(chart, label);
         var close = new Button { Content = "Close image", IsCancel = true, Margin = new(8) };
+        // Retain the original native button geometry while applying the shared colors.
+        close.Padding = close.Padding;
+        close.FontFamily = close.FontFamily;
+        close.FontSize = close.FontSize;
+        close.FontWeight = close.FontWeight;
+        close.MinHeight = close.MinHeight;
+        close.SetResourceReference(FrameworkElement.StyleProperty, "PtjCloseButtonStyle");
         close.SetResourceReference(FrameworkElement.StyleProperty, "PtjWorkspaceCloseButtonStyle");
         var panel = new DockPanel(); DockPanel.SetDock(close, Dock.Bottom); panel.Children.Add(close);
         panel.Children.Add(new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });

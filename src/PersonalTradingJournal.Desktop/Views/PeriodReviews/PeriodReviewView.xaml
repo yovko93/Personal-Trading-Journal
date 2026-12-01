@@ -98,7 +98,7 @@
     <plans:ReviewPreparationView Preparation="{Binding Preparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
     <Expander Header="Saved previous-period preparation"><plans:ReviewPreparationView Preparation="{Binding PreviousPreparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" /></Expander>
    </StackPanel></Expander>
-   <Button Content="Close saved review" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{DynamicResource PtjButtonStyle}" HorizontalAlignment="Left" />
+   <Button Content="Close saved review" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Left"  Style="{DynamicResource PtjCloseButtonStyle}" />
   </StackPanel></DataTemplate>
   <DataTemplate DataType="{x:Type vm:PeriodHistoryRow}"><Border Style="{DynamicResource PtjCardStyle}" Margin="0,6"><StackPanel>
    <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}" FontWeight="SemiBold" /><TextBlock Text="{Binding Scope}" Style="{StaticResource Body}" />
@@ -131,7 +131,18 @@
     <TextBlock Text="{Binding Scope}" Style="{StaticResource Body}" />
     <TextBlock Text="{Binding Current.Summary}" Style="{StaticResource Body}" FontWeight="SemiBold" />
     </StackPanel><StackPanel>
-    <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" Style="{StaticResource CancelAction}" HorizontalAlignment="Left" />
+    <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" >
+    <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Button.Style>
+    </Button>
     <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" AutomationProperties.Name="Period evidence loading" />
    </StackPanel></local:ReviewCardsPanel></Border>
    <manual:ManualReviewView DataContext="{Binding Manual}" />

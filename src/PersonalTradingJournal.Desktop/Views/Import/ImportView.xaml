@@ -92,7 +92,7 @@
                         </StackPanel>
                     </Grid>
                     <Button Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding CancelOperationCommand}"
-                            Content="Cancel operation" IsEnabled="{Binding IsBusy}" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                            Content="Cancel operation" IsEnabled="{Binding IsBusy}"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <StackPanel Margin="0,12,0,0">
                         <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsTradovate}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                         <TextBlock Text="Optional verified Net P/L: select matching Fills and Cash History after Performance. The Account external ID must match the exports. Without both files, costs remain unknown."

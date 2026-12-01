@@ -11,9 +11,9 @@
    <ProgressBar Height="6" Margin="0,12,0,12" IsIndeterminate="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}" AutomationProperties.Name="Offline restore or recovery in progress" />
    <WrapPanel Margin="0,12,0,12">
     <Button Content="Recover interrupted restore" Command="{Binding RecoverCommand}" Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,0,8,8" />
-    <Button Content="Cancel operation" Command="{Binding CancelCommand}" Style="{DynamicResource PtjButtonStyle}" Margin="0,0,8,8" Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}" />
+    <Button Content="Cancel operation" Command="{Binding CancelCommand}" Margin="0,0,8,8" Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}"  Style="{DynamicResource PtjCancelButtonStyle}" />
     <Button Content="Open journal in fresh app" Command="{Binding ReopenCommand}" Style="{DynamicResource PtjButtonStyle}" Margin="0,0,8,8" />
-    <Button Content="Close" Click="CloseClick" Style="{DynamicResource PtjButtonStyle}" Margin="0,0,8,8" />
+    <Button Content="Close" Click="CloseClick" Margin="0,0,8,8"  Style="{DynamicResource PtjCloseButtonStyle}" />
    </WrapPanel>
    <TextBlock Text="Retained recovery archive (when created)" Style="{DynamicResource PtjBodyTextStyle}" />
    <TextBox Text="{Binding RecoveryLocation, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,16" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Retained recovery archive location" />

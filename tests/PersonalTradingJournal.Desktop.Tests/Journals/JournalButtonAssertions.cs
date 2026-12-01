@@ -84,6 +84,37 @@ internal static class JournalButtonAssertions
         Assert.True(button.Focusable);
     }
 
+    public static void SemanticStates(Button button, string role)
+    {
+        var hover = Key(typeof(UIElement), "IsMouseOverPropertyKey");
+        var pressed = Key(typeof(ButtonBase), "IsPressedPropertyKey");
+        var focus = Key(typeof(UIElement), "IsKeyboardFocusedPropertyKey");
+        button.ApplyTemplate();
+        var indicator = Assert.IsType<Border>(button.Template.FindName("FocusIndicator", button));
+        try
+        {
+            button.SetValue(hover, false); button.SetValue(pressed, false); button.SetValue(focus, false);
+            Check(button, $"Ptj{role}ActionBrush");
+            Assert.Equal(Colors.Transparent, Color(indicator.BorderBrush));
+            button.SetValue(hover, true);
+            Check(button, $"Ptj{role}ActionHoverBrush");
+            button.SetValue(pressed, true);
+            Check(button, $"Ptj{role}ActionPressedBrush");
+            button.SetValue(focus, true);
+            Assert.Equal(Color(button.Foreground), Color(indicator.BorderBrush));
+            Assert.True(indicator.BorderThickness.Left > 0);
+            button.IsEnabled = false;
+            Check(button, "PtjDisabledActionBrush");
+            Assert.Equal(Color(button.FindResource("PtjDisabledActionTextBrush")), Color(button.Foreground));
+        }
+        finally
+        {
+            button.SetValue(hover, false); button.SetValue(pressed, false); button.SetValue(focus, false);
+            button.ClearValue(UIElement.IsEnabledProperty);
+        }
+        Assert.True(button.Focusable);
+    }
+
     private static DependencyPropertyKey Key(Type type, string name) =>
         (DependencyPropertyKey)type.GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
 

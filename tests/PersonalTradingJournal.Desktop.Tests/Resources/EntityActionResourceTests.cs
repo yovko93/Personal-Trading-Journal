@@ -223,6 +223,33 @@ public sealed class EntityActionResourceTests
         Assert.DoesNotMatch("#[0-9A-Fa-f]{3,8}", view);
     }
 
+    [Fact]
+    public void NamedActionsAcrossWorkspacesUseTheirSharedSemanticRoleWithoutLocalColors()
+    {
+        string desktop = Path.Combine(FindRepositoryRoot(), "src", "PersonalTradingJournal.Desktop");
+        int checkedActions = 0;
+        foreach (string file in Directory.EnumerateFiles(desktop, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")) continue;
+            foreach (var element in XDocument.Load(file).Descendants()
+                .Where(e => e.Name.LocalName is "Button" or "MenuItem"))
+            {
+                string label = ((string?)element.Attribute("Content") ?? (string?)element.Attribute("Header") ?? "").TrimStart('_');
+                var role = Regex.Match(label, @"^(Close|View|Edit|Remove|Cancel)(?: |$)");
+                if (!role.Success) continue;
+                string expected = $"Ptj{role.Groups[1].Value}{element.Name.LocalName}Style";
+                string style = (string?)element.Attribute("Style") ??
+                    (string?)element.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".Style"))?
+                        .Elements().Single().Attribute("BasedOn") ?? "";
+                Assert.Contains(expected, style, StringComparison.Ordinal);
+                foreach (string property in new[] { "Background", "Foreground", "BorderBrush" })
+                    Assert.Null(element.Attribute(property));
+                checkedActions++;
+            }
+        }
+        Assert.True(checkedActions >= 80, $"Only {checkedActions} action occurrences were checked.");
+    }
+
     private static string ReadDesktopFile(params string[] segments) =>
         File.ReadAllText(Path.Combine(
             FindRepositoryRoot(),

@@ -106,12 +106,13 @@ public sealed class JournalHistoryViewTests
                 var open = buttons.First(b => b.Content.ToString() == "Open review");
                 var editor = (Button)Review(view).FindName("OpenInEditor");
                 var revision = buttons.First(b => b.Content.ToString() == "View revision");
-                JournalButtonAssertions.States(editor, "Editor");
-                JournalButtonAssertions.States(revision, "Revision");
+                JournalButtonAssertions.SemanticStates(editor, "Edit");
+                JournalButtonAssertions.SemanticStates(revision, "View");
                 var closeRevision = Assert.Single(buttons, b => Equals(b.Content, "Close revision"));
                 JournalExpansionAssertions.State(closeRevision, true);
                 JournalExpansionAssertions.State(revision, false);
-                var actionColors = new[] { open.Background, editor.Background, revision.Background,
+                Assert.Equal(((SolidColorBrush)open.Background).Color, ((SolidColorBrush)revision.Background).Color);
+                var actionColors = new[] { editor.Background, revision.Background,
                     resources["PtjAccentBrush"], resources["PtjJournalSaveBrush"], resources["PtjJournalDraftBrush"], resources["PtjDangerBrush"] }
                     .Select(b => ((SolidColorBrush)b).Color).ToArray();
                 Assert.Equal(actionColors.Length, actionColors.Distinct().Count());
@@ -201,10 +202,11 @@ public sealed class JournalHistoryViewTests
         Assert.NotSame(close.Command, closeReview.Command);
         foreach (var closeButton in new[] { close, closeReview })
         {
-            Assert.Equal(((SolidColorBrush)resources["PtjDangerBrush"]).Color, ((SolidColorBrush)closeButton.Foreground).Color);
-            Assert.Equal(((SolidColorBrush)resources["PtjDangerBrush"]).Color, ((SolidColorBrush)closeButton.BorderBrush).Color);
-            Assert.Equal(Colors.Transparent, ((SolidColorBrush)closeButton.Background).Color);
+            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionTextBrush"]).Color, ((SolidColorBrush)closeButton.Foreground).Color);
+            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionTextBrush"]).Color, ((SolidColorBrush)closeButton.BorderBrush).Color);
+            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionBrush"]).Color, ((SolidColorBrush)closeButton.Background).Color);
             Assert.NotNull(closeButton.Template.FindName("FocusIndicator", closeButton));
+            JournalButtonAssertions.SemanticStates(closeButton, "Close");
         }
         Assert.Contains("Close review:", AutomationProperties.GetName(closeReview));
         Assert.InRange(closeReview.TranslatePoint(new Point(), root).X, 0, width);
@@ -362,7 +364,7 @@ public sealed class JournalHistoryViewTests
         JournalExpansionAssertions.State(open, true);
         var collapsed = Assert.Single(Descendants(view).OfType<Button>(), b => b.Name == "OpenReview" && ReferenceEquals(b.CommandParameter, vm.Entries[1]));
         JournalExpansionAssertions.State(collapsed, false);
-        JournalButtonAssertions.States(collapsed, "Review");
+        JournalButtonAssertions.SemanticStates(collapsed, "View");
         Assert.Equal(new Thickness(0, 0, 0, 1), row.BorderThickness);
         // Exercise the actual theme trigger, not a live pointer claim.
         var hoverKey = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey",

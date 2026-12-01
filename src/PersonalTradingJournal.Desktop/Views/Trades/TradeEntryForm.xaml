@@ -408,8 +408,7 @@
                             </Style>
                         </StackPanel.Style>
                         <Button Command="{Binding CancelManualEntryCommand}"
-                                Content="Cancel"
-                                Style="{StaticResource PtjSecondaryButtonStyle}" />
+                                Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                         <Button Margin="8,0,0,0"
                                 Command="{Binding SaveManualTradeCommand}"
                                 Content="Save Trade"
@@ -430,8 +429,7 @@
                             </Style>
                         </StackPanel.Style>
                         <Button Command="{Binding CancelTradeEditCommand}"
-                                Content="Cancel"
-                                Style="{StaticResource PtjSecondaryButtonStyle}" />
+                                Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                         <Button Margin="8,0,0,0"
                                 Command="{Binding SaveTradeEditCommand}"
                                 Content="Save Changes"

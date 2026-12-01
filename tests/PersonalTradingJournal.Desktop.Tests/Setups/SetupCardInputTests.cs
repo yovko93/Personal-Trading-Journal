@@ -52,7 +52,7 @@ public sealed class SetupCardInputTests
                 var back = (Button)view.FindName("BackToCards");
                 Assert.Equal("Open Bounce.png, 1h", AutomationProperties.GetName(open));
                 UiKeyboardProbe.Ready(open);
-                Assert.Same(app.Resources["PtjTextPrimaryBrush"], ((Border)open.Template.FindName("FocusIndicator", open)).BorderBrush);
+                Assert.Same(open.Foreground, ((Border)open.Template.FindName("FocusIndicator", open)).BorderBrush);
                 var hwnd = ((HwndSource)PresentationSource.FromVisual(open)).Handle;
                 var point = open.PointToScreen(new Point(open.ActualWidth / 2, open.ActualHeight / 2));
                 var screen = new NativePoint((int)point.X, (int)point.Y);

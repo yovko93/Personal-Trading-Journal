@@ -115,7 +115,7 @@
                               AutomationProperties.Name="Dashboard currency" Style="{StaticResource PtjComboBoxStyle}" />
                 </StackPanel>
                 <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,16,8,8" Style="{StaticResource PtjButtonStyle}" />
-                <Button Content="Cancel loading" Command="{Binding CancelCommand}" Margin="0,16,0,8" Style="{StaticResource PtjButtonStyle}" />
+                <Button Content="Cancel loading" Command="{Binding CancelCommand}" Margin="0,16,0,8"  Style="{DynamicResource PtjCancelButtonStyle}" />
             </WrapPanel>
             <Button x:Name="DateRangeControl" Command="{Binding ToggleRangeCommand}" MaxWidth="360" HorizontalAlignment="Left"
                     HorizontalContentAlignment="Stretch" Margin="0,0,0,12" Style="{StaticResource PtjButtonStyle}" BorderThickness="1"
@@ -153,7 +153,7 @@
                                    AutomationProperties.LiveSetting="Polite" />
                         <WrapPanel>
                             <Button Content="Apply range" Command="{Binding ApplyRangeCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}" />
-                            <Button Content="Cancel" Command="{Binding CancelRangeCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}" />
+                            <Button Content="Cancel" Command="{Binding CancelRangeCommand}" Margin="0,0,8,8"  Style="{DynamicResource PtjCancelButtonStyle}" />
                             <Button Content="Today" Command="{Binding TodayCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}" />
                             <Button Content="Last Week" Command="{Binding LastWeekCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}"
                                     ToolTip="The preceding complete Monday–Sunday week in New York." />
@@ -377,10 +377,10 @@
                                                     AutomationProperties.HelpText="Estimated — commission/fees unknown"
                                                     Visibility="{Binding EffectiveNet.IsEstimated, Converter={StaticResource BoolVisibility}}" />
                                             </StackPanel>
-                                            <Button Grid.Column="6" Content="View" Style="{StaticResource PtjButtonStyle}" Padding="8,4"
+                                            <Button Grid.Column="6" Content="View" Padding="8,4"
                                                 VerticalAlignment="Center" AutomationProperties.Name="{Binding InstrumentSymbol, StringFormat=View {0} Trade}"
                                                 Command="{Binding DataContext.ViewTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" />
+                                                CommandParameter="{Binding}"  Style="{DynamicResource PtjViewButtonStyle}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate></ItemsControl.ItemTemplate>

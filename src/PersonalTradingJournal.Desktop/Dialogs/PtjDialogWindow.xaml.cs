@@ -15,10 +15,16 @@ public partial class PtjDialogWindow : Window
         ConfigureCommonContent(request.Title, request.Message);
         CancelButton.Content = request.CancelButtonText;
         PrimaryButton.Content = request.ConfirmButtonText;
-        PrimaryButton.Style = (Style)FindResource(
-            request.IsDestructive
-                ? "PtjDangerButtonStyle"
-                : "PtjPrimaryButtonStyle");
+        string action = request.ConfirmButtonText.Split(' ', 2)[0];
+        PrimaryButton.Style = (Style)FindResource(action switch
+        {
+            "Close" => "PtjCloseButtonStyle",
+            "View" => "PtjViewButtonStyle",
+            "Edit" => "PtjEditButtonStyle",
+            "Remove" => "PtjRemoveButtonStyle",
+            "Cancel" => "PtjCancelButtonStyle",
+            _ => request.IsDestructive ? "PtjDangerButtonStyle" : "PtjPrimaryButtonStyle"
+        });
     }
 
     public PtjDialogWindow(InformationDialogRequest request)
@@ -32,7 +38,7 @@ public partial class PtjDialogWindow : Window
         PrimaryButton.Content = request.CloseButtonText;
         PrimaryButton.IsCancel = true;
         PrimaryButton.IsDefault = true;
-        PrimaryButton.Style = (Style)FindResource("PtjPrimaryButtonStyle");
+        PrimaryButton.Style = (Style)FindResource("PtjCloseButtonStyle");
     }
 
     private void ConfigureCommonContent(string title, string message)

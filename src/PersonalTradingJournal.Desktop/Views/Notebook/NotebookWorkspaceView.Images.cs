@@ -116,6 +116,8 @@ public partial class NotebookWorkspaceView
             catch (OperationCanceledException) { }
             catch (Exception) { EditorFeedback.Text = "Original is missing, unreadable or requires an unavailable codec. The reference is preserved."; }
         });
+        original.MinHeight = 34;
+        original.SetResourceReference(StyleProperty, "PtjViewButtonStyle");
         actions.Children.Add(original);
         var details = new StackPanel(); var expander = new Expander { Header = "Image actions", Content = details, Margin = new(4, 0, 0, 0) };
         expander.SetResourceReference(Control.ForegroundProperty, "PtjTextPrimaryBrush");
@@ -137,6 +139,11 @@ public partial class NotebookWorkspaceView
         void AddEdit(string label, Action edit)
         {
             var button = Button(label, () => { if (block.Parent is not null) Edit(edit); return Task.CompletedTask; });
+            if (label == "Remove reference")
+            {
+                button.MinHeight = 34;
+                button.SetResourceReference(StyleProperty, "PtjRemoveButtonStyle");
+            }
             button.SetBinding(IsEnabledProperty, new Binding("CanUseEditor")); edits.Children.Add(button);
         }
         if (_model?.Note is { } selected && _model.FindImage(node.ImageId!.Value) is { } metadata && _model.ImagePresentation is { } loader)

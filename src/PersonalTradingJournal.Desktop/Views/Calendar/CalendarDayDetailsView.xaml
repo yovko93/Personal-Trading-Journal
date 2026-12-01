@@ -85,8 +85,7 @@
                     <TextBlock Text="{Binding DayStatusMessage}" MaxWidth="400" TextWrapping="Wrap" VerticalAlignment="Center"
                                Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
                     <Button Content="Cancel" Margin="0,0,8,0" Command="{Binding CancelDayCommand}"
-                            Visibility="{Binding IsDayLoading, Converter={StaticResource BoolVisibility}}"
-                            Style="{DynamicResource PtjSecondaryButtonStyle}" AutomationProperties.Name="Cancel day Trades loading" />
+                            Visibility="{Binding IsDayLoading, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Cancel day Trades loading"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <TextBlock Text="{Binding DayErrorMessage}" MaxWidth="400" TextWrapping="Wrap" VerticalAlignment="Center"
                                Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Assertive" />
                 </WrapPanel>
@@ -169,8 +168,8 @@
                             Visibility="{Binding HasDetachedInlineJournal, Converter={StaticResource BoolVisibility}}">
                     <!-- A new unsaved form has no saved card to toggle. Keep its guarded close action. -->
                     <Button Content="Close Journal" HorizontalAlignment="Right" Margin="0,0,0,8"
-                            Command="{Binding CloseInlineJournalCommand}" Style="{DynamicResource PtjJournalCloseButtonStyle}"
-                            AutomationProperties.Name="Close new inline Journal; keep Day Performance open" />
+                            Command="{Binding CloseInlineJournalCommand}"
+                            AutomationProperties.Name="Close new inline Journal; keep Day Performance open"  Style="{DynamicResource PtjCloseButtonStyle}" />
                     <ContentControl x:Name="DayJournalEditor" Content="{Binding DetachedInlineJournal}" Style="{StaticResource DayJournalDetailHost}" />
                 </StackPanel>
                 <ScrollViewer x:Name="DayTradesScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
@@ -234,17 +233,17 @@
                                         <TextBlock Grid.Column="5" Text="{Binding Trade.Direction}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                                         <TextBlock Grid.Column="6" Text="{Binding SetupText}" Margin="0,0,8,0" TextWrapping="Wrap" ToolTip="{Binding SetupText}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                                         <TextBlock Grid.Column="7" Text="{Binding MistakesText}" Margin="0,0,8,0" TextWrapping="Wrap" ToolTip="{Binding MistakesText}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-                                        <Button Grid.Column="8" Content="View" Padding="8,4" VerticalAlignment="Center" Style="{DynamicResource PtjButtonStyle}"
+                                        <Button Grid.Column="8" Content="View" Padding="8,4" VerticalAlignment="Center"
                                                 AutomationProperties.Name="{Binding AccessibleName, StringFormat=View Trade: {0}}"
                                                 Command="{Binding DataContext.ViewTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding Trade}" />
+                                                CommandParameter="{Binding Trade}"  Style="{DynamicResource PtjViewButtonStyle}" />
                                     </Grid>
                                     <Border Padding="12" Margin="0,8,0,0" Background="{DynamicResource PtjSurfaceBrush}"
                                             Visibility="{Binding IsExpanded, Converter={StaticResource BoolVisibility}}"
                                             AutomationProperties.Name="Expanded Trade details">
                                         <StackPanel>
-                                            <Button Content="Collapse details" HorizontalAlignment="Right" Style="{DynamicResource PtjSecondaryButtonStyle}"
-                                                    Command="{Binding DataContext.CloseInlineTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <Button Content="Collapse details" HorizontalAlignment="Right"
+                                                    Command="{Binding DataContext.CloseInlineTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"  Style="{DynamicResource PtjCloseButtonStyle}" />
                                             <calendar:CalendarInlineTradeView DataContext="{Binding Editor}" />
                                         </StackPanel>
                                     </Border>

@@ -20,7 +20,13 @@
   <TextBlock Text="{Binding Disclosure}" Style="{StaticResource Body}" />
   <WrapPanel><Button Content="Prepare ChatGPT Prompt" Command="{Binding PrepareCommand}" Style="{DynamicResource PtjJournalSaveButtonStyle}" Margin="0,8,8,8" AutomationProperties.Name="Prepare ChatGPT Prompt locally" />
    <Button Content="Reload pending work" Command="{Binding ReloadCommand}" Style="{StaticResource Action}" />
-   <Button Content="Cancel local operation" Command="{Binding CancelCommand}" Style="{StaticResource Action}" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" /></WrapPanel>
+   <Button Content="Cancel local operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" >
+   <Button.Style>
+       <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+           <Setter Property="Margin" Value="0,4,8,4" />
+       </Style>
+   </Button.Style>
+   </Button></WrapPanel>
   <TextBlock Text="{Binding Message}" Style="{StaticResource Body}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Manual review status" />
   <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" AutomationProperties.Name="Local review operation in progress" />
   <StackPanel Visibility="{Binding HasPending, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
