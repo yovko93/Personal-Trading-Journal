@@ -4,5 +4,6 @@ public interface ITradovateExecutionReconstructor
 {
     TradovateExecutionReconstructionResult Reconstruct(
         TradovateCsvParseResult parseResult,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<TradovateCostFill>? fills = null);
 }

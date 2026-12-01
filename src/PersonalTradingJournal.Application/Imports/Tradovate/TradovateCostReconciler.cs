@@ -40,6 +40,17 @@ public static class TradovateCostReconciler
             "Prepared execution IDs must match the Performance fill IDs.");
         var start = byId.Values.Min(f => f.TradingDate);
         var end = byId.Values.Max(f => f.TradingDate);
+        var funding = cash.Where(c => c.IsFunding).ToArray();
+        Require(funding.Length <= 1, "Only one opening Fund Transaction is supported.");
+        if (funding.Length == 1)
+        {
+            var opening = funding[0];
+            Require(!string.IsNullOrWhiteSpace(opening.Id) && ReferenceEquals(cash[0], opening) &&
+                opening.Balance == opening.Delta && opening.TradingDate == DateOnly.FromDateTime(opening.LocalTimestamp) &&
+                opening.LocalTimestamp < fills.Min(f => f.LocalTimestamp) && opening.TradingDate <= start &&
+                cash.Skip(1).All(c => c.LocalTimestamp > opening.LocalTimestamp && c.TradingDate >= opening.TradingDate),
+                "Fund Transaction must be the unique opening cash entry, fund a zero opening balance, and precede all fills and other cash activity.");
+        }
         var adjustments = cash.Where(c => c.IsManualAdjustment).ToArray();
         Require(adjustments.All(c => c.TradingDate >= start && c.TradingDate <= end),
             "Cash History Manual Adjustment falls outside the verified Fills period.");
@@ -119,10 +130,31 @@ public static class TradovateCostReconciler
         var excludedDays = excluded.GroupBy(f => f.TradingDate).OrderBy(day => day.Key)
             .Select(day => new TradovateExcludedFillsDay(day.Key, day.Count(), day.Sum(f => f.Commission))).ToArray();
         var verified = new TradovateVerifiedCosts(sourceGross, costs, start, end, result.AsReadOnly(),
-            adjustments.Length, adjustments.Sum(c => c.Delta), usesFixedOffsetDisplay, Array.AsReadOnly(excludedDays));
+            adjustments.Length, adjustments.Sum(c => c.Delta), usesFixedOffsetDisplay, Array.AsReadOnly(excludedDays),
+            funding.Sum(c => c.Delta), funding.FirstOrDefault()?.Id, funding.FirstOrDefault()?.LocalTimestamp, cash[^1].Balance);
         Require(cash.Sum(c => c.Delta) == verified.TotalCashMovement && result.Sum(a => a.Commission) == costs,
             "Total cash movement or commission allocation reconciliation failed.");
         return verified;
+    }
+
+    public static IReadOnlyDictionary<string, TradovateCostFill> ValidateReconstructionFills(
+        IReadOnlyList<TradovateReconstructedExecution> executions, IReadOnlyList<TradovateCostFill> fills)
+    {
+        ValidateDisplayClock(fills);
+        if (fills.Count == 0 || fills.Any(f => string.IsNullOrWhiteSpace(f.Account)) ||
+            fills.Select(f => f.Account).Distinct(StringComparer.Ordinal).Count() != 1 ||
+            fills.Select(f => f.Id).Distinct(StringComparer.Ordinal).Count() != fills.Count)
+            throw new TradovateCostSourceException("Fills must contain one Account and unique fill IDs.");
+        var byId = fills.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        foreach (var execution in executions)
+        {
+            if (!byId.TryGetValue(execution.ExternalFillId, out var fill) ||
+                fill.Symbol != execution.BrokerSymbol || fill.Side != execution.Side ||
+                fill.Quantity != execution.Quantity || fill.Price != execution.Price ||
+                fill.LocalTimestamp != execution.SourceLocalTimestamp || fill.UtcTimestamp.Offset != TimeSpan.Zero)
+                throw new TradovateCostSourceException("Fills ordering evidence must match every Performance fill ID, side, quantity, price, Contract and display second exactly.");
+        }
+        return byId;
     }
 
     internal static (IReadOnlyDictionary<string, TradovateCostFill> Matched, IReadOnlyList<TradovateCostFill> Excluded) MatchFills(

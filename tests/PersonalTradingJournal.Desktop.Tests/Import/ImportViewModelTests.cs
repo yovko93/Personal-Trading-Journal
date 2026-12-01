@@ -843,7 +843,8 @@ public sealed class ImportViewModelTests
     {
         public TradovateExecutionReconstructionResult Reconstruct(
             TradovateCsvParseResult parseResult,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IReadOnlyList<TradovateCostFill>? fills = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return result;

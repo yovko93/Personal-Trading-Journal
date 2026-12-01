@@ -1508,7 +1508,8 @@ public sealed partial class MainWindowViewModelTests
     {
         public TradovateExecutionReconstructionResult Reconstruct(
             TradovateCsvParseResult parseResult,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            IReadOnlyList<TradovateCostFill>? fills = null) =>
             throw new InvalidOperationException("The navigation test must not reconstruct executions.");
     }
 

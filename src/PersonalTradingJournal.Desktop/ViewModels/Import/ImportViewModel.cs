@@ -370,7 +370,8 @@ public sealed partial class ImportViewModel : ObservableObject
         SelectedAccount is not null &&
         (IsTopstep ? _topstepParse?.IsCompleteInputValid == true && _topstepOpenRead is not null :
         _parseResult is not null &&
-        _reconstruction?.IsEligibleForAutomaticImport == true);
+        (_reconstruction?.IsEligibleForAutomaticImport == true ||
+         _parseResult.IsCompleteInputValid && _costFills is not null && _costCash is not null));
 
     private bool CanConfirmImport() =>
         !IsBusy &&
@@ -524,9 +525,12 @@ public sealed partial class ImportViewModel : ObservableObject
         ClearImportResult();
         WorkflowErrorMessage = null;
         Phase = ImportWorkflowPhase.PreparingPreview;
-        string diagnosticStage = "INSTRUMENTS";
+        string diagnosticStage = "SOURCE-ORDERING";
         try
         {
+            var sources = GetCostSources();
+            _reconstruction = _executionReconstructor.Reconstruct(_parseResult!, cancellationToken, sources?.Fills);
+            diagnosticStage = "INSTRUMENTS";
             TradovateInstrumentResolutionResult resolution =
                 await _instrumentResolver.ResolveAsync(_reconstruction!, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
@@ -550,7 +554,6 @@ public sealed partial class ImportViewModel : ObservableObject
             }
 
             diagnosticStage = "ACCOUNT-PREPARATION";
-            var sources = GetCostSources();
             TradovateImportPreparationResult preparation =
                 await _preparationService.PrepareAsync(
                     _reconstruction!,

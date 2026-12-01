@@ -21,11 +21,14 @@ internal static class TradovateTimestampOrderResolver
         IReadOnlyList<TradovateReconstructedExecution> group,
         decimal initialPosition,
         IReadOnlyList<TradovateMatchedFillRow> rows,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, TradovateCostFill>? exactFills = null)
     {
         TradovateReconstructedExecution[] stable = group
             .OrderBy(fill => fill.Side == (initialPosition < 0 ? ExecutionSide.Sell : ExecutionSide.Buy) ? 0 : 1)
             .ThenBy(fill => fill.ExternalFillId, StringComparer.Ordinal).ToArray();
+        if (exactFills is not null)
+            stable = stable.OrderBy(fill => exactFills[fill.ExternalFillId].UtcTimestamp).ToArray();
         if (!CanChangeBoundary(initialPosition, stable))
         {
             return new(stable, null);
@@ -50,7 +53,7 @@ internal static class TradovateTimestampOrderResolver
         bool HasSameSecondMatch(TradovateReconstructedExecution fill) =>
             evidence[fill].Any(row => CounterpartTime(fill, row) == fill.SourceLocalTimestamp);
 
-        if (!stable.Any(HasSameSecondMatch))
+        if (exactFills is null && !stable.Any(HasSameSecondMatch))
         {
             // All lot roles are known. Pure closures commute, a crossing closes the
             // remainder, and pure openings commute; no permutation search is necessary.
@@ -118,7 +121,12 @@ internal static class TradovateTimestampOrderResolver
             {
                 // Known closing / crossing / opening phases come from matched lot evidence.
                 // A fill-ID may stabilize ordering only inside an economically equivalent phase.
-                if (!HasSameSecondMatch(fill) && remaining.Any(other =>
+                // Verified UTC is an ordering constraint, not a bypass of lot evidence.
+                // Equal exact instants still require one feasible allocation outcome.
+                if (exactFills is not null && remaining.Any(other =>
+                    exactFills[other.ExternalFillId].UtcTimestamp < exactFills[fill.ExternalFillId].UtcTimestamp))
+                    continue;
+                if (exactFills is null && !HasSameSecondMatch(fill) && remaining.Any(other =>
                         !HasSameSecondMatch(other) && Rank(other) < Rank(fill)))
                 {
                     continue;

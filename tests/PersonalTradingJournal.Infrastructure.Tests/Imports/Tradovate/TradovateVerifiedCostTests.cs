@@ -482,13 +482,13 @@ public sealed class TradovateVerifiedCostTests
         }
         using var performance = Stream(performanceCsv);
         var parse = await new TradovateCsvParser().ParseAsync(performance);
-        var reconstruction = new TradovateExecutionReconstructor().Reconstruct(parse);
-        Assert.True(reconstruction.IsEligibleForAutomaticImport);
-        var resolution = await new TradovateInstrumentResolver(db.ServiceProvider.GetRequiredService<IInstrumentReader>()).ResolveAsync(reconstruction);
         using var fills = Stream(fillsCsv);
         using var cash = Stream(cashCsv);
         var parser = new TradovateCostCsvParser();
         var sources = new TradovateCostSources(await parser.ParseFillsAsync(fills), await parser.ParseCashAsync(cash));
+        var reconstruction = new TradovateExecutionReconstructor().Reconstruct(parse, fills: useFillsTimes ? sources.Fills : null);
+        Assert.True(reconstruction.IsEligibleForAutomaticImport);
+        var resolution = await new TradovateInstrumentResolver(db.ServiceProvider.GetRequiredService<IInstrumentReader>()).ResolveAsync(reconstruction);
         var preparation = await new TradovateImportPreparationService(db.ServiceProvider.GetRequiredService<ITradingAccountReader>())
             .PrepareAsync(reconstruction, resolution, accountId.Value, costSources: useFillsTimes ? sources : null);
         return new(preparation, Now, sources, reconstruction.MatchedPairs);
