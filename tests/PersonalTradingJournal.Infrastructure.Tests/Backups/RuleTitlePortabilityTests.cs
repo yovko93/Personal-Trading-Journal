@@ -10,6 +10,21 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Backups;
 public sealed class RuleTitlePortabilityTests
 {
     [Fact]
+    public async Task StoreEnforcesOneHundredCharacterAuthoringLimitWithoutChangingExistingRows()
+    {
+        await using var fixture = await Fixture.Create();
+        var store = fixture.Services.GetRequiredService<IRuleTitleStore>();
+        Assert.True(await store.SaveAsync(null, new string('x', 100), 0));
+        var original = Assert.Single(await store.ReadAsync());
+        var createError = await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(null, new string('x', 101), 0));
+        Assert.Contains("1–100", createError.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(original.Id, new string('x', 101), original.Version));
+        Assert.Equal(original, Assert.Single(await store.ReadAsync()));
+        Assert.True(await store.SaveAsync(original.Id, new string('y', 100), original.Version));
+        Assert.Equal(new string('y', 100), Assert.Single(await store.ReadAsync()).Name);
+    }
+
+    [Fact]
     public async Task IndependentTitlesPersistInOrderAndRoundTripBackupAndLogicalExport()
     {
         await using var source = await Fixture.Create();
@@ -26,8 +41,15 @@ public sealed class RuleTitlePortabilityTests
         Assert.False(await store.SaveAsync(first.Id, "Stale", first.Version));
         Assert.True(await store.SaveAsync(second.Id, null, second.Version));
         Assert.True(await store.SaveAsync(null, "Third", 0));
+        // Older names remain readable and portable; the new authoring limit must not rewrite them.
+        await using (var db = await source.Services.GetRequiredService<IDbContextFactory<JournalDbContext>>().CreateDbContextAsync())
+        {
+            db.RuleTitles.Add(new PersonalTradingJournal.Infrastructure.Persistence.Records.RuleTitleRecord
+                { Id = Guid.NewGuid(), Name = new string('L', 150), Position = 4, Version = 1 });
+            await db.SaveChangesAsync();
+        }
         var expected = await store.ReadAsync();
-        Assert.Equal(new[] { "Edited", "Third" }, expected.Select(x => x.Name));
+        Assert.Equal(new[] { "Edited", "Third", new string('L', 150) }, expected.Select(x => x.Name));
         await using (var db = await source.Services.GetRequiredService<IDbContextFactory<JournalDbContext>>().CreateDbContextAsync())
         { var rule = Assert.Single(await db.TradingRuleRevisions.ToArrayAsync()); Assert.Equal(ruleId, rule.RuleId); Assert.Equal("Preserved Rule", rule.Name); Assert.Empty(await db.TradingRuleAssessments.ToArrayAsync()); }
         Assert.True((await source.Service().CreateAsync(source.Output)).Succeeded);

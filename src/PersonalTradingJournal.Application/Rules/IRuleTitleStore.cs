@@ -1,6 +1,10 @@
 namespace PersonalTradingJournal.Application.Rules;
 
-public sealed record RuleTitle(Guid Id, string Name, long Position, int Version);
+public sealed record RuleTitle(Guid Id, string Name, long Position, int Version)
+{
+    // Authoring limit; older stored names remain readable without truncation.
+    public const int MaximumNameLength = 100;
+}
 public interface IRuleTitleStore
 {
     Task<IReadOnlyList<RuleTitle>> ReadAsync(CancellationToken token = default);

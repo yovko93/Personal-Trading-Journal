@@ -34,7 +34,7 @@ public sealed partial class RulesViewModel
         EditTitleCommand = new RelayCommand<RuleTitle>(title =>
         {
             if (title is null || !TryLeave()) return;
-            _editingTitle = title; TitleName = title.Name;
+            IsEditing = false; _editingTitle = title; TitleName = title.Name; IsTitleEditorOpen = true;
             Instruction("Editing title. Changes are not saved until you choose Save title.");
         }, title => !IsBusy && title is not null);
         SaveTitleCommand = new AsyncRelayCommand(token => WriteTitleAsync(false, _editingTitle, token), () => !IsBusy && IsTitleEditorOpen);
@@ -55,8 +55,8 @@ public sealed partial class RulesViewModel
     private async Task WriteTitleAsync(bool delete, RuleTitle? title, CancellationToken token)
     {
         if (_titleStore is null) return;
-        if (!delete && (string.IsNullOrWhiteSpace(TitleName) || TitleName.Length > 500))
-        { Feedback("Enter a title of 1–500 characters.", RuleFeedbackKind.Error); return; }
+        if (!delete && (string.IsNullOrWhiteSpace(TitleName) || TitleName.Length > RuleTitle.MaximumNameLength))
+        { Feedback("Enter a title of 1–100 characters.", RuleFeedbackKind.Error); return; }
         if (delete)
         {
             if (title is null || !TryLeave()) return;
@@ -69,7 +69,8 @@ public sealed partial class RulesViewModel
             if (!await _titleStore.SaveAsync(title?.Id, delete ? null : TitleName, title?.Version ?? 0, token))
             { Feedback("Title changed elsewhere. Refresh before trying again; your draft is retained.", RuleFeedbackKind.Error); return; }
             Titles = await _titleStore.ReadAsync(CancellationToken.None);
-            _editingTitle = null; TitleName = "";
+            if (!delete) CloseTitles();
+            else { _editingTitle = null; TitleName = ""; }
             Feedback(delete ? "Title deleted." : "Title saved.", RuleFeedbackKind.Success);
         }
         catch (OperationCanceledException) { Feedback("Title operation cancelled. Refresh to verify the saved list.", RuleFeedbackKind.Error); }

@@ -1,5 +1,29 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Title editor refinement — 4 December 2026
+
+Started on clean `develop`, HEAD `bda113553bc0bfec3843eb48f1e1ec0411b685c9`. All database and image fixtures are synthetic; no production journal or Git writes are involved.
+
+This update supersedes the older 500-character authoring limit and keep-open-on-save behavior below. Save title / Cancel use the Rule form's eight-DIP action spacing; each saved title's Edit / Delete pair uses the Rule row's six-DIP spacing. Existing semantic styles and alignment remain intact.
+
+New or edited title names must contain non-whitespace text and be at most **100 characters**. The text field, ViewModel save validation and persistence store enforce that authoring limit. Existing longer titles are still read and displayed in full, including when loaded into the editor; an attempted Save explains the limit and retains the draft until the user deliberately shortens it. The storage schema and backup/restore capacity remain unchanged so old names are never silently truncated, rewritten or rejected during restore.
+
+A verified successful create/edit closes Modify title, clears the draft and returns logical focus to **Modify title** through the existing loaded-view focus handler. Editing a saved title reopens the form. Validation, write conflict, write error or unverified readback leaves the editor and entered text open with actionable feedback. The existing five-second success timer is preserved. Delete behavior, Rule data and assessments are unchanged.
+
+Focused tests cover 99/100/101-character boundaries, whitespace, create/edit, persistence validation, write failures/conflicts, closure, controlled-clock success expiry, and legacy names through complete backup/restore and logical export. The compiled WPF check covers action geometry, unchanged semantic styles, the field limit, retained invalid text and logical focus after create/edit at Light/Dark 1000 DIP/96 DPI and 360 DIP/240 DPI. Final Release build passed with **zero warnings/errors in 9.58 seconds** (`build-final.log`). Focused Rules checks passed **89 cases, zero failed, with the unchanged single quarantine skip** in 26 seconds (`focused-final/`); the two store/backup tests passed in 10 seconds (`focused-store/`). The initial focused run passed 88 cases and exposed one new layout-fixture selector error: it included nested button-template grids rather than only saved-title rows. The selector now verifies exactly two title rows and their real button gaps; no assertion, deadline or quarantine was weakened. Four compiled title-editor renders were inspected in Light/Dark at both sizes: spacing, wrapping and button visibility are readable. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks passed: **5,581 passed, 0 failed, 1 skipped; exit 0; 14m 06.90s**. Run: `release-20261204-213853-ac13f065ad3e45e0b591873bbad28af4`. Top-level passes: 152 exclusive WPF, 589 Domain, 1,034 Application, 1,658 Infrastructure and 2,148 parallel Desktop. The 5,582 top-level identities are unique across the exact complementary partitions; child results are not added to these totals. The 11 additional passing cases are ten new ViewModel cases and one new store case. The sole skip remains exactly `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`; its declaration, scheduling, watchdogs and quarantine policy are unchanged. No gate failures occurred; this does not establish a fix for unexplained historical failures. The local gate finished within 20 minutes; hosted timing for this resulting tree is not verified. See `release.log`, `release-timing.json`, `tested-source.json`, and the run's `summary.json`/TRX files. Evidence is under `TestResults/RuleTitleRefinement/`. Physical mouse/keyboard, screen-reader speech and matching hosted CI remain unverified; compiled renders and logical focus checks are not live acceptance.
+
+Changed files:
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Application/Rules/IRuleTitleStore.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `src/PersonalTradingJournal.Infrastructure/Rules/RuleTitleStore.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RuleTitleTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/RuleTitlePortabilityTests.cs`
+
 ## Collapsing feedback and message lifetimes — 4 December 2026
 
 This section supersedes the earlier reserved-feedback-height and success-only expiry behavior below. The feedback row has `Height="Auto"` and no `MinHeight`. When its only child is collapsed, its actual height is zero and the stacked titles start at the top of the scrollable content. Visible feedback retains a 74-DIP minimum box plus its existing 12-DIP bottom spacing; longer messages wrap and expand. The Rule drop regression now measures the exact feedback-row height delta while retaining row identity, persisted order, focus and both scroll-offset assertions. It no longer expects a permanently reserved header.

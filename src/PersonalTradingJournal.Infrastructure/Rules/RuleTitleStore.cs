@@ -15,7 +15,7 @@ public sealed class RuleTitleStore(IDbContextFactory<JournalDbContext> factory) 
     }
     public async Task<bool> SaveAsync(Guid? id, string? name, int expectedVersion, CancellationToken token = default)
     {
-        if (name is not null && (string.IsNullOrWhiteSpace(name) || name.Length > 500)) throw new ArgumentException("Use a title of 1–500 characters.");
+        if (name is not null && (string.IsNullOrWhiteSpace(name) || name.Length > RuleTitle.MaximumNameLength)) throw new ArgumentException("Use a title of 1–100 characters.");
         if (id is null && (name is null || expectedVersion != 0)) throw new ArgumentException("A new title requires a name.");
         await using var db = await factory.CreateDbContextAsync(token);
         await db.Database.OpenConnectionAsync(token);

@@ -3,6 +3,8 @@ using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
+using PersonalTradingJournal.Desktop.ViewModels.Rules;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Views.Rules;
 namespace PersonalTradingJournal.Desktop.Tests.Rules;
@@ -33,7 +35,7 @@ public sealed partial class RulesViewTests
                     var f = new RulesFixture(clock, new TitleMemoryStore()); Await(f.Vm.ActivateAsync());
                     f.Vm.ModifyTitleCommand.Execute(null); f.Vm.TitleName = "A centered title that wraps naturally at narrow widths";
                     Await(f.Vm.SaveTitleCommand.ExecuteAsync(null));
-                    f.Vm.TitleName = "Second title"; Await(f.Vm.SaveTitleCommand.ExecuteAsync(null));
+                    f.Vm.ModifyTitleCommand.Execute(null); f.Vm.TitleName = "Second title"; Await(f.Vm.SaveTitleCommand.ExecuteAsync(null));
                     f.Vm.CloseTitlesCommand.Execute(null);
                     f.Vm.Deactivate(); Await(f.Vm.ActivateAsync());
                     var view = new RulesView { DataContext = f.Vm, Width = size.Width, Height = 800 };
@@ -64,6 +66,27 @@ public sealed partial class RulesViewTests
                     var create = (Button)view.FindName("CreateRule"); var modify = (Button)view.FindName("ModifyTitle");
                     Assert.True(modify.TranslatePoint(new Point(), view).X >= create.TranslatePoint(new Point(), view).X);
                     f.Vm.ModifyTitleCommand.Execute(null); view.UpdateLayout();
+                    var editor = (Border)view.FindName("TitleEditor");
+                    var field = (TextBox)view.FindName("TitleNameField");
+                    Assert.Equal(100, field.MaxLength);
+                    var saveTitle = Descendants(editor).OfType<Button>().Single(b => Equals(b.Content, "Save title"));
+                    var cancelTitle = Descendants(editor).OfType<Button>().Single(b => Equals(b.Content, "Cancel"));
+                    // Rule form isn't instantiated until opened; compare its established eight-DIP action gap below.
+                    Assert.Equal(new Thickness(0, 0, 8, 8), saveTitle.Margin);
+                    Assert.Equal(saveTitle.Margin, cancelTitle.Margin);
+                    Assert.Same(app.Resources["PtjJournalSaveButtonStyle"], saveTitle.Style);
+                    Assert.Same(app.Resources["PtjCancelButtonStyle"], cancelTitle.Style);
+                    Assert.InRange(cancelTitle.TranslatePoint(new Point(), editor).X - saveTitle.TranslatePoint(new Point(saveTitle.ActualWidth, 0), editor).X, 8, 8.01);
+                    var titleRows = Descendants(editor).OfType<Grid>().Where(g => g.DataContext is PersonalTradingJournal.Application.Rules.RuleTitle && g.Children.OfType<Button>().Count() == 2).ToArray();
+                    Assert.Equal(2, titleRows.Length);
+                    foreach (var row in titleRows)
+                    {
+                        var edit = row.Children.OfType<Button>().Single(b => Equals(b.Content, "Edit"));
+                        var delete = row.Children.OfType<Button>().Single(b => Equals(b.Content, "Delete"));
+                        Assert.InRange(delete.TranslatePoint(new Point(), row).X - edit.TranslatePoint(new Point(edit.ActualWidth, 0), row).X, 6, 6.01);
+                        Assert.Equal(edit.TranslatePoint(new Point(), row).Y, delete.TranslatePoint(new Point(), row).Y, 3);
+                        Assert.InRange(delete.TranslatePoint(new Point(delete.ActualWidth, 0), view).X, 0, size.Width);
+                    }
                     Assert.Single(Descendants((Border)view.FindName("TitleEditor")).OfType<TextBox>());
                     Render(view, theme, size.Width, size.Dpi, "title-editor");
                     f.Vm.CloseTitlesCommand.Execute(null);
@@ -71,10 +94,34 @@ public sealed partial class RulesViewTests
                     var cancel = Find<Button>(view, "CancelRule");
                     Assert.Equal(Visibility.Visible, cancel.Visibility); Assert.True(cancel.IsEnabled);
                     Assert.Same(app.Resources["PtjCancelButtonStyle"], cancel.Style);
+                    Assert.Equal(Find<Button>(view, "SaveRule").Margin, saveTitle.Margin);
                     Render(view, theme, size.Width, size.Dpi, "create-cancel");
                     f.Dialogs.ConfirmationResult = true; f.Vm.Fields[0].Text = "Discard";
                     cancel.Command.Execute(null); view.UpdateLayout(); Assert.False(f.Vm.IsEditing); Assert.Empty(f.Data.Rows);
-                    Render(view, theme, size.Width, size.Dpi, "titles"); f.Vm.Deactivate();
+                    Render(view, theme, size.Width, size.Dpi, "titles");
+                    // A loaded WPF surface verifies logical focus without foreground activation or native input.
+                    FocusManager.SetIsFocusScope(view, true);
+                    var window = new Window { Content = view, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000, SizeToContent = SizeToContent.WidthAndHeight };
+                    try
+                    {
+                        window.Show(); Flush();
+                        f.Vm.ModifyTitleCommand.Execute(null); Flush();
+                        FocusManager.SetFocusedElement(view, field);
+                        f.Vm.TitleName = new string('x', 101);
+                        Await(f.Vm.SaveTitleCommand.ExecuteAsync(null)); Flush();
+                        Assert.True(f.Vm.IsTitleEditorOpen); Assert.Equal(Visibility.Visible, editor.Visibility);
+                        Assert.Equal(new string('x', 101), field.Text); // MaxLength must not truncate bound legacy/programmatic text.
+                        Assert.Same(field, FocusManager.GetFocusedElement(view));
+                        f.Vm.TitleName = "New title"; Await(f.Vm.SaveTitleCommand.ExecuteAsync(null)); Flush();
+                        Assert.False(f.Vm.IsTitleEditorOpen); Assert.Equal(Visibility.Collapsed, editor.Visibility);
+                        Assert.Same(modify, FocusManager.GetFocusedElement(view));
+                        Assert.Equal("Title saved.", f.Vm.Message);
+                        f.Vm.EditTitleCommand.Execute(f.Vm.Titles[0]); Flush();
+                        Assert.True(f.Vm.IsTitleEditorOpen); FocusManager.SetFocusedElement(view, field);
+                        f.Vm.TitleName = "Edited title"; Await(f.Vm.SaveTitleCommand.ExecuteAsync(null)); Flush();
+                        Assert.False(f.Vm.IsTitleEditorOpen); Assert.Same(modify, FocusManager.GetFocusedElement(view));
+                    }
+                    finally { window.Close(); f.Vm.Deactivate(); }
                 }
             }
             finally { app.Shutdown(); SynchronizationContext.SetSynchronizationContext(previousContext); }

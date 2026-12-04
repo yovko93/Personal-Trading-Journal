@@ -113,16 +113,16 @@
             <Border x:Name="TitleEditor" Padding="12" Margin="0,8,0,12" BorderThickness="1" BorderBrush="{DynamicResource PtjBorderBrush}" Background="{DynamicResource PtjSurfaceBrush}" Visibility="{Binding IsTitleEditorOpen, Converter={StaticResource VisibleIf}}">
                 <StackPanel IsEnabled="{Binding CanEdit}">
                     <Label Content="Title name" Target="{Binding ElementName=TitleNameField}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-                    <TextBox x:Name="TitleNameField" Text="{Binding TitleName, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" TextWrapping="Wrap" Style="{StaticResource PtjTextBoxStyle}" AutomationProperties.Name="Rules title name" />
+                    <TextBox x:Name="TitleNameField" Text="{Binding TitleName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" TextWrapping="Wrap" Style="{StaticResource PtjTextBoxStyle}" AutomationProperties.Name="Rules title name" />
                     <WrapPanel Margin="0,8,0,0">
-                        <Button Content="Save title" Command="{Binding SaveTitleCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" />
-                        <Button Content="Cancel" Command="{Binding CloseTitlesCommand}" Style="{StaticResource PtjCancelButtonStyle}" />
+                        <Button Content="Save title" Margin="0,0,8,8" Command="{Binding SaveTitleCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" />
+                        <Button Content="Cancel" Margin="0,0,8,8" Command="{Binding CloseTitlesCommand}" Style="{StaticResource PtjCancelButtonStyle}" />
                     </WrapPanel>
                     <ItemsControl ItemsSource="{Binding Titles}"><ItemsControl.ItemTemplate><DataTemplate>
                         <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="Edit" Command="{Binding DataContext.EditTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjEditButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Edit title {0}}" />
-                            <Button Grid.Column="2" Content="Delete" Command="{Binding DataContext.DeleteTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjDangerButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Delete title {0}}" />
+                            <Button Grid.Column="1" Margin="0,0,6,0" Content="Edit" Command="{Binding DataContext.EditTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjEditButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Edit title {0}}" />
+                            <Button Grid.Column="2" Margin="0" Content="Delete" Command="{Binding DataContext.DeleteTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjDangerButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Delete title {0}}" />
                         </Grid>
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                 </StackPanel>
