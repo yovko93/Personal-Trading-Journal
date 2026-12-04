@@ -87,6 +87,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddTransient<ITradingAccountBalanceReader, TradingAccountReader>();
         services.AddTransient<ITradingAccountStore, TradingAccountStore>();
         services.AddTransient<ITradingRuleStore, TradingRuleRepository>();
+        services.AddTransient<IRuleTitleStore, RuleTitleStore>();
         services.AddTransient<ITradingRuleAssessmentStore, TradingRuleRepository>();
         services.AddTransient<ITradingRuleReader, TradingRuleRepository>();
         services.AddTransient<ITradingRuleOrderStore, TradingRuleRepository>();

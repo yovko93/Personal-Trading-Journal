@@ -11,6 +11,7 @@ public sealed class JournalDbContext : DbContext
     {
     }
 
+    public DbSet<RuleTitleRecord> RuleTitles => Set<RuleTitleRecord>();
     public DbSet<DailyTradingPrincipleRecord> DailyTradingPrinciples => Set<DailyTradingPrincipleRecord>();
     public DbSet<NotebookNoteRecord> NotebookNotes => Set<NotebookNoteRecord>();
     public DbSet<NotebookRecoveryRecord> NotebookRecoveryDrafts => Set<NotebookRecoveryRecord>();
@@ -84,6 +85,13 @@ public sealed class JournalDbContext : DbContext
             entity.Property(x => x.Currency).IsRequired();
             entity.Property(x => x.CreatedAtUtc).HasConversion(new PersonalTradingJournal.Infrastructure.Persistence.Converters.SqliteUtcDateTimeOffsetConverter());
             entity.HasOne<TradingAccountRecord>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<RuleTitleRecord>(b =>
+        {
+            b.ToTable("RuleTitles", t => t.HasCheckConstraint("CK_RuleTitles_Content", "length(trim(Name)) > 0 AND length(Name) <= 500 AND Position > 0 AND Version > 0"));
+            b.HasKey(x => x.Id); b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Name).HasMaxLength(500).IsRequired();
+            b.HasIndex(x => x.Position).IsUnique();
         });
         modelBuilder.Entity<DailyTradingPrincipleRecord>(b =>
         {

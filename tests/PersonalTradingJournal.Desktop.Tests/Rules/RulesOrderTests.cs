@@ -25,7 +25,7 @@ public sealed class RulesOrderTests
         Assert.All(original, row => Assert.Same(row, f.Vm.Rules.Single(r => r.Id == row.Id)));
         Assert.Equal(new[] { original[1].Id, original[0].Id, original[2].Id }, f.Vm.Rules.Select(r => r.Id));
         Assert.Equal(new[] { 1, 2, 3 }, f.Vm.Rules.Select(r => r.DisplayNumber));
-        Assert.Equal(feedback, f.Vm.Message); f.Vm.Deactivate();
+        Assert.Equal("Rule order saved.", f.Vm.Message); f.Vm.Deactivate();
     }
 
     [Fact]
@@ -52,10 +52,10 @@ public sealed class RulesOrderTests
         Assert.False(f.Vm.MoveUpCommand.CanExecute(f.Vm.Rules[0]));
         Assert.False(f.Vm.MoveDownCommand.CanExecute(f.Vm.Rules[^1]));
         await f.Vm.MoveBeforeAsync(original[1], original[0]);
-        Assert.Equal(feedback, f.Vm.Message);
+        Assert.Equal("Rule order saved.", f.Vm.Message);
         Assert.Equal(new[] { original[1], original[0], original[2] }, f.Vm.Rules.Select(r => r.Id));
         await f.Vm.MoveDownCommand.ExecuteAsync(f.Vm.Rules[0]);
-        Assert.Equal(feedback, f.Vm.Message);
+        Assert.Equal("Rule order saved.", f.Vm.Message);
         Assert.Equal(original, f.Vm.Rules.Select(r => r.Id));
         await f.Vm.MoveBeforeAsync(original[0], null);
         await f.Vm.RefreshCommand.ExecuteAsync(null); f.Vm.Deactivate(); await f.Vm.ActivateAsync();

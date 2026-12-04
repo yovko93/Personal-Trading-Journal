@@ -108,8 +108,12 @@ public sealed class RestorePreflightService : IRestorePreflightService
             capture?.Invoke(manifest, staged, summary);
             token.ThrowIfCancellationRequested();
             if (compatibility == BackupSchemaCompatibility.RequiresStagedMigration)
-                compatibility = manifest!.DatabaseSchema.AppliedMigrations[^1] == "20261122212516_RetirePlaybook"
-                    ? BackupSchemaCompatibility.VerifiedBeforeSetupImages : BackupSchemaCompatibility.VerifiedPreRetirement;
+                compatibility = manifest!.DatabaseSchema.AppliedMigrations[^1] switch
+                {
+                    "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,
+                    "20261122212516_RetirePlaybook" => BackupSchemaCompatibility.VerifiedBeforeSetupImages,
+                    _ => BackupSchemaCompatibility.VerifiedPreRetirement
+                };
             result = new(id, phase, null, compatibility, summary);
         }
         catch (OperationCanceledException) { result = new(id, phase, BackupValidationCode.Cancelled, compatibility); }
@@ -184,7 +188,7 @@ public sealed class RestorePreflightService : IRestorePreflightService
             var migrations = SqliteDatabaseSnapshotService.ValidateSchema(database, token, allowSupportedOlderSchema: true);
             if (!manifest.DatabaseSchema.AppliedMigrations.SequenceEqual(migrations)) throw new PreflightFailure(BackupValidationCode.UnsupportedDatabaseSchema);
             bool previous = migrations[^1] == "20261114204255_SimplifyTradeWorkspace";
-            bool hasSetupImages = migrations[^1] == "20261123085402_AddSetupExamples";
+            bool hasSetupImages = migrations.Contains("20261123085402_AddSetupExamples");
             check(RestorePreflightPhase.Attachments);
             var expected = payloads.Where(p => p.Kind == BackupFileKind.Screenshot).Select(p => p.Path).ToHashSet(StringComparer.Ordinal);
             var actual = new HashSet<string>(StringComparer.Ordinal);

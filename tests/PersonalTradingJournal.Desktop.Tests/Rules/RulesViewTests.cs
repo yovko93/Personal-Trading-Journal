@@ -17,7 +17,7 @@ using PersonalTradingJournal.Desktop.Views.Rules;
 
 namespace PersonalTradingJournal.Desktop.Tests.Rules;
 
-public sealed class RulesViewTests
+public sealed partial class RulesViewTests
 {
     private sealed class TestPresentationSource(Visual visual) : PresentationSource
     {

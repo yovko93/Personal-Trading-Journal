@@ -5,34 +5,33 @@ namespace PersonalTradingJournal.Desktop.Tests.Rules;
 public sealed class RulesFeedbackTests
 {
     [Fact]
-    public async Task ReplacementExpiresTenSecondsAfterLatestActionWithoutClearingValidation()
+    public async Task OnlyExplicitSuccessExpiresFiveSecondsAfterLatestOperationAndErrorsRemain()
     {
         var clock = new FeedbackClock(); var f = new RulesFixture(clock);
-        await f.Vm.ActivateAsync(); Assert.Equal(RuleFeedbackKind.Success, f.Vm.FeedbackKind);
-        f.Vm.CreateCommand.Execute(null);
-        var oldExpiry = f.Vm.FeedbackExpiryTask;
-        Assert.Equal(RuleFeedbackKind.Information, f.Vm.FeedbackKind);
-        clock.Advance(9); Assert.True(f.Vm.HasMessage);
-        await f.Vm.SaveCommand.ExecuteAsync(null); await oldExpiry;
+        await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
+        await f.Vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(RuleFeedbackKind.Success, f.Vm.FeedbackKind);
+        clock.Advance(4); Assert.True(f.Vm.HasMessage);
+        var old = f.Vm.FeedbackExpiryTask;
+        await f.Vm.RefreshCommand.ExecuteAsync(null); await old;
+        clock.Advance(1); Assert.True(f.Vm.HasMessage);
+        clock.Advance(3); Assert.True(f.Vm.HasMessage);
+        clock.Advance(1); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Vm.CreateCommand.Execute(null); await f.Vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(RuleFeedbackKind.Error, f.Vm.FeedbackKind);
-        clock.Advance(1); Assert.True(f.Vm.HasMessage); Assert.True(f.Vm.HasErrors);
-        clock.Advance(8); Assert.True(f.Vm.HasMessage);
-        clock.Advance(1); await f.Vm.FeedbackExpiryTask;
-        Assert.False(f.Vm.HasMessage); Assert.True(f.Vm.Fields[0].IsInvalid); Assert.False(f.Vm.Fields[1].IsInvalid);
-        f.Vm.Fields[0].Text = "Correct name"; Assert.False(f.Vm.Fields[0].IsInvalid);
-        Assert.False(f.Vm.Fields[1].IsInvalid);
+        clock.Advance(20); Assert.True(f.Vm.HasMessage); Assert.True(f.Vm.HasErrors);
         f.Fill(); await f.Vm.SaveCommand.ExecuteAsync(null);
-        Assert.Equal("Rule saved.", f.Vm.Message); Assert.Equal(RuleFeedbackKind.Success, f.Vm.FeedbackKind);
+        Assert.Equal("Rule saved.", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
         await f.Vm.EditRowCommand.ExecuteAsync(Assert.Single(f.Vm.Rules));
-        Assert.StartsWith("Editing rule", f.Vm.Message);
-        f.Vm.CancelEditCommand.Execute(null); Assert.Equal("Editing cancelled.", f.Vm.Message);
-        await f.Vm.DeleteCommand.ExecuteAsync(Assert.Single(f.Vm.Rules));
-        Assert.StartsWith("Delete cancelled", f.Vm.Message);
+        f.Vm.Fields[0].Text = "Changed"; await f.Vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(RuleFeedbackKind.Success, f.Vm.FeedbackKind);
         f.Dialogs.ConfirmationResult = true;
         await f.Vm.DeleteCommand.ExecuteAsync(Assert.Single(f.Vm.Rules));
-        Assert.Equal(RuleFeedbackKind.Success, f.Vm.FeedbackKind); Assert.StartsWith("Rule deleted", f.Vm.Message);
-        f.Vm.Deactivate(); Assert.False(f.Vm.HasMessage);
-        clock.Advance(10); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        Assert.StartsWith("Rule deleted", f.Vm.Message);
+        f.Vm.Deactivate(); clock.Advance(5); await f.Vm.FeedbackExpiryTask;
+        Assert.False(f.Vm.HasMessage);
+        await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
     }
 
     [Theory]

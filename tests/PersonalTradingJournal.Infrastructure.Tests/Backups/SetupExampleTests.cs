@@ -194,10 +194,12 @@ public sealed class SetupExampleTests
         Assert.Empty(await store.ListAsync(f.Setup.Id, default));
     }
 
-    [Fact]
-    public async Task LastSchemaWithoutImagesRestoresAndUpgradesWithAnEmptyGallery()
+    [Theory]
+    [InlineData("20261122212516_RetirePlaybook")]
+    [InlineData("20261123085402_AddSetupExamples")]
+    public async Task LastSchemaWithoutImagesRestoresAndUpgradesWithAnEmptyGallery(string migration)
     {
-        await using var old = await Fixture.Create("20261122212516_RetirePlaybook");
+        await using var old = await Fixture.Create(migration);
         ImmutableArray<string> migrations;
         await using (var db = old.Context())
         {
@@ -219,12 +221,13 @@ public sealed class SetupExampleTests
         }
         await using var target = await Fixture.Create();
         var check = await new RestorePreflightService().InspectAsync(archive, target.Root);
-        Assert.Equal(BackupSchemaCompatibility.VerifiedBeforeSetupImages, check.Compatibility);
+        Assert.Equal(migration == "20261123085402_AddSetupExamples" ? BackupSchemaCompatibility.VerifiedBeforeRuleTitles : BackupSchemaCompatibility.VerifiedBeforeSetupImages, check.Compatibility);
         await target.Stop();
         Assert.Equal(JournalRestoreStatus.Restored, (await new JournalRestoreService(target.Paths).RestoreAsync(new(archive, check.Summary!.ArchiveSha256))).Status);
         await target.Restart();
         await using var upgraded = target.Context();
         await upgraded.Database.MigrateAsync();
+        Assert.Empty(await upgraded.RuleTitles.ToArrayAsync());
         Assert.Equal(old.Setup.Id, (await upgraded.TradingSetups.SingleAsync()).Id);
         Assert.Empty(await target.Get<ISetupExampleStore>().ListAsync(old.Setup.Id, default));
     }

@@ -47,18 +47,7 @@
 
                 <WrapPanel>
                     <Button x:Name="SaveRule" Content="Save rule" Command="{Binding SaveCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" Margin="0,0,8,8" AutomationProperties.Name="Save rule" />
-                    <Button Margin="0,0,8,8" Content="Cancel editing" Command="{Binding CancelEditCommand}" AutomationProperties.Name="Cancel Rule editing with unsaved-change protection" >
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-                            <Setter Property="Visibility" Value="Hidden" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    </Button>
+                    <Button x:Name="CancelRule" Margin="0,0,8,8" Content="Cancel" Command="{Binding CancelEditCommand}" Style="{StaticResource PtjCancelButtonStyle}" AutomationProperties.Name="Cancel Rule editing with unsaved-change protection" />
                 </WrapPanel>
             </StackPanel>
         </DataTemplate>
@@ -75,7 +64,7 @@
     </UserControl.Resources>
     <UserControl.InputBindings><KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" /></UserControl.InputBindings>
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="86" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Border x:Name="FeedbackBox" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,12,12"
                 Visibility="{Binding HasMessage, Converter={StaticResource VisibleIf}}">
             <Border.Style><Style TargetType="Border">
@@ -94,10 +83,14 @@
     <ScrollViewer Grid.Row="1" x:Name="RulesScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" PreviewMouseWheel="OnMouseWheel" AutomationProperties.Name="Rule management content"
                   AllowDrop="True" DragOver="OnRuleDragOver" DragLeave="OnRuleDragLeave" Drop="OnRuleDrop">
         <StackPanel Margin="0,0,12,12">
-            <TextBlock x:Name="RulesMotto" Text="Правилата са, за да се спазват!" Style="{StaticResource Heading}"
-                       FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}" TextAlignment="Center" Margin="0,4,0,20" />
+            <ItemsControl x:Name="RuleTitles" ItemsSource="{Binding Titles}">
+                <ItemsControl.ItemTemplate><DataTemplate>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}" TextAlignment="Center" Margin="0,4,0,20" />
+                </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
             <WrapPanel>
                 <Button x:Name="CreateRule" Content="Create rule" Command="{Binding CreateCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Create Trading Rule" />
+                <Button x:Name="ModifyTitle" Content="Modify title" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="0,0,8,8" AutomationProperties.Name="Modify Rules page titles" />
                 <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Refresh Rules" />
                 <!-- Keep the action slot stable while a drop is being persisted. Hidden idle
                      content is not focusable/exposed, but cannot insert a new line mid-drop. -->
@@ -117,6 +110,23 @@
                 </Button>
             </WrapPanel>
 
+            <Border x:Name="TitleEditor" Padding="12" Margin="0,8,0,12" BorderThickness="1" BorderBrush="{DynamicResource PtjBorderBrush}" Background="{DynamicResource PtjSurfaceBrush}" Visibility="{Binding IsTitleEditorOpen, Converter={StaticResource VisibleIf}}">
+                <StackPanel IsEnabled="{Binding CanEdit}">
+                    <Label Content="Title name" Target="{Binding ElementName=TitleNameField}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                    <TextBox x:Name="TitleNameField" Text="{Binding TitleName, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" TextWrapping="Wrap" Style="{StaticResource PtjTextBoxStyle}" AutomationProperties.Name="Rules title name" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Save title" Command="{Binding SaveTitleCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" />
+                        <Button Content="Cancel" Command="{Binding CloseTitlesCommand}" Style="{StaticResource PtjCancelButtonStyle}" />
+                    </WrapPanel>
+                    <ItemsControl ItemsSource="{Binding Titles}"><ItemsControl.ItemTemplate><DataTemplate>
+                        <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Edit" Command="{Binding DataContext.EditTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjEditButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Edit title {0}}" />
+                            <Button Grid.Column="2" Content="Delete" Command="{Binding DataContext.DeleteTitleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource PtjDangerButtonStyle}" AutomationProperties.Name="{Binding Name, StringFormat=Delete title {0}}" />
+                        </Grid>
+                    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
+            </Border>
             <TextBlock Text="No rules yet. Create a trading principle to get started." Style="{StaticResource Body}" Visibility="{Binding ShowEmpty, Converter={StaticResource VisibleIf}}" />
             <ContentControl x:Name="CreateEditorHost" Content="{Binding NewRuleEditor}" Style="{StaticResource EditorHostStyle}" Margin="0,8,0,12" />
             <ItemsControl x:Name="RuleRows" ItemsSource="{Binding Rules}" Margin="0,8,0,12">

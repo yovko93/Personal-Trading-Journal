@@ -236,7 +236,7 @@ internal sealed class RulesFixture
     public RulesData Data { get; } = new();
     public FakeDialogService Dialogs { get; } = new();
     public RulesViewModel Vm { get; }
-    public RulesFixture(TimeProvider? clock = null) => Vm = new(Data, Data, new(Data, TimeProvider.System), Dialogs, clock);
+    public RulesFixture(TimeProvider? clock = null, IRuleTitleStore? titles = null) => Vm = new(Data, Data, new(Data, TimeProvider.System), Dialogs, clock, titleStore: titles);
     public void Fill() { Vm.Fields[0].Text = "Synthetic rule"; Vm.Fields[1].Text = "Recorded criterion"; }
     public async Task Open(Guid id) { await Vm.ActivateAsync(); Vm.TrySelect(Vm.Rules.Single(r => r.Id == id)); await Vm.LoadTask; }
 }

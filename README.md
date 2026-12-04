@@ -43,11 +43,13 @@ Accounts show cumulative payouts in the Account currency and deduct them from Cu
 | --- | --- |
 | Desktop application | Windows WPF application targeting .NET 10; build and run from source. |
 | Core workflows | Trade capture, CSV import, analytics, journaling, planning, reviews, and Notebook are implemented. |
-| Verification | Import Account/source selection: Release built with zero warnings/errors; **124 focused checks passed**, and the complete local gate finished with **5,559 passed, 0 failed and 1 existing Rules quarantine skip** in **13m 58.36s**. See [the reproduction, final results and live-check limits](docs/import-account-picker.md#source-selection--4-december-2026). |
+| Verification | Rules titles, feedback and Cancel: Release build passed with zero warnings/errors; focused checks passed after corrections and compiled Light/Dark renders were inspected. The final complete local gate reported **5,556 passed, 9 failed and 1 unchanged Rules quarantine skip**, exit **1**, in **22m 23.14s**. Release acceptance remains blocked. See [exact results, failures and live-check limits](docs/trading-rules.md#saved-page-titles-and-feedback--4-december-2026). |
 | Known gaps | The separate **Performance** navigation page remains a placeholder. Use **Dashboard** and **Breakdown** for implemented analytics. |
 | Deployment scope | Local Windows desktop application; web, multi-user, and cloud synchronization are not implemented. |
 
 The CI badge tracks `main`; it does not certify every development change. The [Notebook input diagnosis](docs/ci117-notebook-retained-onset.md#interactive-follow-up-and-bounded-input-correction) records the controlled reproduction, bounded native-movement correction and passing verification. The original hosted first-hit trigger remains unknown. See also the [Calendar lifecycle correction](docs/ci115-calendar-and-notebook.md). Detailed historical evidence is retained in the [development history](docs/development-history.md), [menu-readiness guide](docs/ci-menu-readiness.md) and [Daily Review diagnosis](docs/ci-daily-review-acceptance.md).
+
+Rules supports independent, saved page titles through **Modify title**. Titles retain their order and are included in complete backups and logical export. Success feedback appears for five seconds after explicit successful actions; new Rule forms provide a visible guarded Cancel. See [Rules titles and feedback](docs/trading-rules.md#saved-page-titles-and-feedback--4-december-2026).
 
 ## Features
 
