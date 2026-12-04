@@ -1223,11 +1223,15 @@ public sealed partial class MainWindowViewModelTests
         PersonalTradingJournal.Desktop.ViewModels.DailyReview.DailyReviewViewModel? dailyReview = null) =>
         CreateFixture(tradingPlan: plan, rules: rules, dailyReview: dailyReview).Main;
 
+    internal static MainWindowViewModel CreateImportShell(ImportViewModel import, AccountsViewModel accounts) =>
+        CreateFixture(importViewModel: import, accountsViewModel: accounts).Main;
+
     private static ViewModelFixture CreateFixture(
         AppTheme preferredTheme = AppTheme.System,
         AppTheme? effectiveTheme = null,
         TopstepImportChangeTracker? topstepChanges = null,
         ImportViewModel? importViewModel = null,
+        AccountsViewModel? accountsViewModel = null,
         ITradingCalendarDayReader? calendarDayReader = null,
         ITradingCalendarReader? calendarReader = null,
         FakeTradeDeletionStore? tradeDeletionStore = null,
@@ -1302,7 +1306,7 @@ public sealed partial class MainWindowViewModelTests
             themeService,
             settingsStore,
             NullLogger<SettingsViewModel>.Instance, dataBackups: dataBackups);
-        var accounts = new AccountsViewModel(
+        var accounts = accountsViewModel ?? new AccountsViewModel(
             accountReader,
             new CreateTradingAccountUseCase(accountStore, timeProvider),
             new TradingAccountLifecycleUseCase(accountStore, timeProvider),

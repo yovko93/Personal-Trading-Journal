@@ -25,7 +25,7 @@ public sealed partial class ImportViewModel
     public ImportCostSourceRow CashHistorySource => DescribeCostSource("Cash History", _cashFileName, _cashFileError, _costCash is not null);
     public string? VerifiedCostSummary { get => _verifiedCostSummary; private set => SetProperty(ref _verifiedCostSummary, value); }
 
-    private bool CanSelectCosts() => _costCsvParser is not null && !IsBusy && !IsTopstep &&
+    private bool CanSelectCosts() => !_disposed && _costCsvParser is not null && !IsBusy && !IsTopstep &&
         _parseResult is not null && Volatile.Read(ref _isImportSubmissionInProgress) == 0;
 
     private async Task SelectCostsAsync(bool fills, CancellationToken token)

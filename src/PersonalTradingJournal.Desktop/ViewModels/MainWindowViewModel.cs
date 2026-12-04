@@ -312,6 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         { period.Deactivate(); period.OpenTradeAsync = null; period.OpenJournalAsync = null; period.OpenSettings = null; period.OpenPreparationAsync = null; }
         _disposed = true;
         _themeService.ThemeChanged -= OnThemeChanged;
+        _importViewModel.Dispose();
         _importViewModel.ImportCommitted -= OnImportCommitted;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
@@ -567,6 +568,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool returningToBreakdown = destination == NavigationDestination.Breakdown && CurrentDestination == NavigationDestination.Trades && _tradesViewModel.HasBreakdownScope;
         if (breakdownScope is not null && !_tradesViewModel.SetBreakdownScope(breakdownScope)) return;
         if (commitGuard?.Invoke() == false) return;
+        if (CurrentDestination == NavigationDestination.Import) _importViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Trades) _tradesViewModel.DeactivateBrowse();
         if (CurrentDestination == NavigationDestination.Dashboard) _dashboardViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Breakdown) _breakdownViewModel?.Deactivate();
@@ -639,8 +641,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (destination == NavigationDestination.Import)
         {
-            _importViewModel.ResetTransientState();
-            _ = _importViewModel.EnsureLoadedAsync();
+            _ = _importViewModel.ActivateAsync();
         }
 
         if (destination == NavigationDestination.Mistakes)

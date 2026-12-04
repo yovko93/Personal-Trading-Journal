@@ -183,6 +183,16 @@ public sealed class TradovateBoundPreviewTests
                                 Complete(vm.SelectCsvCommand.ExecuteAsync(null));
                                 var matchingAccount = vm.Accounts.Single(a => a.Id == account.Id);
                                 vm.SelectedAccount = matchingAccount;
+                                var accountPicker = Assert.Single(Descendants(view).OfType<ComboBox>(), combo =>
+                                    combo.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path?.Path == "Accounts");
+                                var createdAccount = new TradingAccount("Created while Import was loaded", TradingAccountType.Personal,
+                                    "Tradovate", "SYN-NEW", "USD", 0m, now);
+                                Complete(provider.GetRequiredService<ITradingAccountStore>().AddAsync(createdAccount));
+                                Complete(vm.RefreshAccountsAsync());
+                                view.UpdateLayout();
+                                Assert.Same(matchingAccount, vm.SelectedAccount);
+                                Assert.Same(matchingAccount, accountPicker.SelectedItem);
+                                Assert.Contains(accountPicker.Items.Cast<ImportAccountOption>(), option => option.Id == createdAccount.Id);
                                 Complete(vm.BuildPreviewCommand.ExecuteAsync(null));
                                 view.UpdateLayout();
                                 Assert.Null(vm.WorkflowErrorMessage);

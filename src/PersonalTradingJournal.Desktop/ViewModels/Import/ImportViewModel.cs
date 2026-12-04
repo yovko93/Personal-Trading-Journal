@@ -12,7 +12,7 @@ using PersonalTradingJournal.Desktop.Formatting;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Import;
 
-public sealed partial class ImportViewModel : ObservableObject
+public sealed partial class ImportViewModel : ObservableObject, IDisposable
 {
     private readonly ITradingAccountReader _accountReader;
     private readonly ITradovateCsvParser _csvParser;
@@ -100,6 +100,7 @@ public sealed partial class ImportViewModel : ObservableObject
         ConfirmImportCommand = new AsyncRelayCommand(ConfirmImportAsync, CanConfirmImport);
         CancelOperationCommand = new RelayCommand(() =>
         {
+            CancelAccountLoad();
             SelectCsvCommand.Cancel();
             SelectFillsCommand.Cancel();
             SelectCashHistoryCommand.Cancel();
@@ -305,50 +306,7 @@ public sealed partial class ImportViewModel : ObservableObject
 
     public IAsyncRelayCommand ConfirmImportCommand { get; }
 
-    public async Task EnsureLoadedAsync()
-    {
-        if (_accountsLoaded || _isLoadingAccounts)
-        {
-            return;
-        }
-
-        _isLoadingAccounts = true;
-        OnPropertyChanged(nameof(IsBusy));
-        try
-        {
-            IReadOnlyList<AccountListItem> accounts = await _accountReader.GetAllAsync();
-            Accounts = accounts
-                .OrderByDescending(account => account.IsActive)
-                .ThenBy(account => account.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(account => account.Id)
-                .Select(account => new ImportAccountOption(
-                    account.Id,
-                    account.Name,
-                    account.AccountType,
-                    account.ProviderName,
-                    account.ExternalAccountId,
-                    account.Currency,
-                    account.IsActive))
-                .ToArray();
-            AccountErrorMessage = null;
-            _accountsLoaded = true;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            AccountErrorMessage = "Trading accounts could not be loaded. Try opening Import again.";
-        }
-        finally
-        {
-            _isLoadingAccounts = false;
-            OnPropertyChanged(nameof(IsBusy));
-        }
-    }
-
-    public void ResetTransientState()
+    public void ResetTransientState(bool preserveSelectedAccount = false)
     {
         SelectCsvCommand.Cancel();
         SelectFillsCommand.Cancel();
@@ -357,15 +315,15 @@ public sealed partial class ImportViewModel : ObservableObject
         ConfirmImportCommand.Cancel();
         _workflowVersion++;
         _previewVersion++;
-        SelectedAccount = null;
+        if (!preserveSelectedAccount) SelectedAccount = null;
         ClearAnalysis();
         Phase = ImportWorkflowPhase.Idle;
     }
 
-    private bool CanSelectCsv() => SelectedSource is not null && !IsBusy && Volatile.Read(ref _isImportSubmissionInProgress) == 0;
+    private bool CanSelectCsv() => !_disposed && SelectedSource is not null && !IsBusy && Volatile.Read(ref _isImportSubmissionInProgress) == 0;
 
     private bool CanBuildPreview() =>
-        !IsBusy &&
+        !_disposed && AccountErrorMessage is null && !IsBusy &&
         Volatile.Read(ref _isImportSubmissionInProgress) == 0 &&
         SelectedAccount is not null &&
         (IsTopstep ? _topstepParse?.IsCompleteInputValid == true && _topstepOpenRead is not null :
@@ -374,7 +332,7 @@ public sealed partial class ImportViewModel : ObservableObject
          _parseResult.IsCompleteInputValid && _costFills is not null && _costCash is not null));
 
     private bool CanConfirmImport() =>
-        !IsBusy &&
+        !_disposed && AccountErrorMessage is null && !IsBusy &&
         Volatile.Read(ref _isImportSubmissionInProgress) == 0 &&
         Phase == ImportWorkflowPhase.PreviewReady &&
         (IsTopstep ? !_topstepReviewStale && _topstepPreview?.IsEligibleForReview == true :

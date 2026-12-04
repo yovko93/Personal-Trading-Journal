@@ -2,6 +2,10 @@
 
 ## Verified costs and Net P/L
 
+### Account selection
+
+Returning from Accounts to Import refreshes the Account picker in the same process. It preserves a valid explicit selection, never selects a newly created Account automatically, and keeps inactive Accounts labeled and selectable. Refresh invalidates any existing preview; select the destination and rebuild before confirmation. See the [shared Import Account-picker guide](import-account-picker.md) for cancellation, removal and verification behavior.
+
 ### Source panel
 
 Fills and Cash History each have a **Select** or **Replace** action, a wrapping filename, and a text status. A parsed file stays **Pending** until the other export and Account are available and **Build Preview** reconciles all three exports for that Account. A green check and **Verified** appear together on both supporting rows after a successful preview.

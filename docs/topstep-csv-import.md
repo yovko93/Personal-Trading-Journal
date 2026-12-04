@@ -1,5 +1,9 @@
 # TopstepX CSV Preview, Transactional Import and Source Provenance
 
+## Account selection
+
+The shared Import picker refreshes when the workspace is activated. An Account created in Accounts is available on return without restarting. Valid explicit selections are preserved, inactive Accounts remain labeled/selectable, and stale previews are invalidated. See [Account-picker lifecycle and verification](import-account-picker.md).
+
 ## Current M11.7 product rule
 
 For the supported **TopstepX Trades export, one CSV row represents one journal Trade**. The supplied 25 rows are 25 Trades. There is no grouping/source-completeness acknowledgment gate. Technical reconstruction warnings remain available in the underlying provenance but are omitted from the public preview and Desktop diagnostics. They do not establish a different Trade count or require user decisions. Actual invalid-source, account, Instrument and economics errors still block.
