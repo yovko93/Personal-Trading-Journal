@@ -4,7 +4,7 @@
 
 ### Account selection
 
-Returning from Accounts to Import refreshes the Account picker in the same process. It preserves a valid explicit selection, never selects a newly created Account automatically, and keeps inactive Accounts labeled and selectable. Refresh invalidates any existing preview; select the destination and rebuild before confirmation. See the [shared Import Account-picker guide](import-account-picker.md) for cancellation, removal and verification behavior.
+Returning from Accounts to Import refreshes the Account picker in the same process. It preserves a compatible explicit selection across source and CSV selection, never selects a newly created Account automatically, and keeps inactive Accounts labeled and selectable. Refresh invalidates any existing preview; select the destination and rebuild before confirmation. See the [shared Import Account-picker guide](import-account-picker.md) for cancellation, removal and verification behavior.
 
 ### Source panel
 

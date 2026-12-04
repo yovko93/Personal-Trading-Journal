@@ -121,7 +121,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         set
         {
             if (!SetProperty(ref _selectedSource, value)) return;
-            ResetTransientState();
+            ResetTransientState(preserveSelectedAccount: true);
+            ReconcileSelectedAccount();
             SelectCsvCommand.NotifyCanExecuteChanged();
         }
     }
@@ -137,6 +138,12 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         get => _selectedAccount;
         set
         {
+            if (value is not null && IncompatibilityReason(value) is { } reason)
+            {
+                value = null;
+                AccountErrorMessage = reason;
+            }
+            else if (value is not null) AccountErrorMessage = null;
             if (!SetProperty(ref _selectedAccount, value))
             {
                 return;
@@ -366,7 +373,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _previewVersion++;
         ConfirmImportCommand.Cancel();
         ClearAnalysis();
-        SelectedAccount = null;
+        ReconcileSelectedAccount();
         SelectedFileName = selection.FileName;
         Phase = ImportWorkflowPhase.AnalyzingFile;
         try

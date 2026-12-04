@@ -68,8 +68,7 @@ public sealed class TradovateTimestampWorkflowTests
             picker.Csv = ResolvedCsv;
             await vm.SelectCsvCommand.ExecuteAsync(null);
             Assert.Equal(ImportWorkflowPhase.FileAnalyzed, vm.Phase);
-            Assert.Null(vm.SelectedAccount);
-            vm.SelectedAccount = vm.Accounts[0];
+            Assert.Equal(vm.Accounts[0].Id, vm.SelectedAccount?.Id);
             Assert.True(vm.BuildPreviewCommand.CanExecute(null));
             Assert.False(vm.HasPreview);
             Assert.DoesNotContain(vm.Diagnostics, item => item.Code == TradovateReconstructionDiagnosticCodes.TimestampOrderAmbiguous);

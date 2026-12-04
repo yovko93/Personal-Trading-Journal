@@ -60,7 +60,10 @@ public sealed partial class ImportViewModel
             // ItemsSource replacement can synchronously clear WPF SelectedItem. Restore only
             // the explicitly chosen ID, and only if it is in the refreshed list (inactive is valid).
             Accounts = options;
-            SelectedAccount = selected is null ? null : options.SingleOrDefault(a => a.Id == selected.Id);
+            var retained = selected is null ? null : options.SingleOrDefault(a => a.Id == selected.Id);
+            SelectedAccount = retained;
+            if (selected is not null && retained is null)
+                AccountErrorMessage = "Account selection cleared: the selected Account no longer exists. Select an available Account.";
             _accountsLoaded = true;
         }
         catch (OperationCanceledException) when (cancellation.Token.IsCancellationRequested) { }
@@ -80,6 +83,30 @@ public sealed partial class ImportViewModel
                 NotifyAccountLoading();
             }
         }
+    }
+
+    private string? IncompatibilityReason(ImportAccountOption account) =>
+        SelectedSource?.Format == PersonalTradingJournal.Application.Imports.ImportCsvFormat.Topstep &&
+        (!string.Equals(account.ProviderName?.Trim(), "Topstep", StringComparison.OrdinalIgnoreCase) ||
+         !string.Equals(account.Currency, "USD", StringComparison.OrdinalIgnoreCase))
+            ? "Account selection cleared: TopstepX requires a USD Account whose provider is Topstep. Select a compatible Account."
+            : null;
+
+    private void ReconcileSelectedAccount()
+    {
+        if (SelectedAccount is not { } selected) return;
+        var current = Accounts.SingleOrDefault(a => a.Id == selected.Id);
+        if (current is null)
+        {
+            SelectedAccount = null;
+            AccountErrorMessage = "Account selection cleared: the selected Account no longer exists. Select an available Account.";
+        }
+        else if (IncompatibilityReason(current) is { } reason)
+        {
+            SelectedAccount = null;
+            AccountErrorMessage = reason;
+        }
+        else SelectedAccount = current;
     }
 
     private void CancelAccountLoad()

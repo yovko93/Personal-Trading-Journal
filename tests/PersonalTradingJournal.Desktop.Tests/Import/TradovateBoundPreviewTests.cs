@@ -179,10 +179,11 @@ public sealed class TradovateBoundPreviewTests
                             {
                                 window.Show();
                                 Complete(vm.EnsureLoadedAsync());
-                                vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
-                                Complete(vm.SelectCsvCommand.ExecuteAsync(null));
                                 var matchingAccount = vm.Accounts.Single(a => a.Id == account.Id);
                                 vm.SelectedAccount = matchingAccount;
+                                vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+                                Complete(vm.SelectCsvCommand.ExecuteAsync(null));
+                                Assert.Same(matchingAccount, vm.SelectedAccount);
                                 var accountPicker = Assert.Single(Descendants(view).OfType<ComboBox>(), combo =>
                                     combo.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path?.Path == "Accounts");
                                 var createdAccount = new TradingAccount("Created while Import was loaded", TradingAccountType.Personal,

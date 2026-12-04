@@ -182,9 +182,88 @@ public sealed class ImportAccountRefreshTests
         await load;
         Assert.Null(vm.SelectedAccount); Assert.Empty(vm.Accounts);
         Assert.False(vm.HasPreview); Assert.False(vm.BuildPreviewCommand.CanExecute(null));
-        Assert.Equal(failure, vm.AccountErrorMessage is not null);
+        Assert.NotNull(vm.AccountErrorMessage);
+        if (!failure) Assert.Contains("no longer exists", vm.AccountErrorMessage);
         var retry = reader.Enqueue(); load = vm.RefreshAccountsAsync(); retry.Complete([account]); await load;
         Assert.Null(vm.SelectedAccount); Assert.Null(vm.AccountErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Tradovate", true)]
+    [InlineData("Tradovate", false)]
+    [InlineData("TopstepX", true)]
+    [InlineData("TopstepX", false)]
+    public async Task EitherInputOrderRetainsCompatibleAccountThroughSourceReselectionAndReload(string source, bool accountFirst)
+    {
+        var reader = new ControlledReader(); var call = reader.Enqueue();
+        using var vm = CreateImport(reader); Task load = vm.EnsureLoadedAsync();
+        var account = Account("Compatible") with { ProviderName = source == "TopstepX" ? " topstep " : "Tradovate" };
+        call.Complete([account]); await load;
+        if (accountFirst) vm.SelectedAccount = Assert.Single(vm.Accounts);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == source);
+        if (!accountFirst) vm.SelectedAccount = Assert.Single(vm.Accounts);
+        Assert.Equal(account.Id, vm.SelectedAccount?.Id);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == source);
+        Assert.Equal(account.Id, vm.SelectedAccount?.Id);
+        var refresh = reader.Enqueue(); load = vm.RefreshAccountsAsync();
+        refresh.Complete([account with { Name = "Updated label" }]); await load;
+        Assert.Equal(account.Id, vm.SelectedAccount?.Id);
+    }
+
+    [Theory]
+    [InlineData("Tradovate", "USD")]
+    [InlineData("Topstep", "EUR")]
+    public async Task IncompatibleAccountClearsWithReasonAndCannotBeSelectedAgain(string provider, string currency)
+    {
+        var reader = new ControlledReader(); var call = reader.Enqueue();
+        using var vm = CreateImport(reader); Task load = vm.EnsureLoadedAsync();
+        call.Complete([Account("Wrong") with { ProviderName = provider, Currency = currency }]); await load;
+        var option = Assert.Single(vm.Accounts); vm.SelectedAccount = option;
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "TopstepX");
+        Assert.Null(vm.SelectedAccount); Assert.Contains("TopstepX requires", vm.AccountErrorMessage);
+        vm.SelectedAccount = option;
+        Assert.Null(vm.SelectedAccount); Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RapidSourceChangesUseCurrentCompatibilityAndNeverResurrectClearedSelection()
+    {
+        var reader = new ControlledReader(); var call = reader.Enqueue();
+        using var vm = CreateImport(reader); Task load = vm.EnsureLoadedAsync();
+        var account = Account("Tradovate"); call.Complete([account]); await load;
+        vm.SelectedAccount = Assert.Single(vm.Accounts);
+        var old = reader.Enqueue(); Task first = vm.RefreshAccountsAsync();
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "TopstepX");
+        Assert.Null(vm.SelectedAccount);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        var current = reader.Enqueue(); Task second = vm.RefreshAccountsAsync();
+        current.Complete([account]); await second;
+        vm.SelectedAccount = Assert.Single(vm.Accounts);
+        old.Complete([account with { ProviderName = "Topstep", Currency = "EUR" }]); await first;
+        Assert.Equal("Tradovate", vm.SelectedAccount!.ProviderName);
+        var changed = reader.Enqueue(); load = vm.RefreshAccountsAsync();
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "TopstepX");
+        changed.Complete([account with { ProviderName = "Topstep", Currency = "USD" }]); await load;
+        Assert.Null(vm.SelectedAccount); // A later compatible list must not infer the user's selection.
+    }
+
+    [Fact]
+    public async Task AccountBeforeSourceBuildsPreviewWithoutReselectionAndSourceSwitchClearsFilesAndConfirmation()
+    {
+        var reader = new ControlledReader(); var call = reader.Enqueue();
+        using var vm = CreateImport(reader); Task load = vm.EnsureLoadedAsync();
+        var account = Account("Synthetic"); reader.Detail = Details(account);
+        call.Complete([account]); await load;
+        vm.SelectedAccount = Assert.Single(vm.Accounts);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        Assert.Equal(account.Id, vm.SelectedAccount?.Id);
+        await vm.BuildPreviewCommand.ExecuteAsync(null); Assert.True(vm.HasPreview);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "TopstepX");
+        Assert.Null(vm.SelectedAccount); Assert.NotNull(vm.AccountErrorMessage);
+        Assert.Null(vm.SelectedFileName); Assert.False(vm.HasAnalysis); Assert.False(vm.HasPreview);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
     }
 
     private static AccountListItem Account(string name) => new(Guid.NewGuid(), name,

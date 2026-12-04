@@ -24,6 +24,24 @@ namespace PersonalTradingJournal.Desktop.Tests.Import;
 public sealed class TopstepDesktopRoutingTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TopstepAccountSurvivesBothInputOrdersAndBuildsPreviewWithoutReselection(bool accountFirst)
+    {
+        await using var f = await Fixture.Create();
+        var selected = f.Vm.Accounts.Single(a => a.ProviderName == "Topstep");
+        if (accountFirst) f.Vm.SelectedAccount = selected;
+        f.Vm.SelectedSource = f.Vm.Sources.Single(s => s.Name == "TopstepX");
+        if (!accountFirst) f.Vm.SelectedAccount = selected;
+        await f.Vm.SelectCsvCommand.ExecuteAsync(null);
+        Assert.Equal(selected.Id, f.Vm.SelectedAccount?.Id);
+        await f.Vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.Equal(ImportWorkflowPhase.PreviewReady, f.Vm.Phase);
+        Assert.True(f.Vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(0);
+    }
+
+    [Theory]
     [InlineData("TopstepX", true)]
     [InlineData("Tradovate", true)]
     [InlineData("TopstepX", false)]
@@ -125,7 +143,8 @@ public sealed class TopstepDesktopRoutingTests
         if (state != "preview") await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
         f.Vm.SelectedSource = f.Vm.Sources.Single(s => s.Name == "Tradovate");
         Assert.Equal(ImportWorkflowPhase.Idle, f.Vm.Phase);
-        Assert.Null(f.Vm.SelectedAccount);
+        if (state == "completed") Assert.Null(f.Vm.SelectedAccount);
+        else Assert.Equal("Topstep", f.Vm.SelectedAccount?.ProviderName);
         Assert.Null(f.Vm.SelectedFileName);
         Assert.Null(f.Vm.AnalysisSummary);
         Assert.False(f.Vm.HasPreview);
@@ -162,9 +181,10 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Empty(vm.Diagnostics);
         Assert.False(vm.HasDiagnostics);
         await vm.BuildPreviewCommand.ExecuteAsync(null);
-        Assert.Equal(ImportWorkflowPhase.Blocked, vm.Phase);
-        Assert.Contains(vm.Diagnostics, d => d.Code == TopstepReferenceDiagnosticCodes.AccountProviderMismatch);
-        Assert.True(vm.HasDiagnostics);
+        Assert.Null(vm.SelectedAccount);
+        Assert.Contains("TopstepX requires", vm.AccountErrorMessage);
+        Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+        Assert.False(vm.HasDiagnostics);
 
         vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
         Assert.Empty(vm.Diagnostics);
@@ -245,7 +265,7 @@ public sealed class TopstepDesktopRoutingTests
         f.Picker.Csv = TradovateCsv;
         await vm.SelectCsvCommand.ExecuteAsync(null);
         Assert.Equal(ImportCsvFormat.Tradovate, vm.SourceFormat);
-        Assert.Null(vm.SelectedAccount);
+        Assert.Null(vm.SelectedAccount); // Completed imports deliberately clear selection.
         Assert.Null(vm.ImportResultStatus);
 
         Assert.Null(vm.TopstepPreview);
@@ -310,7 +330,13 @@ public sealed class TopstepDesktopRoutingTests
         }
         if (kind == "provider") { Assert.Null(f.Vm.TopstepPreview); Assert.Empty(f.Vm.Diagnostics); }
         await f.Vm.BuildPreviewCommand.ExecuteAsync(null);
-        Assert.Equal(TopstepPreviewState.Blocked, f.Vm.TopstepPreview!.State);
+        if (kind == "provider")
+        {
+            Assert.Null(f.Vm.SelectedAccount);
+            Assert.Contains("TopstepX requires", f.Vm.AccountErrorMessage);
+            Assert.False(f.Vm.BuildPreviewCommand.CanExecute(null));
+        }
+        else Assert.Equal(TopstepPreviewState.Blocked, f.Vm.TopstepPreview!.State);
 
         Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
         await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
@@ -329,7 +355,7 @@ public sealed class TopstepDesktopRoutingTests
         Assert.StartsWith("CSV_FORMAT_UNSUPPORTED:", f.Vm.WorkflowErrorMessage);
         Assert.Empty(f.Vm.Diagnostics);
 
-        Assert.Null(f.Vm.SelectedAccount);
+        Assert.Equal("Topstep", f.Vm.SelectedAccount?.ProviderName);
         Assert.False(f.Vm.BuildPreviewCommand.CanExecute(null));
         f.Picker.Csv = Csv;
         await f.Preview();
