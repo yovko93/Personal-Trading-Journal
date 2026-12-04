@@ -64,8 +64,8 @@
     </UserControl.Resources>
     <UserControl.InputBindings><KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" /></UserControl.InputBindings>
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="86" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Border x:Name="FeedbackBox" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,12,12"
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Border x:Name="FeedbackBox" MinHeight="74" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,12,12"
                 Visibility="{Binding HasMessage, Converter={StaticResource VisibleIf}}">
             <Border.Style><Style TargetType="Border">
                 <Setter Property="Background" Value="{DynamicResource PtjInformationSurfaceBrush}" />

@@ -75,6 +75,8 @@ public sealed partial class RulesViewModel : ObservableObject
     private readonly TimeProvider _clock;
     private CancellationTokenSource? _feedbackLifetime;
     private RuleFeedbackKind _feedbackKind;
+    private bool _feedbackIsInstruction;
+    private bool _feedbackActive = true;
     internal Task FeedbackExpiryTask { get; private set; } = Task.CompletedTask;
     private string _message = "";
     private string[] _baseline = [];
@@ -127,20 +129,24 @@ public sealed partial class RulesViewModel : ObservableObject
     public string Message { get => _message; private set => Feedback(value); }
     public RuleFeedbackKind FeedbackKind => _feedbackKind;
     public string FeedbackHeading => FeedbackKind switch { RuleFeedbackKind.Success => "Success", RuleFeedbackKind.Error => "Error", _ => "Information" };
-    private void Feedback(string message, RuleFeedbackKind kind = RuleFeedbackKind.Information)
+    private void Feedback(string message, RuleFeedbackKind kind = RuleFeedbackKind.Information, bool expires = true)
     {
         _feedbackLifetime?.Cancel();
         _feedbackLifetime = null;
+        if (!_feedbackActive) { message = ""; kind = RuleFeedbackKind.Information; expires = false; }
         _feedbackKind = kind;
+        _feedbackIsInstruction = !expires;
         SetProperty(ref _message, message, nameof(Message));
         OnPropertyChanged(nameof(HasMessage)); OnPropertyChanged(nameof(FeedbackKind)); OnPropertyChanged(nameof(FeedbackHeading));
-        if (message.Length > 0 && kind == RuleFeedbackKind.Success)
+        if (message.Length > 0 && expires && kind != RuleFeedbackKind.Error)
         {
             var lifetime = new CancellationTokenSource();
             _feedbackLifetime = lifetime;
             FeedbackExpiryTask = ExpireFeedbackAsync(lifetime);
         }
     }
+    private void Instruction(string message) => Feedback(message, expires: false);
+    private void ClearInstruction() { if (_feedbackIsInstruction) Message = ""; }
     private async Task ExpireFeedbackAsync(CancellationTokenSource lifetime)
     {
         try
@@ -166,7 +172,7 @@ public sealed partial class RulesViewModel : ObservableObject
     public IAsyncRelayCommand RefreshCommand { get; }
     public IRelayCommand CancelOperationCommand { get; }
 
-    public Task ActivateAsync() => LoadTask = LoadAsync(true);
+    public Task ActivateAsync() { _feedbackActive = true; return LoadTask = LoadAsync(true); }
     public bool TryLeave()
     {
         if (IsWriting) { Message = "Wait for the Rule operation to finish, or cancel it before leaving."; return false; }
@@ -174,7 +180,7 @@ public sealed partial class RulesViewModel : ObservableObject
         Message = "Action cancelled. Your unsaved fields are retained.";
         return false;
     }
-    public void Deactivate() { CloseTitles(); Message = ""; ++_generation; _read?.Cancel(); _read = null; IsLoading = false; IsEditing = false; }
+    public void Deactivate() { _feedbackActive = false; CloseTitles(); Message = ""; ++_generation; _read?.Cancel(); _read = null; IsLoading = false; IsEditing = false; }
     public bool TrySelect(RuleRow? row)
     {
         if (row?.Id == _selected?.Id) return true;
@@ -191,7 +197,7 @@ public sealed partial class RulesViewModel : ObservableObject
     private async Task LoadAsync(bool catalog, bool reportSuccess = false)
     {
         _read?.Cancel(); using var cancel = new CancellationTokenSource(); _read = cancel;
-        long generation = ++_generation; _loaded = false; IsLoading = true; Message = "Loading Rules…";
+        long generation = ++_generation; _loaded = false; IsLoading = true; Instruction("Loading Rules…");
         try
         {
             var page = catalog ? await CatalogAsync(cancel.Token) : null;
@@ -216,14 +222,14 @@ public sealed partial class RulesViewModel : ObservableObject
         if (!TryLeave()) return;
         CloseTitles();
         _selected = null; _editId = Guid.NewGuid(); _expected = 0; _unverified = false; _pendingRuleId = null;
-        Populate(null); Message = "Enter a Rule, optionally add a Criterion, then Save.";
+        Populate(null); Instruction("Enter a Rule, optionally add a Criterion, then Save.");
     }
     private void Edit()
     {
         if (!TryLeave()) return;
         CloseTitles();
         _editId = _selected!.Id; _expected = _selected.Details.Revision.Revision; _unverified = false;
-        Populate(_selected.Details.Revision.Definition); Message = "Editing rule. Changes are not saved until you choose Save.";
+        Populate(_selected.Details.Revision.Definition); Instruction("Editing rule. Changes are not saved until you choose Save.");
     }
     private void Populate(TradingRuleDefinition? definition)
     {
@@ -250,7 +256,7 @@ public sealed partial class RulesViewModel : ObservableObject
     }
     private async Task WriteAsync(WriteTradingRuleCommand command, CancellationToken token)
     {
-        IsWriting = true; Message = command.Action == TradingRuleAuthoringAction.Delete ? "Deleting rule…" : "Saving rule…"; bool committed = false;
+        IsWriting = true; Instruction(command.Action == TradingRuleAuthoringAction.Delete ? "Deleting rule…" : "Saving rule…"); bool committed = false;
         try
         {
             var result = await _writer.ExecuteAsync(command, token);
@@ -273,7 +279,7 @@ public sealed partial class RulesViewModel : ObservableObject
             Feedback(command.Action == TradingRuleAuthoringAction.Delete ? "Rule deleted. Existing assessments are retained." : "Rule saved.", RuleFeedbackKind.Success);
             if (!latest.IsActive) _selected = null;
         }
-        catch (OperationCanceledException) { Message = committed ? "Save committed but verification was cancelled. Your fields are retained. Refresh before saving again." : "Save cancelled. Your fields are retained; no success was reported."; }
+        catch (OperationCanceledException) { Feedback(committed ? "Save committed but verification was cancelled. Your fields are retained. Refresh before saving again." : "Save cancelled. Your fields are retained; no success was reported.", committed ? RuleFeedbackKind.Error : RuleFeedbackKind.Information); }
         catch (Exception) { Feedback(committed ? "Save committed but readback failed. Your fields are retained. Refresh to verify before saving again." : "Rule could not be saved. Your fields are retained. Try again or Refresh.", RuleFeedbackKind.Error); }
         finally { IsWriting = false; }
     }
@@ -370,7 +376,7 @@ public sealed partial class RulesViewModel : ObservableObject
             };
             if (saved) kind = RuleFeedbackKind.Success;
         }
-        catch (OperationCanceledException) { message = "Move cancelled. The persisted order has been reloaded."; }
+        catch (OperationCanceledException) { message = "Move cancelled. The persisted order has been reloaded."; kind = RuleFeedbackKind.Information; }
         catch (Exception) { message = "Rule could not be moved. The persisted order has been reloaded; Refresh before trying again."; }
         try
         {

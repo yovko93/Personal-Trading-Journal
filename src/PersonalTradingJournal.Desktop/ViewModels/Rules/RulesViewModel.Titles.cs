@@ -29,18 +29,21 @@ public sealed partial class RulesViewModel
         {
             if (!TryLeave()) return;
             IsEditing = false; _editingTitle = null; TitleName = ""; IsTitleEditorOpen = true;
+            Instruction("Enter a title name, then Save title.");
         }, () => !IsBusy && _titleStore is not null);
         EditTitleCommand = new RelayCommand<RuleTitle>(title =>
         {
             if (title is null || !TryLeave()) return;
             _editingTitle = title; TitleName = title.Name;
+            Instruction("Editing title. Changes are not saved until you choose Save title.");
         }, title => !IsBusy && title is not null);
         SaveTitleCommand = new AsyncRelayCommand(token => WriteTitleAsync(false, _editingTitle, token), () => !IsBusy && IsTitleEditorOpen);
         DeleteTitleCommand = new AsyncRelayCommand<RuleTitle>((title, token) => WriteTitleAsync(true, title, token), title => !IsBusy && title is not null);
-        CloseTitlesCommand = new RelayCommand(() => { if (TryLeave()) CloseTitles(); }, () => !IsBusy);
+        CloseTitlesCommand = new RelayCommand(() => { if (TryLeave()) { CloseTitles(); Message = "Title editing cancelled."; } }, () => !IsBusy);
     }
     private void CloseTitles()
     {
+        ClearInstruction();
         IsTitleEditorOpen = false; _editingTitle = null; TitleName = "";
         OnPropertyChanged(nameof(HasUnsavedChanges));
     }
@@ -54,7 +57,12 @@ public sealed partial class RulesViewModel
         if (_titleStore is null) return;
         if (!delete && (string.IsNullOrWhiteSpace(TitleName) || TitleName.Length > 500))
         { Feedback("Enter a title of 1–500 characters.", RuleFeedbackKind.Error); return; }
-        if (delete && (title is null || !TryLeave() || !_dialogs.Confirm(new("Delete title?", "Delete this page title? Rules and assessments will remain unchanged.", "Delete title", isDestructive: true)))) return;
+        if (delete)
+        {
+            if (title is null || !TryLeave()) return;
+            if (!_dialogs.Confirm(new("Delete title?", "Delete this page title? Rules and assessments will remain unchanged.", "Delete title", isDestructive: true)))
+            { Message = "Title deletion cancelled."; return; }
+        }
         IsWriting = true;
         try
         {
@@ -64,7 +72,7 @@ public sealed partial class RulesViewModel
             _editingTitle = null; TitleName = "";
             Feedback(delete ? "Title deleted." : "Title saved.", RuleFeedbackKind.Success);
         }
-        catch (OperationCanceledException) { Message = "Title operation cancelled. Refresh to verify the saved list."; }
+        catch (OperationCanceledException) { Feedback("Title operation cancelled. Refresh to verify the saved list.", RuleFeedbackKind.Error); }
         catch { Feedback("Title operation could not be verified. Your draft is retained; Refresh before trying again.", RuleFeedbackKind.Error); }
         finally { IsWriting = false; }
     }

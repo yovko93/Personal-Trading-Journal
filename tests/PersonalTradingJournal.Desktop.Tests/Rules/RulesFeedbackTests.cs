@@ -34,6 +34,87 @@ public sealed class RulesFeedbackTests
         await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
     }
 
+    [Fact]
+    public async Task CompletedInformationExpiresAndIdenticalReplacementGetsFiveFreshSeconds()
+    {
+        var clock = new FeedbackClock(); var f = new RulesFixture(clock); f.Data.Seed(1);
+        await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
+        await f.Vm.DeleteCommand.ExecuteAsync(f.Vm.Rules.Single()); // declined
+        Assert.Equal(RuleFeedbackKind.Information, f.Vm.FeedbackKind);
+        var first = f.Vm.FeedbackExpiryTask;
+        clock.Advance(4); Assert.StartsWith("Delete cancelled", f.Vm.Message);
+        await f.Vm.DeleteCommand.ExecuteAsync(f.Vm.Rules.Single()); await first;
+        clock.Advance(1); Assert.StartsWith("Delete cancelled", f.Vm.Message);
+        clock.Advance(3); Assert.True(f.Vm.HasMessage);
+        clock.Advance(1); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Vm.CreateCommand.Execute(null); f.Fill();
+        Assert.False(f.Vm.TryLeave()); Assert.StartsWith("Action cancelled", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Dialogs.ConfirmationResult = true; f.Vm.CancelEditCommand.Execute(null);
+        Assert.Equal("Editing cancelled.", f.Vm.Message); Assert.False(f.Vm.IsEditing);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+    }
+
+    [Fact]
+    public async Task CorrectedValidationExpiresButActionableErrorsAndActiveInstructionsRemain()
+    {
+        var clock = new FeedbackClock(); var f = new RulesFixture(clock);
+        await f.Vm.ActivateAsync(); f.Vm.CreateCommand.Execute(null);
+        clock.Advance(20); Assert.StartsWith("Enter a Rule", f.Vm.Message);
+        await f.Vm.SaveCommand.ExecuteAsync(null);
+        clock.Advance(20); Assert.Equal(RuleFeedbackKind.Error, f.Vm.FeedbackKind); Assert.True(f.Vm.HasMessage);
+        f.Vm.Fields[0].Text = "Valid"; Assert.Equal("Fields corrected. Ready to save.", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Dialogs.ConfirmationResult = true; f.Vm.CancelEditCommand.Execute(null);
+        var expiry = f.Vm.FeedbackExpiryTask; f.Vm.Deactivate(); clock.Advance(5); await expiry;
+        Assert.False(f.Vm.HasMessage); await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
+    }
+
+    [Fact]
+    public async Task TitleInstructionsEndOnCloseAndDeclinedDeletionExpires()
+    {
+        var clock = new FeedbackClock(); var f = new RulesFixture(clock, new TitleMemoryStore());
+        await f.Vm.ActivateAsync(); f.Vm.ModifyTitleCommand.Execute(null);
+        clock.Advance(10); Assert.StartsWith("Enter a title", f.Vm.Message);
+        f.Vm.CloseTitlesCommand.Execute(null); Assert.False(f.Vm.IsTitleEditorOpen);
+        Assert.Equal("Title editing cancelled.", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Vm.ModifyTitleCommand.Execute(null); f.Vm.TitleName = "Title"; await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        await f.Vm.DeleteTitleCommand.ExecuteAsync(f.Vm.Titles.Single());
+        Assert.Equal("Title deletion cancelled.", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+    }
+
+    [Fact]
+    public async Task LoadingInstructionRemainsUntilReadCompletesAndCancelledReadInformationExpires()
+    {
+        var clock = new FeedbackClock(); var f = new RulesFixture(clock);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Data.BeforeCatalogPage = async (_, _) => { started.TrySetResult(); await release.Task; };
+        Task load = f.Vm.ActivateAsync(); await started.Task;
+        clock.Advance(20); Assert.Equal("Loading Rules…", f.Vm.Message);
+        f.Vm.CancelOperationCommand.Execute(null); release.SetResult(); await load;
+        Assert.Contains("Loading cancelled", f.Vm.Message);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+        f.Data.BeforeCatalogPage = null; await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
+    }
+
+    [Fact]
+    public async Task LateWriteCompletionAfterDeactivationCannotPublishFeedback()
+    {
+        var clock = new FeedbackClock(); var f = new RulesFixture(clock);
+        await f.Vm.ActivateAsync(); f.Vm.CreateCommand.Execute(null); f.Fill();
+        f.Data.WriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task save = f.Vm.SaveCommand.ExecuteAsync(null); Assert.True(f.Vm.IsWriting);
+        f.Vm.Deactivate(); Assert.False(f.Vm.HasMessage);
+        f.Data.WriteGate.SetResult(); await save; Assert.Single(f.Data.Rows);
+        Assert.False(f.Vm.HasMessage); clock.Advance(10); Assert.False(f.Vm.HasMessage);
+        await f.Vm.ActivateAsync(); Assert.False(f.Vm.HasMessage);
+        await f.Vm.RefreshCommand.ExecuteAsync(null); Assert.True(f.Vm.HasMessage);
+        clock.Advance(5); await f.Vm.FeedbackExpiryTask; Assert.False(f.Vm.HasMessage);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

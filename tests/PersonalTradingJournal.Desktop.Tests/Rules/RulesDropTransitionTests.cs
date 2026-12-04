@@ -56,6 +56,8 @@ public sealed class RulesDropTransitionTests
                 int reads = f.Data.CatalogCalls.Count;
                 Assert.True(view.BeginRowLift(source, new Point(180, 170))); view.SetProspectiveIndex(1); Layout();
                 double top = list.TranslatePoint(new Point(), view).Y;
+                var feedbackGrid = (Grid)((Border)view.FindName("FeedbackBox")).Parent;
+                double initialFeedbackHeight = feedbackGrid.RowDefinitions[0].ActualHeight;
                 var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var readRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 f.Data.BeforeCatalogPage = async (_, _) => { readStarted.TrySetResult(); await readRelease.Task; };
@@ -73,7 +75,7 @@ public sealed class RulesDropTransitionTests
                 Assert.Equal(Enumerable.Range(1, 5), f.Vm.Rules.Select(r => r.DisplayNumber));
                 Assert.Equal(1, f.Data.MoveCalls); Assert.Equal(reads + 1, f.Data.CatalogCalls.Count);
                 AssertRetained(); AssertClean();
-                Assert.Equal(top, list.TranslatePoint(new Point(), view).Y, 4);
+                Assert.Equal(top + feedbackGrid.RowDefinitions[0].ActualHeight - initialFeedbackHeight, list.TranslatePoint(new Point(), view).Y, 4);
                 var currentCards = Descendants(view).OfType<RuleReorderRow>().ToArray();
                 Assert.Same(cards[1], currentCards[0]); Assert.Same(source, currentCards[1]);
                 RulesViewTests.Render(view, theme, width, dpi, "drop-committed");
@@ -102,7 +104,7 @@ public sealed class RulesDropTransitionTests
                 {
                     Assert.False(drop.IsCompleted); Assert.Equal(Visibility.Visible, lift.Visibility); Assert.Equal(0, source.Opacity);
                     Assert.Same(items, f.Vm.Rules); Assert.Equal(ids, f.Vm.Rules.Select(r => r.Id)); Assert.Empty(events);
-                    Assert.Equal(top, list.TranslatePoint(new Point(), view).Y, 4);
+                    Assert.Equal(top + feedbackGrid.RowDefinitions[0].ActualHeight - initialFeedbackHeight, list.TranslatePoint(new Point(), view).Y, 4);
                 }
                 void AssertRetained()
                 {

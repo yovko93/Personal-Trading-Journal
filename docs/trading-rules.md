@@ -1,5 +1,31 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Collapsing feedback and message lifetimes — 4 December 2026
+
+This section supersedes the earlier reserved-feedback-height and success-only expiry behavior below. The feedback row has `Height="Auto"` and no `MinHeight`. When its only child is collapsed, its actual height is zero and the stacked titles start at the top of the scrollable content. Visible feedback retains a 74-DIP minimum box plus its existing 12-DIP bottom spacing; longer messages wrap and expand. The Rule drop regression now measures the exact feedback-row height delta while retaining row identity, persisted order, focus and both scroll-offset assertions. It no longer expects a permanently reserved header.
+
+Every Rules feedback path was audited:
+
+| Paths | Lifetime / resolution |
+| --- | --- |
+| Explicit Refresh; verified Rule/title create, edit, delete; successful Rule reorder | Success, five seconds from the latest message. No success on activation or ordinary selection. |
+| Rule Cancel; title editor Cancel; declined Rule/title Delete; declined navigation/discard; corrected Rule validation | Information, five seconds. Identical repeated text receives a new timer too. |
+| Loading, Rule saving/deleting, Rule create/edit instructions, title create/edit instructions | Active instructions, cleared or replaced at completion or when the form closes. They do not expire halfway through an active operation. |
+| Explicit read cancellation, uncommitted Rule-save cancellation, canceled move with verified persisted-order readback | Information, five seconds. The selected data/draft is retained according to the existing workflow. |
+| Validation failures, authoring conflicts, missing Rule/state, storage/readback errors, failed order verification | Actionable Error, retained until corrected, replaced by an explicit action, or dismissed through the existing form/navigation path. |
+| Rule save committed but verification canceled; title cancellation with unverified saved state | Actionable Error requiring refresh, retained instead of timing away uncertainty. |
+
+Every replacement cancels the previous timer; identity checks prevent a delayed old expiry from clearing a newer message. Deactivation cancels feedback and suppresses messages from a late write completion in the hidden workspace. Activation restores normal feedback without showing initial-load success. No polling, retries, deadlines, persistence or quarantine policy changed.
+
+Controlled-clock tests cover previously persistent informational actions, identical consecutive messages, corrected validation versus retained errors, title cancellation/deletion, active loading instructions, canceled loads, deactivation and late write completion. The compiled WPF check asserts zero hidden-row height, normal visible spacing, near-top title placement after expiry, exact saved title order, wrapping and stacking in Light/Dark at 1000 DIP/96 DPI and 360 DIP/240 DPI. The fixture uses a WPF dispatcher synchronization context for bound async Refresh, and inspects current title containers after immutable snapshot replacement. These fixture corrections retain the behavioral assertions.
+
+Release build passed with **zero warnings/errors in 8.15 seconds**. Final focused Rules checks passed **79 tests with zero failures and the unchanged single quarantine skip** in 18 seconds (`acceptance-focused/*.trx`). Earlier focused runs exposed a missing WPF synchronization context in the expanded bound-Refresh fixture, then a stale visual-container reference after Refresh; both fixture defects were corrected while retaining the geometry, binding and order assertions. The prior title-feature gate's nine failures remain historical unresolved evidence; this change does not claim their underlying cause fixed. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks: **5,570 passed, 0 failed, 1 skipped; exit 0; 14m 10.83s**. Run: `release-20261204-193046-8a61552358dc4ef0a172211f69f75db1`. Passes: 152 exclusive WPF, 589 Domain, 1,034 Application, 1,657 Infrastructure and 2,138 parallel Desktop. The sole skip remains `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`; its quarantine declaration and policy are unchanged. Child counts are not added to these top-level totals. Evidence: `release.log`, `release-timing.json`, and the run's `summary.json`/TRX files.
+
+The exact nine failed top-level cases from the previous gate were matched by VSTest test ID and full parameterized name against this gate and all nine **passed**: four Session Brief composition parameters, two Review Preparation parameters, Breakdown table, Breakdown accessibility and Tradovate bound preview. No recurrence was observed, so no additional correction or repeated gate was used. The passing result does not establish a cause or fix for the earlier timeout/abort boundaries. Comparison evidence is `TestResults/RulesFeedbackLayout/prior-failure-comparison.json`. The complete local gate now passes within 20 minutes; hosted timing for this resulting tree remains unverified.
+
+The eight hidden/visible Light/Dark renders at 1000 DIP/96 DPI and 360 DIP/240 DPI were inspected. The hidden feedback row measures zero height, and the title-list origin is at the top; visible feedback preserves normal spacing, readable wrapping and the saved stacked order. Evidence is under `TestResults/RulesFeedbackLayout/` (`renders/`, `build-final.log`, `acceptance-focused/`). Physical mouse/keyboard, focus-restoration and screen-reader speech remain pending; compiled/offscreen checks are not native acceptance.
+
+
 ## Saved page titles and feedback — 4 December 2026
 
 This current contract supersedes the historical static-motto, ten-second feedback and quiet-successful-move descriptions retained below.
@@ -1186,3 +1212,14 @@ The first complete parallel run (`artifacts/m182-full`) passed **3,921/3,925**: 
 - `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1000, height: 850, dpi: 240, theme: "Light")`
 - `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1586, height: 1000, dpi: 96, theme: "Dark")`
 - `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1586, height: 1000, dpi: 96, theme: "Light")`
+
+### Files changed for collapsing feedback and message lifetimes
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesDropTransitionTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesFeedbackTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
