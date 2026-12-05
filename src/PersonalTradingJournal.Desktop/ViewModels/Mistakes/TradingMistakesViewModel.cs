@@ -11,11 +11,10 @@ public sealed class TradingMistakesViewModel : ObservableObject
         "The selected trading mistake is no longer available. The list was refreshed.";
     private const string DeleteBlockedMessage =
         "This mistake is assigned to existing trades and cannot be deleted. " +
-        "Deactivate it instead to preserve historical trade review data.";
+        "Its historical trade review links are preserved; you can still edit and use this mistake.";
 
     private readonly ITradingMistakeReader _reader;
     private readonly CreateTradingMistakeUseCase _createUseCase;
-    private readonly TradingMistakeLifecycleUseCase _lifecycleUseCase;
     private readonly GetTradingMistakeDetailsUseCase _detailsUseCase;
     private readonly UpdateTradingMistakeUseCase _updateUseCase;
     private readonly DeleteTradingMistakeUseCase _deleteUseCase;
@@ -25,7 +24,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
     private bool _hasLoadedSuccessfully;
     private bool _isLoading;
     private bool _isSaving;
-    private bool _isChangingStatus;
     private bool _isLoadingDetails;
     private bool _isUpdating;
     private bool _isDeleting;
@@ -48,7 +46,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
     public TradingMistakesViewModel(
         ITradingMistakeReader reader,
         CreateTradingMistakeUseCase createUseCase,
-        TradingMistakeLifecycleUseCase lifecycleUseCase,
         GetTradingMistakeDetailsUseCase detailsUseCase,
         UpdateTradingMistakeUseCase updateUseCase,
         DeleteTradingMistakeUseCase deleteUseCase,
@@ -56,14 +53,12 @@ public sealed class TradingMistakesViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(createUseCase);
-        ArgumentNullException.ThrowIfNull(lifecycleUseCase);
         ArgumentNullException.ThrowIfNull(detailsUseCase);
         ArgumentNullException.ThrowIfNull(updateUseCase);
         ArgumentNullException.ThrowIfNull(deleteUseCase);
         ArgumentNullException.ThrowIfNull(dialogService);
         _reader = reader;
         _createUseCase = createUseCase;
-        _lifecycleUseCase = lifecycleUseCase;
         _detailsUseCase = detailsUseCase;
         _updateUseCase = updateUseCase;
         _deleteUseCase = deleteUseCase;
@@ -79,9 +74,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
         CreateCommand = new AsyncRelayCommand(
             CreateAsync,
             () => IsCreateFormVisible && !IsBusy && !string.IsNullOrWhiteSpace(NameText));
-        ToggleActiveCommand = new AsyncRelayCommand<TradingMistakeListItem>(
-            ToggleAsync,
-            item => item is not null && !IsBusy && !IsCreateFormVisible && !IsEditFormVisible);
         ViewCommand = new AsyncRelayCommand<Guid>(ViewAsync, CanUseRowAction);
         EditCommand = new AsyncRelayCommand<Guid>(EditAsync, CanUseRowAction);
         CloseDetailsCommand = new RelayCommand(
@@ -104,8 +96,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
             if (SetProperty(ref _tradingMistakes, value))
             {
                 OnPropertyChanged(nameof(HasTradingMistakes));
-                OnPropertyChanged(nameof(SelectedTradingMistakeListItem));
-                ToggleActiveCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -113,7 +103,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
     public bool HasTradingMistakes => TradingMistakes.Count > 0;
     public bool IsLoading { get => _isLoading; private set { if (SetProperty(ref _isLoading, value)) NotifyCommands(); } }
     public bool IsSaving { get => _isSaving; private set { if (SetProperty(ref _isSaving, value)) NotifyCommands(); } }
-    public bool IsChangingStatus { get => _isChangingStatus; private set { if (SetProperty(ref _isChangingStatus, value)) NotifyCommands(); } }
     public bool IsLoadingDetails { get => _isLoadingDetails; private set { if (SetProperty(ref _isLoadingDetails, value)) NotifyCommands(); } }
     public bool IsUpdating { get => _isUpdating; private set { if (SetProperty(ref _isUpdating, value)) NotifyCommands(); } }
     public bool IsDeleting { get => _isDeleting; private set { if (SetProperty(ref _isDeleting, value)) NotifyCommands(); } }
@@ -166,18 +155,12 @@ public sealed class TradingMistakesViewModel : ObservableObject
             if (SetProperty(ref _selectedTradingMistake, value))
             {
                 OnPropertyChanged(nameof(HasSelectedTradingMistake));
-                OnPropertyChanged(nameof(SelectedTradingMistakeListItem));
                 NotifyCommands();
             }
         }
     }
 
     public bool HasSelectedTradingMistake => SelectedTradingMistake is not null;
-    public TradingMistakeListItem? SelectedTradingMistakeListItem =>
-        SelectedTradingMistake is null
-            ? null
-            : TradingMistakes.FirstOrDefault(
-                item => item.Id == SelectedTradingMistake.Id);
 
     public string? ValidationErrorMessage { get => _validationErrorMessage; private set => SetMessage(ref _validationErrorMessage, value, nameof(HasValidationError)); }
     public bool HasValidationError => ValidationErrorMessage is not null;
@@ -196,7 +179,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
     public IRelayCommand ShowCreateCommand { get; }
     public IRelayCommand CancelCreateCommand { get; }
     public IAsyncRelayCommand CreateCommand { get; }
-    public IAsyncRelayCommand<TradingMistakeListItem> ToggleActiveCommand { get; }
     public IAsyncRelayCommand<Guid> ViewCommand { get; }
     public IAsyncRelayCommand<Guid> EditCommand { get; }
     public IRelayCommand CloseDetailsCommand { get; }
@@ -515,55 +497,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
         }
     }
 
-    private async Task ToggleAsync(
-        TradingMistakeListItem? item,
-        CancellationToken cancellationToken)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        ValidationErrorMessage = SaveErrorMessage = SuccessMessage = null;
-        IsChangingStatus = true;
-        try
-        {
-            await _lifecycleUseCase.ExecuteAsync(
-                new SetTradingMistakeActiveStateCommand(item.Id, !item.IsActive),
-                cancellationToken);
-            SuccessMessage = item.IsActive
-                ? "Trading mistake deactivated."
-                : "Trading mistake activated.";
-            _ = await LoadAsync(true, cancellationToken);
-            if (SelectedTradingMistake?.Id == item.Id)
-            {
-                _ = await LoadDetailsAsync(item.Id, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (KeyNotFoundException)
-        {
-            SaveErrorMessage = "The selected trading mistake is no longer available.";
-            if (SelectedTradingMistake?.Id == item.Id)
-            {
-                SelectedTradingMistake = null;
-            }
-
-            _ = await LoadAsync(true, cancellationToken);
-        }
-        catch (Exception)
-        {
-            SaveErrorMessage = "Trading mistake status could not be changed.";
-        }
-        finally
-        {
-            IsChangingStatus = false;
-        }
-    }
-
     private void ReplaceListItem(TradingMistakeDetails mistake)
     {
         var replacement = new TradingMistakeListItem(
@@ -581,7 +514,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
     private bool IsBusy =>
         IsLoading ||
         IsSaving ||
-        IsChangingStatus ||
         IsLoadingDetails ||
         IsUpdating ||
         IsDeleting;
@@ -607,7 +539,6 @@ public sealed class TradingMistakesViewModel : ObservableObject
         ShowCreateCommand.NotifyCanExecuteChanged();
         CancelCreateCommand.NotifyCanExecuteChanged();
         CreateCommand.NotifyCanExecuteChanged();
-        ToggleActiveCommand.NotifyCanExecuteChanged();
         ViewCommand.NotifyCanExecuteChanged();
         EditCommand.NotifyCanExecuteChanged();
         CloseDetailsCommand.NotifyCanExecuteChanged();

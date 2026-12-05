@@ -213,7 +213,7 @@ public sealed class ProductionPersistenceIntegrationTests
                 TradingMistakeRecord mistakeRecord = await updateContext.TradingMistakes
                     .SingleAsync(record => record.Id == TradingMistakeId);
                 TradingMistake mistake = TradingMistakePersistenceMapper.ToDomain(mistakeRecord);
-                mistake.Deactivate(DeactivatedAtUtc.AddTicks(2));
+                mistake = TradingMistake.Rehydrate(mistake.Id, mistake.Name, mistake.Description, false, mistake.CreatedAtUtc, DeactivatedAtUtc.AddTicks(2));
                 updateContext.Entry(mistakeRecord).CurrentValues.SetValues(
                     TradingMistakePersistenceMapper.ToRecord(mistake));
 

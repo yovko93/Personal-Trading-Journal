@@ -115,7 +115,6 @@ public partial class App : System.Windows.Application
             builder.Services.AddTransient<GetTradingMistakeDetailsUseCase>();
             builder.Services.AddTransient<UpdateTradingMistakeUseCase>();
             builder.Services.AddTransient<DeleteTradingMistakeUseCase>();
-            builder.Services.AddTransient<TradingMistakeLifecycleUseCase>();
             builder.Services.AddTransient<AssignTradeMistakeUseCase>();
             builder.Services.AddTransient<RemoveTradeMistakeUseCase>();
             builder.Services.AddTransient<CreateTradingSetupUseCase>();

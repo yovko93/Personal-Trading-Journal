@@ -19,7 +19,7 @@ public sealed class TradingMistakeCatalogPersistenceTests
     }
 
     [Fact]
-    public async Task ReaderProjectsAllFieldsAndOrdersActiveThenNameThenId()
+    public async Task ReaderProjectsAllFieldsAndOrdersByNameThenIdRegardlessOfLegacyFlag()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         Guid first = Guid.Parse("10000000-0000-0000-0000-000000000001");
@@ -31,9 +31,9 @@ public sealed class TradingMistakeCatalogPersistenceTests
 
         IReadOnlyList<TradingMistakeListItem> result =
             await database.ServiceProvider.GetRequiredService<ITradingMistakeReader>().GetAllAsync();
-        Assert.Equal([first, second, inactive], result.Select(item => item.Id));
-        Assert.Equal("First", result[0].Description); Assert.Equal(Created.AddHours(1), result[0].UpdatedAtUtc);
-        Assert.False(result[2].IsActive);
+        Assert.Equal([inactive, first, second], result.Select(item => item.Id));
+        Assert.Equal("First", result[1].Description); Assert.Equal(Created.AddHours(1), result[1].UpdatedAtUtc);
+        Assert.False(result[0].IsActive);
     }
 
     [Fact]
@@ -76,16 +76,15 @@ public sealed class TradingMistakeCatalogPersistenceTests
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         ITradingMistakeStore store = database.ServiceProvider.GetRequiredService<ITradingMistakeStore>();
-        var changed = new TradingMistake("FOMO", "Early entry", Created);
+        var changed = TradingMistake.Rehydrate(Guid.NewGuid(), "FOMO", "Early entry", false, Created, Created);
         var other = new TradingMistake("Overtrading", null, Created);
         await store.AddAsync(changed); await store.AddAsync(other);
         changed.UpdateDetails("  No Confirmation  ", "  Missing signal  ", Created.AddDays(1));
-        changed.Deactivate(Created.AddDays(2));
         await store.UpdateAsync(changed);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         TradingMistakeRecord record = await context.TradingMistakes.AsNoTracking().SingleAsync(x => x.Id == changed.Id);
         TradingMistakeRecord untouched = await context.TradingMistakes.AsNoTracking().SingleAsync(x => x.Id == other.Id);
-        Assert.False(record.IsActive); Assert.Equal(Created.AddDays(2), record.UpdatedAtUtc);
+        Assert.False(record.IsActive); Assert.Equal(Created.AddDays(1), record.UpdatedAtUtc);
         Assert.Equal("No Confirmation", record.Name);
         Assert.Equal("Missing signal", record.Description); Assert.Equal(Created, record.CreatedAtUtc); Assert.True(untouched.IsActive);
     }
@@ -106,7 +105,7 @@ public sealed class TradingMistakeCatalogPersistenceTests
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         ITradingMistakeStore store = database.ServiceProvider.GetRequiredService<ITradingMistakeStore>();
-        var mistake = new TradingMistake("FOMO", null, Created); await store.AddAsync(mistake); mistake.Deactivate(Created.AddDays(1));
+        var mistake = new TradingMistake("FOMO", null, Created); await store.AddAsync(mistake); mistake.UpdateDetails("Edited FOMO", null, Created.AddDays(1));
         using var source = new CancellationTokenSource(); await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.GetByIdAsync(mistake.Id, source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.UpdateAsync(mistake, source.Token));

@@ -1354,7 +1354,6 @@ public sealed partial class MainWindowViewModelTests
             new FakeDialogService());
         var mistakes = new TradingMistakesViewModel(mistakeReader,
             new CreateTradingMistakeUseCase(mistakeStore, mistakeChecker, timeProvider),
-            new TradingMistakeLifecycleUseCase(mistakeStore, timeProvider),
             new GetTradingMistakeDetailsUseCase(mistakeReader),
             new UpdateTradingMistakeUseCase(mistakeStore, mistakeChecker, timeProvider),
             new DeleteTradingMistakeUseCase(

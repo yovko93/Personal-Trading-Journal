@@ -63,7 +63,13 @@ public sealed partial class RulesViewTests
                     Assert.Equal(f.Vm.Titles.Select(t => t.Name), titles.Select(t => t.Text));
                     Assert.Equal(2, titles.Length); Assert.All(titles, t => { Assert.Equal(TextAlignment.Center, t.TextAlignment); Assert.Equal(24, t.FontSize); Assert.True(t.ActualWidth <= size.Width); });
                     Assert.True(titles[0].TranslatePoint(new Point(), view).Y < titles[1].TranslatePoint(new Point(), view).Y);
-                    var create = (Button)view.FindName("CreateRule"); var modify = (Button)view.FindName("ModifyTitle");
+                    double titleGap = titles[1].TranslatePoint(new Point(), titleList).Y - titles[0].TranslatePoint(new Point(0, titles[0].ActualHeight), titleList).Y;
+                    Assert.Equal(8, titleGap, 3);
+                    Assert.Equal(0, titles[0].TranslatePoint(new Point(), titleList).Y, 3);
+                    Assert.Equal(titleList.ActualHeight, titles[1].TranslatePoint(new Point(0, titles[1].ActualHeight), titleList).Y, 3);
+                    var create = (Button)view.FindName("CreateRule");
+                    Assert.Equal(titleList.TranslatePoint(new Point(0, titleList.ActualHeight), view).Y, create.TranslatePoint(new Point(), view).Y, 3);
+                    var modify = (Button)view.FindName("ModifyTitle");
                     Assert.True(modify.TranslatePoint(new Point(), view).X >= create.TranslatePoint(new Point(), view).X);
                     f.Vm.ModifyTitleCommand.Execute(null); view.UpdateLayout();
                     var editor = (Border)view.FindName("TitleEditor");

@@ -524,7 +524,7 @@
                                Style="{StaticResource InstrumentColumnHeaderStyle}"
                                Text="Status" />
                     <TextBlock Grid.Column="8"
-                               HorizontalAlignment="Center"
+                               HorizontalAlignment="Stretch" TextAlignment="Center"
                                Style="{StaticResource InstrumentColumnHeaderStyle}"
                                Text="Actions" />
                 </Grid>

@@ -39,7 +39,8 @@ public sealed class TradingMistake : AuditableEntity
 
     public string? Description { get; private set; }
 
-    public bool IsActive { get; private set; }
+    // Legacy storage/snapshot compatibility only. It no longer gates catalog use or assignment.
+    public bool IsActive { get; }
 
     public static TradingMistake Rehydrate(
         Guid id,
@@ -56,28 +57,6 @@ public sealed class TradingMistake : AuditableEntity
             isActive,
             createdAtUtc,
             updatedAtUtc);
-    }
-
-    public void Activate(DateTimeOffset updatedAtUtc)
-    {
-        if (IsActive)
-        {
-            return;
-        }
-
-        SetUpdatedAtUtc(updatedAtUtc);
-        IsActive = true;
-    }
-
-    public void Deactivate(DateTimeOffset updatedAtUtc)
-    {
-        if (!IsActive)
-        {
-            return;
-        }
-
-        SetUpdatedAtUtc(updatedAtUtc);
-        IsActive = false;
     }
 
     public bool UpdateDetails(

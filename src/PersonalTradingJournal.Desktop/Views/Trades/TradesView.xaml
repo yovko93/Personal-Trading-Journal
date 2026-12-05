@@ -902,19 +902,6 @@
                                                     <TextBlock FontWeight="SemiBold"
                                                                Style="{StaticResource PtjBodyTextStyle}"
                                                                TextWrapping="Wrap" Text="{Binding TradingMistakeName}" />
-                                                    <TextBlock Text="(Inactive)">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="{x:Type TextBlock}"
-                                                                   BasedOn="{StaticResource PtjCaptionTextStyle}">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsTradingMistakeActive}" Value="False">
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
                                                 </StackPanel>
                                                 <TextBlock Margin="0,5,0,0"
                                                            Text="{Binding Note}"

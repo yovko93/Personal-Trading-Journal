@@ -200,9 +200,12 @@ public sealed class SetupExampleTests
     public async Task LastSchemaWithoutImagesRestoresAndUpgradesWithAnEmptyGallery(string migration)
     {
         await using var old = await Fixture.Create(migration);
+        Guid legacyMistakeId = Guid.NewGuid();
         ImmutableArray<string> migrations;
         await using (var db = old.Context())
         {
+            db.TradingMistakes.Add(new() { Id = legacyMistakeId, Name = "Legacy inactive observation", IsActive = false, CreatedAtUtc = old.Now, UpdatedAtUtc = old.Now });
+            await db.SaveChangesAsync();
             migrations = [.. await db.Database.GetAppliedMigrationsAsync()];
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=DELETE");
         }
@@ -227,6 +230,9 @@ public sealed class SetupExampleTests
         await target.Restart();
         await using var upgraded = target.Context();
         await upgraded.Database.MigrateAsync();
+        var legacy = await upgraded.TradingMistakes.SingleAsync();
+        Assert.Equal(legacyMistakeId, legacy.Id); Assert.False(legacy.IsActive);
+        Assert.Equal(legacyMistakeId, Assert.Single(await target.Get<PersonalTradingJournal.Application.Mistakes.ITradingMistakeReader>().GetAllAsync()).Id);
         Assert.Empty(await upgraded.RuleTitles.ToArrayAsync());
         Assert.Equal(old.Setup.Id, (await upgraded.TradingSetups.SingleAsync()).Id);
         Assert.Empty(await target.Get<ISetupExampleStore>().ListAsync(old.Setup.Id, default));

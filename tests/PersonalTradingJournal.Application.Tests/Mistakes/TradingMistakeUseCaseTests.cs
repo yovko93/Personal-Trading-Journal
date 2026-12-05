@@ -53,63 +53,11 @@ public sealed class TradingMistakeUseCaseTests
         Assert.Equal(source.Token, fixture.Store.AddToken);
     }
 
-    [Fact]
-    public async Task LifecycleRejectsEmptyIdWithoutLoading()
-    {
-        var fixture = new Fixture();
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Lifecycle.ExecuteAsync(
-            new SetTradingMistakeActiveStateCommand(Guid.Empty, false)));
-        Assert.Equal(0, fixture.Store.GetCalls);
-    }
-
-    [Fact]
-    public async Task LifecycleThrowsKeyNotFoundContainingId()
-    {
-        var fixture = new Fixture(); Guid id = Guid.NewGuid();
-        KeyNotFoundException exception = await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-            fixture.Lifecycle.ExecuteAsync(new SetTradingMistakeActiveStateCommand(id, false)));
-        Assert.Contains(id.ToString(), exception.Message, StringComparison.Ordinal);
-        Assert.Equal(0, fixture.Store.UpdateCalls);
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task LifecycleChangesStateAtProvidedTimeAndPersists(bool initial, bool desired)
-    {
-        var fixture = new Fixture(); var mistake = new TradingMistake("Overtrading", null, Created);
-        if (!initial) mistake.Deactivate(Created.AddHours(1)); fixture.Store.Mistake = mistake;
-        await fixture.Lifecycle.ExecuteAsync(new SetTradingMistakeActiveStateCommand(mistake.Id, desired));
-        Assert.Equal(desired, mistake.IsActive); Assert.Equal(Now, mistake.UpdatedAtUtc); Assert.Equal(1, fixture.Store.UpdateCalls);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LifecycleSameStateIsSafeNoOp(bool active)
-    {
-        var fixture = new Fixture(); var mistake = new TradingMistake("Overtrading", null, Created);
-        if (!active) mistake.Deactivate(Created.AddHours(1)); fixture.Store.Mistake = mistake;
-        DateTimeOffset timestamp = mistake.UpdatedAtUtc;
-        await fixture.Lifecycle.ExecuteAsync(new SetTradingMistakeActiveStateCommand(mistake.Id, active));
-        Assert.Equal(timestamp, mistake.UpdatedAtUtc); Assert.Equal(0, fixture.Store.UpdateCalls);
-    }
-
-    [Fact]
-    public async Task LifecycleForwardsCancellationAndPropagatesFailure()
-    {
-        var fixture = new Fixture(); fixture.Store.Mistake = new TradingMistake("Revenge Trading", null, Created);
-        var failure = new IOException("update failed"); fixture.Store.UpdateException = failure; using var source = new CancellationTokenSource();
-        IOException actual = await Assert.ThrowsAsync<IOException>(() => fixture.Lifecycle.ExecuteAsync(
-            new SetTradingMistakeActiveStateCommand(fixture.Store.Mistake.Id, false), source.Token));
-        Assert.Same(failure, actual); Assert.Equal(source.Token, fixture.Store.GetToken); Assert.Equal(source.Token, fixture.Store.UpdateToken);
-    }
-
     private sealed class Fixture
     {
         public Store Store { get; } = new(); public Checker Checker { get; } = new();
-        public CreateTradingMistakeUseCase Create { get; } public TradingMistakeLifecycleUseCase Lifecycle { get; }
-        public Fixture() { var time = new FixedTime(Now); Create = new(Store, Checker, time); Lifecycle = new(Store, time); }
+        public CreateTradingMistakeUseCase Create { get; }
+        public Fixture() { var time = new FixedTime(Now); Create = new(Store, Checker, time); }
     }
     private sealed class Checker : ITradingMistakeNameChecker
     {

@@ -71,7 +71,7 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
-    public async Task AvailableOptionsContainOnlyActiveUnassignedCatalogMistakes()
+    public async Task AvailableOptionsIncludeLegacyInactiveAndExcludeOnlyAlreadyAssignedMistakes()
     {
         TradeListItem listItem = CreateTradeListItem();
         TradingMistake activeAssigned = CreateTradingMistake("FOMO");
@@ -100,23 +100,20 @@ public sealed partial class TradesViewModelTests
         await viewModel.EnsureLoadedAsync();
         await viewModel.ShowTradeDetailCommand.ExecuteAsync(listItem);
 
-        TradingMistakeListItem option = Assert.Single(
-            viewModel.AvailableTradingMistakes);
-        Assert.Equal(activeAvailable.Id, option.Id);
-        Assert.DoesNotContain(
-            viewModel.AvailableTradingMistakes,
-            item => item.Id == activeAssigned.Id || item.Id == inactive.Id);
+        Assert.Equal(new[] { activeAvailable.Id, inactive.Id }, viewModel.AvailableTradingMistakes.Select(x => x.Id));
+        Assert.DoesNotContain(viewModel.AvailableTradingMistakes, item => item.Id == activeAssigned.Id);
     }
 
     [Theory]
-    [InlineData("  Entered late after chasing.  ", "Entered late after chasing.")]
-    [InlineData("   ", null)]
+    [InlineData("  Entered late after chasing.  ", "Entered late after chasing.", true)]
+    [InlineData("Legacy assignment", "Legacy assignment", false)]
+    [InlineData("   ", null, true)]
     public async Task AssignPassesExactIdentifiersAndOptionalNoteThenReloadsAuthoritatively(
         string note,
-        string? expectedNote)
+        string? expectedNote, bool active)
     {
         TradeListItem listItem = CreateTradeListItem();
-        TradingMistake catalogMistake = CreateTradingMistake("FOMO");
+        TradingMistake catalogMistake = CreateTradingMistake("FOMO", active);
         var assignmentStore = new FakeTradeMistakeStore();
         var catalogStore = new FakeTradingMistakeStore { Mistake = catalogMistake };
         var catalogReader = new FakeTradingMistakeReader();
@@ -127,7 +124,7 @@ public sealed partial class TradesViewModelTests
             listItem.Id,
             catalogMistake.Id,
             catalogMistake.Name,
-            note: expectedNote);
+            active: active, note: expectedNote);
         associationReader.EnqueueResult([persisted]);
         var detailReader = new FakeTradeDetailReader();
         detailReader.EnqueueResult(CreateTradeDetail(listItem));
@@ -168,7 +165,6 @@ public sealed partial class TradesViewModelTests
 
     [Theory]
     [InlineData("duplicate", "This trading mistake is already assigned to the trade.")]
-    [InlineData("inactive", "The selected trading mistake is inactive.")]
     [InlineData("missing", "The selected trading mistake is no longer available.")]
     [InlineData("technical", "Trading mistake could not be assigned.")]
     public async Task AssignMapsExpectedFailuresToSafeMessages(
@@ -176,9 +172,7 @@ public sealed partial class TradesViewModelTests
         string expectedMessage)
     {
         TradeListItem listItem = CreateTradeListItem();
-        TradingMistake catalogMistake = CreateTradingMistake(
-            "FOMO",
-            active: failure != "inactive");
+        TradingMistake catalogMistake = CreateTradingMistake("FOMO");
         var associationStore = new FakeTradeMistakeStore
         {
             Exists = failure == "duplicate",
@@ -471,7 +465,7 @@ public sealed partial class TradesViewModelTests
         var mistake = new TradingMistake(name, null, MistakeCreatedAtUtc);
         if (!active)
         {
-            mistake.Deactivate(MistakeCreatedAtUtc.AddMinutes(1));
+            mistake = TradingMistake.Rehydrate(mistake.Id, mistake.Name, mistake.Description, false, mistake.CreatedAtUtc, MistakeCreatedAtUtc.AddMinutes(1));
         }
 
         return mistake;

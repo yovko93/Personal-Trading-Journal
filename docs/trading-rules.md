@@ -1,5 +1,13 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Compact saved titles — 5 December 2026
+
+Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+Saved page titles now have a consistent eight-DIP gap, replacing each title's four-DIP top / twenty-DIP bottom margins. The first container and every title itself have zero outer margin; only later containers receive the gap. This removes extra space above the first title and between the last title and the action buttons. Centering, 24-DIP font, natural wrapping, saved order, title editing and five-second feedback are unchanged.
+
+The existing isolated compiled title test measures the first origin, exact inter-title gap and final-title/action boundary, with and without feedback, in Light/Dark at 1000 DIP/96 DPI and 360 DIP/240 DPI. Verification and the complete changed-file inventory are recorded in [the current UI evidence](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026). The original Rules quarantine remains unchanged; offscreen renders do not establish physical/screen-reader acceptance.
+
 ## Title editor refinement — 4 December 2026
 
 Started on clean `develop`, HEAD `bda113553bc0bfec3843eb48f1e1ec0411b685c9`. All database and image fixtures are synthetic; no production journal or Git writes are involved.

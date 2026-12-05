@@ -1,5 +1,13 @@
 # Instruments and action menus
 
+## Measured Actions alignment — 5 December 2026
+
+Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+Before changing the heading, a bound compiled check compared its midpoint with both actual row Actions columns in Light/Dark at 2000 DIP/96 DPI, 1280 DIP/96 DPI and 480 DIP/240 DPI. All matched; no offset defect was reproduced. The heading now fills the 144-DIP cell and centers its text, rather than centering a left-aligned text-sized element. There is no positional offset, column-width or row-action change. View and overflow still align to the right content edge with the existing card inset. The regression records before/after geometry, checks the row midpoint/right edge, and renders the right-scrolled narrow table.
+
+See [current verification and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026). Physical inspection and matching hosted CI remain unverified.
+
 ## Actions column alignment — 20 November 2026
 
 The Actions heading sits at the center of the existing 144-DIP column. Each row places View and the overflow trigger against the column’s right edge, inside the existing 16-DIP card padding. The eight data columns continue to align left. At narrow widths, scroll to the right to see the heading and both controls in full.

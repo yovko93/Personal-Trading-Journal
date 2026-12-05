@@ -1,5 +1,13 @@
 # Backup and restore
 
+## Retired Mistake status compatibility — 5 December 2026
+
+Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+Mistake status is no longer an application feature. The physical `TradingMistakes.IsActive` column and its export/projection fields remain only for compatibility with existing journals, supported older backups and saved review snapshots. Its original true/false value is preserved through edits, complete backup/restore and logical export; it never filters availability or blocks new Trade assignments. No migration, deletion, flag normalization or backup/export format change is needed. Mistake and Trade-association IDs, notes, audit fields and immutable review evidence are retained. The deleted activation/deactivation use case is not revived on restore.
+
+Synthetic regressions restore a current archive with a legacy inactive Mistake and an existing Trade link, verify its unchanged export data, edit it and assign it to another Trade. The supported pre-Setup-image and pre-Rule-title backup upgrades also retain and list a legacy inactive Mistake. See [current results](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
 ## Trading Setup example images
 
 A complete backup includes each Setup image's original bytes under `attachments/screenshots/`. The SQLite metadata identifies the owning Setup, original filename, optional Timeframe, storage key, byte count and SHA-256. Restore checks the trusted schema, safe attachment paths, file inventory, lengths and hashes before replacing installed data. An image retained by more than one owner is packaged once. Portable export v22 includes the metadata in `journal.json`. Use a complete backup when you need to recover the images.

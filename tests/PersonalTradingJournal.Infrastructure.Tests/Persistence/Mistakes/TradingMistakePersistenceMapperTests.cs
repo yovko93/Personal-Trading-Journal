@@ -19,7 +19,7 @@ public sealed class TradingMistakePersistenceMapperTests
             "FOMO",
             "Entered because price was moving away before planned confirmation.",
             CreatedAtUtc);
-        mistake.Deactivate(UpdatedAtUtc);
+        mistake = TradingMistake.Rehydrate(mistake.Id, mistake.Name, mistake.Description, false, CreatedAtUtc, UpdatedAtUtc);
 
         TradingMistakeRecord record = TradingMistakePersistenceMapper.ToRecord(mistake);
 

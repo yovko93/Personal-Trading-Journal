@@ -62,9 +62,6 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="{Binding SelectedTradingMistake.Name}" />
-                        <Border Grid.Column="1" Style="{StaticResource PtjStatusBadgeStyle}">
-                            <TextBlock><TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjInactiveStatusTextStyle}"><Setter Property="Text" Value="Inactive" /><Style.Triggers><DataTrigger Binding="{Binding SelectedTradingMistake.IsActive}" Value="True"><Setter Property="Text" Value="Active" /><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                        </Border>
                     </Grid>
                     <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
                     <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
@@ -98,14 +95,6 @@
                                 Tag="{Binding}" ToolTip="More trading mistake actions">
                             <Button.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
-                                    <MenuItem Command="{Binding Tag.ToggleActiveCommand}" CommandParameter="{Binding Tag.SelectedTradingMistakeListItem}" Header="Activate">
-                                        <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconActivate}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                        <MenuItem.Style><Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource PtjLifecycleMenuItemStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Tag.SelectedTradingMistake.IsActive}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></MenuItem.Style>
-                                    </MenuItem>
-                                    <MenuItem Command="{Binding Tag.ToggleActiveCommand}" CommandParameter="{Binding Tag.SelectedTradingMistakeListItem}" Header="Deactivate">
-                                        <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDeactivate}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                        <MenuItem.Style><Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource PtjLifecycleMenuItemStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Tag.SelectedTradingMistake.IsActive}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></MenuItem.Style>
-                                    </MenuItem>
                                     <Separator Style="{StaticResource PtjEntityActionMenuSeparatorStyle}" />
                                     <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding Tag.SelectedTradingMistake.Id}"
                                               Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
@@ -160,24 +149,24 @@
 
             <ScrollViewer x:Name="MistakeTableScroll" interactions:NestedTableWheelRouting.ForwardVerticalWheel="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                           HorizontalContentAlignment="Stretch">
-                <StackPanel MinWidth="590">
+                <StackPanel MinWidth="590" Width="{Binding ViewportWidth, ElementName=MistakeTableScroll}">
                     <Grid x:Name="MistakeHeaders" Margin="17,0,17,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="80" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                         <TextBlock Text="Name" Style="{StaticResource PtjFormLabelTextStyle}" />
                         <TextBlock Grid.Column="1" Margin="16,0" Text="Description" Style="{StaticResource PtjFormLabelTextStyle}" />
-                        <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource PtjFormLabelTextStyle}" />
-                        <TextBlock Grid.Column="3" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
+                        <TextBlock Grid.Column="2" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
                     </Grid>
             <ItemsControl x:Name="MistakeRows" ItemsSource="{Binding TradingMistakes}">
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <Border Padding="16" Margin="0,0,0,10" Style="{StaticResource PtjCardStyle}">
                         <Grid x:Name="MistakeRow">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="80" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Name}" />
                             <TextBlock Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
-                                       Text="{Binding Description, TargetNullValue=—}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="2" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjCaptionTextStyle}"><Setter Property="Text" Value="Inactive" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" /><Style.Triggers><DataTrigger Binding="{Binding IsActive}" Value="True"><Setter Property="Text" Value="Active" /><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
+                                       x:Name="MistakeDescription" Text="{Binding Description, TargetNullValue=—}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                       Height="60" LineHeight="20" LineStackingStrategy="BlockLineHeight"
+                                       ToolTip="{Binding Description, TargetNullValue=—}" AutomationProperties.Name="{Binding Description, TargetNullValue=—}" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
                                 <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="View trading mistake" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         CommandParameter="{Binding Id}" ToolTip="View trading mistake details">
                                         <Button.Style>
@@ -197,14 +186,6 @@
                                         <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
                                             <MenuItem x:Name="RowEdit" Header="Edit"
                                                       Command="{Binding Tag.EditCommand}" CommandParameter="{Binding DataContext.Id}"  Style="{DynamicResource PtjEditMenuItemStyle}" />
-                                            <MenuItem Command="{Binding Tag.ToggleActiveCommand}" CommandParameter="{Binding DataContext}" Header="Activate">
-                                                <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconActivate}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                                <MenuItem.Style><Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource PtjLifecycleMenuItemStyle}"><Setter Property="Visibility" Value="Visible" /><Style.Triggers><DataTrigger Binding="{Binding DataContext.IsActive}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></MenuItem.Style>
-                                            </MenuItem>
-                                            <MenuItem Command="{Binding Tag.ToggleActiveCommand}" CommandParameter="{Binding DataContext}" Header="Deactivate">
-                                                <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDeactivate}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                                <MenuItem.Style><Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource PtjLifecycleMenuItemStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding DataContext.IsActive}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></MenuItem.Style>
-                                            </MenuItem>
                                             <Separator Style="{StaticResource PtjEntityActionMenuSeparatorStyle}" />
                                             <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding DataContext.Id}"
                                                       Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">

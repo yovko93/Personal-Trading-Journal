@@ -65,8 +65,6 @@ public sealed partial class TradesViewModel : ObservableObject
         "Trading mistake could not be assigned.";
     private const string MissingTradingMistakeErrorMessage =
         "The selected trading mistake is no longer available.";
-    private const string InactiveTradingMistakeErrorMessage =
-        "The selected trading mistake is inactive.";
     private const string DuplicateTradingMistakeErrorMessage =
         "This trading mistake is already assigned to the trade.";
     private const string TradingMistakeAssignedMessage =
@@ -3174,11 +3172,6 @@ public sealed partial class TradesViewModel : ObservableObject
             AssignMistakeErrorMessage = MissingTradingMistakeErrorMessage;
         }
         catch (InvalidOperationException exception) when (
-            exception.Message == AssignTradeMistakeUseCase.InactiveMistakeMessage)
-        {
-            AssignMistakeErrorMessage = InactiveTradingMistakeErrorMessage;
-        }
-        catch (InvalidOperationException exception) when (
             exception.Message == AssignTradeMistakeUseCase.DuplicateMistakeMessage)
         {
             AssignMistakeErrorMessage = DuplicateTradingMistakeErrorMessage;
@@ -4230,7 +4223,7 @@ public sealed partial class TradesViewModel : ObservableObject
             .ToHashSet();
         Guid? selectedMistakeId = SelectedTradingMistake?.Id;
         AvailableTradingMistakes = _allTradingMistakes
-            .Where(item => item.IsActive && !assignedMistakeIds.Contains(item.Id))
+            .Where(item => !assignedMistakeIds.Contains(item.Id))
             .ToList();
         SelectedTradingMistake = selectedMistakeId.HasValue
             ? AvailableTradingMistakes.SingleOrDefault(

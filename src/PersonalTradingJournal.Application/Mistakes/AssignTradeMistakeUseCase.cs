@@ -8,8 +8,6 @@ public sealed class AssignTradeMistakeUseCase
     public const string MissingTradeMessage = "The selected trade was not found.";
     public const string MissingMistakeMessage =
         "The selected trading mistake was not found.";
-    public const string InactiveMistakeMessage =
-        "The selected trading mistake is inactive.";
     public const string DuplicateMistakeMessage =
         "This trading mistake is already assigned to the trade.";
 
@@ -62,11 +60,6 @@ public sealed class AssignTradeMistakeUseCase
         if (mistake is null)
         {
             throw new KeyNotFoundException(MissingMistakeMessage);
-        }
-
-        if (!mistake.IsActive)
-        {
-            throw new InvalidOperationException(InactiveMistakeMessage);
         }
 
         if (await _tradeMistakeStore.ExistsAsync(
