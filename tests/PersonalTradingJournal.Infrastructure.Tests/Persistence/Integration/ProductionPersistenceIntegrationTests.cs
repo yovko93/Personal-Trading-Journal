@@ -206,7 +206,7 @@ public sealed class ProductionPersistenceIntegrationTests
                 TradingSetupRecord setupRecord = await updateContext.TradingSetups
                     .SingleAsync(record => record.Id == TradingSetupId);
                 TradingSetup setup = TradingSetupPersistenceMapper.ToDomain(setupRecord);
-                setup.Deactivate(DeactivatedAtUtc.AddTicks(1));
+                setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, DeactivatedAtUtc.AddTicks(1));
                 updateContext.Entry(setupRecord).CurrentValues.SetValues(
                     TradingSetupPersistenceMapper.ToRecord(setup));
 

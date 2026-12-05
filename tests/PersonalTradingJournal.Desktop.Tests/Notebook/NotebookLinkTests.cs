@@ -100,7 +100,7 @@ public sealed class NotebookLinkTests
         var store = new NotebookFake(); using var vm = await Open(store); await Pick(vm); await vm.AddLinkCommand.ExecuteAsync(null);
         long version = vm.Note!.Version, editor = vm.EditorRevision; int writes = store.Writes;
         store.OnResolve = (links, _) => Task.FromResult<ImmutableArray<NotebookResolvedLink>>([.. links.Select(x => new NotebookResolvedLink(x, NotebookTargetAvailability.Available, "Renamed", true))]);
-        await vm.RefreshLinkedItemsCommand.ExecuteAsync(null); Assert.Equal("Renamed", vm.LinkedItems[0].Label); Assert.Contains("Inactive", vm.LinkedItems[0].Context);
+        await vm.RefreshLinkedItemsCommand.ExecuteAsync(null); Assert.Equal("Renamed", vm.LinkedItems[0].Label); Assert.DoesNotContain("Inactive", vm.LinkedItems[0].Context);
         store.OnResolve = (links, _) => Task.FromResult<ImmutableArray<NotebookResolvedLink>>([.. links.Select(x => new NotebookResolvedLink(x, NotebookTargetAvailability.Unavailable, x.LastKnownLabel))]);
         await vm.RefreshLinkedItemsCommand.ExecuteAsync(null); var unavailable = Assert.Single(vm.LinkedItems);
         Assert.False(vm.OpenLinkedItemCommand.CanExecute(unavailable)); Assert.True(vm.RemoveLinkedItemCommand.CanExecute(unavailable));

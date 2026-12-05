@@ -59,6 +59,9 @@ public sealed class MistakesWorkspaceViewTests
                     Assert.Equal(new[] { "Name", "Description", "Actions" },
                         headers.Children.OfType<TextBlock>().Select(t => t.Text));
                     Assert.Equal(width < 590, scroll.ScrollableWidth > 0);
+                    var descriptionHeader = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 1);
+                    Assert.Equal(168, headers.ColumnDefinitions[0].ActualWidth);
+                    Assert.InRange(descriptionHeader.TranslatePoint(new(), scroll).X, 200, 202);
                     Render("list");
                     scroll.ScrollToRightEnd(); Layout(); Render("actions");
                     var rows = SetupExampleViewTests.Children(view).OfType<Grid>().Where(g => g.Name == "MistakeRow").ToArray();

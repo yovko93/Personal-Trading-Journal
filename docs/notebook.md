@@ -1,5 +1,11 @@
 # Notebook
 
+## Setup status retirement — 5 December 2026
+
+Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+Every saved Setup remains searchable, linkable and navigable by its original ID, including legacy inactive definitions. Picker and resolved-link labels no longer show an activity status. Existing note content, link identities, versions and last-known labels are preserved; an explicitly refreshed display uses the current Setup name. A persisted Notebook Setup link now blocks Setup deletion, including links retained in trash, with an in-transaction recheck. Trade links with the same GUID are distinguished by target kind. No Playbook feature is revived. [Verification, backup compatibility and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
 ## Setup links
 
 Notebook links to Trading Setups still resolve by Setup ID. The link picker labels this destination **Trading Setups**. Note content, images, links, and recovery drafts retain their existing storage. [Historical Playbook archive](playbook.md)

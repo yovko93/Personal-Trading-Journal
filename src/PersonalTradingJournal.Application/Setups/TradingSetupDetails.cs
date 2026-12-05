@@ -2,6 +2,7 @@ using PersonalTradingJournal.Domain.Setups;
 
 namespace PersonalTradingJournal.Application.Setups;
 
+// IsActive is retained only for legacy persistence/export/snapshot compatibility.
 public sealed record TradingSetupDetails(
     Guid Id,
     string Name,

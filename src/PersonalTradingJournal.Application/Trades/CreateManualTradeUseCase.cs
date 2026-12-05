@@ -95,11 +95,6 @@ public sealed class CreateManualTradeUseCase
                     "The selected trading setup was not found.");
             }
 
-            if (!tradingSetup.IsActive)
-            {
-                throw new InvalidOperationException(
-                    "The selected trading setup is inactive.");
-            }
         }
 
         TradeQuantityPolicy.Validate(

@@ -1345,7 +1345,6 @@ public sealed partial class MainWindowViewModelTests
         var setups = new TradingSetupsViewModel(
             setupReader,
             new CreateTradingSetupUseCase(setupStore, setupNameChecker, timeProvider),
-            new TradingSetupLifecycleUseCase(setupStore, timeProvider),
             new GetTradingSetupDetailsUseCase(setupReader),
             new UpdateTradingSetupUseCase(setupStore, setupNameChecker, timeProvider),
             new DeleteTradingSetupUseCase(

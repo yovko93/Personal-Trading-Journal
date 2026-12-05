@@ -51,8 +51,6 @@ public sealed partial class TradesViewModel : ObservableObject
         "Refresh the reference data and try again.";
     private const string MissingTradingSetupErrorMessage =
         "The selected trading setup is no longer available.";
-    private const string InactiveTradingSetupErrorMessage =
-        "The selected trading setup is inactive.";
     private const string TradingSetupSaveErrorMessageFallback =
         "Trading setup could not be saved.";
     private const string TradingSetupSavedMessage =
@@ -2451,7 +2449,6 @@ public sealed partial class TradesViewModel : ObservableObject
             .Where(option => option.IsActive || option.Id == detail.InstrumentId)
             .ToList();
         AvailableTradingSetups = _allTradingSetups
-            .Where(option => option.IsActive || option.Id == detail.TradingSetupId)
             .ToList();
     }
 
@@ -2999,7 +2996,6 @@ public sealed partial class TradesViewModel : ObservableObject
         SelectedTradeDetail is { } detail &&
         SelectedTradeDetailTradingSetup is { } setup &&
         setup.Id != detail.TradingSetupId &&
-        setup.IsActive &&
         !IsTradeDetailLoading &&
         !IsTradeScreenshotsLoading &&
         !IsTradingSetupSaving &&
@@ -3069,11 +3065,6 @@ public sealed partial class TradesViewModel : ObservableObject
         catch (KeyNotFoundException)
         {
             TradingSetupSaveErrorMessage = MissingTradingSetupErrorMessage;
-        }
-        catch (InvalidOperationException exception) when (
-            exception.Message == "The selected trading setup is inactive.")
-        {
-            TradingSetupSaveErrorMessage = InactiveTradingSetupErrorMessage;
         }
         catch (Exception)
         {
@@ -3564,11 +3555,6 @@ public sealed partial class TradesViewModel : ObservableObject
                     ? MissingTradingSetupErrorMessage
                     : StaleReferenceErrorMessage;
         }
-        catch (InvalidOperationException exception) when (
-            exception.Message == "The selected trading setup is inactive.")
-        {
-            SaveErrorMessage = InactiveTradingSetupErrorMessage;
-        }
         catch (Exception)
         {
             SaveErrorMessage = SaveErrorMessageFallback;
@@ -3833,7 +3819,6 @@ public sealed partial class TradesViewModel : ObservableObject
         AccountOptions = _allAccountOptions.Where(option => option.IsActive).ToList();
         InstrumentOptions = _allInstrumentOptions.Where(option => option.IsActive).ToList();
         AvailableTradingSetups = _allTradingSetups
-            .Where(option => option.IsActive)
             .ToList();
     }
 
@@ -4084,7 +4069,6 @@ public sealed partial class TradesViewModel : ObservableObject
                     InstrumentOptions = referenceData.Instruments;
                     _allTradingSetups = tradingSetups;
                     AvailableTradingSetups = tradingSetups
-                        .Where(setup => setup.IsActive)
                         .ToList();
                     SelectedAccount = selectedAccountId.HasValue
                         ? AccountOptions.SingleOrDefault(
@@ -4159,7 +4143,6 @@ public sealed partial class TradesViewModel : ObservableObject
         Guid? currentSetupId = SelectedTradeDetail?.TradingSetupId;
         Guid? selectionId = IsSetupEditorOpen ? SelectedTradeDetailTradingSetup?.Id : currentSetupId;
         TradeDetailTradingSetupOptions = _allTradingSetups
-            .Where(setup => setup.IsActive || setup.Id == currentSetupId)
             .ToList();
         SelectedTradeDetailTradingSetup = selectionId.HasValue
             ? TradeDetailTradingSetupOptions.SingleOrDefault(

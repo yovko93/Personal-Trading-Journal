@@ -50,59 +50,11 @@ public sealed class TradingSetupUseCaseTests
         Assert.Same(expected, actual); Assert.Equal(source.Token, f.Checker.Token); Assert.Equal(source.Token, f.Store.AddToken);
     }
 
-    [Fact]
-    public async Task LifecycleRejectsEmptyAndMissing()
-    {
-        var f = new Fixture();
-        await Assert.ThrowsAsync<ArgumentException>(() => f.Lifecycle.ExecuteAsync(
-            new SetTradingSetupActiveStateCommand(Guid.Empty, false)));
-        Guid id = Guid.NewGuid();
-        KeyNotFoundException ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => f.Lifecycle.ExecuteAsync(
-            new SetTradingSetupActiveStateCommand(id, false)));
-        Assert.Contains(id.ToString(), ex.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task LifecycleChangesStateAndPersists(bool initial, bool desired)
-    {
-        var f = new Fixture();
-        var setup = new TradingSetup("Pullback", null, Created);
-        if (!initial) setup.Deactivate(Created.AddHours(1));
-        f.Store.Setup = setup;
-        await f.Lifecycle.ExecuteAsync(new SetTradingSetupActiveStateCommand(setup.Id, desired));
-        Assert.Equal(desired, setup.IsActive); Assert.Equal(Now, setup.UpdatedAtUtc); Assert.Equal(1, f.Store.UpdateCalls);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LifecycleSameStateIsSafeNoOp(bool active)
-    {
-        var f = new Fixture(); var setup = new TradingSetup("CRT", null, Created);
-        if (!active) setup.Deactivate(Created.AddHours(1));
-        f.Store.Setup = setup; DateTimeOffset timestamp = setup.UpdatedAtUtc;
-        await f.Lifecycle.ExecuteAsync(new SetTradingSetupActiveStateCommand(setup.Id, active));
-        Assert.Equal(timestamp, setup.UpdatedAtUtc); Assert.Equal(0, f.Store.UpdateCalls);
-    }
-
-    [Fact]
-    public async Task LifecycleForwardsCancellationAndPropagatesUpdateFailure()
-    {
-        var f = new Fixture(); f.Store.Setup = new TradingSetup("CRT", null, Created);
-        var expected = new IOException("failure"); f.Store.UpdateException = expected;
-        using var source = new CancellationTokenSource();
-        IOException actual = await Assert.ThrowsAsync<IOException>(() => f.Lifecycle.ExecuteAsync(
-            new SetTradingSetupActiveStateCommand(f.Store.Setup.Id, false), source.Token));
-        Assert.Same(expected, actual); Assert.Equal(source.Token, f.Store.GetToken); Assert.Equal(source.Token, f.Store.UpdateToken);
-    }
-
     private sealed class Fixture
     {
         public Store Store { get; } = new(); public Checker Checker { get; } = new();
-        public CreateTradingSetupUseCase Create { get; } public TradingSetupLifecycleUseCase Lifecycle { get; }
-        public Fixture() { var time = new FixedTime(Now); Create = new(Store, Checker, time); Lifecycle = new(Store, time); }
+        public CreateTradingSetupUseCase Create { get; }
+        public Fixture() { var time = new FixedTime(Now); Create = new(Store, Checker, time); }
     }
     private sealed class Checker : ITradingSetupNameChecker
     {

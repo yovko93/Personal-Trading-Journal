@@ -151,7 +151,7 @@
                           HorizontalContentAlignment="Stretch">
                 <StackPanel MinWidth="590" Width="{Binding ViewportWidth, ElementName=MistakeTableScroll}">
                     <Grid x:Name="MistakeHeaders" Margin="17,0,17,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="168" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                         <TextBlock Text="Name" Style="{StaticResource PtjFormLabelTextStyle}" />
                         <TextBlock Grid.Column="1" Margin="16,0" Text="Description" Style="{StaticResource PtjFormLabelTextStyle}" />
                         <TextBlock Grid.Column="2" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
@@ -160,7 +160,7 @@
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <Border Padding="16" Margin="0,0,0,10" Style="{StaticResource PtjCardStyle}">
                         <Grid x:Name="MistakeRow">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="168" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Name}" />
                             <TextBlock Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
                                        x:Name="MistakeDescription" Text="{Binding Description, TargetNullValue=—}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"

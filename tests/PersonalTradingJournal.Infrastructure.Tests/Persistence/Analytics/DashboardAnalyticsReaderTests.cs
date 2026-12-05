@@ -433,7 +433,7 @@ public sealed class DashboardAnalyticsReaderTests
         Assert.Equal(4m, Total(await reader.GetAsync(new())));
 
         var setup = new TradingSetup("Historical Setup", null, Audit);
-        setup.Deactivate(Audit.AddDays(1));
+        setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, Audit.AddDays(1));
         await using (JournalDbContext context = await db.ContextFactory.CreateDbContextAsync())
         {
             context.TradingSetups.Add(TradingSetupPersistenceMapper.ToRecord(setup));
@@ -471,7 +471,7 @@ public sealed class DashboardAnalyticsReaderTests
     private static async Task<TradingSetup> Setup(ReaderTestDatabase db, string name, bool active)
     {
         var setup = new TradingSetup(name, null, Audit);
-        if (!active) setup.Deactivate(Audit.AddDays(1));
+        if (!active) setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, Audit.AddDays(1));
         await using JournalDbContext context = await db.ContextFactory.CreateDbContextAsync();
         context.TradingSetups.Add(TradingSetupPersistenceMapper.ToRecord(setup));
         await context.SaveChangesAsync();

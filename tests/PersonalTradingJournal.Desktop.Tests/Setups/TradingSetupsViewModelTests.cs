@@ -10,6 +10,13 @@ public sealed class TradingSetupsViewModelTests
     private static readonly DateTimeOffset Timestamp = new(2026, 9, 8, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void WorkspaceHasNoStatusCommandsOrBusyState()
+    {
+        Assert.Null(typeof(TradingSetupsViewModel).GetProperty("ToggleActiveCommand"));
+        Assert.Null(typeof(TradingSetupsViewModel).GetProperty("IsChangingStatus"));
+    }
+
+    [Fact]
     public async Task InitialLoadShowsActiveAndInactiveOnlyOnce()
     {
         TradingSetupListItem[] rows = [Item(true), Item(false)]; var reader = new FakeTradingSetupReader(); reader.EnqueueResult(rows);
@@ -86,30 +93,6 @@ public sealed class TradingSetupsViewModelTests
         vm.ShowCreateCommand.Execute(null); vm.NameText = "CRT"; await vm.CreateCommand.ExecuteAsync(null);
         Assert.Equal("Trading setup created.", vm.SuccessMessage); Assert.Equal("Trading setups could not be loaded.", vm.ListErrorMessage);
         Assert.Null(vm.SaveErrorMessage);
-    }
-
-    [Theory]
-    [InlineData(true, false, "Trading setup deactivated.")]
-    [InlineData(false, true, "Trading setup activated.")]
-    public async Task ToggleUsesExactIdAndReloads(bool initial, bool desired, string message)
-    {
-        TradingSetupListItem row = Item(initial); var setup = TradingSetup.Rehydrate(row.Id, row.Name, null, initial, Timestamp, Timestamp);
-        var store = new FakeTradingSetupStore { Setup = setup }; TradingSetupListItem[] rows = [row with { IsActive = desired }];
-        var reader = new FakeTradingSetupReader(); reader.EnqueueResult(rows); var vm = Create(reader, store);
-        await vm.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal(row.Id, store.RequestedId); Assert.Equal(desired, setup.IsActive); Assert.Equal(1, store.UpdateCallCount);
-        Assert.Same(rows, vm.TradingSetups); Assert.Equal(message, vm.SuccessMessage);
-    }
-
-    [Fact]
-    public async Task MissingAndLifecycleFailureUseSafeMessages()
-    {
-        TradingSetupListItem row = Item(true); var store = new FakeTradingSetupStore(); var vm = Create(store: store);
-        await vm.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal("The selected trading setup is no longer available.", vm.SaveErrorMessage);
-        store.Setup = TradingSetup.Rehydrate(row.Id, row.Name, null, true, Timestamp, Timestamp);
-        store.UpdateException = new IOException("secret"); await vm.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal("Trading setup status could not be changed.", vm.SaveErrorMessage);
     }
 
     [Fact]
@@ -251,7 +234,7 @@ public sealed class TradingSetupsViewModelTests
     }
 
     [Fact]
-    public async Task ReferencedDeleteShowsDeactivateInformation()
+    public async Task ReferencedDeleteExplainsHistoricalLinkProtection()
     {
         TradingSetupDetails details = Details();
         var store = new FakeTradingSetupStore
@@ -270,7 +253,8 @@ public sealed class TradingSetupsViewModelTests
         await vm.DeleteCommand.ExecuteAsync(details.Id);
 
         Assert.Equal("Cannot delete trading setup", dialog.InformationRequest?.Title);
-        Assert.Contains("Deactivate", dialog.InformationRequest?.Message, StringComparison.Ordinal);
+        Assert.Contains("links", dialog.InformationRequest?.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Deactivate", dialog.InformationRequest!.Message, StringComparison.Ordinal);
         Assert.Equal(0, deletionStore.DeleteCallCount);
     }
 
@@ -322,7 +306,6 @@ public sealed class TradingSetupsViewModelTests
 
         Assert.True(vm.IsDeleting);
         Assert.False(vm.ViewCommand.CanExecute(Guid.NewGuid()));
-        Assert.False(vm.ToggleActiveCommand.CanExecute(Item(true)));
 
         deletionStore.Complete();
         await deleting;
@@ -333,13 +316,12 @@ public sealed class TradingSetupsViewModelTests
     {
         var reader = new BlockingReader(); var vm = new TradingSetupsViewModel(reader,
             new CreateTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupNameChecker(), new FixedTimeProvider()),
-            new TradingSetupLifecycleUseCase(new FakeTradingSetupStore(), new FixedTimeProvider()),
             new GetTradingSetupDetailsUseCase(reader),
             new UpdateTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupNameChecker(), new FixedTimeProvider()),
             new DeleteTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupDeletionStore()),
             new FakeDialogService());
         Task load = vm.EnsureLoadedAsync(); await reader.Started.Task;
-        Assert.True(vm.IsLoading); Assert.False(vm.ShowCreateCommand.CanExecute(null)); Assert.False(vm.ToggleActiveCommand.CanExecute(Item(true)));
+        Assert.True(vm.IsLoading); Assert.False(vm.ShowCreateCommand.CanExecute(null));
         reader.Complete([]); await load;
     }
 
@@ -349,7 +331,6 @@ public sealed class TradingSetupsViewModelTests
         var reader = new BlockingReader();
         var vm = new TradingSetupsViewModel(reader,
             new CreateTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupNameChecker(), new FixedTimeProvider()),
-            new TradingSetupLifecycleUseCase(new FakeTradingSetupStore(), new FixedTimeProvider()),
             new GetTradingSetupDetailsUseCase(reader),
             new UpdateTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupNameChecker(), new FixedTimeProvider()),
             new DeleteTradingSetupUseCase(new FakeTradingSetupStore(), new FakeTradingSetupDeletionStore()),
@@ -376,7 +357,6 @@ public sealed class TradingSetupsViewModelTests
         return new(
             reader,
             new CreateTradingSetupUseCase(store, checker, time, examples),
-            new TradingSetupLifecycleUseCase(store, time),
             new GetTradingSetupDetailsUseCase(reader),
             new UpdateTradingSetupUseCase(store, checker, time, examples),
             new DeleteTradingSetupUseCase(store, deletionStore),
@@ -405,7 +385,7 @@ public sealed class TradingSetupsViewModelTests
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<bool> HasTradesAsync(
+        public Task<bool> HasReferencesAsync(
             Guid setupId,
             CancellationToken cancellationToken = default) => Task.FromResult(false);
         public async Task DeleteAsync(

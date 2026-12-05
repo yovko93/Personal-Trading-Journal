@@ -18,8 +18,6 @@ public sealed class UpdateTradeUseCase
         "The selected trading account is inactive.";
     public const string InactiveInstrumentMessage =
         "The selected instrument is inactive.";
-    public const string InactiveSetupMessage =
-        "The selected trading setup is inactive.";
 
     private readonly ITradeMutationStore _tradeStore;
     private readonly ITradingAccountStore _accountStore;
@@ -122,10 +120,6 @@ public sealed class UpdateTradeUseCase
                     $"Trading setup '{setupId}' could not be found.");
             }
 
-            if (trade.TradingSetupId != setup.Id && !setup.IsActive)
-            {
-                throw new InvalidOperationException(InactiveSetupMessage);
-            }
         }
 
         TradeQuantityPolicy.Validate(

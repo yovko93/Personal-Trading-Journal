@@ -14,16 +14,14 @@ public sealed class TradingSetupDeletionStore(
     private readonly IDbContextFactory<JournalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
 
-    public async Task<bool> HasTradesAsync(
+    public async Task<bool> HasReferencesAsync(
         Guid setupId,
         CancellationToken cancellationToken = default)
     {
         ValidateSetupId(setupId);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.Trades.AsNoTracking().AnyAsync(
-            trade => trade.TradingSetupId == setupId,
-            cancellationToken);
+        return await ReferencedAsync(context, setupId, cancellationToken);
     }
 
     public async Task DeleteAsync(
@@ -33,7 +31,11 @@ public sealed class TradingSetupDeletionStore(
         ValidateSetupId(setupId);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = ((SqliteConnection)context.Database.GetDbConnection()).BeginTransaction(deferred: false);
+        await context.Database.UseTransactionAsync(transaction, cancellationToken);
+        if (await ReferencedAsync(context, setupId, cancellationToken))
+            throw new TradingSetupDeleteBlockedException("The Setup is referenced by existing Trades or Notebook links.");
         string[] keys = await context.SetupExamples.Where(e => e.SetupId == setupId)
             .Select(e => e.StorageKey).Distinct().ToArrayAsync(cancellationToken);
         TradingSetupRecord? record = await context.TradingSetups
@@ -57,12 +59,17 @@ public sealed class TradingSetupDeletionStore(
             })
         {
             throw new TradingSetupDeleteBlockedException(
-                "The trading setup is referenced by existing Trades. Archive it instead.",
+                "The trading setup is referenced by existing data and cannot be deleted.",
                 exception);
         }
         foreach (var key in keys)
             await files.DeleteUnreferencedAsync(key, CancellationToken.None);
     }
+
+    private static async Task<bool> ReferencedAsync(JournalDbContext context, Guid setupId, CancellationToken token) =>
+        await context.Trades.AsNoTracking().AnyAsync(trade => trade.TradingSetupId == setupId, token) ||
+        await context.NotebookLinks.AsNoTracking().AnyAsync(link =>
+            link.Kind == (int)PersonalTradingJournal.Domain.Notebook.NotebookTargetKind.TradingSetup && link.TargetId == setupId, token);
 
     private static void ValidateSetupId(Guid setupId)
     {

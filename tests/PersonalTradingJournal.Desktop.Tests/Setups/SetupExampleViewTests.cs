@@ -48,7 +48,7 @@ public sealed class SetupExampleViewTests
                 void Layout() { view.Measure(new Size(width, height)); view.Arrange(new Rect(0,0,width,height)); view.UpdateLayout(); }
                 Layout();
                 var headers = (Grid)view.FindName("SetupHeaders");
-                Assert.Equal(new[] { "Name","Description","Status","Actions" }, headers.Children.OfType<TextBlock>().Select(t => t.Text));
+                Assert.Equal(new[] { "Name","Description","Actions" }, headers.Children.OfType<TextBlock>().Select(t => t.Text));
                 var scroller = (ScrollViewer)view.FindName("SetupTableScroll");
                 Assert.Equal(width < 590, scroller.ScrollableWidth > 0);
                 Render(view, theme, width, dpi, "table");
@@ -57,7 +57,7 @@ public sealed class SetupExampleViewTests
                 Assert.Equal(2, rows.Count);
                 foreach (var row in rows)
                 {
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 3; i++)
                     {
                         Assert.Equal(headers.ColumnDefinitions[i].ActualWidth, row.ColumnDefinitions[i].ActualWidth, 1);
                         Assert.InRange(Math.Abs(headers.TranslatePoint(new(headers.ColumnDefinitions[i].Offset,0), scroller).X -
@@ -82,12 +82,14 @@ public sealed class SetupExampleViewTests
                     menu.Measure(new Size(260, 300)); menu.Arrange(new Rect(menu.DesiredSize)); menu.UpdateLayout();
                     System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
                     Assert.Same(more, menu.DataContext);
+                    Assert.Equal(new[] { "Edit", "Delete" }, menu.Items.OfType<MenuItem>().Select(x => x.Header));
                     var edit = menu.Items.OfType<MenuItem>().Single(x => Equals(x.Header,"Edit"));
                     Assert.Same(vm.EditCommand, edit.Command);
                     Assert.Equal(((TradingSetupListItem)row.DataContext).Id,edit.CommandParameter);
                     Assert.True(edit.Focusable && edit.Command.CanExecute(edit.CommandParameter));
                 }
 
+                Assert.DoesNotContain(Children(view).OfType<TextBlock>(), t => t.Text is "Status" or "Active" or "Inactive");
                 vm.ShowCreateCommand.Execute(null);
                 vm.NameText = "Unpublished";
                 vm.StageExamplesCommand.ExecuteAsync(null).GetAwaiter().GetResult();

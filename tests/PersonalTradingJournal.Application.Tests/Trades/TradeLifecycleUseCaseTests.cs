@@ -148,7 +148,7 @@ public sealed class TradeLifecycleUseCaseTests
     }
 
     [Fact]
-    public async Task CurrentInactiveSetupMayBePreservedButNewInactiveSetupIsRejected()
+    public async Task LegacyInactiveSetupMayBePreservedOrNewlySelected()
     {
         Guid currentSetupId = Guid.NewGuid();
         Trade trade = CreateTrade(currentSetupId);
@@ -187,9 +187,9 @@ public sealed class TradeLifecycleUseCaseTests
             100m,
             105m) with { TradingSetupId = anotherInactive.Id };
 
-        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => rejectUseCase.ExecuteAsync(changedSetup));
-        Assert.Equal(UpdateTradeUseCase.InactiveSetupMessage, exception.Message);
+        await rejectUseCase.ExecuteAsync(changedSetup);
+        Assert.Equal(anotherInactive.Id, trade.TradingSetupId);
+        Assert.False(anotherInactive.IsActive);
     }
 
     [Fact]

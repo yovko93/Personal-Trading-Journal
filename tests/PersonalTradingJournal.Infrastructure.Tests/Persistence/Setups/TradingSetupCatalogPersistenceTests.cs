@@ -19,7 +19,7 @@ public sealed class TradingSetupCatalogPersistenceTests
     }
 
     [Fact]
-    public async Task ReaderProjectsAllFieldsAndOrdersActiveThenNameThenId()
+    public async Task ReaderProjectsAllFieldsAndOrdersByNameRegardlessOfLegacyStatus()
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
         Guid a = Guid.Parse("10000000-0000-0000-0000-000000000001");
@@ -28,9 +28,9 @@ public sealed class TradingSetupCatalogPersistenceTests
         await Seed(db, Record(b, "alpha", "B", true, Created), Record(c, "Aardvark", null, false, Created),
             Record(a, "Alpha", "A", true, Created.AddHours(1)));
         IReadOnlyList<TradingSetupListItem> rows = await db.ServiceProvider.GetRequiredService<ITradingSetupReader>().GetAllAsync();
-        Assert.Equal([a, b, c], rows.Select(x => x.Id));
-        Assert.Equal("A", rows[0].Description); Assert.Equal(Created.AddHours(1), rows[0].UpdatedAtUtc);
-        Assert.False(rows[2].IsActive);
+        Assert.Equal([c, a, b], rows.Select(x => x.Id));
+        Assert.Equal("A", rows[1].Description); Assert.Equal(Created.AddHours(1), rows[1].UpdatedAtUtc);
+        Assert.False(rows[0].IsActive);
     }
 
     [Fact]
@@ -71,15 +71,14 @@ public sealed class TradingSetupCatalogPersistenceTests
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
         ITradingSetupStore store = db.ServiceProvider.GetRequiredService<ITradingSetupStore>();
-        var changed = new TradingSetup("ORB", "Opening range", Created); var other = new TradingSetup("CRT", null, Created);
+        var changed = TradingSetup.Rehydrate(Guid.NewGuid(), "ORB", "Opening range", false, Created, Created); var other = new TradingSetup("CRT", null, Created);
         await store.AddAsync(changed); await store.AddAsync(other);
         changed.UpdateDetails("  Opening Range Breakout  ", "  Revised model  ", Created.AddDays(1));
-        changed.Deactivate(Created.AddDays(2));
         await store.UpdateAsync(changed);
         await using JournalDbContext context = await db.ContextFactory.CreateDbContextAsync();
         TradingSetupRecord record = await context.TradingSetups.AsNoTracking().SingleAsync(x => x.Id == changed.Id);
         TradingSetupRecord unchanged = await context.TradingSetups.AsNoTracking().SingleAsync(x => x.Id == other.Id);
-        Assert.False(record.IsActive); Assert.Equal(Created.AddDays(2), record.UpdatedAtUtc);
+        Assert.False(record.IsActive); Assert.Equal(Created.AddDays(1), record.UpdatedAtUtc);
         Assert.Equal("Opening Range Breakout", record.Name);
         Assert.Equal("Revised model", record.Description); Assert.Equal(Created, record.CreatedAtUtc); Assert.True(unchanged.IsActive);
     }
@@ -101,7 +100,7 @@ public sealed class TradingSetupCatalogPersistenceTests
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
         ITradingSetupStore store = db.ServiceProvider.GetRequiredService<ITradingSetupStore>();
-        var setup = new TradingSetup("ORB", null, Created); await store.AddAsync(setup); setup.Deactivate(Created.AddDays(1));
+        var setup = new TradingSetup("ORB", null, Created); await store.AddAsync(setup); setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, Created.AddDays(1));
         using var source = new CancellationTokenSource(); await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.GetByIdAsync(setup.Id, source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.UpdateAsync(setup, source.Token));

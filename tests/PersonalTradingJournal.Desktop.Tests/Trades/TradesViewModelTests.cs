@@ -2224,7 +2224,7 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
-    public async Task SetupOptionsLoadActiveOnlyAndOptionalSelectionBuildsNull()
+    public async Task SetupOptionsIncludeLegacyInactiveAndOptionalSelectionBuildsNull()
     {
         TradingSetup active = CreateTradingSetup("Silver Bullet");
         TradingSetup inactive = CreateTradingSetup("Retired Setup", active: false);
@@ -2242,19 +2242,17 @@ public sealed partial class TradesViewModelTests
         viewModel.EntryExecutedAtNewYorkText = "2026-09-10 13:30:00";
         viewModel.EntryPriceText = "100";
 
-        TradingSetupListItem option = Assert.Single(viewModel.AvailableTradingSetups);
-        Assert.Equal(active.Id, option.Id);
-        Assert.DoesNotContain(
-            viewModel.AvailableTradingSetups,
-            item => item.Id == inactive.Id);
+        Assert.Equal(new[] { active.Id, inactive.Id }, viewModel.AvailableTradingSetups.Select(x => x.Id));
         Assert.True(viewModel.TryBuildManualTradeCommand(out var command));
         Assert.Null(command!.TradingSetupId);
     }
 
-    [Fact]
-    public async Task ManualSavePassesExactSetupAndResetsSelection()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManualSavePassesExactSetupAndResetsSelection(bool legacy)
     {
-        TradingSetup setup = CreateTradingSetup("Silver Bullet");
+        TradingSetup setup = CreateTradingSetup("Silver Bullet", legacy);
         ManualTradeSaveFixture fixture = CreateSaveFixture(tradingSetup: setup);
         fixture.ViewModel.SelectedTradingSetup = CreateTradingSetupListItem(setup);
 
@@ -2268,7 +2266,6 @@ public sealed partial class TradesViewModelTests
 
     [Theory]
     [InlineData(false, "The selected trading setup is no longer available.")]
-    [InlineData(true, "The selected trading setup is inactive.")]
     public async Task ManualSaveMapsSetupAuthorityFailuresSafely(
         bool inactive,
         string expectedMessage)
@@ -2346,9 +2343,7 @@ public sealed partial class TradesViewModelTests
         Assert.Contains(
             viewModel.TradeDetailTradingSetupOptions,
             item => item.Id == replacement.Id);
-        Assert.DoesNotContain(
-            viewModel.TradeDetailTradingSetupOptions,
-            item => item.Id == otherInactive.Id);
+        Assert.Contains(viewModel.TradeDetailTradingSetupOptions, item => item.Id == otherInactive.Id);
         Assert.Equal(current.Id, viewModel.SelectedTradeDetailTradingSetup?.Id);
     }
 
@@ -2451,7 +2446,6 @@ public sealed partial class TradesViewModelTests
 
     [Theory]
     [InlineData("missing", "The selected trading setup is no longer available.")]
-    [InlineData("inactive", "The selected trading setup is inactive.")]
     [InlineData("failure", "Trading setup could not be saved.")]
     public async Task SaveSetupMapsFailuresSafely(
         string failure,
@@ -3626,7 +3620,7 @@ public sealed partial class TradesViewModelTests
             new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero));
         if (!active)
         {
-            setup.Deactivate(
+            setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc,
                 new DateTimeOffset(2026, 9, 2, 8, 0, 0, TimeSpan.Zero));
         }
 

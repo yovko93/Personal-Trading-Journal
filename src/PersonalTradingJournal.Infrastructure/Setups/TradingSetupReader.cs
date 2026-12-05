@@ -16,8 +16,7 @@ public sealed class TradingSetupReader(IDbContextFactory<JournalDbContext> conte
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
         return await context.TradingSetups.AsNoTracking()
-            .OrderByDescending(record => record.IsActive)
-            .ThenBy(record => EF.Functions.Collate(record.Name, "NOCASE"))
+            .OrderBy(record => EF.Functions.Collate(record.Name, "NOCASE"))
             .ThenBy(record => record.Id)
             .Select(record => new TradingSetupListItem(record.Id, record.Name,
                 record.Description, record.IsActive, record.CreatedAtUtc, record.UpdatedAtUtc))

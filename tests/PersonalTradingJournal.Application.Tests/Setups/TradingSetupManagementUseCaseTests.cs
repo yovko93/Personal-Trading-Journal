@@ -184,7 +184,7 @@ public sealed class TradingSetupManagementUseCaseTests
         public bool HasTrades { get; init; }
         public Exception? DeleteException { get; init; }
         public int DeleteCallCount { get; private set; }
-        public Task<bool> HasTradesAsync(
+        public Task<bool> HasReferencesAsync(
             Guid setupId,
             CancellationToken cancellationToken = default) => Task.FromResult(HasTrades);
         public Task DeleteAsync(

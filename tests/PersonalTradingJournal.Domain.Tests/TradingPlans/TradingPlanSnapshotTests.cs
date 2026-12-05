@@ -10,6 +10,16 @@ namespace PersonalTradingJournal.Domain.Tests.TradingPlans;
 public sealed class TradingPlanSnapshotTests
 {
     [Fact]
+    public void HistoricalCaptureAcceptsLegacyInactiveSetupWithoutRewritingItsIdentity()
+    {
+        var f = new TradingPlanFixture();
+        var setup = TradingSetup.Rehydrate(f.Setup.Id, f.Setup.Name, f.Setup.Description, false, f.Setup.CreatedAtUtc, f.Setup.UpdatedAtUtc);
+        var snapshot = TradingPlanReferenceSnapshot.Capture(f.Plan.Key, f.Content, f.Account, [f.Instrument], [new(setup, f.Playbook)], [f.Rule], Time.AddMinutes(3));
+        Assert.Equal(setup.Id, snapshot.Setups[0].SetupId);
+        Assert.Equal(setup.Name, snapshot.Setups[0].Name); Assert.False(setup.IsActive);
+    }
+
+    [Fact]
     public void ReadyRemainsReadableAfterReferenceRenameCurrencyChangeAndArchive()
     {
         var f = new TradingPlanFixture();
@@ -21,7 +31,6 @@ public sealed class TradingPlanSnapshotTests
         var rule = f.Rule.Revise(1, new("Revised principle", "Changed criteria"), Time.AddMinutes(4)).Archive(2, Time.AddMinutes(5));
         f.Account.Deactivate(Time.AddMinutes(5));
         f.Instrument.Deactivate(Time.AddMinutes(5));
-        f.Setup.Deactivate(Time.AddMinutes(5));
 
         Assert.Equal("Synthetic USD", ready.References.Account.Name);
         Assert.Equal("USD", ready.References.Account.Currency);
@@ -80,7 +89,6 @@ public sealed class TradingPlanSnapshotTests
     [Theory]
     [InlineData("account")]
     [InlineData("instrument")]
-    [InlineData("setup")]
     [InlineData("setupChanged")]
     [InlineData("playbookRevision")]
     [InlineData("ruleArchived")]
@@ -95,7 +103,6 @@ public sealed class TradingPlanSnapshotTests
         {
             case "account": f.Account.Deactivate(Time.AddMinutes(2)); break;
             case "instrument": f.Instrument.Deactivate(Time.AddMinutes(2)); break;
-            case "setup": f.Setup.Deactivate(Time.AddMinutes(2)); break;
             case "setupChanged": f.Setup.UpdateDetails("Changed", null, Time.AddMinutes(2)); break;
             case "playbookRevision": playbook = f.Playbook.Revise(f.Setup, 1, f.Playbook.Guidance, Time.AddMinutes(2)); break;
             case "ruleArchived": rule = f.Rule.Archive(1, Time.AddMinutes(2)); break;

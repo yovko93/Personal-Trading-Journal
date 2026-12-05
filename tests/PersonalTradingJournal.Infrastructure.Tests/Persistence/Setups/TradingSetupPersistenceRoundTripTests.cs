@@ -20,7 +20,7 @@ public sealed class TradingSetupPersistenceRoundTripTests
             "Liquidity Sweep + MSS + FVG",
             "Liquidity sweep followed by market structure shift and FVG entry.",
             createdAtUtc);
-        original.Deactivate(updatedAtUtc);
+        original = TradingSetup.Rehydrate(original.Id, original.Name, original.Description, false, original.CreatedAtUtc, updatedAtUtc);
 
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();

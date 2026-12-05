@@ -138,7 +138,7 @@ public sealed class JournalTradeContextSqliteTests
             Assert.Equal(12m, tradeContext.Summaries.Single(summary => summary.Currency == "EUR").Amount);
             var scaledRow = tradeContext.Rows.Single(row => row.Trade.Id == scaled.Id);
             Assert.Equal(3m, scaledRow.Trade.Size);
-            Assert.Equal("Historical setup (inactive)", scaledRow.SetupText);
+            Assert.Equal("Historical setup", scaledRow.SetupText);
             Assert.Equal("Historical mistake", scaledRow.MistakesText);
             Assert.Equal("Journal account", scaledRow.AccountText);
             Assert.Equal("JCTX", scaledRow.InstrumentText);

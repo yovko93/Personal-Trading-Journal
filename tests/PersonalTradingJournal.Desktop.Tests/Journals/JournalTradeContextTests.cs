@@ -63,7 +63,7 @@ public sealed class JournalTradeContextTests
         Assert.False(context.IsEmpty);
         Assert.All(context.Rows, row => Assert.Null(row.Editor));
         var classified = context.Rows.Single(row => row.Trade.Id == usdVerified.Id);
-        Assert.Equal("Breakout (inactive)", classified.SetupText);
+        Assert.Equal("Breakout", classified.SetupText);
         Assert.Equal("Chased, Unavailable Mistake", classified.MistakesText);
         Assert.Equal("Account (inactive)", classified.AccountText);
         Assert.Equal("Unavailable Instrument", classified.InstrumentText);

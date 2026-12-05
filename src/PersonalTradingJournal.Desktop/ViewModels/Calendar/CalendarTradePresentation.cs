@@ -25,7 +25,7 @@ public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTrade
         ? TradingTimestampFormatter.FormatNewYork(closed, TradingTimestampFormatter.DefaultClockFormat, CultureInfo.CurrentCulture) + " New York"
         : "Closing time unavailable";
     public string SetupText => classification?.SetupId is null ? "None assigned"
-        : ReferenceName(classification.SetupName, classification.IsSetupActive, "Setup");
+        : classification.SetupName ?? "Unavailable Setup";
     public string MistakesText => classification?.Mistakes.Count > 0
         ? string.Join(", ", classification.Mistakes.Select(m => m.Name ?? "Unavailable Mistake")) : "None assigned";
     private static string ReferenceName(string? name, bool? active, string kind) => name is null

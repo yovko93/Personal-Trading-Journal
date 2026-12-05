@@ -115,7 +115,7 @@ public sealed class DataBackupsFlowTests
             await using var restarted = new ServiceCollection().AddPersistence(paths)
                 .AddSingleton<IDialogService>(f.Dialogs)
                 .AddSingleton(TimeProvider.System)
-                .AddTransient<CreateTradingSetupUseCase>().AddTransient<TradingSetupLifecycleUseCase>()
+                .AddTransient<CreateTradingSetupUseCase>()
                 .AddTransient<GetTradingSetupDetailsUseCase>().AddTransient<UpdateTradingSetupUseCase>()
                 .AddTransient<DeleteTradingSetupUseCase>().AddTransient<IWorkspaceImageViewer, TradingPlanImages>()
                 .AddTransient<TradingSetupsViewModel>().BuildServiceProvider();

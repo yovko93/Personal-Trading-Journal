@@ -49,7 +49,7 @@ public sealed class NotebookLinkViewTests
                 l.Kind == NotebookTargetKind.Trade ? $"NQ · Research account — evaluation and execution review · 10/20/2026 8:42 AM NY · {trade}" : l.LastKnownLabel,
                 l.TargetId == setup))]);
             store.OnTargets = (q, _) => Task.FromResult(new NotebookTargetPage([
-                new(NotebookTargetKind.TradingSetup, setup, note.Links[1].LastKnownLabel, $"Trading Setup · Inactive · {setup}"),
+                new(NotebookTargetKind.TradingSetup, setup, note.Links[1].LastKnownLabel, $"Trading Setup · {setup}"),
                 new(NotebookTargetKind.TradingSetup, Guid.NewGuid(), "London session — alternate timeframe and risk context", "Trading Setup · Active")], 2, null));
             using var vm = new NotebookWorkspaceViewModel(store, new FakeDialogService(), new NotebookChoices { Choice = NotebookLeaveChoice.Save }, new NotebookJsonCodec());
             var view = new NotebookWorkspaceView { DataContext = vm };

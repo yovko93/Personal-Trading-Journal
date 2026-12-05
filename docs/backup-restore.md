@@ -1,5 +1,11 @@
 # Backup and restore
 
+## Retired Setup status compatibility — 5 December 2026
+
+Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+The physical TradingSetups.IsActive field is retained only for old journals, exports and saved snapshots. Its true/false value is preserved through edits, complete backup/restore and logical export, but no current selection, status display or authoring operation depends on it. No schema rewrite, normalization or format change occurs. Current archive regressions preserve a legacy inactive Setup, original example image bytes, Timeframe and exact Notebook links, then verify editability and deletion protection. Supported pre-Setup-image and pre-Rule-title archives likewise retain their original Setup IDs and bits. Shared attachment ownership, path/content validation and immutable saved reviews remain intact. [Results and exact changes](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
 ## Retired Mistake status compatibility — 5 December 2026
 
 Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).

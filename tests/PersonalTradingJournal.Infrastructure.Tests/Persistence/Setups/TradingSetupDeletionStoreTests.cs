@@ -18,7 +18,7 @@ public sealed class TradingSetupDeletionStoreTests
         new(2026, 9, 16, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task HasTradesAsyncUsesSetupScopedExistenceCheck()
+    public async Task HasReferencesAsyncUsesSetupScopedExistenceCheck()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         (TradingSetup referenced, _) = await SeedReferencedSetupAsync(database);
@@ -27,8 +27,8 @@ public sealed class TradingSetupDeletionStoreTests
         ITradingSetupDeletionStore store =
             database.ServiceProvider.GetRequiredService<ITradingSetupDeletionStore>();
 
-        Assert.True(await store.HasTradesAsync(referenced.Id));
-        Assert.False(await store.HasTradesAsync(unused.Id));
+        Assert.True(await store.HasReferencesAsync(referenced.Id));
+        Assert.False(await store.HasReferencesAsync(unused.Id));
     }
 
     [Fact]
@@ -65,14 +65,15 @@ public sealed class TradingSetupDeletionStoreTests
     }
 
     [Fact]
-    public async Task ReferencedSetupCanBeEditedAndDeactivatedWithoutRewritingTrade()
+    public async Task LegacyInactiveReferencedSetupCanBeEditedWithoutRewritingTrade()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         (TradingSetup setup, Trade trade) = await SeedReferencedSetupAsync(database);
         ITradingSetupStore store = database.ServiceProvider.GetRequiredService<ITradingSetupStore>();
+        await using (var seed = await database.ContextFactory.CreateDbContextAsync())
+            await seed.TradingSetups.Where(x => x.Id == setup.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
         TradingSetup loaded = Assert.IsType<TradingSetup>(await store.GetByIdAsync(setup.Id));
         loaded.UpdateDetails("Renamed Setup", "Revised", Timestamp.AddHours(2));
-        loaded.Deactivate(Timestamp.AddHours(3));
 
         await store.UpdateAsync(loaded);
 
@@ -95,7 +96,7 @@ public sealed class TradingSetupDeletionStoreTests
         await source.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            store.HasTradesAsync(setup.Id, source.Token));
+            store.HasReferencesAsync(setup.Id, source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             store.DeleteAsync(setup.Id, source.Token));
     }

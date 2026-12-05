@@ -97,7 +97,7 @@ public sealed class DashboardCurrencyPresentation
         ];
         Setups = (source?.Setups ?? []).Select(s => new DashboardSetupRow(
             s.ReferenceStatus == SetupReferenceStatus.Unclassified ? "Unclassified"
-            : $"{s.Name ?? $"Missing Setup ({s.TradingSetupId})"}{(s.IsActive == false ? " · inactive" : "")}",
+            : $"{s.Name ?? $"Missing Setup ({s.TradingSetupId})"}",
             $"{s.Metrics.ClosedTradeCount} Trades · Net {Money(s.Metrics.EffectiveNet.Total, Currency)} · " +
             $"Win rate {Number(s.Metrics.EffectiveNet.WinRatePercent, "%")} · Avg win {Money(s.Metrics.EffectiveNet.AverageWin.Value, Currency)} ({s.Metrics.EffectiveNet.AverageWin.Status}) · " +
             $"Avg loss {Money(s.Metrics.EffectiveNet.AverageLoss.Value, Currency)} ({s.Metrics.EffectiveNet.AverageLoss.Status}) · " +

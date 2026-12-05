@@ -131,11 +131,13 @@ Notional sums quantity multiplied by price for the corresponding side. `TradeExe
 
 ## Trade Classification
 
+Setup status retirement, historical-data compatibility and verification are recorded in [the current Setup guide](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
 A trade may reference an optional `TradingSetupId`. This setup is review metadata rather than a market fact and may be assigned, changed, or cleared while a trade is open or after it closes without changing execution history or P&L. `Trade.SetTradingSetup(...)` rejects `Guid.Empty`, treats the same value as a no-op, and advances `UpdatedAtUtc` only for an actual mutation. The former Strategy classification was removed; Trading Setup is the sole current reusable trade-pattern concept.
 
-`TradingSetup` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced Setups may be renamed, have their description changed, or be deactivated because Trades retain the stable Setup Id; only active Setups are eligible for new assignment. Hard deletion is an Application/persistence workflow and is allowed only when no Trade references the Setup.
+`TradingSetup` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced Setups may be renamed or have their description changed because Trades retain the stable Setup ID. Setup activity is retired; the read-only legacy bit remains solely for storage/export/snapshot compatibility. Every saved Setup is eligible for assignment. Hard deletion is an Application/persistence workflow, blocked while Trades or typed Notebook links reference the Setup.
 
-The full Trade correction operation may keep, assign, change, or clear `TradingSetupId`. An inactive Setup already referenced by the Trade remains representable, while a different inactive Setup cannot be newly selected. Correcting Trade facts preserves all separate `TradeMistake` associations and `TradeScreenshot` metadata because neither is part of the execution aggregate.
+The full Trade correction operation may keep, assign, change, or clear `TradingSetupId`. Legacy inactive Setups remain representable and can be newly selected without changing their identity or legacy bit. Correcting Trade facts preserves all separate `TradeMistake` associations and `TradeScreenshot` metadata because neither is part of the execution aggregate.
 
 ## Screenshots
 

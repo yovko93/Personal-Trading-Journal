@@ -1,5 +1,11 @@
 # Desktop UI Architecture
 
+## Setup lifecycle retirement and Mistakes column position — 5 December 2026
+
+Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+Setups now has Name, Description and Actions, with no current Status or lifecycle actions. Legacy inactive Setups remain selectable in Trades and Notebook; their IDs, images and historical references persist. Referenced deletion checks both Trades and typed Notebook links, with a transactional recheck before image cleanup. Mistakes now uses shared 168-DIP Name columns so Description begins at about 201 DIP in header and rows, retaining three-line ellipsis and full tooltip/accessibility text. [Current results, compatibility and complete changed-file inventory](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
 ## Rules, Instruments and Mistakes refinement — 5 December 2026
 
 Started on clean `develop`, HEAD `9791fbc14af798cec4d82bda2e8c18c8f2608fd2`. All journals and files used for verification are synthetic. No production data, commits, pushes or merges are involved.
@@ -275,7 +281,7 @@ View loads the selected Trade through `ITradeDetailReader` and opens the authori
 
 The detail presents current Account and Instrument identity labels; direction and status; current optional Trading Setup; opened and optional closed timestamps in New York; open quantity; total costs; average entry and optional average exit prices; gross and net P&L; and the historical pricing point value and currency. Gross and Net P&L use the same positive/negative/zero/null semantic foreground rules, with Net P&L given slightly stronger typographic emphasis. An open partially exited Trade may have a non-null average exit price while gross and net P&L remain null under Domain semantics.
 
-The Setup section displays `—` when unclassified, marks an inactive historical Setup neutrally, lists active replacement options, and supports assign/change/clear through the Application use case. Successful mutations reload authoritative detail; safe section-local feedback distinguishes validation, persistence, and reload outcomes.
+The Setup section displays `—` when unclassified, lists every saved Setup regardless of its legacy activity bit, and supports assign/change/clear through the Application use case. Successful mutations reload authoritative detail; safe section-local feedback distinguishes validation, persistence, and reload outcomes.
 
 Trading Mistakes are displayed as separate assigned observations with optional Notes. The picker excludes already assigned items and permits only active catalog definitions; inactive historical assignments remain visible and removable. Add and Remove use independent Application workflows, reload authoritative assignments and options, and never infer mistake severity or trade quality from P&L.
 
@@ -285,7 +291,7 @@ Executions are shown individually in ascending sequence order as the complete li
 
 ### Trade Edit and Delete
 
-Edit reuses the Manual Trade form language and prepopulates authoritative Account, Instrument, Direction, optional Setup, quantity, timestamps, prices, commission, and fees from `TradeDetail`, including execution identities rather than formatted display strings. Persisted UTC execution instants are formatted as New York input and convert back to the same UTC instants when unchanged; imported Sofia source timestamps are not shown in the manual edit fields. A Trade containing any unknown execution commission or fee is refused rather than converting that unknown value to zero. The selector lists expose active alternatives plus an inactive Account, Instrument, or Setup already assigned to the Trade; other inactive records cannot be newly selected. Switching Long/Short is translated into corrected opening/closing execution sides. The current UI deliberately edits the one-entry/optional-full-exit manual shape and refuses to flatten a richer multi-execution lifecycle into that form.
+Edit reuses the Manual Trade form language and prepopulates authoritative Account, Instrument, Direction, optional Setup, quantity, timestamps, prices, commission, and fees from `TradeDetail`, including execution identities rather than formatted display strings. Persisted UTC execution instants are formatted as New York input and convert back to the same UTC instants when unchanged; imported Sofia source timestamps are not shown in the manual edit fields. A Trade containing any unknown execution commission or fee is refused rather than converting that unknown value to zero. Account/Instrument selectors retain their existing active-alternative/historical-reference rules. Every saved Setup is selectable, including legacy inactive definitions. Switching Long/Short is translated into corrected opening/closing execution sides. The current UI deliberately edits the one-entry/optional-full-exit manual shape and refuses to flatten a richer multi-execution lifecycle into that form.
 
 Saving calls `UpdateTradeUseCase`, which corrects immutable executions and lets the Domain recalculate status, exposure, averages, costs, and P&L. The same Instrument retains its historical pricing snapshot, while an Instrument change rebuilds it and revalidates quantity semantics. Existing execution IDs and hidden broker/import provenance are preserved when their logical execution remains. Setup may be kept, changed to an active Setup, or cleared. Trade Mistake assignments and screenshot metadata/files remain unchanged. Cancel performs no write and returns to the existing detail; success reloads authoritative detail and the current Trade page without clearing screenshot or mistake state.
 
@@ -293,9 +299,9 @@ Delete uses the shared Danger confirmation and identifies the Trade by Instrumen
 
 ## Trading Setup and Trading Mistake Catalogs
 
-Analysis → Setups opens the Trading Setups catalog, and Analysis → Mistakes opens the Trading Mistakes catalog. Both pages retain lazy list loading, explicit Refresh and inline Name/optional Description creation. Only Setups retains active/inactive status and reversible Activate/Deactivate actions; Mistakes has no current lifecycle and includes every legacy record.
+Analysis → Setups opens the Trading Setups catalog, and Analysis → Mistakes opens the Trading Mistakes catalog. Both pages retain lazy list loading, explicit Refresh and inline Name/optional Description creation. Neither catalog has a current activity lifecycle; all legacy records remain available.
 
-Setup and Mistake rows provide View and a menu with Edit and Delete. Setup menus additionally retain the applicable lifecycle action. Both detail pages show description and audit timestamps; only Setup details shows status. Edit allows normalized Name/Description changes even when referenced because historical records retain stable catalog Ids. Unused catalog entries may be hard deleted after safe-default destructive confirmation; referenced deletion is blocked; only Setups offers Deactivate as an alternative. A Mistake reference is determined through the separate `TradeMistake` association, which is never removed or rewritten by catalog edits. Deactivation preserves historical review data, while only active Setups are eligible for new assignment. Every Mistake remains eligible regardless of its legacy status bit.
+Setup and Mistake rows provide View and a menu with Edit and Delete. Neither menu has a lifecycle action. Both detail pages show description and audit timestamps; neither detail page shows status. Edit allows normalized Name/Description changes even when referenced because historical records retain stable catalog Ids. Unused catalog entries may be hard deleted after safe-default destructive confirmation; referenced deletion is blocked; the information explains protection of historical links. A Mistake reference is determined through the separate `TradeMistake` association, which is never removed or rewritten by catalog edits. Historical review data is preserved, and all saved Setups remain eligible for new assignment. Every Mistake remains eligible regardless of its legacy status bit.
 
 Create actions require a non-blank Name and are blocked while saving. Opening and cancelling a form reset its draft according to the established catalog behavior. Duplicate names and other validation failures remain near the form; successful writes close/reset the form and trigger a best-effort authoritative list reload without reclassifying a completed write as failure.
 
@@ -308,7 +314,7 @@ Accounts, Instruments, Trading Setups, and Trading Mistakes keep separate feedba
 - list/read errors;
 - create and field-validation errors;
 - edit errors;
-- activate/deactivate errors for Accounts, Instruments and Setups; and
+- activate/deactivate errors for Accounts and Instruments; and
 - row-action errors such as missing details or failed deletion.
 
 After a successful catalog create, update, lifecycle, or delete write, the corresponding ViewModel reloads its authoritative list projection. If that reload fails, the successful mutation is not reported as a write failure; the existing list is retained or corrected locally where required, and a list-level refresh warning directs the user to retry Refresh.
@@ -370,7 +376,7 @@ Keyboard focus and active selection are independent visual states: focus has a v
 - Feature ViewModels must not query `JournalDbContext` or EF Core directly.
 - `AccountsViewModel` depends on account-specific list/detail reads and create, update, delete, and active-lifecycle use cases plus the Desktop dialog boundary.
 - `InstrumentsViewModel` depends on instrument-specific list/detail reads and create, update, delete, and active-lifecycle use cases plus the Desktop dialog boundary.
-- `TradingSetupsViewModel` and `TradingMistakesViewModel` depend on purpose-specific Application catalog readers and create/detail/update/delete use cases. Only Setups has a lifecycle use case.
+- `TradingSetupsViewModel` and `TradingMistakesViewModel` depend on purpose-specific Application catalog readers and create/detail/update/delete use cases. Neither Setup nor Mistake has a lifecycle use case.
 - `TradesViewModel` depends on purpose-specific Application readers and use cases for Trade capture/browsing/correction/closure/deletion, Setup classification, Trading Mistake associations, and screenshots, plus the Desktop dialog boundary for destructive confirmation.
 - `JournalViewModel` depends on `IDailyJournalRepository`, `ITradingAccountReader`, the Desktop dialog boundary and an optional `TimeProvider`; it edits one date/Account scope and does not read or alter Trades.
 - `ImportViewModel` orchestrates the Application import contracts, read-only preview builder, and `ImportTradovateTradesUseCase` after dialog approval; it neither resolves a database context nor calls an Infrastructure write store directly.

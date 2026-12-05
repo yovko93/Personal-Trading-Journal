@@ -1,6 +1,20 @@
 # Trading Setups
 
-Open **Analysis → Setups** to manage the patterns used to classify Trades. The table shows Name, Description, Status and Actions. Scroll it horizontally on a narrow screen to reach Actions. **View** opens the chosen Setup and scrolls to the page top. The adjacent three-dot menu contains **Edit**, Activate or Deactivate, and Delete.
+Open **Analysis → Setups** to manage the patterns used to classify Trades. The table shows Name, Description and Actions. Scroll it horizontally on a narrow screen to reach Actions. **View** opens the chosen Setup and scrolls to the page top. The adjacent three-dot menu contains **Edit** and Delete.
+
+## Setup status retirement and Mistakes geometry — 5 December 2026
+
+Started on clean develop, HEAD 41b186b7f3512b8e458737c781c8242da6cf811d. All databases, notes, images and Trades used for verification are synthetic. No production journal, CSV import confirmation or Git writes are involved.
+
+The Setup Status column/detail badge, Activate/Deactivate menu entries, ViewModel command/busy state, lifecycle use case/command/DI registration and Domain activation methods are removed. Catalog ordering is case-insensitive Name then ID. Manual Trade creation, manual correction and the separate Setup assign/change action all accept legacy inactive Setups. Picker reloads retain selection by the existing ID logic. Notebook lists and resolves all saved Setups without an inactive label or activity restriction. Current Calendar/Journal, Dashboard and Breakdown Setup labels likewise ignore the retired flag; Account and Instrument lifecycle rules are preserved.
+
+Compatibility: the existing physical TradingSetups.IsActive column and read-only Domain/projection bits remain for older journals, logical exports and immutable saved-review/reference snapshots. New records retain their historical default; existing values are not normalized, truncated or rewritten. Normal edits preserve IDs, the old bit and creation metadata. No schema migration or backup/export format bump is needed. The supported older backup schemas preserve legacy inactive Setup IDs and current backups retain their example originals, Timeframes, Notebook links and metadata. Retired Playbook entry points remain absent; legacy snapshot/capture carriers still validate exact identity/revision/timestamps, with no active-state gate.
+
+Deletion requires destructive confirmation. HasReferencesAsync checks exact Trade classification references and typed Notebook Setup links, including links in retained/trash notes. The write store rechecks inside an immediate SQLite transaction before removing image metadata or the Setup. A link added after preflight therefore blocks deletion; a Trade link that happens to share a Setup GUID does not. Referenced Setups are not silently deleted, and the message no longer advises deactivation. Saved immutable review/plan snapshots remain self-contained and readable; their contents are not rewritten. Existing shared-file ownership checks remain in force when an unused Setup is explicitly deleted or an example removed.
+
+The requested Mistakes target was clarified as about 200 DIP from the table's left edge. Both header and row use a 168-DIP Name column; the existing 17-DIP table inset and 16-DIP Description inset place the actual text at 201 DIP. Description receives the recovered normal-width space; Actions stays at the right edge. The 590-DIP minimum table and horizontal scrolling, three-line rendered ellipsis, full tooltip, full automation text and detail description remain unchanged. The compiled regression checks the actual header and row positions, not just column declarations.
+
+Focused checks cover legacy Setup creation/correction/assignment, Notebook linking/resolution, typed/raced deletion guards, image and backup/restore ownership, old schemas, preserved Trade links and immutable snapshots, and compiled Mistakes/Setups layouts in Light/Dark at normal and narrow/high-DPI sizes. Initial checks exposed assertions for retired inactive labels and an ImmutableArray container-equality assertion in the new backup fixture; those were corrected to validate the requested labels and exact link contents. No readiness assertion, native click, deadline, retry, skip or concurrency rule was weakened. Final Release build passed with zero warnings/errors in 5.69 seconds (build-gate-final.log). The preceding UI acceptance build also passed in 13.55 seconds. Focused results are 383 Desktop, 285 Domain, 147 Application and 232 Infrastructure passes: 1,047 distinct passing cases, zero failed/skipped. Final Desktop evidence is desktop-acceptance; unchanged core evidence is focused-final. Additional analytics checks passed 46 Application and 30 Infrastructure cases (analytics-final); after removing overlap, focused verification contains 1,111 distinct passes, zero failed/skipped. An audit identified three remaining obsolete inactive-Setup label expectations outside the first focused filter. The first gate, release-20261205-181330-4ee951de8a4a44419b716155cf3e2240, was deliberately stopped after 3m 01.22s in exclusive WPF before complete results; its interrupted logs/timing/source and explanatory note are retained. It has no complete-gate totals and is not acceptance evidence. The expectations were corrected while retaining exact names, grouping IDs and Account/Instrument lifecycle labels. The final complete gate passed: **5,560 passed, 0 failed, 1 skipped; exit 0; 14m 05.65s**. Run: release-20261205-181825-8c905676b0fd4e0b8aeaf116bef02ad4. Top-level passes: 153 exclusive WPF, 581 Domain, 1,021 Application, 1,662 Infrastructure and 2,143 parallel Desktop. All 5,561 top-level identities are unique across the complementary partitions; child results are not added to these totals. The sole skip remains exactly RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose, the existing authorized CLR-crash quarantine; its cause is not claimed fixed. Compared with the preceding completed 5,571-case gate, the inventory is ten cases smaller: Domain −4, Application −6, combined Desktop −3, Infrastructure +3. This reflects retired lifecycle cases plus legacy-selection/backup/deletion regressions, not omitted tests or new skips. Exact added/removed/renamed identities are retained in inventory-comparison.json. The local gate finished within 20 minutes; matching hosted timing remains unverified. Evidence includes release.log, release-timing.json, tested-source.json, focused-summary.json, inventory-comparison.json, and the final run's summary.json and TRX files. No unchanged gate retry was used. Evidence is under TestResults/SetupStatusRetirement. The exact existing Rules quarantine remains unchanged. Physical input, native high-DPI appearance and screen-reader speech remain unverified; compiled renders and native fixture checks are reported separately from manual acceptance. Matching hosted CI remains unverified.
 
 ## Example images
 
@@ -94,3 +108,72 @@ The Release build on develop at `3ef9957` plus the working-tree changes complete
 The first integrated gate had three stale schema expectations. The final contracts explicitly require the 33rd migration, the Setup example record, and its owner foreign key and cascade. The authorized Rules skip is documented in the [quarantine record](rules-view-quarantine.md).
 
 Local evidence is under `TestResults/setup-images/`. The `acceptance` directory contains the complete gate summary and timer, `acceptance-desktop` and `acceptance-infrastructure` contain the focused TRX files, and `renders` contains the eight inspected layouts. The exact working-tree changes are listed in `changed-files.txt`.
+
+
+## Files changed for Setup status retirement and Mistakes geometry
+
+- `README.md`
+- `docs/backup-restore.md`
+- `docs/desktop-ui.md`
+- `docs/domain-model.md`
+- `docs/notebook.md`
+- `docs/trading-setups.md`
+- `src/PersonalTradingJournal.Application/Analytics/Breakdown/BreakdownGroupKey.cs`
+- `src/PersonalTradingJournal.Application/Notebook/NotebookLinkTargets.cs`
+- `src/PersonalTradingJournal.Application/Setups/DeleteTradingSetupUseCase.cs`
+- `src/PersonalTradingJournal.Application/Setups/ITradingSetupDeletionStore.cs`
+- `src/PersonalTradingJournal.Application/Setups/SetTradingSetupActiveStateCommand.cs` (removed)
+- `src/PersonalTradingJournal.Application/Setups/TradingSetupDetails.cs`
+- `src/PersonalTradingJournal.Application/Setups/TradingSetupLifecycleUseCase.cs` (removed)
+- `src/PersonalTradingJournal.Application/Setups/TradingSetupListItem.cs`
+- `src/PersonalTradingJournal.Application/Trades/CreateManualTradeUseCase.cs`
+- `src/PersonalTradingJournal.Application/Trades/SetTradeTradingSetupUseCase.cs`
+- `src/PersonalTradingJournal.Application/Trades/UpdateTradeUseCase.cs`
+- `src/PersonalTradingJournal.Desktop/App.xaml.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Calendar/CalendarTradePresentation.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Dashboard/DashboardCurrencyPresentation.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Notebook/NotebookWorkspaceViewModel.Links.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Setups/TradingSetupsViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Setups/TradingSetupsView.xaml`
+- `src/PersonalTradingJournal.Domain/Setups/TradingSetup.cs`
+- `src/PersonalTradingJournal.Domain/Setups/TradingSetupPlaybookRevision.cs`
+- `src/PersonalTradingJournal.Domain/TradingPlans/TradingPlanReferenceSnapshot.cs`
+- `src/PersonalTradingJournal.Infrastructure/Notebook/NotebookService.Links.cs`
+- `src/PersonalTradingJournal.Infrastructure/Notebook/NotebookService.Queries.cs`
+- `src/PersonalTradingJournal.Infrastructure/Setups/TradingSetupDeletionStore.cs`
+- `src/PersonalTradingJournal.Infrastructure/Setups/TradingSetupReader.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Analytics/Breakdown/BreakdownGroupKeyTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Analytics/Breakdown/BreakdownMetricCalculatorTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Setups/TradingSetupManagementUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Setups/TradingSetupUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Trades/CreateManualTradeUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Trades/SetTradeTradingSetupUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Trades/TradeLifecycleUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Calendar/CalendarInlineTradeTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Journals/JournalTradeContextSqliteTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Journals/JournalTradeContextTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Journals/JournalTradeContextViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/MistakesWorkspaceViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowViewModelTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Notebook/NotebookLinkTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Notebook/NotebookLinkViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/EntityActionResourceTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Settings/DataBackupsFlowTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Setups/SetupExampleViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Setups/TradingSetupsViewModelTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/TestDoubles/FakeTradingSetupDeletionStore.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelTests.cs`
+- `tests/PersonalTradingJournal.Domain.Tests/Setups/TradingSetupTests.cs`
+- `tests/PersonalTradingJournal.Domain.Tests/TradingPlans/TradingPlanSnapshotTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/SetupExampleTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/SetupStatusCompatibilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Notebook/NotebookLinkTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/BreakdownAnalyticsReaderTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/DashboardAnalyticsReaderTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integration/ProductionPersistenceIntegrationTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Setups/TradingSetupCatalogPersistenceTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Setups/TradingSetupDeletionStoreTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Setups/TradingSetupPersistenceMapperTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Setups/TradingSetupPersistenceRoundTripTests.cs`

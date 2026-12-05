@@ -206,6 +206,7 @@ public sealed class SetupExampleTests
         {
             db.TradingMistakes.Add(new() { Id = legacyMistakeId, Name = "Legacy inactive observation", IsActive = false, CreatedAtUtc = old.Now, UpdatedAtUtc = old.Now });
             await db.SaveChangesAsync();
+            await db.TradingSetups.Where(x => x.Id == old.Setup.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
             migrations = [.. await db.Database.GetAppliedMigrationsAsync()];
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=DELETE");
         }
@@ -234,7 +235,9 @@ public sealed class SetupExampleTests
         Assert.Equal(legacyMistakeId, legacy.Id); Assert.False(legacy.IsActive);
         Assert.Equal(legacyMistakeId, Assert.Single(await target.Get<PersonalTradingJournal.Application.Mistakes.ITradingMistakeReader>().GetAllAsync()).Id);
         Assert.Empty(await upgraded.RuleTitles.ToArrayAsync());
-        Assert.Equal(old.Setup.Id, (await upgraded.TradingSetups.SingleAsync()).Id);
+        var setup = await upgraded.TradingSetups.SingleAsync();
+        Assert.Equal(old.Setup.Id, setup.Id); Assert.False(setup.IsActive);
+        Assert.Contains(await target.Get<ITradingSetupReader>().GetAllAsync(), row => row.Id == setup.Id);
         Assert.Empty(await target.Get<ISetupExampleStore>().ListAsync(old.Setup.Id, default));
     }
 }

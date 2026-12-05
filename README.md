@@ -43,13 +43,15 @@ Accounts show cumulative payouts in the Account currency and deduct them from Cu
 | --- | --- |
 | Desktop application | Windows WPF application targeting .NET 10; build and run from source. |
 | Core workflows | Trade capture, CSV import, analytics, journaling, planning, reviews, and Notebook are implemented. |
-| Verification | Rules/Mistakes/Instruments refinement: Release built with **zero warnings/errors**; **515 distinct focused tests passed**, with the unchanged Rules quarantine skip. Complete local gate: **5,570 passed, 0 failed, 1 existing Rules skip; exit 0; 14m 09.53s**. See [results, compatibility and changed files](docs/desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026). |
+| Verification | Setup status retirement and Mistakes geometry: Release built with **zero warnings/errors**; **1,111 distinct focused tests passed**, zero failed/skipped. Complete local gate: **5,560 passed, 0 failed, 1 unchanged Rules quarantine skip; exit 0; 14m 05.65s**. See [final results and exact changes](docs/trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026). |
 | Known gaps | The separate **Performance** navigation page remains a placeholder. Use **Dashboard** and **Breakdown** for implemented analytics. |
 | Deployment scope | Local Windows desktop application; web, multi-user, and cloud synchronization are not implemented. |
 
 The CI badge tracks `main`; it does not certify every development change. The [Notebook input diagnosis](docs/ci117-notebook-retained-onset.md#interactive-follow-up-and-bounded-input-correction) records the controlled reproduction, bounded native-movement correction and passing verification. The original hosted first-hit trigger remains unknown. See also the [Calendar lifecycle correction](docs/ci115-calendar-and-notebook.md). Detailed historical evidence is retained in the [development history](docs/development-history.md), [menu-readiness guide](docs/ci-menu-readiness.md) and [Daily Review diagnosis](docs/ci-daily-review-acceptance.md).
 
 Rules supports independent, saved page titles through **Modify title**. New and edited names are limited to 100 characters; a successful Save title closes the form and returns focus to Modify title. Longer legacy titles remain readable without truncation. Titles use a compact eight-DIP gap with no outer title spacing, retain their order and are included in complete backups and logical export. Success and completed-action informational feedback disappear after five seconds, hidden feedback leaves no reserved space above titles, and actionable errors remain visible; new Rule forms provide a visible guarded Cancel. See [Rules titles and feedback](docs/trading-rules.md#title-editor-refinement--4-december-2026).
+
+Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is available to Trades and Notebook, including legacy inactive records; IDs, example images and historical links remain intact. Referenced deletion is blocked. See [Setup compatibility and verification](docs/trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
 
 ## Features
 
@@ -69,7 +71,7 @@ Rules supports independent, saved page titles through **Modify title**. New and 
 
 Close, View, Edit, Remove and Cancel now share theme-aware semantic styles across workspaces, dialogs and menus. See [semantic actions](docs/semantic-actions.md) for verification and remaining live checks.
 
-Mistakes has aligned Name, Description and Actions headings, three-line descriptions with ellipsis, row-menu Edit, and themed detail dividers. Status and Activate/Deactivate are retired; all existing Mistakes remain visible and assignable, with historical IDs and links preserved. Cancelling Edit returns to the list and discards the draft. See [Mistakes workspace](docs/desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+Mistakes places Description about 200 DIP from the table edge with aligned Name, Description and Actions headings, three-line descriptions with ellipsis, row-menu Edit, and themed detail dividers. Status and Activate/Deactivate are retired; all existing Mistakes remain visible and assignable, with historical IDs and links preserved. Cancelling Edit returns to the list and discards the draft. See [Mistakes workspace](docs/desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
 
 Analytics preserve currency boundaries and expose missing costs or incomplete evidence. Each view documents its Gross/Net policy; unavailable values are not silently treated as zero.
 

@@ -197,7 +197,7 @@ public sealed class EntityActionResourceTests
         Assert.Contains("ViewCommand", view, StringComparison.Ordinal);
         Assert.Contains("EditCommand", view, StringComparison.Ordinal);
         Assert.Contains("DeleteCommand", view, StringComparison.Ordinal);
-        Assert.Contains("ToggleActiveCommand", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleActiveCommand", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuSeparatorStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjDeleteMenuItemStyle", view, StringComparison.Ordinal);
