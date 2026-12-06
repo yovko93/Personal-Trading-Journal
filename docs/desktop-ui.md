@@ -32,6 +32,50 @@ This document explains how to extend the Desktop layer without moving trading lo
 
 Close, View, Edit, Remove and Cancel use shared role styles and Light/Dark resources throughout the application, including compact row-menu Edit entries and image/dialog actions. Close is pale red and remains distinct from destructive Remove. Existing commands, geometry and confirmation behavior are preserved. See [the semantic action guide](semantic-actions.md) for the inventory, state/contrast checks, exact changed files and verification limits.
 
+## Overflow menu triggers
+
+All three-dot triggers use `PtjOverflowButtonStyle`. Light uses a soft gray-green fill and Dark uses a muted deep teal. Both use the theme accent for the dots, a subtle border, stronger hover and pressed fills, a keyboard focus ring, and a neutral disabled palette. An open menu uses the pressed treatment. The shared style uses the existing 36-DIP icon-button height. Trading Setups and Mistakes keep their 78-DIP row buttons.
+
+| Workspace | Three-dot triggers |
+| --- | --- |
+| Accounts | List row and details |
+| Instruments | List row and details |
+| Trades | List row and details |
+| Trading Setups | List row and details |
+| Mistakes | List row and details |
+| Notebook | Global tag and note actions |
+
+The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. Notebook Refresh and the New note templates chevron retain their own styles.
+
+### Overflow verification
+
+The Release build completed with zero warnings and errors in 1m 02.40s. The focused run returned **59 passed, 10 failed, 0 skipped**, exit 1. The source inventory, shared compiled states, and bound layout checks passed. The failures were three Instruments mouse-ownership checks, four Notebook note menu readiness checks, two Notebook tag menu ownership checks, and one Notebook native Trash case. The Instruments and note menu snapshots record HWND `0x304D6` (window class `Campaign Manager`, process `RUXIMIH`) at the intended coordinates and in the foreground. The fixture windows did not own those native input targets.
+
+Compiled renders of the shared states and representative Instruments, Trades, Trading Setups and Mistakes layouts were inspected in Light and Dark at normal widths and at 360–480 DIP/240 DPI. The three dots and keyboard focus ring are visible, and the bound row actions fit their columns. Evidence is under `TestResults/OverflowButtons/focused/`.
+
+After the desktop was cleared, the same focused selection passed **69 tests, 0 failed, 0 skipped**, exit 0. The native Instruments and Notebook checks passed, including repeated clicks, keyboard operation and the expected menu commands. The Notebook captures show the three dots in focus, open, hover and disabled states in both themes at 1280 DIP/96 DPI and 480 DIP/240 DPI. The Dark narrow Instruments popup retained its lavender Edit and destructive Delete colors. Results and images are under `TestResults/OverflowButtons/focused-clear-desktop/`.
+
+The first complete-gate attempt was stopped during the exclusive WPF partition at 5m 35.80s after the user cleared the desktop. It returned exit 1 and has no complete totals. Its evidence is under `TestResults/OverflowButtons/gate/release-20261206-164929-c1ff2d0201b3425e9c3a9c82f7b7f5ad/`.
+
+The complete gate on the clear desktop finished in **13m 56.95s** with **5,564 passed, 0 failed and 1 skipped**, exit 0. Top-level results were 153 exclusive WPF passes, 581 Domain passes, 1,021 Application passes, 1,665 Infrastructure passes and 2,144 parallel Desktop passes. The sole skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The summary and TRX evidence are under `TestResults/OverflowButtons/gate-clear-desktop/release-20261206-165931-f7ff98c6188c4a8dadb0dd9e3d9c1e89/`. Manual interaction, screen-reader speech and hosted CI were outside this local verification.
+
+### Changed files
+
+- `README.md`
+- `docs/desktop-ui.md`
+- `src/PersonalTradingJournal.Desktop/Resources/Controls.xaml`
+- `src/PersonalTradingJournal.Desktop/Resources/Themes/LightTheme.xaml`
+- `src/PersonalTradingJournal.Desktop/Resources/Themes/DarkTheme.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Accounts/AccountsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Instruments/InstrumentsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Notebook/NotebookWorkspaceView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Setups/TradingSetupsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Trades/TradesView.xaml`
+- `tests/PersonalTradingJournal.Desktop.Tests/Notebook/NotebookHeaderViewTests.Menus.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/EntityActionResourceTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/SemanticActionStyleTests.cs`
+
 ## Mistakes workspace
 
 Historical workspace implementation and verification follow. The Status column/lifecycle described here is superseded by [the 5 December refinement](#rules-instruments-and-mistakes-refinement--5-december-2026).

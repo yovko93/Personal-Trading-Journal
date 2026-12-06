@@ -92,11 +92,12 @@ public sealed partial class NotebookHeaderViewTests
                 foreach (var button in new[] { note })
                 {
                     vm.Panel = 2; Layout(); UiKeyboardProbe.Ready(button);
-                    Assert.Equal(Visibility.Visible, ((FrameworkElement)button.Template.FindName("ActionFocus", button)).Visibility);
+                    var focus = Assert.IsType<Border>(button.Template.FindName("FocusIndicator", button));
+                    Assert.Same(button.Foreground, focus.BorderBrush);
                     Save(view, button.Name + "-closed", width, 900);
                     NotebookOverflowEvidence.Verify(button, host, dpi, $"{theme}-{width}-{dpi}-{button.Name}-focus");
                     MouseClick(button); Assert.True(button.ContextMenu.IsOpen);
-                    Color(button, "PtjPlanReadyPressedBrush");
+                    Color(button, "PtjOverflowPressedBrush");
                     Save(button.ContextMenu, button.Name + "-open-menu", button.ContextMenu.ActualWidth, button.ContextMenu.ActualHeight);
                     Save(view, button.Name + "-open-trigger", width, 900);
                     NotebookOverflowEvidence.Verify(button, host, dpi, $"{theme}-{width}-{dpi}-{button.Name}-open");
@@ -105,11 +106,11 @@ public sealed partial class NotebookHeaderViewTests
                     // not pin hover when the pointer leaves, nor suppress it on return.
                     MovePointer(outside);
                     Assert.False(button.IsMouseOver); Assert.Null(Mouse.Captured);
-                    Color(button, "PtjPlanReadyBrush");
+                    Color(button, "PtjOverflowBrush");
                     Assert.False(button.ContextMenu.IsOpen);
                     MovePointer(button);
                     Assert.True(button.IsMouseOver);
-                    Color(button, "PtjPlanReadyHoverBrush");
+                    Color(button, "PtjOverflowHoverBrush");
                     NotebookOverflowEvidence.Verify(button, host, dpi, $"{theme}-{width}-{dpi}-{button.Name}-hover");
                     MouseClick(button); Assert.True(button.ContextMenu.IsOpen);
                     MouseClick(outside); Assert.False(button.ContextMenu.IsOpen); Assert.Same(outside, Keyboard.FocusedElement);
@@ -145,9 +146,12 @@ public sealed partial class NotebookHeaderViewTests
                 Assert.Same(view.FindName("NewFolderName"), Keyboard.FocusedElement);
                 foreach (var button in new[] { create, refresh, note })
                 {
-                    // Exercise the local style's disabled state, without changing command capabilities.
-                    button.SetCurrentValue(UIElement.IsEnabledProperty, false); Layout(); Color(button, "PtjSurfaceBrush");
-                    Assert.Same(view.FindResource("PtjTextSecondaryBrush"), button.Foreground);
+                    // Exercise the resolved disabled state without changing command capabilities.
+                    button.SetCurrentValue(UIElement.IsEnabledProperty, false);
+                    Layout();
+                    Color(button, button == note ? "PtjDisabledActionBrush" : "PtjSurfaceBrush");
+                    Assert.Same(view.FindResource(button == note ? "PtjDisabledActionTextBrush" : "PtjTextSecondaryBrush"),
+                        button.Foreground);
                     if (button == note)
                     {
                         vm.Panel = 2; Layout();

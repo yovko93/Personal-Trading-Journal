@@ -239,7 +239,7 @@
                                 Margin="8,0,0,0"
                                 AutomationProperties.Name="More trade actions"
                                 interactions:EntityActionMenu.OpensContextMenu="True"
-                                Style="{StaticResource PtjIconButtonStyle}"
+                                Style="{StaticResource PtjOverflowButtonStyle}"
                                 Tag="{Binding}"
                                 ToolTip="More trade actions">
                             <Button.ContextMenu>
@@ -1637,7 +1637,7 @@
                                                         AutomationProperties.Name="More trade actions"
                                                         Height="36" VerticalAlignment="Center"
                                                         interactions:EntityActionMenu.OpensContextMenu="True"
-                                                        Style="{StaticResource PtjIconButtonStyle}"
+                                                        Style="{StaticResource PtjOverflowButtonStyle}"
                                                         Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                                         ToolTip="More trade actions">
                                                     <Button.ContextMenu>

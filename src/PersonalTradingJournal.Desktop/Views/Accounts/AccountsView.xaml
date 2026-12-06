@@ -368,7 +368,7 @@
                     <Button Margin="8,0,0,0"
                             AutomationProperties.Name="More account actions"
                             interactions:EntityActionMenu.OpensContextMenu="True"
-                            Style="{StaticResource PtjIconButtonStyle}"
+                            Style="{StaticResource PtjOverflowButtonStyle}"
                             Tag="{Binding}"
                             ToolTip="More account actions">
                         <Button.ContextMenu>
@@ -783,7 +783,7 @@
                                             <Button Margin="4,0,0,0"
                                                     AutomationProperties.Name="More account actions"
                                                     interactions:EntityActionMenu.OpensContextMenu="True"
-                                                    Style="{StaticResource PtjIconButtonStyle}" Height="36"
+                                                    Style="{StaticResource PtjOverflowButtonStyle}" Height="36"
                                                     Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                                     ToolTip="More account actions">
                                                 <Button.ContextMenu>

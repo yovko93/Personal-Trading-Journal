@@ -288,6 +288,33 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
+    <Style x:Key="PtjOverflowButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjIconButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjOverflowBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowHoverBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowPressedBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+            </Trigger>
+            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}, FallbackValue=False}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowPressedBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+            </DataTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <ControlTemplate TargetType="{x:Type MenuItem}" x:Key="PtjSemanticMenuTemplate">
         <Border x:Name="MenuItemChrome" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{StaticResource PtjCornerRadiusSm}">
             <Grid Margin="{TemplateBinding Padding}">

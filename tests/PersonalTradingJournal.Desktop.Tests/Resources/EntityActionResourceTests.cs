@@ -9,6 +9,7 @@ public sealed class EntityActionResourceTests
     [
         "PtjDangerButtonStyle",
         "PtjIconButtonStyle",
+        "PtjOverflowButtonStyle",
         "PtjEntityActionButtonStyle",
         "PtjEntityActionMenuStyle",
         "PtjEntityActionMenuItemStyle",
@@ -166,7 +167,7 @@ public sealed class EntityActionResourceTests
     }
 
     [Fact]
-    public void EveryThreeDotDeclarationUsesAnExplicitlyCoveredToggleImplementation()
+    public void EveryThreeDotDeclarationUsesSharedStyleAndAnExplicitlyCoveredToggleImplementation()
     {
         XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var counts = new Dictionary<string, int>();
@@ -177,6 +178,14 @@ public sealed class EntityActionResourceTests
             foreach (var icon in document.Descendants(wpf + "Path").Where(p => (string?)p.Attribute("Data") == "{StaticResource PtjIconMore}"))
             {
                 var button = icon.Ancestors(wpf + "Button").First();
+                Assert.Equal("{StaticResource PtjOverflowButtonStyle}", (string?)button.Attribute("Style"));
+                foreach (string property in new[] { "Background", "Foreground", "BorderBrush", "Template" })
+                {
+                    Assert.Null(button.Attribute(property));
+                    Assert.Null(button.Element(wpf + $"Button.{property}"));
+                }
+                Assert.StartsWith("{Binding Foreground,", (string?)icon.Attribute("Fill"));
+                Assert.NotNull(button.Attributes().SingleOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
                 string name = Path.GetFileName(file);
                 counts[name] = counts.GetValueOrDefault(name) + 1;
                 if (name == "NotebookWorkspaceView.xaml")
@@ -187,6 +196,9 @@ public sealed class EntityActionResourceTests
         }
         Assert.Equal(new[] { "AccountsView.xaml", "InstrumentsView.xaml", "NotebookWorkspaceView.xaml", "TradesView.xaml", "TradingMistakesView.xaml", "TradingSetupsView.xaml" }, counts.Keys.Order());
         Assert.All(counts.Values, count => Assert.Equal(2, count));
+        Assert.Equal(12, Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories)
+            .SelectMany(file => XDocument.Load(file).Descendants(wpf + "Button"))
+            .Count(button => (string?)button.Attribute("Style") == "{StaticResource PtjOverflowButtonStyle}"));
     }
 
     [Fact]

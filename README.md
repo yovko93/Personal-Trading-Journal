@@ -43,7 +43,7 @@ Accounts show cumulative payouts in the Account currency and deduct them from Cu
 | --- | --- |
 | Desktop application | Windows WPF application targeting .NET 10; build and run from source. |
 | Core workflows | Trade capture, CSV import, analytics, journaling, planning, reviews, and Notebook are implemented. |
-| Verification | Trades list filters and Rules title spacing passed 243 focused checks. Release built with zero warnings or errors. The complete local gate finished in 15m 54.64s with **5,564 passed, 0 failed and the one existing Rules quarantine skip**, exit 0. [Verification and exact changes](docs/trades-workspace.md#filter-verification-and-changed-files). |
+| Verification | Shared overflow styling passed 69 focused checks. Release built with zero warnings or errors. The complete local gate finished in 13m 56.95s with **5,564 passed, 0 failed and the one existing Rules quarantine skip**, exit 0. [Verification and exact changes](docs/desktop-ui.md#overflow-verification). |
 | Known gaps | The separate **Performance** navigation page remains a placeholder. Use **Dashboard** and **Breakdown** for implemented analytics. |
 | Deployment scope | Local Windows desktop application; web, multi-user, and cloud synchronization are not implemented. |
 
@@ -70,6 +70,8 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 | **Appearance** | Choose System, Light, or Dark themes, with the Bull and Bear Trading Journal artwork, a distinct emerald sidebar header, and matching Windows application icons. |
 
 Close, View, Edit, Remove and Cancel now share theme-aware semantic styles across workspaces, dialogs and menus. See [semantic actions](docs/semantic-actions.md) for verification and remaining live checks.
+
+Three-dot menu triggers share a muted teal treatment in Light and Dark themes, with consistent hover, pressed, focus and disabled states. See [Overflow menu triggers](docs/desktop-ui.md#overflow-menu-triggers).
 
 Mistakes places Description about 200 DIP from the table edge with aligned Name, Description and Actions headings, three-line descriptions with ellipsis, row-menu Edit, and themed detail dividers. Status and Activate/Deactivate are retired; all existing Mistakes remain visible and assignable, with historical IDs and links preserved. Cancelling Edit returns to the list and discards the draft. See [Mistakes workspace](docs/desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
 

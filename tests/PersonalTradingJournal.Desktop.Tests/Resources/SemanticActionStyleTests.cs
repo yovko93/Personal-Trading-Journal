@@ -31,6 +31,7 @@ public sealed class SemanticActionStyleTests
                 {
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                     var panel = new WrapPanel { Width = width, Background = (Brush)app.Resources["PtjBackgroundBrush"] };
+                    panel.Children.Add(OverflowStates(app, theme, width));
                     foreach (string action in new[] { "Close", "View", "Edit", "Remove", "Cancel" })
                     {
                         foreach (string state in new[] { "Normal", "Hover", "Pressed", "Focus", "Disabled" })
@@ -92,6 +93,63 @@ public sealed class SemanticActionStyleTests
             }
             finally { app.Shutdown(); }
         });
+    }
+
+    private static FrameworkElement OverflowStates(System.Windows.Application app, string theme, int width)
+    {
+        var row = new WrapPanel { Width = width };
+        foreach (string state in new[] { "Normal", "Hover", "Pressed", "Focus", "Disabled" })
+        {
+            var icon = new System.Windows.Shapes.Path
+            {
+                Data = (Geometry)app.Resources["PtjIconMore"],
+                Stretch = Stretch.Uniform
+            };
+            var button = new Button
+            {
+                Style = (Style)app.Resources["PtjOverflowButtonStyle"],
+                Content = new Viewbox { Width = 18, Height = 18, Child = icon },
+                Margin = new Thickness(4)
+            };
+            // Setups and Mistakes keep their locally specified 78-DIP action width.
+            if (state == "Normal") button.Width = 78;
+            icon.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(Button.Foreground)) { Source = button });
+            button.ApplyTemplate();
+            if (state is "Hover" or "Pressed") SetReadOnly(button, typeof(UIElement), "IsMouseOverPropertyKey", true);
+            if (state == "Pressed") SetReadOnly(button, typeof(ButtonBase), "IsPressedPropertyKey", true);
+            if (state == "Focus") SetReadOnly(button, typeof(UIElement), "IsKeyboardFocusedPropertyKey", true);
+            if (state == "Disabled") button.IsEnabled = false;
+            Assert.Same(app.Resources[state switch
+            {
+                "Hover" => "PtjOverflowHoverBrush",
+                "Pressed" => "PtjOverflowPressedBrush",
+                "Disabled" => "PtjDisabledActionBrush",
+                _ => "PtjOverflowBrush"
+            }], button.Background);
+            Assert.Same(app.Resources[state == "Disabled" ? "PtjDisabledActionTextBrush" : "PtjAccentBrush"], icon.Fill);
+            Assert.Same(app.Resources[state switch
+            {
+                "Hover" or "Pressed" => "PtjOverflowActiveBorderBrush",
+                "Disabled" => "PtjBorderBrush",
+                _ => "PtjOverflowBorderBrush"
+            }], button.BorderBrush);
+            Assert.True(Contrast(Color(icon.Fill), Color(button.Background)) >= 4.5, $"{theme}/Overflow/{state}");
+            if (state == "Focus")
+                Assert.Same(button.Foreground, Assert.IsType<Border>(button.Template.FindName("FocusIndicator", button)).BorderBrush);
+            row.Children.Add(button);
+        }
+
+        row.Measure(new Size(width, double.PositiveInfinity));
+        row.Arrange(new Rect(0, 0, width, row.DesiredSize.Height));
+        foreach (Button button in row.Children)
+        {
+            Assert.Equal(new Size(button.Width, 36), button.RenderSize);
+            var viewbox = Assert.IsType<Viewbox>(button.Content);
+            var position = viewbox.TranslatePoint(new Point(), button);
+            Assert.InRange(position.X + viewbox.ActualWidth, 18, button.ActualWidth);
+            Assert.InRange(position.Y + viewbox.ActualHeight, 18, button.ActualHeight);
+        }
+        return row;
     }
 
     private static void SetReadOnly(DependencyObject target, Type type, string field, bool value) =>

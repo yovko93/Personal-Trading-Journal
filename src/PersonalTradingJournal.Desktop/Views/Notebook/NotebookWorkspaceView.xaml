@@ -57,7 +57,7 @@
    <Setter Property="Width" Value="112"/><Setter Property="Height" Value="34"/>
    <Setter Property="HorizontalContentAlignment" Value="Left"/>
   </Style>
-  <Style x:Key="NotebookOverflowButton" TargetType="Button" BasedOn="{StaticResource NotebookActionButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8"/></Style>
+  <Style x:Key="NotebookRefreshButton" TargetType="Button" BasedOn="{StaticResource NotebookActionButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8"/></Style>
   <Style x:Key="NotebookToolButton" TargetType="Button" BasedOn="{StaticResource PtjIconButtonStyle}">
    <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="1,0"/><Setter Property="FontSize" Value="15"/>
    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}"/>
@@ -176,7 +176,7 @@
        </StackPanel>
       </Expander>
       <DockPanel Margin="0,0,0,8">
-       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{StaticResource NotebookOverflowButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
+       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{StaticResource NotebookRefreshButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
         <Path Width="18" Height="18" Stretch="Uniform" Data="{StaticResource PtjIconRefresh}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
        </Button>
        <TextBlock Text="WORKSPACE" Style="{StaticResource QuietText}" VerticalAlignment="Center"/>
@@ -219,7 +219,7 @@
                    Foreground="{DynamicResource PtjTextPrimaryBrush}" ToolTip="{Binding FilterLabel}" AutomationProperties.Name="{Binding FilterLabel}" AutomationProperties.HelpText="Filter notes by this tag. All selected tags are required.">
           <TextBlock Text="{Binding FilterLabel}" TextWrapping="Wrap" VerticalAlignment="Center"/>
          </CheckBox>
-         <Button Grid.Column="1" Click="OpenTagMenu" Style="{StaticResource PtjIconButtonStyle}" VerticalAlignment="Center" IsEnabled="{Binding DataContext.CanManageTags, RelativeSource={RelativeSource AncestorType=UserControl}}"
+         <Button Grid.Column="1" Click="OpenTagMenu" Style="{StaticResource PtjOverflowButtonStyle}" VerticalAlignment="Center" IsEnabled="{Binding DataContext.CanManageTags, RelativeSource={RelativeSource AncestorType=UserControl}}"
                  ToolTip="{Binding Name, StringFormat='Manage global tag: {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='Manage global tag: {0}'}" AutomationProperties.HelpText="Open Rename or Delete globally. Does not change this tag filter. Shift+F10 also opens this menu." PreviewKeyDown="TagMenuKeyDown">
           <Path Width="16" Height="16" Stretch="Uniform" Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
          </Button>
@@ -347,7 +347,7 @@
             </Style>
         </Button.Style>
         </Button>
-        <Button x:Name="NoteOverflow" Style="{StaticResource NotebookOverflowButton}" Click="ToggleOverflowMenu" ToolTip="Note actions" AutomationProperties.Name="Note actions">
+        <Button x:Name="NoteOverflow" Style="{StaticResource PtjOverflowButtonStyle}" Click="ToggleOverflowMenu" ToolTip="Note actions" AutomationProperties.Name="Note actions">
          <Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Stretch="Uniform"/>
          <Button.ContextMenu><ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}" Opened="NoteOverflowOpened">
           <MenuItem x:Name="MoveNoteMenuItem" Header="Move to folder…" AutomationProperties.Name="Move note to folder"/>

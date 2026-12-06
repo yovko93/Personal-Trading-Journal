@@ -123,6 +123,11 @@
     <SolidColorBrush x:Key="PtjCancelActionHoverBrush" Color="#D9DDE2" />
     <SolidColorBrush x:Key="PtjCancelActionPressedBrush" Color="#C9CED6" />
     <SolidColorBrush x:Key="PtjCancelActionTextBrush" Color="#333C48" />
+    <SolidColorBrush x:Key="PtjOverflowBrush" Color="#E6EFEB" />
+    <SolidColorBrush x:Key="PtjOverflowHoverBrush" Color="#D6E6DF" />
+    <SolidColorBrush x:Key="PtjOverflowPressedBrush" Color="#C5DBD2" />
+    <SolidColorBrush x:Key="PtjOverflowBorderBrush" Color="#9DB5AD" />
+    <SolidColorBrush x:Key="PtjOverflowActiveBorderBrush" Color="#668D82" />
     <SolidColorBrush x:Key="PtjDisabledActionBrush" Color="#E3E6EA" />
     <SolidColorBrush x:Key="PtjDisabledActionTextBrush" Color="#58616D" />
 </ResourceDictionary>

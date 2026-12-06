@@ -186,7 +186,7 @@
                                 </Button.Style>
                                 </Button>
                         <Button Margin="8,0,0,0" AutomationProperties.Name="More trading setup actions"
-                                interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjIconButtonStyle}"
+                                interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
                                 Tag="{Binding}" ToolTip="More trading setup actions">
                             <Button.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
@@ -273,7 +273,7 @@
                                     <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14"><Path Data="{StaticResource PtjIconView}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" StrokeThickness="1.7" /></Viewbox><TextBlock Margin="6,0,0,0" Text="View" /></StackPanel>
                                 </Button>
                                 <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="More trading setup actions"
-                                        interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjIconButtonStyle}"
+                                        interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
                                         Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         ToolTip="More trading setup actions">
                                     <Button.ContextMenu>
