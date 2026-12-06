@@ -1264,17 +1264,30 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
-    public async Task NormalLoadsAlwaysRequestActiveReferencesOnly()
+    public async Task BrowseIncludesInactiveReferencesWhileManualEntryRemainsActiveOnly()
     {
         var reader = new FakeManualTradeReferenceDataReader();
-        reader.EnqueueResult(CreateReferenceData());
-        reader.EnqueueResult(CreateReferenceData());
+        var refs = CreateReferenceData();
+        var historical = new ManualTradeReferenceData(
+            [refs.Accounts.Single() with { IsActive = false }],
+            [refs.Instruments.Single() with { IsActive = false }]);
+        reader.EnqueueResult(historical);
+        reader.EnqueueResult(historical);
         var viewModel = CreateViewModel(reader);
 
         await viewModel.EnsureLoadedAsync();
+        viewModel.FilterAccount = viewModel.FilterAccounts[1];
+        viewModel.FilterInstrument = viewModel.FilterInstruments[1];
+        await viewModel.FilterLoad;
+        viewModel.InvalidateLoadedDataAfterExternalImport();
         await viewModel.RefreshCommand.ExecuteAsync(null);
 
-        Assert.Equal([false, false], reader.IncludeInactiveRequests);
+        Assert.Equal([true, true], reader.IncludeInactiveRequests);
+        Assert.Equal(refs.Accounts.Single().Id, viewModel.FilterAccount.Id);
+        Assert.Equal(refs.Instruments.Single().Id, viewModel.FilterInstrument.Id);
+        Assert.Contains("inactive", viewModel.FilterInstrument.Label);
+        Assert.Empty(viewModel.AccountOptions);
+        Assert.Empty(viewModel.InstrumentOptions);
     }
 
     [Fact]

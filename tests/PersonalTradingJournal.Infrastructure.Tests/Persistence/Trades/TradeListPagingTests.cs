@@ -256,6 +256,84 @@ public sealed partial class TradeListPagingTests
             first.Items.Concat(second.Items).Select(item => item.AverageEntryPrice));
     }
 
+    [Theory]
+    [InlineData(3, 8, 23, 23)]
+    [InlineData(11, 1, 22, 25)]
+    public async Task TradingDateIncludesPreviousEveningThroughNextCutoffExclusively(
+        int month, int day, int startHourUtc, int hours)
+    {
+        var date = new DateOnly(2026, month, day);
+        var period = TradeClosurePeriod.For(TradePeriodFilter.Day, date)!;
+        var start = new DateTimeOffset(2026, month, day, startHourUtc, 0, 0, TimeSpan.Zero).AddDays(-1);
+        Assert.Equal(start, period.FromUtc);
+        Assert.Equal(start.AddHours(hours), period.BeforeUtc);
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await PersistReferencesAsync(db);
+        DateTimeOffset[] closes = [start.AddTicks(-1), start, period.BeforeUtc.AddTicks(-1), period.BeforeUtc];
+        foreach (var close in closes)
+            await PersistTradeAsync(db, ClosedTrade(account.Id, instrument.Id, Guid.NewGuid(), close.AddMinutes(-1), 0));
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, Guid.NewGuid(), start, 1, 100));
+        var page = await GetReader(db).GetPageAsync(new(1, 10, TradeListSortColumn.OpenedAtUtc,
+            TradeListSortDirection.Ascending, closurePeriod: period));
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(closes[1..3], page.Items.Select(x => x.ClosedAtUtc!.Value));
+    }
+
+    [Fact]
+    public async Task CombinedFiltersClassifyEffectiveNetBeforeCountSortAndPaging()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await PersistReferencesAsync(db);
+        var (otherAccount, otherInstrument) = await PersistReferencesAsync(db, "Other", "NQ", "2");
+        var period = TradeClosurePeriod.For(TradePeriodFilter.Week, new(2026, 9, 6))!;
+        Assert.Equal(new DateOnly(2026, 8, 31), period.First);
+        Assert.Equal(new DateOnly(2026, 9, 6), period.Last);
+        var month = TradeClosurePeriod.For(TradePeriodFilter.Month, period.First)!;
+        Assert.Equal(new DateOnly(2026, 8, 1), month.First);
+        Assert.Equal(period.First, month.Last);
+
+        async Task<Guid> Add(decimal gross, decimal? commission, int minute,
+            Guid? accountId = null, Guid? instrumentId = null)
+        {
+            Guid id = Guid.NewGuid();
+            var at = period.FromUtc.AddMinutes(minute);
+            var trade = Trade.Rehydrate(id, accountId ?? account.Id, instrumentId ?? instrument.Id,
+                new TradePricingSnapshot(1m, "USD"), null,
+                [Execution(id, 1, at, ExecutionSide.Buy, 1m, 100m, commission),
+                 Execution(id, 2, at.AddMinutes(1), ExecutionSide.Sell, 1m, 100m + gross)],
+                at, at.AddMinutes(1));
+            await PersistTradeAsync(db, trade);
+            return id;
+        }
+        var estimate = await Add(3, null, 2);
+        var verified = await Add(3, 1, 3);
+        var loss = await Add(3, 4, 4);
+        var zero = await Add(3, 3, 5);
+        var estimatedZero = await Add(0, null, 6);
+        await Add(9, 0, -5);
+        await Add(9, 0, 7, accountId: otherAccount.Id);
+        await Add(9, 0, 8, instrumentId: otherInstrument.Id);
+        account.Deactivate(CreatedAtUtc.AddDays(1));
+        instrument.Deactivate(CreatedAtUtc.AddDays(1));
+        await db.ServiceProvider.GetRequiredService<ITradingAccountStore>().UpdateAsync(account);
+        await db.ServiceProvider.GetRequiredService<IInstrumentStore>().UpdateAsync(instrument);
+
+        Task<TradeListPage> Read(TradeOutcomeFilter outcome, int page = 1, int size = 10) =>
+            GetReader(db).GetPageAsync(new(page, size, TradeListSortColumn.OpenedAtUtc,
+                TradeListSortDirection.Descending, account.Id, instrumentId: instrument.Id,
+                closurePeriod: period, outcome: outcome));
+        var first = await Read(TradeOutcomeFilter.Profit, 1, 1);
+        var second = await Read(TradeOutcomeFilter.Profit, 2, 1);
+        Assert.Equal(2, first.TotalCount);
+        Assert.Equal(2, second.TotalCount);
+        Assert.Equal(verified, Assert.Single(first.Items).Id);
+        Assert.Equal(estimate, Assert.Single(second.Items).Id);
+        Assert.False(first.Items[0].EffectiveNet.IsEstimated);
+        Assert.True(second.Items[0].EffectiveNet.IsEstimated);
+        Assert.Equal(loss, Assert.Single((await Read(TradeOutcomeFilter.Loss)).Items).Id);
+        Assert.Equal([estimatedZero, zero], (await Read(TradeOutcomeFilter.Breakeven)).Items.Select(x => x.Id));
+    }
+
     private static ITradeListReader GetReader(ReaderTestDatabase database) =>
         database.ServiceProvider.GetRequiredService<ITradeListReader>();
 
@@ -345,7 +423,8 @@ public sealed partial class TradeListPagingTests
         DateTimeOffset executedAtUtc,
         ExecutionSide side,
         decimal quantity,
-        decimal price) => TradeExecution.Rehydrate(
+        decimal price,
+        decimal? commission = 0m) => TradeExecution.Rehydrate(
             Guid.NewGuid(),
             tradeId,
             sequence,
@@ -353,7 +432,7 @@ public sealed partial class TradeListPagingTests
             side,
             quantity,
             price,
-            commission: 0m,
+            commission: commission,
             fees: 0m,
             externalExecutionId: null,
             externalOrderId: null,

@@ -1,5 +1,34 @@
 # Trades workspace
 
+## Filtering the Trade list
+
+Combine Account, Instrument, Period and Profit/Loss above the list. The Account and Instrument pickers include inactive entries, labeled **inactive**, for historical browsing. Manual entry retains its own eligibility rules. Each filter change returns to page one with the current sort. The SQLite reader applies all selections together before counting, sorting and paging, so the total and the page buttons describe the same rows.
+
+**All dates** includes open Trades unless a Profit/Loss filter is applied. Select **Day**, **Week** or **Month** and an anchor date to see Trades closed in the displayed inclusive range. Weeks run Monday through Sunday. As in Calendar, the New York trading date changes at 18:00, with daylight saving time taken into account at each endpoint.
+
+**Profit**, **Loss** and **Breakeven** use the sign of a closed Trade’s effective Net. Verified Net takes precedence, including zero. If costs are unknown, a known Gross is an estimate. A missing amount has no outcome. **Clear filters** restores the unrestricted list.
+
+Opening a Breakdown group temporarily pauses ordinary filters. Sorting and paging there apply to the original contributor IDs. Exit the scope to restore the previous ordinary filters, page and sort. Refresh and post-import reloads retain valid selections by ID.
+
+### Filter verification and changed files
+
+The local Release build completed with zero warnings and errors. The final focused selection passed 34 SQLite reader cases and 209 Desktop cases, with zero failures or skips. The first Desktop run caught six manual-entry collection identity failures. Returning the reader’s existing collections when all records are active preserves that contract while allowing historical options in the separate list pickers.
+
+Compiled Light and Dark renders were inspected at 960 DIP/96 DPI and 360 DIP/240 DPI. The controls wrap at narrow widths, and the date range, provenance explanation and empty result remain readable. The Rules title check also measured the gap with and without titles at 1000 DIP/96 DPI and 360 DIP/240 DPI in both themes. Physical input, screen-reader speech and hosted CI were not exercised in this check.
+
+The complete local Release gate finished in **15m 54.64s**, exit **0**, with **5,564 passed, 0 failed, 1 skipped**. The partitions passed 153 exclusive WPF, 581 Domain, 1,021 Application, 1,665 Infrastructure and 2,144 parallel Desktop cases. The single parallel Desktop skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The gate summary and top-level TRX files are under `TestResults/TradeFilters/gate/release-20261206-000439-1ddc9e7d7cff447c8081e097df54081c/`.
+
+The following paths are relative to the repository root.
+
+| Area | Changed files |
+| --- | --- |
+| Query | `src/PersonalTradingJournal.Application/Trades/TradeClosurePeriod.cs`, `src/PersonalTradingJournal.Application/Trades/TradeListQuery.cs`, `src/PersonalTradingJournal.Infrastructure/Trades/TradeListReader.cs` |
+| Filter state and navigation | `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.cs`, `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.Filters.cs`, `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.Breakdown.cs` |
+| Views | `src/PersonalTradingJournal.Desktop/Views/Trades/TradesView.xaml`, `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml` |
+| SQLite tests | `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Trades/TradeListPagingTests.cs` |
+| Desktop tests | `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelPagingTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradeWorkspaceViewTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs` |
+| Documentation | `README.md`, `docs/trades-workspace.md`, `docs/trading-rules.md` |
+
 ## Imported descriptions and Trades presentation
 
 Use **Edit Description** in Trade Details to annotate an imported Tradovate or Topstep Trade. **Save Description** stores the text. Save a blank value to clear it, or choose **Cancel** to leave the saved text in place. Finish the open editor before switching Trades or leaving the page. A rejected save keeps the draft available.

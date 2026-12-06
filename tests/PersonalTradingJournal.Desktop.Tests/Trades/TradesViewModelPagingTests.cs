@@ -80,6 +80,50 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
+    public async Task FilterChangeRejectsPendingPageAndPausesDuringBreakdown()
+    {
+        var reader = new FakeTradeListReader();
+        var initial = CreateTradeListItem();
+        var stale = CreateTradeListItem();
+        var current = CreateTradeListItem();
+        reader.EnqueuePage([initial], 40);
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        var pending = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.EnqueuePageBehavior((_, _) => pending.Task);
+        Task next = vm.NextTradePageCommand.ExecuteAsync(null);
+        var publishedIds = new List<Guid>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.RecentTrades))
+                publishedIds.AddRange(vm.RecentTrades.Select(t => t.Id));
+        };
+        reader.EnqueuePage([current], 1);
+        vm.FilterOutcome = TradeOutcomeFilter.Profit;
+        pending.SetResult(new([stale], 2, 20, 40));
+        await next;
+        await vm.FilterLoad;
+        Assert.Equal(1, vm.CurrentPage);
+        Assert.DoesNotContain(stale.Id, publishedIds);
+        Assert.Equal(current.Id, Assert.Single(vm.RecentTrades).Id);
+        Assert.Equal(TradeOutcomeFilter.Profit, reader.RequestedQueries[^1].Outcome);
+
+        var scope = CohortContext(initial.Id);
+        Assert.True(vm.SetBreakdownScope(scope));
+        await vm.EnsureLoadedAsync();
+        Assert.Same(scope.Cohort, reader.RequestedQueries[^1].Cohort);
+        Assert.Equal(TradeOutcomeFilter.All, reader.RequestedQueries[^1].Outcome);
+        Assert.False(vm.ShowListFilters);
+        await vm.ExitBreakdownScopeAsync();
+        Assert.True(vm.ShowListFilters);
+        Assert.Equal(TradeOutcomeFilter.Profit, reader.RequestedQueries[^1].Outcome);
+        vm.ClearFiltersCommand.Execute(null);
+        await vm.FilterLoad;
+        Assert.False(vm.HasListFilters);
+        Assert.Equal(TradeOutcomeFilter.All, reader.RequestedQueries[^1].Outcome);
+    }
+
+    [Fact]
     public async Task SortingUsesColumnDefaultsThenTogglesAndReturnsToPageOne()
     {
         var reader = new FakeTradeListReader();

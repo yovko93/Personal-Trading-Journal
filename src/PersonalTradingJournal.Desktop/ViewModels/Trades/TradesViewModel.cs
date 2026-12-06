@@ -332,6 +332,8 @@ public sealed partial class TradesViewModel : ObservableObject
         _deleteTradeUseCase = deleteTradeUseCase;
         _dialogService = dialogService;
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, CanRefresh);
+        _anchorDate = CurrentTradingDate(_setupFeedbackClock.GetUtcNow());
+        ClearFiltersCommand = new RelayCommand(ClearFilters);
         InitializeBreakdownCommands();
         ShowManualEntryCommand = new RelayCommand(ShowManualEntry, CanShowManualEntry);
         CancelManualEntryCommand = new RelayCommand(
@@ -4053,7 +4055,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 {
                     ManualTradeReferenceData referenceData =
                         await _referenceDataReader.GetAsync(
-                            includeInactiveReferences: false,
+                            includeInactiveReferences: true,
                             cancellationToken);
                     IReadOnlyList<TradingSetupListItem> tradingSetups =
                         await _tradingSetupReader.GetAllAsync(cancellationToken);
@@ -4065,8 +4067,11 @@ public sealed partial class TradesViewModel : ObservableObject
                     Guid? selectedTradingSetupId = SelectedTradingSetup?.Id;
                     _allAccountOptions = referenceData.Accounts;
                     _allInstrumentOptions = referenceData.Instruments;
-                    AccountOptions = referenceData.Accounts;
-                    InstrumentOptions = referenceData.Instruments;
+                    RefreshFilterOptions(referenceData);
+                    AccountOptions = referenceData.Accounts.All(option => option.IsActive)
+                        ? referenceData.Accounts : referenceData.Accounts.Where(option => option.IsActive).ToList();
+                    InstrumentOptions = referenceData.Instruments.All(option => option.IsActive)
+                        ? referenceData.Instruments : referenceData.Instruments.Where(option => option.IsActive).ToList();
                     _allTradingSetups = tradingSetups;
                     AvailableTradingSetups = tradingSetups
                         .ToList();
@@ -4220,6 +4225,8 @@ public sealed partial class TradesViewModel : ObservableObject
         TradeListQuery? requestedQuery = null)
     {
         long epoch = _browseEpoch;
+        long filterVersion = _filterVersion;
+        bool IsCurrent() => _browseActive && epoch == _browseEpoch && filterVersion == _filterVersion;
         if (!_browseActive) return false;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _browseCancellation.Token);
         // Preserve ordinary post-commit reloads' non-cancellable contract. Scoped reads
@@ -4230,7 +4237,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
         try
         {
-            if (!_browseActive || epoch != _browseEpoch) return false;
+            if (!IsCurrent()) return false;
             if (!forceRefresh && _hasTradeListLoadedSuccessfully)
             {
                 return true;
@@ -4247,10 +4254,18 @@ public sealed partial class TradesViewModel : ObservableObject
                     TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
                     if (_breakdownScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
+                    else if (HasClosurePeriod && AnchorDate == null)
+                    {
+                        _hasTradeListLoadedSuccessfully = true;
+                        return true;
+                    }
+                    else
+                        query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,
+                            FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod, outcome: FilterOutcome);
                     TradeListPage page = await _tradeListReader.GetPageAsync(
                         query,
                         cancellationToken);
-                    if (!_browseActive || epoch != _browseEpoch) return false;
+                    if (!IsCurrent()) return false;
                     int highestPage = Math.Max(1, page.TotalPages);
                     if (query.PageNumber > highestPage)
                     {
@@ -4260,13 +4275,13 @@ public sealed partial class TradesViewModel : ObservableObject
                             query.SortColumn,
                             query.SortDirection,
                             query.TradingAccountId,
-                            query.Cohort);
+                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome);
                         page = await _tradeListReader.GetPageAsync(
                             query,
                             cancellationToken);
                     }
 
-                    if (!_browseActive || epoch != _browseEpoch) return false;
+                    if (!IsCurrent()) return false;
                     if (version != _externalImportVersion) continue;
 
                     CurrentPage = page.PageNumber;
@@ -4280,7 +4295,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    if (!_browseActive || epoch != _browseEpoch) return false;
+                    if (!IsCurrent()) return false;
                     throw;
                 }
                 catch (Exception) when (version != _externalImportVersion && !cancellationToken.IsCancellationRequested)
@@ -4289,13 +4304,13 @@ public sealed partial class TradesViewModel : ObservableObject
                 }
                 catch (Exception)
                 {
-                    if (!_browseActive || epoch != _browseEpoch) return false;
+                    if (!IsCurrent()) return false;
                     TradeListErrorMessage = TradeListLoadErrorMessage;
                     return false;
                 }
                 finally
                 {
-                    if (_browseActive && epoch == _browseEpoch) IsTradeListLoading = false;
+                    if (IsCurrent()) IsTradeListLoading = false;
                 }
             }
         }

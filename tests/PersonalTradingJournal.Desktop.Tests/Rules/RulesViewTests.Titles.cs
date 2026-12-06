@@ -68,7 +68,10 @@ public sealed partial class RulesViewTests
                     Assert.Equal(0, titles[0].TranslatePoint(new Point(), titleList).Y, 3);
                     Assert.Equal(titleList.ActualHeight, titles[1].TranslatePoint(new Point(0, titles[1].ActualHeight), titleList).Y, 3);
                     var create = (Button)view.FindName("CreateRule");
-                    Assert.Equal(titleList.TranslatePoint(new Point(0, titleList.ActualHeight), view).Y, create.TranslatePoint(new Point(), view).Y, 3);
+                    Assert.Equal(6 + titleList.TranslatePoint(new Point(0, titleList.ActualHeight), view).Y, create.TranslatePoint(new Point(), view).Y, 3);
+                    var empty = new RulesView { DataContext = new RulesFixture(clock, new TitleMemoryStore()).Vm };
+                    empty.Measure(new(size.Width, 800)); empty.Arrange(new(0, 0, size.Width, 800)); empty.UpdateLayout();
+                    Assert.Equal(0, ((Button)empty.FindName("CreateRule")).TranslatePoint(new Point(), empty).Y, 3);
                     var modify = (Button)view.FindName("ModifyTitle");
                     Assert.True(modify.TranslatePoint(new Point(), view).X >= create.TranslatePoint(new Point(), view).X);
                     f.Vm.ModifyTitleCommand.Execute(null); view.UpdateLayout();

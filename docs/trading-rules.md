@@ -1,5 +1,9 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Title spacing
+
+Saved titles remain centered with eight DIP between consecutive titles. When at least one title is present, six DIP separate the last title from Create rule, Modify title and Refresh. With no titles the action row starts immediately. The compiled test measures the rendered positions in both themes and at 96 and 240 DPI. It passed in the focused run and the complete local gate (5,564 passed, 0 failed and the one existing Rules quarantine skip). [Verification and changed files](trades-workspace.md#filter-verification-and-changed-files).
+
 ## Compact saved titles — 5 December 2026
 
 Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).

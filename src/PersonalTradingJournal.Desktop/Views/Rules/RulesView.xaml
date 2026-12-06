@@ -84,6 +84,15 @@
                   AllowDrop="True" DragOver="OnRuleDragOver" DragLeave="OnRuleDragLeave" Drop="OnRuleDrop">
         <StackPanel Margin="0,0,12,12">
             <ItemsControl x:Name="RuleTitles" ItemsSource="{Binding Titles}" AlternationCount="2147483647">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter Property="Margin" Value="0,0,0,6" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
                 <ItemsControl.ItemContainerStyle>
                     <Style TargetType="ContentPresenter">
                         <Setter Property="Margin" Value="0,8,0,0" />

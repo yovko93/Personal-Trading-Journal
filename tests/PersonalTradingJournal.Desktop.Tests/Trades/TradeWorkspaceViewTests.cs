@@ -227,6 +227,23 @@ public sealed class TradeWorkspaceViewTests
                 pageScroll.ScrollToVerticalOffset(description.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset);
                 page.UpdateLayout();
                 Render(page, theme, width, dpi, "manual-screenshots");
+
+                var filters = (StackPanel)page.FindName("TradeFilters");
+                var periodPicker = (ComboBox)page.FindName("ListPeriod");
+                periodPicker.SelectedIndex = 2;
+                details.AnchorDate = new DateTime(2026, 11, 1);
+                page.UpdateLayout();
+                Assert.Contains("Oct 26, 2026", details.ClosureSummary);
+                Assert.Contains("Nov 1, 2026", details.ClosureSummary);
+                Assert.True(IsShown((DatePicker)page.FindName("ListAnchor")));
+                foreach (var control in Descendants(filters).OfType<Control>().Where(c => c is DatePicker or ComboBox or Button && IsShown(c)))
+                {
+                    Assert.InRange(control.TranslatePoint(new Point(), filters).X, 0, filters.ActualWidth);
+                    Assert.InRange(control.TranslatePoint(new Point(control.ActualWidth, 0), filters).X, 0, filters.ActualWidth);
+                }
+                pageScroll.ScrollToVerticalOffset(filters.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset);
+                page.UpdateLayout();
+                Render(page, theme, width, dpi, "list-filters");
             }
             app.Shutdown();
         });

@@ -59,6 +59,24 @@ public sealed class TradeListReader : ITradeListReader
         if (query.TradingAccountId is { } accountId)
             rows = rows.Where(row => row.Trade.TradingAccountId == accountId);
 
+        if (query.InstrumentId is { } instrumentId)
+            rows = rows.Where(row => row.Trade.InstrumentId == instrumentId);
+        if (query.ClosurePeriod is { } period)
+            rows = rows.Where(row => row.Browse.Status == TradeStatus.Closed &&
+                row.Browse.ClosedAtUtc >= period.FromUtc && row.Browse.ClosedAtUtc < period.BeforeUtc);
+        if (query.Outcome != TradeOutcomeFilter.All)
+        {
+            // SQL equivalent of EffectiveNetPnL.Resolve. Missing Net and Gross never qualify.
+            rows = rows.Where(row => row.Browse.Status == TradeStatus.Closed);
+            rows = query.Outcome switch
+            {
+                TradeOutcomeFilter.Profit => rows.Where(row => (row.Browse.NetPnL ?? row.Browse.GrossPnL) > 0m),
+                TradeOutcomeFilter.Loss => rows.Where(row => (row.Browse.NetPnL ?? row.Browse.GrossPnL) < 0m),
+                TradeOutcomeFilter.Breakeven => rows.Where(row => (row.Browse.NetPnL ?? row.Browse.GrossPnL) == 0m),
+                _ => throw new ArgumentOutOfRangeException(nameof(query)),
+            };
+        }
+
         int totalCount = await rows.CountAsync(cancellationToken);
 
         var orderedRows = (query.SortColumn, query.SortDirection) switch

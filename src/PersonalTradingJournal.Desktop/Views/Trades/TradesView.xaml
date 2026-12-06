@@ -1158,7 +1158,46 @@
                     Padding="24"
                     Style="{StaticResource PtjCardStyle}">
                 <StackPanel>
-<TextBlock Margin="0,12,0,0"
+                    <StackPanel x:Name="TradeFilters" Visibility="{Binding ShowListFilters, Converter={StaticResource CohortVisible}}">
+                        <WrapPanel>
+                            <StackPanel Width="160" Margin="0,0,10,8">
+                                <TextBlock Text="Account" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListAccount" ItemsSource="{Binding FilterAccounts}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding FilterAccount}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade account filter" />
+                            </StackPanel>
+                            <StackPanel Width="145" Margin="0,0,10,8">
+                                <TextBlock Text="Instrument" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListInstrument" ItemsSource="{Binding FilterInstruments}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding FilterInstrument}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade instrument filter" />
+                            </StackPanel>
+                            <StackPanel Width="116" Margin="0,0,10,8">
+                                <TextBlock Text="Period" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListPeriod" SelectedValuePath="Tag" SelectedValue="{Binding FilterPeriod}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade period">
+                                    <ComboBoxItem Content="All dates" Tag="{x:Static applicationTrades:TradePeriodFilter.AllDates}" />
+                                    <ComboBoxItem Content="Day" Tag="{x:Static applicationTrades:TradePeriodFilter.Day}" />
+                                    <ComboBoxItem Content="Week" Tag="{x:Static applicationTrades:TradePeriodFilter.Week}" />
+                                    <ComboBoxItem Content="Month" Tag="{x:Static applicationTrades:TradePeriodFilter.Month}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Width="120" Margin="0,0,10,8">
+                                <TextBlock Text="Profit/Loss" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListOutcome" ItemsSource="{Binding Outcomes}"
+                                          SelectedItem="{Binding FilterOutcome}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade profit/loss filter" />
+                            </StackPanel>
+                            <StackPanel Width="152" Margin="0,0,10,8" Visibility="{Binding HasClosurePeriod, Converter={StaticResource CohortVisible}}">
+                                <TextBlock Text="Anchor date" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <DatePicker x:Name="ListAnchor" SelectedDate="{Binding AnchorDate}" DisplayDateEnd="9998-12-31"
+                                            AutomationProperties.Name="Trade period anchor date" />
+                            </StackPanel>
+                            <Button Content="Clear filters" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                    Style="{StaticResource PtjSecondaryButtonStyle}" Command="{Binding ClearFiltersCommand}" IsEnabled="{Binding HasListFilters}" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding ClosureSummary}" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasClosurePeriod, Converter={StaticResource CohortVisible}}" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="Profit/Loss uses verified Net on closed Trades, or estimated Gross when Net is unavailable."
+                                   Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Margin="0,12,0,0"
                                Text="Loading trades...">
                         <TextBlock.Style>
                             <Style TargetType="{x:Type TextBlock}"

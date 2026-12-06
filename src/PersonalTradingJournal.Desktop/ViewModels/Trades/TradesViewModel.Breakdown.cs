@@ -16,9 +16,10 @@ public sealed partial class TradesViewModel
     public bool HasBreakdownScope => _breakdownScope is not null;
     public string EmptyTradeListMessage => HasBreakdownScope
         ? "No original contributors are currently available. Refresh this list or return to Breakdown to refresh the analysis."
+        : HasListFilters ? "No Trades match these filters. Change a selection or clear filters."
         : "No trades recorded yet.";
     public string BreakdownScopeSummary => _breakdownScope is { } scope
-        ? $"Breakdown · {scope.GroupingLabel}: {scope.GroupLabel}\n{scope.AppliedContext}\n{TotalCount} currently available of {scope.OriginalCount} original contributors · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded." : "";
+        ? $"Breakdown · {scope.GroupingLabel}: {scope.GroupLabel}\n{scope.AppliedContext}\n{TotalCount} currently available of {scope.OriginalCount} original contributors · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit Breakdown scope." : "";
     public Func<Task>? ReturnToBreakdownAsync { get; set; }
     public IAsyncRelayCommand BackToBreakdownCommand { get; private set; } = null!;
     public IAsyncRelayCommand ExitBreakdownScopeCommand { get; private set; } = null!;
@@ -94,6 +95,7 @@ public sealed partial class TradesViewModel
     private void NotifyBreakdownScope()
     {
         OnPropertyChanged(nameof(HasBreakdownScope)); OnPropertyChanged(nameof(BreakdownScope)); OnPropertyChanged(nameof(BreakdownScopeSummary));
+        OnPropertyChanged(nameof(ShowListFilters));
         OnPropertyChanged(nameof(EmptyTradeListMessage));
     }
 }
