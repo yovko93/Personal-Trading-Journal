@@ -9,6 +9,8 @@ public sealed partial class RulesViewModel
     private RuleTitle? _editingTitle;
     private string _titleName = "";
     private bool _titleEditorOpen;
+    private bool _titleWriteNeedsRefresh;
+    private bool CanWriteTitles => _titleStore is not null && !IsBusy && !_titleWriteNeedsRefresh;
     public IReadOnlyList<RuleTitle> Titles { get => _titles; private set => SetProperty(ref _titles, value); }
     public bool IsTitleEditorOpen { get => _titleEditorOpen; private set { SetProperty(ref _titleEditorOpen, value); NotifyTitleCommands(); } }
     public string TitleName
@@ -29,17 +31,39 @@ public sealed partial class RulesViewModel
         {
             if (!TryLeave()) return;
             IsEditing = false; _editingTitle = null; TitleName = ""; IsTitleEditorOpen = true;
-            Instruction("Enter a title name, then Save title.");
+            ShowTitleInstruction("Enter a title name, then Save title.");
         }, () => !IsBusy && _titleStore is not null);
         EditTitleCommand = new RelayCommand<RuleTitle>(title =>
         {
             if (title is null || !TryLeave()) return;
             IsEditing = false; _editingTitle = title; TitleName = title.Name; IsTitleEditorOpen = true;
-            Instruction("Editing title. Changes are not saved until you choose Save title.");
+            ShowTitleInstruction("Editing title. Changes are not saved until you choose Save title.");
         }, title => !IsBusy && title is not null);
-        SaveTitleCommand = new AsyncRelayCommand(token => WriteTitleAsync(false, _editingTitle, token), () => !IsBusy && IsTitleEditorOpen);
-        DeleteTitleCommand = new AsyncRelayCommand<RuleTitle>((title, token) => WriteTitleAsync(true, title, token), title => !IsBusy && title is not null);
-        CloseTitlesCommand = new RelayCommand(() => { if (TryLeave()) { CloseTitles(); Message = "Title editing cancelled."; } }, () => !IsBusy);
+        SaveTitleCommand = new AsyncRelayCommand(token => WriteTitleAsync(false, _editingTitle, token),
+            () => CanWriteTitles && IsTitleEditorOpen);
+        DeleteTitleCommand = new AsyncRelayCommand<RuleTitle>((title, token) => WriteTitleAsync(true, title, token),
+            title => CanWriteTitles && title is not null);
+        CloseTitlesCommand = new RelayCommand(() =>
+        {
+            if (!TryLeave()) return;
+            CloseTitles();
+            if (_titleWriteNeedsRefresh) ShowTitleRefreshError();
+            else Message = "Title editing cancelled.";
+        }, () => !IsBusy);
+    }
+
+    private void ShowTitleInstruction(string instruction)
+    {
+        if (_titleWriteNeedsRefresh) ShowTitleRefreshError();
+        else Instruction(instruction);
+    }
+
+    private void ShowTitleRefreshError(bool committed = false)
+    {
+        string outcome = committed
+            ? "The title change was saved, but the list could not be reloaded."
+            : "The title change may have been saved.";
+        Feedback($"{outcome} Choose Refresh to verify the saved titles before making another change.", RuleFeedbackKind.Error);
     }
     private void CloseTitles()
     {
@@ -54,7 +78,7 @@ public sealed partial class RulesViewModel
     }
     private async Task WriteTitleAsync(bool delete, RuleTitle? title, CancellationToken token)
     {
-        if (_titleStore is null) return;
+        if (_titleStore is null || !CanWriteTitles || (delete ? title is null : !IsTitleEditorOpen)) return;
         if (!delete && (string.IsNullOrWhiteSpace(TitleName) || TitleName.Length > RuleTitle.MaximumNameLength))
         { Feedback("Enter a title of 1–100 characters.", RuleFeedbackKind.Error); return; }
         if (delete)
@@ -64,17 +88,27 @@ public sealed partial class RulesViewModel
             { Message = "Title deletion cancelled."; return; }
         }
         IsWriting = true;
+        bool committed = false;
         try
         {
-            if (!await _titleStore.SaveAsync(title?.Id, delete ? null : TitleName, title?.Version ?? 0, token))
-            { Feedback("Title changed elsewhere. Refresh before trying again; your draft is retained.", RuleFeedbackKind.Error); return; }
+            committed = await _titleStore.SaveAsync(title?.Id, delete ? null : TitleName, title?.Version ?? 0, token);
+            if (!committed)
+            {
+                Feedback("Title changed elsewhere. Refresh before trying again; your draft is retained.", RuleFeedbackKind.Error);
+                return;
+            }
+
             Titles = await _titleStore.ReadAsync(CancellationToken.None);
             if (!delete) CloseTitles();
             else { _editingTitle = null; TitleName = ""; }
             Feedback(delete ? "Title deleted." : "Title saved.", RuleFeedbackKind.Success);
         }
-        catch (OperationCanceledException) { Feedback("Title operation cancelled. Refresh to verify the saved list.", RuleFeedbackKind.Error); }
-        catch { Feedback("Title operation could not be verified. Your draft is retained; Refresh before trying again.", RuleFeedbackKind.Error); }
+        catch
+        {
+            // A cancellation or exception may surface after the transaction commits.
+            _titleWriteNeedsRefresh = true;
+            ShowTitleRefreshError(committed);
+        }
         finally { IsWriting = false; }
     }
 }

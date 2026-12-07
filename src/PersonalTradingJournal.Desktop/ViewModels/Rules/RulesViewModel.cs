@@ -201,13 +201,18 @@ public sealed partial class RulesViewModel : ObservableObject
         try
         {
             var page = catalog ? await CatalogAsync(cancel.Token) : null;
+            bool verifyTitleWrite = _titleWriteNeedsRefresh;
             var titles = catalog && _titleStore is not null ? await _titleStore.ReadAsync(cancel.Token) : null;
             var selectedId = _pendingRuleId ?? _selected?.Id;
             if (selectedId is not null) DragDiagnostics?.Count(RuleDragCounter.RevisionReads);
             var current = selectedId is null ? null : (await _reader.ReadRevisionsAsync(selectedId.Value, limit: 1, cancellationToken: cancel.Token)).FirstOrDefault();
             cancel.Token.ThrowIfCancellationRequested(); if (generation != _generation) return;
             if (page is not null) PublishCatalog(page);
-            if (titles is not null) Titles = titles;
+            if (titles is not null)
+            {
+                Titles = titles;
+                if (verifyTitleWrite) _titleWriteNeedsRefresh = false;
+            }
             _selected = current is { Revision.IsActive: true, Revision.Definition.IsGlobal: true } ? new(current) : null;
             _unverified = false; _pendingRuleId = null; IsEditing = false;
             _loaded = true; CloseTitles();

@@ -55,8 +55,151 @@ public sealed class RuleTitleTests
         Assert.Equal(RuleFeedbackKind.Error, f.Vm.FeedbackKind);
         Assert.Equal("Existing", Assert.Single(await store.ReadAsync()).Name);
         store.FailSave = store.Conflict = false;
+
+        if (!conflict)
+        {
+            Assert.False(f.Vm.SaveTitleCommand.CanExecute(null));
+            await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+            Assert.Equal(2, store.WriteAttempts);
+            Assert.True(f.Vm.IsTitleEditorOpen);
+            Assert.Equal("Retain this draft", f.Vm.TitleName);
+            return;
+        }
+
+        Assert.Contains("changed elsewhere", f.Vm.Message);
+        Assert.True(f.Vm.SaveTitleCommand.CanExecute(null));
         await f.Vm.SaveTitleCommand.ExecuteAsync(null);
-        Assert.False(f.Vm.IsTitleEditorOpen); Assert.Empty(f.Vm.TitleName);
+        Assert.False(f.Vm.IsTitleEditorOpen);
+        Assert.Empty(f.Vm.TitleName);
+    }
+
+    [Fact]
+    public async Task CreateReadbackFailureCannotDuplicateTitleOnRetry()
+    {
+        var store = new TitleMemoryStore();
+        var f = new RulesFixture(titles: store);
+        await f.Vm.ActivateAsync();
+        f.Vm.ModifyTitleCommand.Execute(null);
+        f.Vm.TitleName = "Committed title";
+        store.FailNextRead = true;
+
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.True(f.Vm.IsTitleEditorOpen);
+        Assert.Equal("Committed title", f.Vm.TitleName);
+        Assert.Equal(RuleFeedbackKind.Error, f.Vm.FeedbackKind);
+        Assert.Contains("Refresh", f.Vm.Message);
+
+        // Invoke directly as well as checking CanExecute, so a caller cannot bypass the guard.
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.Equal("Committed title", Assert.Single(await store.ReadAsync()).Name);
+        Assert.Equal(1, store.WriteAttempts);
+        Assert.False(f.Vm.SaveTitleCommand.CanExecute(null));
+
+        f.Dialogs.ConfirmationResult = true;
+        store.FailNextRead = true;
+        await f.Vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(RuleFeedbackKind.Error, f.Vm.FeedbackKind);
+        Assert.Equal("Committed title", f.Vm.TitleName);
+        Assert.False(f.Vm.SaveTitleCommand.CanExecute(null));
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.Equal(1, store.WriteAttempts);
+
+        await f.Vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Committed title", Assert.Single(f.Vm.Titles).Name);
+        Assert.False(f.Vm.IsTitleEditorOpen);
+        f.Vm.ModifyTitleCommand.Execute(null);
+        Assert.True(f.Vm.SaveTitleCommand.CanExecute(null));
+        f.Vm.TitleName = "Another title";
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.Equal(2, store.WriteAttempts);
+        Assert.Equal(["Committed title", "Another title"], f.Vm.Titles.Select(title => title.Name));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditAndDeleteReadbackFailuresBlockAllTitleWrites(bool delete)
+    {
+        var store = new TitleMemoryStore();
+        await store.SaveAsync(null, "Original", 0);
+        await store.SaveAsync(null, "Other", 0);
+        var f = new RulesFixture(titles: store);
+        await f.Vm.ActivateAsync();
+        RuleTitle target = f.Vm.Titles[0];
+        RuleTitle other = f.Vm.Titles[1];
+        f.Dialogs.ConfirmationResult = true;
+        f.Vm.EditTitleCommand.Execute(target);
+        f.Vm.TitleName = "Edited";
+        store.FailNextRead = true;
+
+        if (delete) await f.Vm.DeleteTitleCommand.ExecuteAsync(target);
+        else await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+
+        Assert.Contains("was saved", f.Vm.Message);
+        Assert.Contains("Refresh", f.Vm.Message);
+        Assert.True(f.Vm.IsTitleEditorOpen);
+        Assert.Equal("Edited", f.Vm.TitleName);
+        Assert.False(f.Vm.SaveTitleCommand.CanExecute(null));
+        Assert.False(f.Vm.DeleteTitleCommand.CanExecute(other));
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        await f.Vm.DeleteTitleCommand.ExecuteAsync(other);
+        Assert.Equal(3, store.WriteAttempts);
+        var persisted = await store.ReadAsync();
+        Assert.Contains(other, persisted);
+        if (delete) Assert.DoesNotContain(persisted, title => title.Id == target.Id);
+        else Assert.Equal("Edited", Assert.Single(persisted, title => title.Id == target.Id).Name);
+
+        f.Vm.CloseTitlesCommand.Execute(null);
+        Assert.False(f.Vm.IsTitleEditorOpen);
+        Assert.False(f.Vm.DeleteTitleCommand.CanExecute(other));
+        Assert.Contains("Refresh", f.Vm.Message);
+
+        await f.Vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(persisted.ToArray(), f.Vm.Titles);
+        Assert.True(f.Vm.DeleteTitleCommand.CanExecute(other));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExceptionAfterCommitRequiresVerificationEvenAcrossNavigation(bool cancel)
+    {
+        var store = new TitleMemoryStore();
+        var f = new RulesFixture(titles: store);
+        Guid ruleId = f.Data.Seed(1);
+        await f.Open(ruleId);
+        f.Vm.ModifyTitleCommand.Execute(null);
+        f.Vm.TitleName = "Committed before failure";
+        store.AfterCommitFailure = cancel ? new OperationCanceledException() : new IOException();
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+
+        Assert.Contains("may have been saved", f.Vm.Message);
+        Assert.Contains("Refresh", f.Vm.Message);
+        Assert.True(f.Vm.IsTitleEditorOpen);
+        Assert.Equal("Committed before failure", f.Vm.TitleName);
+        store.AfterCommitFailure = null;
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.Single(await store.ReadAsync());
+        Assert.Equal(1, store.WriteAttempts);
+
+        f.Dialogs.ConfirmationResult = true;
+        f.Vm.Deactivate();
+        // This full load reads the titles, then fails on the selected Rule revision.
+        f.Data.Failure = "readback";
+        await f.Vm.ActivateAsync();
+        f.Vm.ModifyTitleCommand.Execute(null);
+        f.Vm.TitleName = "Still blocked";
+        Assert.False(f.Vm.SaveTitleCommand.CanExecute(null));
+        await f.Vm.SaveTitleCommand.ExecuteAsync(null);
+        Assert.Equal(1, store.WriteAttempts);
+        Assert.Single(await store.ReadAsync());
+
+        f.Data.Failure = null;
+        await f.Vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Committed before failure", Assert.Single(f.Vm.Titles).Name);
+        f.Vm.ModifyTitleCommand.Execute(null);
+        Assert.True(f.Vm.SaveTitleCommand.CanExecute(null));
+        Assert.Single(f.Data.Rows);
     }
 
     [Fact]
@@ -127,9 +270,22 @@ internal sealed class TitleMemoryStore : IRuleTitleStore
     private readonly List<RuleTitle> _rows = [];
     public bool FailSave { get; set; }
     public bool Conflict { get; set; }
-    public Task<IReadOnlyList<RuleTitle>> ReadAsync(CancellationToken token = default) => Task.FromResult<IReadOnlyList<RuleTitle>>(_rows.ToArray());
+    public bool FailNextRead { get; set; }
+    public Exception? AfterCommitFailure { get; set; }
+    public int WriteAttempts { get; private set; }
+
+    public Task<IReadOnlyList<RuleTitle>> ReadAsync(CancellationToken token = default)
+    {
+        if (FailNextRead)
+        {
+            FailNextRead = false;
+            throw new IOException("Synthetic title read failure");
+        }
+        return Task.FromResult<IReadOnlyList<RuleTitle>>(_rows.ToArray());
+    }
     public Task<bool> SaveAsync(Guid? id, string? name, int expectedVersion, CancellationToken token = default)
     {
+        WriteAttempts++;
         if (FailSave) throw new IOException("Synthetic title write failure");
         if (Conflict) return Task.FromResult(false);
         if (id is null) _rows.Add(new(Guid.NewGuid(), name!, _rows.Count + 1, 1));
@@ -138,6 +294,7 @@ internal sealed class TitleMemoryStore : IRuleTitleStore
             int index = _rows.FindIndex(t => t.Id == id && t.Version == expectedVersion); if (index < 0) return Task.FromResult(false);
             if (name is null) _rows.RemoveAt(index); else _rows[index] = _rows[index] with { Name = name, Version = expectedVersion + 1 };
         }
+        if (AfterCommitFailure is { } failure) throw failure;
         return Task.FromResult(true);
     }
 }

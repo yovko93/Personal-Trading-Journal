@@ -1,5 +1,29 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Verifying title writes
+
+If a title create, edit or delete succeeds but the saved list cannot be reloaded, Rules keeps the editor contents and asks you to **Refresh**. A write error or cancellation can also happen after the database commits, so it requires the same verification. Save title and Delete are disabled until a full Rules load successfully reads the saved titles. Closing the editor, leaving Rules, or a failed Refresh leaves the guard in place.
+
+Refresh preserves the existing discard confirmation for an open draft and closes the editor after a successful reload. Review the saved list, then reopen the editor if a change is still needed. A confirmed version conflict retains its existing conflict message and draft. Verified writes keep their five-second success feedback.
+
+### Verification
+
+The duplicate-create regression first ran against the original ViewModel. It found two persisted titles with the same name and different IDs after one create committed, readback failed, and Save was invoked again. With the guard, the same sequence produces one title and one store write attempt before Refresh.
+
+The Release build completed in 35.80 seconds with zero warnings and errors. The focused run passed 94 Desktop Rules cases and two title storage and portability cases, with zero failures and the existing Rules quarantine as the sole skip. Coverage includes write failure before commit, exception and cancellation after commit, edit and delete readback failure, guarded direct command invocation, a definitive conflict, editor closure, navigation, failed Refresh, and recovery after a successful Refresh. Existing controlled-clock cases verify the five-second feedback.
+
+The complete local Release gate finished in **15m 59.16s** with **5,569 passed, 0 failed and 1 skipped**, exit 0. The partitions passed 153 exclusive WPF, 581 Domain, 1,021 Application, 1,665 Infrastructure and 2,149 parallel Desktop cases. The only skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The gate summary and top-level TRX files are under `TestResults/RuleTitleWriteGuard/gate/release-20261207-194123-c4dad28afd7c49e0a69094ad00814096/`.
+
+Results are under `TestResults/RuleTitleWriteGuard/`. The original failure is retained in `reproduction/original-duplicate.trx`. The passing focused results are `focused-desktop/rules-desktop.trx` and `focused-storage/rules-storage.trx`.
+
+### Changed files
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RuleTitleTests.cs`
+
 ## Title spacing
 
 Saved titles remain centered with eight DIP between consecutive titles. When at least one title is present, six DIP separate the last title from Create rule, Modify title and Refresh. With no titles the action row starts immediately. The compiled test measures the rendered positions in both themes and at 96 and 240 DPI. It passed in the focused run and the complete local gate (5,564 passed, 0 failed and the one existing Rules quarantine skip). [Verification and changed files](trades-workspace.md#filter-verification-and-changed-files).
