@@ -18,7 +18,7 @@
    </StackPanel>
    <ProgressBar Height="6" Margin="0,16,0,8" IsIndeterminate="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}" AutomationProperties.Name="Data operation in progress" />
    <TextBlock x:Name="OperationStatus" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,12,0,8" Style="{DynamicResource PtjBodyTextStyle}" AutomationProperties.LiveSetting="Polite" />
-   <Button x:Name="CancelOperation" Content="Cancel operation" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Style="{DynamicResource PtjButtonStyle}" Visibility="{Binding CanCancel, Converter={StaticResource VisibleWhenTrue}}" />
+   <Button x:Name="CancelOperation" Content="Cancel operation" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Visibility="{Binding CanCancel, Converter={StaticResource VisibleWhenTrue}}"  Style="{DynamicResource PtjCancelButtonStyle}" />
    <TextBox Text="{Binding OutputLocation, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Completed output location, selectable for copying" />
   </StackPanel>
  </Border>

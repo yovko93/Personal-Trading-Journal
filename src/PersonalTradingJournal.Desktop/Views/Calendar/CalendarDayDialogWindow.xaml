@@ -27,15 +27,13 @@
                             Style="{DynamicResource PtjSecondaryButtonStyle}" Padding="8,2"
                             ToolTip="Maximize Day Performance within the application"
                             AutomationProperties.Name="Maximize Day Performance" />
-                    <Button x:Name="DismissButton" Content="×" Click="OnClose"
-                            Style="{DynamicResource PtjSecondaryButtonStyle}" Padding="8,2"
-                            AutomationProperties.Name="Close Day Performance" />
+                    <Button x:Name="DismissButton" Content="×" Click="OnClose" Padding="8,2"
+                            AutomationProperties.Name="Close Day Performance"  Style="{DynamicResource PtjCloseButtonStyle}" />
                 </StackPanel>
                 <calendar:CalendarDayDetailsView x:Name="DayContent" Grid.Row="1" />
                 <Button x:Name="CloseButton" Grid.Row="2" Content="Close" Margin="0,12,0,0"
                         HorizontalAlignment="Right" Click="OnClose"
-                        Style="{DynamicResource PtjSecondaryButtonStyle}"
-                        AutomationProperties.Name="Close Day Performance" />
+                        AutomationProperties.Name="Close Day Performance"  Style="{DynamicResource PtjCloseButtonStyle}" />
             </Grid>
         </Border>
     </Grid>

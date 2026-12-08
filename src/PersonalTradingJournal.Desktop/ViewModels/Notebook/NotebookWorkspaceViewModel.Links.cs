@@ -16,7 +16,7 @@ public sealed record NotebookLinkedItem(NotebookResolvedLink Resolved)
     public bool IsAvailable => Resolved.Availability == NotebookTargetAvailability.Available;
     public string Label => Resolved.DisplayLabel;
     public string Context => $"{(Link.Kind == NotebookTargetKind.Trade ? "Trade" : "Trading Setup")} · {Link.TargetId}" +
-        (!IsAvailable ? " · Unavailable" : Resolved.IsInactive ? " · Inactive" : "");
+        (!IsAvailable ? " · Unavailable" : "");
 }
 
 public sealed partial class NotebookWorkspaceViewModel
@@ -118,7 +118,7 @@ public sealed partial class NotebookWorkspaceViewModel
                         LinkTargets.Add(new(target, Note!.Links.Any(x => x.Kind == target.Kind && x.TargetId == target.Id)));
                 _targetCursor = page.NextCursor;
                 TargetMessage = page.TotalCount == 0 ? "No matching records. Try another search or target type." :
-                    $"{LinkTargets.Count} of {page.TotalCount} records. Inactive records remain eligible; no records are created.";
+                    $"{LinkTargets.Count} of {page.TotalCount} records. All saved Setups remain eligible; no records are created.";
             }
             catch (OperationCanceledException) { }
             catch (ArgumentException) { if (Owns()) TargetMessage = "Use search text of at most 256 characters, then search again."; }

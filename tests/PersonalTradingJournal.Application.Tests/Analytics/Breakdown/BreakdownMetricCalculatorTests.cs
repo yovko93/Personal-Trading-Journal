@@ -165,7 +165,7 @@ public sealed class BreakdownMetricCalculatorTests
         Assert.Equal(3, result.Summary.Data.SetupClassification.KnownTradeCount);
         Assert.Equal(1, result.Summary.Data.UnavailableSetupMetadataCount);
         Assert.Equal("Unclassified", result.Groups.Single(g => g.Key.IsUnclassified).Label);
-        Assert.Equal("Same · inactive", result.Groups.Single(g => g.Key.ReferenceId == SetupA).Label);
+        Assert.Equal("Same", result.Groups.Single(g => g.Key.ReferenceId == SetupA).Label);
         Assert.Equal("Same", result.Groups.Single(g => g.Key.ReferenceId == SetupB).Label);
         Assert.Equal($"Missing Setup ({Id(500):D})", result.Groups.Single(g => g.Key.ReferenceId == Id(500)).Label);
         AssertReconciles(result);

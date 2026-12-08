@@ -17,8 +17,8 @@ public sealed class CalendarInlineTradeTests
         Assert.Equal("None assigned", empty.MistakesText);
         var assigned = new CalendarTradePresentation(row, new(Guid.NewGuid(), "Breakout", false,
             [new(Guid.NewGuid(), "Chasing", false), new(Guid.NewGuid(), null, null)]));
-        Assert.Equal("Breakout (inactive)", assigned.SetupText);
-        Assert.Equal("Chasing (inactive), Unavailable Mistake", assigned.MistakesText);
+        Assert.Equal("Breakout", assigned.SetupText);
+        Assert.Equal("Chasing, Unavailable Mistake", assigned.MistakesText);
         Assert.Contains("Setup: Breakout", assigned.AccessibleName);
         Assert.Equal("Unavailable Setup", new CalendarTradePresentation(row, new(Guid.NewGuid(), null, null, [])).SetupText);
     }

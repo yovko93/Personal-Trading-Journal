@@ -57,7 +57,7 @@
    <Setter Property="Width" Value="112"/><Setter Property="Height" Value="34"/>
    <Setter Property="HorizontalContentAlignment" Value="Left"/>
   </Style>
-  <Style x:Key="NotebookOverflowButton" TargetType="Button" BasedOn="{StaticResource NotebookActionButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8"/></Style>
+  <Style x:Key="NotebookRefreshButton" TargetType="Button" BasedOn="{StaticResource NotebookActionButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8"/></Style>
   <Style x:Key="NotebookToolButton" TargetType="Button" BasedOn="{StaticResource PtjIconButtonStyle}">
    <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="1,0"/><Setter Property="FontSize" Value="15"/>
    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}"/>
@@ -176,7 +176,7 @@
        </StackPanel>
       </Expander>
       <DockPanel Margin="0,0,0,8">
-       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{StaticResource NotebookOverflowButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
+       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{StaticResource NotebookRefreshButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
         <Path Width="18" Height="18" Stretch="Uniform" Data="{StaticResource PtjIconRefresh}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
        </Button>
        <TextBlock Text="WORKSPACE" Style="{StaticResource QuietText}" VerticalAlignment="Center"/>
@@ -192,7 +192,14 @@
        <Grid Margin="0,6,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="54"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="AddFolderButton" Grid.Column="1" Content="Add" Style="{StaticResource NotebookActionButton}" Command="{Binding CreateFolderCommand}" Visibility="{Binding HasFolderCreationName, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,6,0" MinHeight="32" VerticalAlignment="Center" ToolTip="Create folder" AutomationProperties.Name="Add folder"/>
-        <Button x:Name="CancelFolderCreationButton" Grid.Column="2" Content="Cancel" Click="CancelFolderCreation" MinHeight="32" VerticalAlignment="Center" ToolTip="Clear and close folder creation; a submitted creation may already be saved" AutomationProperties.Name="Cancel folder creation"/>
+        <Button x:Name="CancelFolderCreationButton" Grid.Column="2" Content="Cancel" Click="CancelFolderCreation" MinHeight="32" VerticalAlignment="Center" ToolTip="Clear and close folder creation; a submitted creation may already be saved" AutomationProperties.Name="Cancel folder creation">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button>
        </Grid>
        <TextBlock Text="Creating folder… Cancel closes this form; creation may already be saved." Visibility="{Binding IsFolderCreationPending, Converter={StaticResource VisibleWhenTrue}}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite"/>
        <TextBlock Text="{Binding FolderCreationMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
@@ -212,7 +219,7 @@
                    Foreground="{DynamicResource PtjTextPrimaryBrush}" ToolTip="{Binding FilterLabel}" AutomationProperties.Name="{Binding FilterLabel}" AutomationProperties.HelpText="Filter notes by this tag. All selected tags are required.">
           <TextBlock Text="{Binding FilterLabel}" TextWrapping="Wrap" VerticalAlignment="Center"/>
          </CheckBox>
-         <Button Grid.Column="1" Click="OpenTagMenu" Style="{StaticResource PtjIconButtonStyle}" VerticalAlignment="Center" IsEnabled="{Binding DataContext.CanManageTags, RelativeSource={RelativeSource AncestorType=UserControl}}"
+         <Button Grid.Column="1" Click="OpenTagMenu" Style="{StaticResource PtjOverflowButtonStyle}" VerticalAlignment="Center" IsEnabled="{Binding DataContext.CanManageTags, RelativeSource={RelativeSource AncestorType=UserControl}}"
                  ToolTip="{Binding Name, StringFormat='Manage global tag: {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='Manage global tag: {0}'}" AutomationProperties.HelpText="Open Rename or Delete globally. Does not change this tag filter. Shift+F10 also opens this menu." PreviewKeyDown="TagMenuKeyDown">
           <Path Width="16" Height="16" Stretch="Uniform" Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
          </Button>
@@ -227,7 +234,14 @@
        <Grid Margin="0,6,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="54"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="AddNewTagButton" Grid.Column="1" Content="Add" Style="{StaticResource NotebookActionButton}" Command="{Binding CreateTagCommand}" Visibility="{Binding HasTagName, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,6,0" MinHeight="32" VerticalAlignment="Center" ToolTip="Create global tag" AutomationProperties.Name="Add global tag"/>
-        <Button x:Name="CancelTagCreationButton" Grid.Column="2" Content="Cancel" Click="CancelTagForm" MinHeight="32" VerticalAlignment="Center" ToolTip="Clear and close; a submitted change may already be saved" AutomationProperties.Name="Cancel tag creation"/>
+        <Button x:Name="CancelTagCreationButton" Grid.Column="2" Content="Cancel" Click="CancelTagForm" MinHeight="32" VerticalAlignment="Center" ToolTip="Clear and close; a submitted change may already be saved" AutomationProperties.Name="Cancel tag creation">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button>
        </Grid>
       </StackPanel>
       <StackPanel x:Name="TagRename" Visibility="{Binding IsTagRenameOpen, Converter={StaticResource VisibleWhenTrue}}" PreviewKeyDown="TagFormKeyDown" Margin="0,0,0,8">
@@ -235,7 +249,14 @@
        <TextBox x:Name="RenameTagName" Text="{Binding TagName, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsTagOperationPending}" MaxLength="64" AutomationProperties.Name="Rename global tag name" AutomationProperties.HelpText="Enter saves the global name. Escape cancels this input."/>
        <WrapPanel Margin="0,6,0,0">
         <Button x:Name="SaveTagRenameButton" Content="Rename" Style="{StaticResource NotebookActionButton}" Command="{Binding RenameTagCommand}" Margin="0,0,6,4" AutomationProperties.Name="Save global tag name"/>
-        <Button Content="Cancel" Click="CancelTagForm" Margin="0,0,0,4" AutomationProperties.Name="Cancel tag rename"/>
+        <Button Content="Cancel" Click="CancelTagForm" Margin="0,0,0,4" AutomationProperties.Name="Cancel tag rename">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button>
        </WrapPanel>
       </StackPanel>
       <TextBlock Text="Saving tag change… Closing the form does not undo a committed change." Style="{StaticResource QuietText}" Visibility="{Binding IsTagOperationPending, Converter={StaticResource VisibleWhenTrue}}" AutomationProperties.LiveSetting="Polite"/>
@@ -320,8 +341,13 @@
           <Path.Style><Style TargetType="Path"><Setter Property="Fill" Value="Transparent"/><Style.Triggers><DataTrigger Binding="{Binding Note.IsPinned}" Value="True"><Setter Property="Fill" Value="{DynamicResource PtjAccentBrush}"/></DataTrigger></Style.Triggers></Style></Path.Style>
          </Path>
         </Button>
-        <Button x:Name="EditNoteButton" Content="{Binding EditModeLabel}" Command="{Binding EditModeCommand}" ToolTip="{Binding EditModeLabel}" AutomationProperties.Name="{Binding EditModeLabel}" Padding="8,4" MinHeight="32" Margin="4,0"/>
-        <Button x:Name="NoteOverflow" Style="{StaticResource NotebookOverflowButton}" Click="ToggleOverflowMenu" ToolTip="Note actions" AutomationProperties.Name="Note actions">
+        <Button x:Name="EditNoteButton" Content="{Binding EditModeLabel}" Command="{Binding EditModeCommand}" ToolTip="{Binding EditModeLabel}" AutomationProperties.Name="{Binding EditModeLabel}" Padding="8,4" MinHeight="32" Margin="4,0">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+            </Style>
+        </Button.Style>
+        </Button>
+        <Button x:Name="NoteOverflow" Style="{StaticResource PtjOverflowButtonStyle}" Click="ToggleOverflowMenu" ToolTip="Note actions" AutomationProperties.Name="Note actions">
          <Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Stretch="Uniform"/>
          <Button.ContextMenu><ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}" Opened="NoteOverflowOpened">
           <MenuItem x:Name="MoveNoteMenuItem" Header="Move to folder…" AutomationProperties.Name="Move note to folder"/>
@@ -344,7 +370,12 @@
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="12" Padding="8,2" Margin="0,2,5,2" MaxWidth="280" ToolTip="{Binding Name}">
         <DockPanel><Button DockPanel.Dock="Right" Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhenTrue}}" Content="×" Width="22" Height="22" MinHeight="22" Padding="1" Command="{Binding DataContext.RemoveTagCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-            AutomationProperties.Name="{Binding Name, StringFormat='Remove tag {0} from this note'}" AutomationProperties.HelpText="Remove this assignment only; keep the global tag." Margin="6,0,0,0"/>
+            AutomationProperties.Name="{Binding Name, StringFormat='Remove tag {0} from this note'}" AutomationProperties.HelpText="Remove this assignment only; keep the global tag." Margin="6,0,0,0">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                </Style>
+            </Button.Style>
+            </Button>
          <TextBlock Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource PtjAccentBrush}"/>
         </DockPanel>
        </Border></DataTemplate></ItemsControl.ItemTemplate>
@@ -366,7 +397,14 @@
        <StackPanel>
         <TextBlock Text="Move this note to folder" Style="{StaticResource QuietText}"/>
         <ComboBox x:Name="MoveNoteFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding MoveFolder}" ItemTemplate="{StaticResource NamedPickerItem}" ToolTip="{Binding MoveFolder.Name}" AutomationProperties.HelpText="{Binding MoveFolder.Name}" AutomationProperties.Name="Move note to folder" Margin="0,4"/>
-        <WrapPanel><Button x:Name="ConfirmMoveNote" Content="Move"  Margin="0,0,6,0"/><Button Content="Cancel" Click="DismissNoteMove"/></WrapPanel>
+        <WrapPanel><Button x:Name="ConfirmMoveNote" Content="Move"  Margin="0,0,6,0"/><Button Content="Cancel" Click="DismissNoteMove">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button></WrapPanel>
        </StackPanel>
       </Border>
       <TextBlock Text="{Binding ContentMessage}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
@@ -391,8 +429,22 @@
        <WrapPanel>
         <TextBox x:Name="LinkUrl" Width="200" AutomationProperties.Name="HTTP or HTTPS link URL" Margin="0,4,4,4"/>
         <Button Content="Apply link" Click="ApplyLink" IsEnabled="{Binding CanUseEditor}" Margin="0,4,4,4"/>
-        <Button Content="Remove link" Click="RemoveLink" IsEnabled="{Binding CanUseEditor}" Margin="0,4,4,4"/>
-        <Button Content="Open link" Click="OpenLink" Margin="0,4,4,4"/><Button Content="Cancel" Click="CloseLinkActions" Margin="0,4,4,4" AutomationProperties.Name="Dismiss hyperlink actions"/>
+        <Button Content="Remove link" Click="RemoveLink" IsEnabled="{Binding CanUseEditor}" Margin="0,4,4,4">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button>
+        <Button Content="Open link" Click="OpenLink" Margin="0,4,4,4"/><Button Content="Cancel" Click="CloseLinkActions" Margin="0,4,4,4" AutomationProperties.Name="Dismiss hyperlink actions">
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
+        </Button.Style>
+        </Button>
        </WrapPanel>
       </Expander>
       <TextBlock x:Name="EditorFeedback" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite"/>
@@ -408,7 +460,14 @@
           <TextBlock Text="{Binding Context}" Style="{StaticResource QuietText}" FontSize="11"/>
           <WrapPanel Margin="0,4,0,0">
            <Button Content="Open details" Command="{Binding DataContext.OpenLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Label, StringFormat='Open details for {0}'}"/>
-           <Button Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhenTrue}}" Content="Remove link" Command="{Binding DataContext.RemoveLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat='Remove link to {0}'}" AutomationProperties.HelpText="Remove only this reference. Keep the target and its screenshots."/>
+           <Button Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhenTrue}}" Content="Remove link" Command="{Binding DataContext.RemoveLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat='Remove link to {0}'}" AutomationProperties.HelpText="Remove only this reference. Keep the target and its screenshots.">
+           <Button.Style>
+               <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                   <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+               </Style>
+           </Button.Style>
+           </Button>
           </WrapPanel>
          </StackPanel>
         </Border>
@@ -419,7 +478,7 @@
        <StackPanel Margin="0,6,0,0">
         <ComboBox SelectedValue="{Binding LinkTargetKind}" SelectedValuePath="Tag" AutomationProperties.Name="Linked target type" Margin="0,0,0,4">
          <ComboBoxItem Content="Trades" Tag="{x:Static vm:NotebookWorkspaceViewModel.TradeLinkKind}"/>
-         <ComboBoxItem Content="Trading Setups (including Playbooks)" Tag="{x:Static vm:NotebookWorkspaceViewModel.SetupLinkKind}"/>
+         <ComboBoxItem Content="Trading Setups" Tag="{x:Static vm:NotebookWorkspaceViewModel.SetupLinkKind}"/>
         </ComboBox>
         <TextBox Text="{Binding LinkSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search existing targets by name, instrument, account or identity" MaxLength="256" Margin="0,0,0,4"/>
         <Button Content="Search targets" Command="{Binding SearchLinkTargetsCommand}" HorizontalAlignment="Left" Margin="0,0,0,4"/>
@@ -440,7 +499,14 @@
   </Grid>
   <!-- Busy feedback must not move scope rows beneath a pointer while ListBox owns a press. -->
   <DockPanel x:Name="ActiveNotebookOperation" Grid.Row="4" Visibility="{Binding IsWorkspaceBusy, Converter={StaticResource VisibleWhenTrue}}" Margin="0,8,0,0">
-   <Button x:Name="CancelNotebookOperation" DockPanel.Dock="Right" Content="Cancel operation" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel active Notebook operation" ToolTip="Stop active work; a completed change may already be saved."/>
+   <Button x:Name="CancelNotebookOperation" DockPanel.Dock="Right" Content="Cancel operation" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel active Notebook operation" ToolTip="Stop active work; a completed change may already be saved.">
+   <Button.Style>
+       <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+           <Setter Property="Padding" Value="10,6" />
+                <Setter Property="MinHeight" Value="34" />
+       </Style>
+   </Button.Style>
+   </Button>
    <TextBlock Text="Notebook operation in progress…" Style="{StaticResource QuietText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
   </DockPanel>
  </Grid>

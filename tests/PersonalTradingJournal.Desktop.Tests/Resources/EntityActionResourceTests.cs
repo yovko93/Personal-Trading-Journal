@@ -9,6 +9,7 @@ public sealed class EntityActionResourceTests
     [
         "PtjDangerButtonStyle",
         "PtjIconButtonStyle",
+        "PtjOverflowButtonStyle",
         "PtjEntityActionButtonStyle",
         "PtjEntityActionMenuStyle",
         "PtjEntityActionMenuItemStyle",
@@ -166,7 +167,7 @@ public sealed class EntityActionResourceTests
     }
 
     [Fact]
-    public void EveryThreeDotDeclarationUsesAnExplicitlyCoveredToggleImplementation()
+    public void EveryThreeDotDeclarationUsesSharedStyleAndAnExplicitlyCoveredToggleImplementation()
     {
         XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var counts = new Dictionary<string, int>();
@@ -177,6 +178,14 @@ public sealed class EntityActionResourceTests
             foreach (var icon in document.Descendants(wpf + "Path").Where(p => (string?)p.Attribute("Data") == "{StaticResource PtjIconMore}"))
             {
                 var button = icon.Ancestors(wpf + "Button").First();
+                Assert.Equal("{StaticResource PtjOverflowButtonStyle}", (string?)button.Attribute("Style"));
+                foreach (string property in new[] { "Background", "Foreground", "BorderBrush", "Template" })
+                {
+                    Assert.Null(button.Attribute(property));
+                    Assert.Null(button.Element(wpf + $"Button.{property}"));
+                }
+                Assert.StartsWith("{Binding Foreground,", (string?)icon.Attribute("Fill"));
+                Assert.NotNull(button.Attributes().SingleOrDefault(a => a.Name.LocalName == "AutomationProperties.Name"));
                 string name = Path.GetFileName(file);
                 counts[name] = counts.GetValueOrDefault(name) + 1;
                 if (name == "NotebookWorkspaceView.xaml")
@@ -187,6 +196,9 @@ public sealed class EntityActionResourceTests
         }
         Assert.Equal(new[] { "AccountsView.xaml", "InstrumentsView.xaml", "NotebookWorkspaceView.xaml", "TradesView.xaml", "TradingMistakesView.xaml", "TradingSetupsView.xaml" }, counts.Keys.Order());
         Assert.All(counts.Values, count => Assert.Equal(2, count));
+        Assert.Equal(12, Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories)
+            .SelectMany(file => XDocument.Load(file).Descendants(wpf + "Button"))
+            .Count(button => (string?)button.Attribute("Style") == "{StaticResource PtjOverflowButtonStyle}"));
     }
 
     [Fact]
@@ -197,7 +209,7 @@ public sealed class EntityActionResourceTests
         Assert.Contains("ViewCommand", view, StringComparison.Ordinal);
         Assert.Contains("EditCommand", view, StringComparison.Ordinal);
         Assert.Contains("DeleteCommand", view, StringComparison.Ordinal);
-        Assert.Contains("ToggleActiveCommand", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleActiveCommand", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuSeparatorStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjDeleteMenuItemStyle", view, StringComparison.Ordinal);
@@ -214,13 +226,42 @@ public sealed class EntityActionResourceTests
         Assert.Contains("ViewCommand", view, StringComparison.Ordinal);
         Assert.Contains("EditCommand", view, StringComparison.Ordinal);
         Assert.Contains("DeleteCommand", view, StringComparison.Ordinal);
-        Assert.Contains("ToggleActiveCommand", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleActiveCommand", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("Header=\"Activate\"", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("Header=\"Deactivate\"", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuSeparatorStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjDeleteMenuItemStyle", view, StringComparison.Ordinal);
         Assert.Contains("FormValidation.IsInvalid=\"{Binding IsEditNameInvalid}\"", view,
             StringComparison.Ordinal);
         Assert.DoesNotMatch("#[0-9A-Fa-f]{3,8}", view);
+    }
+
+    [Fact]
+    public void NamedActionsAcrossWorkspacesUseTheirSharedSemanticRoleWithoutLocalColors()
+    {
+        string desktop = Path.Combine(FindRepositoryRoot(), "src", "PersonalTradingJournal.Desktop");
+        int checkedActions = 0;
+        foreach (string file in Directory.EnumerateFiles(desktop, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")) continue;
+            foreach (var element in XDocument.Load(file).Descendants()
+                .Where(e => e.Name.LocalName is "Button" or "MenuItem"))
+            {
+                string label = ((string?)element.Attribute("Content") ?? (string?)element.Attribute("Header") ?? "").TrimStart('_');
+                var role = Regex.Match(label, @"^(Close|View|Edit|Remove|Cancel)(?: |$)");
+                if (!role.Success) continue;
+                string expected = $"Ptj{role.Groups[1].Value}{element.Name.LocalName}Style";
+                string style = (string?)element.Attribute("Style") ??
+                    (string?)element.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".Style"))?
+                        .Elements().Single().Attribute("BasedOn") ?? "";
+                Assert.Contains(expected, style, StringComparison.Ordinal);
+                foreach (string property in new[] { "Background", "Foreground", "BorderBrush" })
+                    Assert.Null(element.Attribute(property));
+                checkedActions++;
+            }
+        }
+        Assert.True(checkedActions >= 80, $"Only {checkedActions} action occurrences were checked.");
     }
 
     private static string ReadDesktopFile(params string[] segments) =>

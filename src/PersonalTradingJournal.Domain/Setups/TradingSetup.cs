@@ -39,7 +39,8 @@ public sealed class TradingSetup : AuditableEntity
 
     public string? Description { get; private set; }
 
-    public bool IsActive { get; private set; }
+    // Legacy persistence/snapshot compatibility only; no eligibility or lifecycle meaning.
+    public bool IsActive { get; }
 
     public static TradingSetup Rehydrate(
         Guid id,
@@ -56,28 +57,6 @@ public sealed class TradingSetup : AuditableEntity
             isActive,
             createdAtUtc,
             updatedAtUtc);
-    }
-
-    public void Activate(DateTimeOffset updatedAtUtc)
-    {
-        if (IsActive)
-        {
-            return;
-        }
-
-        SetUpdatedAtUtc(updatedAtUtc);
-        IsActive = true;
-    }
-
-    public void Deactivate(DateTimeOffset updatedAtUtc)
-    {
-        if (!IsActive)
-        {
-            return;
-        }
-
-        SetUpdatedAtUtc(updatedAtUtc);
-        IsActive = false;
     }
 
     public bool UpdateDetails(

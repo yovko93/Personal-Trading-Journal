@@ -69,19 +69,17 @@ public sealed class AssignTradeMistakeUseCaseTests
     }
 
     [Fact]
-    public async Task ExecuteAsyncRejectsInactiveMistakeWithoutAdding()
+    public async Task ExecuteAsyncAssignsLegacyInactiveMistakeWithoutChangingItsIdentityOrMetadata()
     {
         TradingMistake mistake = CreateMistake(active: false);
-        AssignmentFixture fixture = CreateFixture(mistake: mistake);
-
-        InvalidOperationException exception =
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => fixture.UseCase.ExecuteAsync(
-                    new(Guid.NewGuid(), mistake.Id, null)));
-
-        Assert.Equal(AssignTradeMistakeUseCase.InactiveMistakeMessage, exception.Message);
-        Assert.Equal(0, fixture.TradeMistakeStore.ExistsCallCount);
-        Assert.Equal(0, fixture.TradeMistakeStore.AddCallCount);
+        var fixture = CreateFixture(mistake: mistake); Guid trade = Guid.NewGuid();
+        var updated = mistake.UpdatedAtUtc;
+        Guid association = await fixture.UseCase.ExecuteAsync(new(trade, mistake.Id, "Retained note"));
+        Assert.Equal(1, fixture.TradeMistakeStore.AddCallCount);
+        Assert.Equal(association, fixture.TradeMistakeStore.AddedTradeMistake!.Id);
+        Assert.Equal(mistake.Id, fixture.TradeMistakeStore.AddedTradeMistake.TradingMistakeId);
+        Assert.Equal(trade, fixture.TradeMistakeStore.AddedTradeMistake.TradeId);
+        Assert.False(mistake.IsActive); Assert.Equal(updated, mistake.UpdatedAtUtc);
     }
 
     [Fact]
@@ -226,7 +224,7 @@ public sealed class AssignTradeMistakeUseCaseTests
         var mistake = new TradingMistake("FOMO", null, CurrentUtc.AddDays(-1));
         if (!active)
         {
-            mistake.Deactivate(CurrentUtc.AddHours(-1));
+            mistake = TradingMistake.Rehydrate(mistake.Id, mistake.Name, mistake.Description, false, mistake.CreatedAtUtc, CurrentUtc.AddHours(-1));
         }
 
         return mistake;

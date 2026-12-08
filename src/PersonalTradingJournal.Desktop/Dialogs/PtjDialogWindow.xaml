@@ -38,8 +38,7 @@
                         AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
                         Click="CancelButton_Click"
                         IsCancel="True"
-                        IsDefault="True"
-                        Style="{StaticResource PtjSecondaryButtonStyle}" />
+                        IsDefault="True"  Style="{DynamicResource PtjCancelButtonStyle}" />
                 <Button x:Name="PrimaryButton"
                         AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
                         Click="PrimaryButton_Click" />

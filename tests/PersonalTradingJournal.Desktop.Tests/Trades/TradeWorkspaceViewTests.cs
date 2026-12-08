@@ -78,7 +78,7 @@ public sealed class TradeWorkspaceViewTests
                 Assert.NotEqual(((SolidColorBrush)app.Resources["PtjSurfaceBrush"]).Color, ((SolidColorBrush)normal).Color);
                 var hover = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
                 button.SetValue(hover, true);
-                Assert.Equal(((SolidColorBrush)app.Resources["PtjJournalRevisionHoverBrush"]).Color, ((SolidColorBrush)button.Background).Color);
+                Assert.Equal(((SolidColorBrush)app.Resources["PtjViewActionHoverBrush"]).Color, ((SolidColorBrush)button.Background).Color);
                 Assert.NotEqual(normal, button.Background);
                 button.SetValue(hover, false);
                 button.IsEnabled = false;
@@ -199,7 +199,7 @@ public sealed class TradeWorkspaceViewTests
                 AssertActionContrast(app, setupAdd, hover, "PtjJournalDraftBrush", "PtjJournalDraftHoverBrush");
                 AssertActionContrast(app, mistakeAdd, hover, "PtjJournalReviewBrush", "PtjJournalReviewHoverBrush");
                 AssertActionContrast(app, screenshotAdd, hover, "PtjJournalRevisionBrush", "PtjJournalRevisionHoverBrush");
-                AssertActionContrast(app, removeMistake, hover, "PtjDangerBrush", "PtjPlaybookRemoveHoverBrush");
+                AssertActionContrast(app, removeMistake, hover, "PtjRemoveActionBrush", "PtjRemoveActionHoverBrush");
                 Assert.Equal(3, new[] { setupAdd.Background, mistakeAdd.Background, screenshotAdd.Background }
                     .Cast<SolidColorBrush>().Select(brush => brush.Color).Distinct().Count());
                 mistakeAdd.Command.Execute(null);
@@ -227,6 +227,23 @@ public sealed class TradeWorkspaceViewTests
                 pageScroll.ScrollToVerticalOffset(description.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset);
                 page.UpdateLayout();
                 Render(page, theme, width, dpi, "manual-screenshots");
+
+                var filters = (StackPanel)page.FindName("TradeFilters");
+                var periodPicker = (ComboBox)page.FindName("ListPeriod");
+                periodPicker.SelectedIndex = 2;
+                details.AnchorDate = new DateTime(2026, 11, 1);
+                page.UpdateLayout();
+                Assert.Contains("Oct 26, 2026", details.ClosureSummary);
+                Assert.Contains("Nov 1, 2026", details.ClosureSummary);
+                Assert.True(IsShown((DatePicker)page.FindName("ListAnchor")));
+                foreach (var control in Descendants(filters).OfType<Control>().Where(c => c is DatePicker or ComboBox or Button && IsShown(c)))
+                {
+                    Assert.InRange(control.TranslatePoint(new Point(), filters).X, 0, filters.ActualWidth);
+                    Assert.InRange(control.TranslatePoint(new Point(control.ActualWidth, 0), filters).X, 0, filters.ActualWidth);
+                }
+                pageScroll.ScrollToVerticalOffset(filters.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset);
+                page.UpdateLayout();
+                Render(page, theme, width, dpi, "list-filters");
             }
             app.Shutdown();
         });
@@ -260,9 +277,21 @@ public sealed class TradeWorkspaceViewTests
     private static void AssertActionContrast(System.Windows.Application app, Button button, DependencyPropertyKey hover, string normal, string hovered)
     {
         button.ApplyTemplate();
-        var focus = Assert.IsType<System.Windows.Shapes.Rectangle>(button.Template.FindName("FocusIndicator", button));
         Color foreground = ((SolidColorBrush)button.Foreground).Color;
-        Assert.Equal(foreground, ((SolidColorBrush)focus.Stroke).Color);
+        if (normal == "PtjRemoveActionBrush")
+        {
+            var focused = (DependencyPropertyKey)typeof(UIElement).GetField("IsKeyboardFocusedPropertyKey",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            button.SetValue(focused, true);
+            var focus = Assert.IsType<Border>(button.Template.FindName("FocusIndicator", button));
+            Assert.Equal(foreground, ((SolidColorBrush)focus.BorderBrush).Color);
+            button.SetValue(focused, false);
+        }
+        else
+        {
+            var focus = Assert.IsType<System.Windows.Shapes.Rectangle>(button.Template.FindName("FocusIndicator", button));
+            Assert.Equal(foreground, ((SolidColorBrush)focus.Stroke).Color);
+        }
         Assert.Same(app.Resources[normal], button.Background);
         Assert.True(Contrast(foreground, ((SolidColorBrush)button.Background).Color) >= 4.5);
         button.SetValue(hover, true);

@@ -130,36 +130,22 @@ public sealed class SetTradeTradingSetupUseCaseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ExecuteAsyncRejectsMissingOrInactiveSetupWithoutMutation(
-        bool inactive)
+    public async Task ExecuteAsyncRejectsMissingButAssignsLegacyInactiveSetup(bool exists)
     {
         Trade trade = CreateTrade();
-        Guid requestedSetupId = Guid.NewGuid();
-        TradingSetup? setup = inactive ? CreateSetup(active: false) : null;
-        if (setup is not null)
-        {
-            requestedSetupId = setup.Id;
-        }
-
+        var setup = CreateSetup(active: false);
         var tradeStore = new RecordingTradeMutationStore { TradeToReturn = trade };
-        var setupStore = new RecordingTradingSetupStore { SetupToReturn = setup };
-
-        Exception exception = inactive
-            ? await Assert.ThrowsAsync<InvalidOperationException>(
-                () => CreateUseCase(tradeStore, setupStore)
-                    .ExecuteAsync(new(trade.Id, requestedSetupId)))
-            : await Assert.ThrowsAsync<KeyNotFoundException>(
-                () => CreateUseCase(tradeStore, setupStore)
-                    .ExecuteAsync(new(trade.Id, requestedSetupId)));
-
-        Assert.Equal(
-            inactive
-                ? "The selected trading setup is inactive."
-                : "The selected trading setup was not found.",
-            exception.Message);
-        Assert.Null(trade.TradingSetupId);
-        Assert.Equal(CreatedAtUtc, trade.UpdatedAtUtc);
-        Assert.Equal(0, tradeStore.SaveCallCount);
+        var setupStore = new RecordingTradingSetupStore { SetupToReturn = exists ? setup : null };
+        if (exists)
+        {
+            await CreateUseCase(tradeStore, setupStore).ExecuteAsync(new(trade.Id, setup.Id));
+            Assert.Equal(setup.Id, trade.TradingSetupId); Assert.Equal(1, tradeStore.SaveCallCount); Assert.False(setup.IsActive);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateUseCase(tradeStore, setupStore).ExecuteAsync(new(trade.Id, setup.Id)));
+            Assert.Null(trade.TradingSetupId); Assert.Equal(CreatedAtUtc, trade.UpdatedAtUtc); Assert.Equal(0, tradeStore.SaveCallCount);
+        }
     }
 
     [Fact]
@@ -272,7 +258,7 @@ public sealed class SetTradeTradingSetupUseCaseTests
         var setup = new TradingSetup("Silver Bullet", null, CreatedAtUtc);
         if (!active)
         {
-            setup.Deactivate(CreatedAtUtc.AddMinutes(1));
+            setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, CreatedAtUtc.AddMinutes(1));
         }
 
         return setup;

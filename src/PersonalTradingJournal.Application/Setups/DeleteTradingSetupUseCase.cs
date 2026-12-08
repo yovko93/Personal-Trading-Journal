@@ -32,7 +32,7 @@ public sealed class DeleteTradingSetupUseCase
                 $"Trading setup '{setupId}' was not found.");
         }
 
-        if (await _deletionStore.HasTradesAsync(setupId, cancellationToken))
+        if (await _deletionStore.HasReferencesAsync(setupId, cancellationToken))
         {
             return DeleteTradingSetupResult.Referenced;
         }

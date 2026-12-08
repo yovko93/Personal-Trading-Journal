@@ -66,8 +66,13 @@
                         Style="{DynamicResource JournalButton}" AutomationProperties.Name="Refresh Journal Trade context"
                         ToolTip="Reload closed Trades only. Unsaved journal text is not changed." />
                 <Button x:Name="CancelContext" Content="Cancel loading" Command="{Binding CancelCommand}" Margin="0,0,0,4"
-                        Visibility="{Binding IsLoading, Converter={StaticResource BoolVisibility}}"
-                        Style="{DynamicResource JournalButton}" AutomationProperties.Name="Cancel Trade context loading" />
+                        Visibility="{Binding IsLoading, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Cancel Trade context loading" >
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                                <Setter Property="FontSize" Value="16" />
+                            </Style>
+                        </Button.Style>
+                        </Button>
             </WrapPanel>
             <TextBlock x:Name="ContextStatus" Text="{Binding StatusText}" TextWrapping="Wrap"
                        Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />

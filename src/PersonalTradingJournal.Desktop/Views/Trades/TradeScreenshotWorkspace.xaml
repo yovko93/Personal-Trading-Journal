@@ -11,18 +11,24 @@
    <TextBlock x:Name="ScreenshotsHeading" Text="Screenshots" Style="{DynamicResource PtjSectionTitleTextStyle}"
               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
    <Button x:Name="AddScreenshot" Grid.Column="1" Content="Add Screenshot" Command="{Binding ShowAddScreenshotCommand}" Margin="0"
-           Style="{DynamicResource PtjPlaybookViewButtonStyle}" />
+           Style="{DynamicResource PtjScreenshotAddButtonStyle}" />
   </Grid>
   <ItemsControl ItemsSource="{Binding ScreenshotCards}">
    <ItemsControl.Style><Style TargetType="ItemsControl"><Style.Triggers><DataTrigger Binding="{Binding IsManualEntryVisible}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate>
     <StackPanel Width="144" Margin="0,4,8,8">
-     <Button Command="{Binding DataContext.OpenScreenshotPreviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Item}" Style="{DynamicResource PtjSecondaryButtonStyle}" AutomationProperties.Name="{Binding Item.Type, StringFormat=View {0} screenshot}">
+     <Button Command="{Binding DataContext.OpenScreenshotPreviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Item}" AutomationProperties.Name="{Binding Item.Type, StringFormat=View {0} screenshot}" Style="{DynamicResource PtjViewButtonStyle}">
       <StackPanel><Image Source="{Binding Image}" Height="72" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
        <TextBlock Text="{Binding Item.Type}" TextWrapping="Wrap" /><TextBlock Text="{Binding Item.Timeframe}" TextWrapping="Wrap" /></StackPanel>
      </Button>
-     <Button Content="Remove" Margin="0,4,0,0" Command="{Binding DataContext.DeleteScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Item}" Style="{DynamicResource PtjPlaybookRemoveButtonStyle}" AutomationProperties.Name="{Binding Item.Type, StringFormat=Remove {0} screenshot}" />
+     <Button Content="Remove" Margin="0,4,0,0" Command="{Binding DataContext.DeleteScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Item}" AutomationProperties.Name="{Binding Item.Type, StringFormat=Remove {0} screenshot}" >
+     <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+             <Setter Property="FontSize" Value="16" />
+         </Style>
+     </Button.Style>
+     </Button>
     </StackPanel>
    </DataTemplate></ItemsControl.ItemTemplate>
   </ItemsControl>
@@ -30,13 +36,20 @@
    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate>
     <StackPanel Width="144" Margin="0,4,8,8">
-     <Button Command="{Binding DataContext.OpenStagedScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{DynamicResource PtjSecondaryButtonStyle}" AutomationProperties.Name="View staged screenshot">
+     <Button Command="{Binding DataContext.OpenStagedScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="View staged screenshot" Style="{DynamicResource PtjViewButtonStyle}">
       <Image Source="{Binding Image}" Height="80" Stretch="Uniform" />
      </Button>
      <TextBlock Text="{Binding Draft.Type}" TextWrapping="Wrap" Style="{DynamicResource PtjBodyTextStyle}" />
      <TextBlock Text="{Binding Draft.Timeframe}" TextWrapping="Wrap" Style="{DynamicResource PtjSecondaryTextStyle}" />
      <TextBlock Text="Staged · saved with Trade" TextWrapping="Wrap" Style="{DynamicResource PtjCaptionTextStyle}" />
-     <Button Content="Remove" Command="{Binding DataContext.RemoveStagedScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{DynamicResource PtjPlaybookRemoveButtonStyle}" />
+     <Button Content="Remove" Command="{Binding DataContext.RemoveStagedScreenshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" >
+     <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+             <Setter Property="FontSize" Value="16" />
+             <Setter Property="Margin" Value="0,0,8,8" />
+         </Style>
+     </Button.Style>
+     </Button>
     </StackPanel>
    </DataTemplate></ItemsControl.ItemTemplate>
   </ItemsControl>
@@ -51,7 +64,7 @@
     <Image Source="{Binding UploadedScreenshotImage}" MaxHeight="140" Stretch="Uniform" HorizontalAlignment="Left" />
     <WrapPanel Margin="0,12,0,0">
      <Button x:Name="SaveScreenshot" Content="Save" Command="{Binding SaveScreenshotCommand}" Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,0,8,0" />
-     <Button Content="Cancel" Command="{Binding CancelAddScreenshotCommand}" Style="{DynamicResource PtjSecondaryButtonStyle}" />
+     <Button Content="Cancel" Command="{Binding CancelAddScreenshotCommand}"  Style="{DynamicResource PtjCancelButtonStyle}" />
     </WrapPanel>
    </StackPanel>
   </Border>
@@ -71,7 +84,7 @@
     </Style>
    </Border.Style>
    <Border Padding="12" Style="{DynamicResource PtjCardStyle}"><StackPanel>
-    <Button Content="Close preview" Command="{Binding CloseScreenshotPreviewCommand}" Style="{DynamicResource PtjSecondaryButtonStyle}" HorizontalAlignment="Left" />
+    <Button Content="Close preview" Command="{Binding CloseScreenshotPreviewCommand}" HorizontalAlignment="Left"  Style="{DynamicResource PtjCloseButtonStyle}" />
     <Image Source="{Binding PreviewScreenshotImage}" MaxHeight="480" Stretch="Uniform" Margin="0,8" />
     <TextBlock Visibility="{Binding HasScreenshotPreviewError, Converter={StaticResource VisibleIf}}" Text="{Binding ScreenshotPreviewErrorMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" />
    </StackPanel></Border>

@@ -131,11 +131,13 @@ Notional sums quantity multiplied by price for the corresponding side. `TradeExe
 
 ## Trade Classification
 
+Setup status retirement, historical-data compatibility and verification are recorded in [the current Setup guide](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
 A trade may reference an optional `TradingSetupId`. This setup is review metadata rather than a market fact and may be assigned, changed, or cleared while a trade is open or after it closes without changing execution history or P&L. `Trade.SetTradingSetup(...)` rejects `Guid.Empty`, treats the same value as a no-op, and advances `UpdatedAtUtc` only for an actual mutation. The former Strategy classification was removed; Trading Setup is the sole current reusable trade-pattern concept.
 
-`TradingSetup` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced Setups may be renamed, have their description changed, or be deactivated because Trades retain the stable Setup Id; only active Setups are eligible for new assignment. Hard deletion is an Application/persistence workflow and is allowed only when no Trade references the Setup.
+`TradingSetup` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced Setups may be renamed or have their description changed because Trades retain the stable Setup ID. Setup activity is retired; the read-only legacy bit remains solely for storage/export/snapshot compatibility. Every saved Setup is eligible for assignment. Hard deletion is an Application/persistence workflow, blocked while Trades or typed Notebook links reference the Setup.
 
-The full Trade correction operation may keep, assign, change, or clear `TradingSetupId`. An inactive Setup already referenced by the Trade remains representable, while a different inactive Setup cannot be newly selected. Correcting Trade facts preserves all separate `TradeMistake` associations and `TradeScreenshot` metadata because neither is part of the execution aggregate.
+The full Trade correction operation may keep, assign, change, or clear `TradingSetupId`. Legacy inactive Setups remain representable and can be newly selected without changing their identity or legacy bit. Correcting Trade facts preserves all separate `TradeMistake` associations and `TradeScreenshot` metadata because neither is part of the execution aggregate.
 
 ## Screenshots
 
@@ -145,9 +147,11 @@ The full Trade correction operation may keep, assign, change, or clear `TradingS
 
 ## Mistakes and Process Quality
 
-`TradingMistake` is a reusable, user-defined process/execution mistake catalog definition. It supports reversible active/inactive lifecycle state. Only active definitions are newly assignable, while inactive historical assignments remain visible and removable. Mistakes are not hardcoded as an enum and have no category taxonomy, severity, or calculated financial cost.
+Status retirement and legacy-data compatibility are verified in the [5 December UI/backup results](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
 
-`TradingMistake` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced definitions may be renamed, have their description clarified, or be deactivated because `TradeMistake` retains the stable catalog Id. Hard deletion is an Application/persistence workflow and is allowed only when no `TradeMistake` association references the definition.
+`TradingMistake` is a reusable, user-defined process/execution mistake catalog definition. Its activation lifecycle is retired. Every definition, including a legacy inactive one, is assignable; historical assignments remain visible and removable. The read-only IsActive value is retained solely for storage/export and saved-review compatibility, with no eligibility effect. Mistakes are not hardcoded as an enum and have no category taxonomy, severity, or calculated financial cost.
+
+`TradingMistake` owns explicit Name/Description update behavior with the same normalization and limits as creation. Canonically identical edits are no-ops. Referenced definitions may be renamed or have their description clarified because `TradeMistake` retains the stable catalog Id. Edits preserve the legacy status bit and historical identity; there are no Activate/Deactivate Domain methods. Hard deletion is an Application/persistence workflow and is allowed only when no `TradeMistake` association references the definition.
 
 `TradeMistake` represents one occurrence/association between a `Trade` and a `TradingMistake`. Its optional `Note` is specific to that occurrence. Neither related aggregate owns an association collection, and assignment or removal does not mutate `Trade.UpdatedAtUtc`. The current workflow supports assignment, viewing, and removal, but not standalone Note editing.
 

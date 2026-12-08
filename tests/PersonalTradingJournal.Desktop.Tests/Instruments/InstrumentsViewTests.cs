@@ -27,7 +27,7 @@ namespace PersonalTradingJournal.Desktop.Tests.Instruments;
 
 [Collection(ExclusiveWpfCollection.Name)]
 [Trait(ExclusiveWpfCollection.Trait, ExclusiveWpfCollection.Value)]
-public sealed class InstrumentsViewTests
+public sealed partial class InstrumentsViewTests
 {
     [Theory]
     [InlineData("Light", 1280, 96)]

@@ -34,7 +34,17 @@
    <TextBlock Text="Unapplied filters · select Search. Displayed Plans still belong to the last applied search." Style="{StaticResource Body}" Visibility="{Binding HasUnappliedHistory, Converter={StaticResource VisibleIf}}" />
    <TextBlock Text="{Binding AppliedHistoryLabel}" Style="{StaticResource Body}" />
    <ContentControl x:Name="HistoryStatus" Content="{Binding HistoryNotice}" ContentTemplate="{StaticResource PlanInfoBox}" HorizontalContentAlignment="Stretch" />
-   <Button Content="Cancel operation" Command="{Binding CancelCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" />
+   <Button Content="Cancel operation" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" >
+   <Button.Style>
+       <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+           <Setter Property="FontSize" Value="13" />
+           <Setter Property="Padding" Value="10,4" />
+           <Setter Property="MinHeight" Value="32" />
+           <Setter Property="Margin" Value="0,4,8,4" />
+           <Setter Property="VerticalAlignment" Value="Bottom" />
+       </Style>
+   </Button.Style>
+   </Button>
    <ItemsControl x:Name="Plans" ItemsSource="{Binding HistoryRows}">
     <ItemsControl.ItemTemplate><DataTemplate>
      <Border Style="{StaticResource Card}"><StackPanel>
@@ -57,7 +67,17 @@
      <TextBlock Text="{Binding SelectedHistoryRow.Date}" Style="{StaticResource Body}" /><TextBlock Text="{Binding SelectedHistoryRow.Account}" Style="{StaticResource Body}" />
      <ItemsControl ItemsSource="{Binding RevisionRows}"><ItemsControl.ItemTemplate><DataTemplate><WrapPanel>
       <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-      <Button Content="View revision" Command="{Binding DataContext.ViewRevisionCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}" Style="{StaticResource Action}" AutomationProperties.HelpText="{Binding Label}" />
+      <Button Content="View revision" Command="{Binding DataContext.ViewRevisionCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}" AutomationProperties.HelpText="{Binding Label}" >
+      <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+              <Setter Property="FontSize" Value="13" />
+              <Setter Property="Padding" Value="10,4" />
+              <Setter Property="MinHeight" Value="32" />
+              <Setter Property="Margin" Value="0,4,8,4" />
+              <Setter Property="VerticalAlignment" Value="Bottom" />
+          </Style>
+      </Button.Style>
+      </Button>
      </WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
      <WrapPanel><Button Content="Newer revisions" Command="{Binding NewerRevisionsCommand}" Style="{StaticResource Action}" /><Button Content="Older revisions" Command="{Binding OlderRevisionsCommand}" Style="{StaticResource Action}" /></WrapPanel>
     </StackPanel>
@@ -75,7 +95,17 @@
      <!-- The single live region above announces this status. Repeat visually near the
           transfer controls so an offscreen header cannot hide progress or a conflict. -->
      <!-- The one History InfoBox above reports transfers as well. -->
-     <Button Content="Cancel transfer" Command="{Binding CancelCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" />
+     <Button Content="Cancel transfer" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" >
+     <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+             <Setter Property="FontSize" Value="13" />
+             <Setter Property="Padding" Value="10,4" />
+             <Setter Property="MinHeight" Value="32" />
+             <Setter Property="Margin" Value="0,4,8,4" />
+             <Setter Property="VerticalAlignment" Value="Bottom" />
+         </Style>
+     </Button.Style>
+     </Button>
      <TextBlock Text="Copy retains session, focus, instrument identities, scenarios, planned limits and linked Rules. Bias, thesis, levels, news, stand-aside text and all confirmations reset. The new Plan is Draft, never Ready." Style="{StaticResource Body}" />
      <Button Content="Open existing Plan" Command="{Binding OpenRecoveryCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" Visibility="{Binding HasRecoveryTarget, Converter={StaticResource VisibleIf}}" />
     </StackPanel></Border>

@@ -114,7 +114,7 @@ public sealed class InlineJournalViewTests
                 Assert.Equal("Save Journal as Completed", System.Windows.Automation.AutomationProperties.GetName(save));
                 Assert.Contains("save as draft and close", System.Windows.Automation.AutomationProperties.GetName(cancel));
                 JournalButtonAssertions.States(save, "Save");
-                JournalButtonAssertions.States(cancel, "Draft");
+                JournalButtonAssertions.SemanticStates(cancel, "Cancel");
                 foreach (var cta in Descendants(inline).OfType<Button>().Where(b => b.Content?.ToString() is "Add Journal" or "Continue Journal"))
                     JournalButtonAssertions.CallToAction(cta);
                 var lastAnswer = (TextBox)inline.FindName("InlineNext");

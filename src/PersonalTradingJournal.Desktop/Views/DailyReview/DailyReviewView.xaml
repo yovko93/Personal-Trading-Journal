@@ -140,7 +140,18 @@
                     <Button Style="{DynamicResource PtjButtonStyle}" Content="Today" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
                     <Button Style="{DynamicResource PtjButtonStyle}" Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
                 </WrapPanel>
-                <Button x:Name="CancelLoading" Style="{StaticResource CancellableAction}" Content="Cancel loading" Command="{Binding CancelLoadCommand}" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                <Button x:Name="CancelLoading" Content="Cancel loading" Command="{Binding CancelLoadCommand}" VerticalAlignment="Bottom" Margin="0,0,0,8" >
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                </Button>
             </WrapPanel>
             <TextBlock Text="{Binding LoadingText}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
             <Border x:Name="ScopeSummary" Style="{DynamicResource PtjCardStyle}" Margin="0,0,0,12">
@@ -190,8 +201,8 @@
                     <Border Style="{DynamicResource PtjCardStyle}"><StackPanel>
                         <TextBlock Text="Generated analysis · AI interpretation" Style="{StaticResource Heading}" />
                         <TextBlock Text="Saved snapshot · NOT current records" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" />
-                        <Button Style="{DynamicResource PtjButtonStyle}" Content="Close saved analysis" HorizontalAlignment="Left" Margin="0,6"
-                                Command="{Binding DataContext.CloseAnalysisCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        <Button Content="Close saved analysis" HorizontalAlignment="Left" Margin="0,6"
+                                Command="{Binding DataContext.CloseAnalysisCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"  Style="{DynamicResource PtjCloseButtonStyle}" />
                         <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Heading}" FontWeight="SemiBold" /><TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Metadata}" />
                         <TextBlock Style="{StaticResource Prose}" Text="AI output is not authoritative. Citations identify supplied evidence, not proof that a claim is correct. Sources below remain as saved even after edits or deletion." />
                         <ItemsControl ItemsSource="{Binding Statements}" />

@@ -18,7 +18,12 @@ public sealed class NotebookLeaveInteraction : INotebookInteraction
         foreach (var (label, value) in new[] { ("Keep editing", NotebookLeaveChoice.Cancel), ("Discard", NotebookLeaveChoice.Discard), ("Save", NotebookLeaveChoice.Save) })
         {
             var button = new Button { Content = label, Margin = new Thickness(4), IsCancel = value == NotebookLeaveChoice.Cancel, IsDefault = value == NotebookLeaveChoice.Cancel };
-            button.SetResourceReference(FrameworkElement.StyleProperty, value == NotebookLeaveChoice.Save ? "PtjPrimaryButtonStyle" : "PtjSecondaryButtonStyle");
+            button.SetResourceReference(FrameworkElement.StyleProperty, value switch
+            {
+                NotebookLeaveChoice.Save => "PtjPrimaryButtonStyle",
+                NotebookLeaveChoice.Cancel => "PtjCancelButtonStyle",
+                _ => "PtjSecondaryButtonStyle"
+            });
             button.Click += (_, _) => { choice = value; dialog.Close(); }; actions.Children.Add(button);
         }
         var owner = System.Windows.Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);

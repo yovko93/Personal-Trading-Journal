@@ -19,7 +19,7 @@ public sealed class TradingSetupPersistenceMapperTests
             "Liquidity Sweep + MSS + FVG",
             "Liquidity sweep followed by market structure shift and FVG entry.",
             CreatedAtUtc);
-        setup.Deactivate(UpdatedAtUtc);
+        setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, UpdatedAtUtc);
 
         TradingSetupRecord record = TradingSetupPersistenceMapper.ToRecord(setup);
 

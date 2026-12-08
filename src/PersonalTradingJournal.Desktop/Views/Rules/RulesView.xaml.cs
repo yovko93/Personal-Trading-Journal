@@ -44,10 +44,17 @@ public partial class RulesView : UserControl
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(RulesViewModel.Rules)) DragDiagnostics?.Count(RuleDragCounter.ItemsSourceChanges);
-        if (e.PropertyName is not (nameof(RulesViewModel.ValidationAttempt) or nameof(RulesViewModel.IsEditing))) return;
+        if (e.PropertyName is not (nameof(RulesViewModel.ValidationAttempt) or nameof(RulesViewModel.IsEditing) or nameof(RulesViewModel.IsTitleEditorOpen))) return;
         Dispatcher.BeginInvoke(() =>
         {
             if (!IsLoaded || !ReferenceEquals(DataContext, sender) || sender is not RulesViewModel vm) return;
+            if (e.PropertyName == nameof(RulesViewModel.IsTitleEditorOpen))
+            {
+                UpdateLayout();
+                if (vm.IsTitleEditorOpen) { TitleNameField.BringIntoView(); TitleNameField.Focus(); }
+                else ModifyTitle.Focus();
+                return;
+            }
             if (e.PropertyName == nameof(RulesViewModel.ValidationAttempt))
             {
                 var first = Descendants(this).OfType<TextBox>().FirstOrDefault(FormValidation.GetIsInvalid);
@@ -56,7 +63,7 @@ public partial class RulesView : UserControl
             else if (vm.IsEditing)
             {
                 UpdateLayout();
-                var first = Descendants(this).OfType<TextBox>().FirstOrDefault();
+                var first = Descendants(this).OfType<TextBox>().FirstOrDefault(box => box.IsVisible);
                 // Reveal the row header and first field together, not the entire tall form.
                 if (vm.EditingRuleId is Guid id)
                 {
@@ -84,7 +91,7 @@ public partial class RulesView : UserControl
     private void OnMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (e.Handled || e.Delta == 0) return;
-        // Match the Playbook editor: let text scroll locally, then hand the wheel to the page.
+        // Let text scroll locally, then hand the wheel to the page.
         for (DependencyObject? source = e.OriginalSource as DependencyObject; source is not null && source != RulesScroller;
              source = source is Visual ? VisualTreeHelper.GetParent(source) : null)
         {

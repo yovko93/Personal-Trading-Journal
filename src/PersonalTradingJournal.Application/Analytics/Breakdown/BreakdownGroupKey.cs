@@ -90,7 +90,7 @@ public sealed record BreakdownGroupKey : IComparable<BreakdownGroupKey>
     {
         BreakdownGrouping.Instrument => ReferenceLabel("Instrument", referenceName, isActive),
         BreakdownGrouping.Account => ReferenceLabel("Account", referenceName, isActive),
-        BreakdownGrouping.TradingSetup => IsUnclassified ? "Unclassified" : ReferenceLabel("Setup", referenceName, isActive),
+        BreakdownGrouping.TradingSetup => IsUnclassified ? "Unclassified" : ReferenceLabel("Setup", referenceName, null),
         BreakdownGrouping.Direction => Direction!.Value.ToString(),
         BreakdownGrouping.EntryWeekday => EntryWeekday!.Value.ToString(),
         BreakdownGrouping.EntryHour => EntryHour!.Value.ToString("00", CultureInfo.InvariantCulture) + ":00 hour · New York",

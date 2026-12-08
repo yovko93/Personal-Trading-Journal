@@ -94,9 +94,9 @@ public sealed class NotebookLinkTests
         var link = new NotebookLink(NotebookTargetKind.TradingSetup, id, "Study 000");
         note = Success(await f.Service().ExecuteAsync(new AddNotebookLink(note.Id, note.Version, link)));
         await using (var db = f.Context()) await db.TradingSetups.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Renamed study").SetProperty(x => x.IsActive, false));
-        var resolved = Assert.Single(await f.Service().ResolveLinksAsync([link])); Assert.Equal("Renamed study", resolved.DisplayLabel); Assert.True(resolved.IsInactive);
+        var resolved = Assert.Single(await f.Service().ResolveLinksAsync([link])); Assert.Equal("Renamed study", resolved.DisplayLabel); Assert.False(resolved.IsInactive);
         var choice = Assert.Single((await f.Service().ListLinkTargetsAsync(new(NotebookTargetKind.TradingSetup, "renamed"))).Items);
-        Assert.Contains("Inactive", choice.Context); Assert.Equal(id, choice.Id);
+        Assert.DoesNotContain("Inactive", choice.Context); Assert.Equal(id, choice.Id);
         await using (var db = f.Context()) await db.TradingSetups.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Наблюдение Café"));
         Assert.Equal(id, Assert.Single((await f.Service().ListLinkTargetsAsync(new(NotebookTargetKind.TradingSetup, "наблюдение café"))).Items).Id);
         var fresh = (await f.Service().LoadAsync(note.Id)).Note!; Assert.Equal(note.Version, fresh.Version); Assert.Equal(link, Assert.Single(fresh.Links));

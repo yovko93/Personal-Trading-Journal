@@ -270,6 +270,223 @@
         <Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" />
     </Style>
 
+
+    <!-- Semantic action colors are shared; view-specific geometry remains on each control. -->
+    <ControlTemplate TargetType="{x:Type Button}" x:Key="PtjSemanticButtonTemplate">
+        <Grid>
+            <Border x:Name="ButtonChrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource PtjCornerRadiusSm}">
+                <Grid>
+                    <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+                </Grid>
+            </Border>
+            <Border x:Name="FocusIndicator" Margin="2" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{StaticResource PtjCornerRadiusSm}" IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusIndicator" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="PtjOverflowButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjIconButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjOverflowBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowHoverBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowPressedBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+            </Trigger>
+            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}, FallbackValue=False}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource PtjOverflowPressedBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjOverflowActiveBorderBrush}" />
+            </DataTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <ControlTemplate TargetType="{x:Type MenuItem}" x:Key="PtjSemanticMenuTemplate">
+        <Border x:Name="MenuItemChrome" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{StaticResource PtjCornerRadiusSm}">
+            <Grid Margin="{TemplateBinding Padding}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ContentPresenter Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" ContentSource="Icon" />
+                <ContentPresenter Grid.Column="1" Margin="8,0,14,0" VerticalAlignment="Center" ContentSource="Header" RecognizesAccessKey="True" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" Text="{TemplateBinding InputGestureText}" />
+            </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="MenuItemChrome" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+
+    <Style x:Key="PtjCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjCloseActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjCloseActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjCloseActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCloseActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCloseActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjCloseMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PtjEntityActionMenuItemStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticMenuTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjCloseActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjCloseActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjCloseActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCloseActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCloseActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjViewButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjViewActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjViewActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjViewActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjViewActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjViewActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjViewMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PtjEntityActionMenuItemStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticMenuTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjViewActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjViewActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjViewActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource PtjViewActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True"><Setter Property="Background" Value="{DynamicResource PtjViewActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjEditButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjEditActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjEditActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjEditActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjEditActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjEditActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjEditMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PtjEntityActionMenuItemStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticMenuTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjEditActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjEditActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjEditActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource PtjEditActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True"><Setter Property="Background" Value="{DynamicResource PtjEditActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjRemoveActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjRemoveActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjRemoveActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjRemoveActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjRemoveActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjRemoveMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PtjEntityActionMenuItemStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticMenuTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjRemoveActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjRemoveActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjRemoveActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource PtjRemoveActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True"><Setter Property="Background" Value="{DynamicResource PtjRemoveActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjCancelButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjCancelActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjCancelActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjCancelActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCancelActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCancelActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PtjCancelMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource PtjEntityActionMenuItemStyle}">
+        <Setter Property="Template" Value="{StaticResource PtjSemanticMenuTemplate}" />
+        <Setter Property="Background" Value="{DynamicResource PtjCancelActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PtjCancelActionTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PtjCancelActionTextBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCancelActionHoverBrush}" /></Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True"><Setter Property="Background" Value="{DynamicResource PtjCancelActionPressedBrush}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource PtjDisabledActionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjDisabledActionTextBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="PtjEntityActionMenuSeparatorStyle"
            TargetType="{x:Type Separator}">
         <Setter Property="Background" Value="{DynamicResource PtjBorderBrush}" />
@@ -997,17 +1214,9 @@
         </Setter>
     </Style>
     <!-- Shared outlined close treatment; destructive deletion remains solid danger. -->
-    <Style x:Key="PtjJournalCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}">
-        <Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjDangerBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource PtjDangerSurfaceBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-    <!-- Playbook semantics reuse the shared blue/amber/sky palette and opaque, accessible action template. -->
-    <Style x:Key="PtjPlaybookRefreshButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
+    <Style x:Key="PtjJournalCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjCloseButtonStyle}"></Style>
+    <!-- Workspace actions use the shared blue/amber/sky palette and opaque, accessible action template. -->
+    <Style x:Key="PtjWorkspaceRefreshButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Background" Value="{DynamicResource PtjJournalActionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PtjOnJournalActionBrush}" />
@@ -1021,10 +1230,7 @@
             </Trigger>
         </Style.Triggers>
     </Style>
-    <Style x:Key="PtjPlaybookReturnButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalDraftButtonStyle}">
-        <Setter Property="Margin" Value="0,0,8,8" />
-    </Style>
-    <Style x:Key="PtjPlaybookArchiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
+    <Style x:Key="PtjWorkspaceArchiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Background" Value="{DynamicResource PtjJournalReviewBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PtjJournalReviewForegroundBrush}" />
@@ -1038,21 +1244,21 @@
             </Trigger>
         </Style.Triggers>
     </Style>
-    <Style x:Key="PtjPlaybookCreateButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
+    <Style x:Key="PtjWorkspaceCreateButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Background" Value="{DynamicResource PtjAccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PtjOnAccentBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PtjOnAccentBrush}" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlaybookCreateHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlaybookCreatePressedBrush}" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjWorkspaceCreateHoverBrush}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjWorkspaceCreatePressedBrush}" /></Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
-    <Style x:Key="PtjPlaybookViewButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
+    <Style x:Key="PtjScreenshotAddButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Background" Value="{DynamicResource PtjJournalRevisionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PtjJournalRevisionForegroundBrush}" />
@@ -1061,38 +1267,14 @@
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalRevisionHoverBrush}" /></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalRevisionPressedBrush}" /></Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
+                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
-    <Style x:Key="PtjPlaybookCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Margin" Value="0,0,8,8" />
-        <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjDangerBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjDangerSurfaceBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlaybookClosePressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="PtjPlaybookRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Margin" Value="0,0,8,8" />
-        <Setter Property="Background" Value="{DynamicResource PtjDangerBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjDangerBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlaybookRemoveHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlaybookRemovePressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="PtjTradeViewButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjPlaybookViewButtonStyle}"><Setter Property="Margin" Value="0" /></Style>
+    <Style x:Key="PtjWorkspaceViewButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}"><Setter Property="FontSize" Value="16" /><Setter Property="Margin" Value="0,0,8,8" /></Style>
+    <Style x:Key="PtjWorkspaceCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjCloseButtonStyle}"><Setter Property="FontSize" Value="16" /><Setter Property="Margin" Value="0,0,8,8" /></Style>
+    <Style x:Key="PtjWorkspaceRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}"><Setter Property="FontSize" Value="16" /><Setter Property="Margin" Value="0,0,8,8" /></Style>
+    <Style x:Key="PtjTradeViewButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceViewButtonStyle}"><Setter Property="Margin" Value="0" /></Style>
 </ResourceDictionary>

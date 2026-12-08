@@ -3,7 +3,7 @@ namespace PersonalTradingJournal.Domain.Setups;
 /// <summary>
 /// Value carrier for the existing TradingSetup guidance and historical v1 captures.
 /// Current persistence replaces one definition; Revision is its optimistic token, not a publishing workflow.
-/// Captured values retain (TradingSetupId, Revision) identity. Archiving uses TradingSetup.IsActive.
+/// Historical captured values retain (TradingSetupId, Revision) identity; Setup status is retired.
 /// </summary>
 public sealed class TradingSetupPlaybookRevision
 {
@@ -12,7 +12,6 @@ public sealed class TradingSetupPlaybookRevision
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(guidance);
-        if (!setup.IsActive) throw new InvalidOperationException("Reactivate the Setup before authoring Playbook guidance.");
         if (recordedAtUtc.Offset != TimeSpan.Zero || recordedAtUtc < setup.UpdatedAtUtc)
             throw new ArgumentException("The revision must use UTC and cannot predate its Setup state.", nameof(recordedAtUtc));
         TradingSetupId = setup.Id;

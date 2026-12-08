@@ -1,5 +1,124 @@
 # Trading Rules — contracts, persistence and assessments
 
+## Verifying title writes
+
+If a title create, edit or delete succeeds but the saved list cannot be reloaded, Rules keeps the editor contents and asks you to **Refresh**. A write error or cancellation can also happen after the database commits, so it requires the same verification. Save title and Delete are disabled until a full Rules load successfully reads the saved titles. Closing the editor, leaving Rules, or a failed Refresh leaves the guard in place.
+
+Refresh preserves the existing discard confirmation for an open draft and closes the editor after a successful reload. Review the saved list, then reopen the editor if a change is still needed. A confirmed version conflict retains its existing conflict message and draft. Verified writes keep their five-second success feedback.
+
+### Verification
+
+The duplicate-create regression first ran against the original ViewModel. It found two persisted titles with the same name and different IDs after one create committed, readback failed, and Save was invoked again. With the guard, the same sequence produces one title and one store write attempt before Refresh.
+
+The Release build completed in 35.80 seconds with zero warnings and errors. The focused run passed 94 Desktop Rules cases and two title storage and portability cases, with zero failures and the existing Rules quarantine as the sole skip. Coverage includes write failure before commit, exception and cancellation after commit, edit and delete readback failure, guarded direct command invocation, a definitive conflict, editor closure, navigation, failed Refresh, and recovery after a successful Refresh. Existing controlled-clock cases verify the five-second feedback.
+
+The complete local Release gate finished in **15m 59.16s** with **5,569 passed, 0 failed and 1 skipped**, exit 0. The partitions passed 153 exclusive WPF, 581 Domain, 1,021 Application, 1,665 Infrastructure and 2,149 parallel Desktop cases. The only skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The gate summary and top-level TRX files are under `TestResults/RuleTitleWriteGuard/gate/release-20261207-194123-c4dad28afd7c49e0a69094ad00814096/`.
+
+Results are under `TestResults/RuleTitleWriteGuard/`. The original failure is retained in `reproduction/original-duplicate.trx`. The passing focused results are `focused-desktop/rules-desktop.trx` and `focused-storage/rules-storage.trx`.
+
+### Changed files
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RuleTitleTests.cs`
+
+## Title spacing
+
+Saved titles remain centered with eight DIP between consecutive titles. When at least one title is present, six DIP separate the last title from Create rule, Modify title and Refresh. With no titles the action row starts immediately. The compiled test measures the rendered positions in both themes and at 96 and 240 DPI. It passed in the focused run and the complete local gate (5,564 passed, 0 failed and the one existing Rules quarantine skip). [Verification and changed files](trades-workspace.md#filter-verification-and-changed-files).
+
+## Compact saved titles — 5 December 2026
+
+Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+Saved page titles now have a consistent eight-DIP gap, replacing each title's four-DIP top / twenty-DIP bottom margins. The first container and every title itself have zero outer margin; only later containers receive the gap. This removes extra space above the first title and between the last title and the action buttons. Centering, 24-DIP font, natural wrapping, saved order, title editing and five-second feedback are unchanged.
+
+The existing isolated compiled title test measures the first origin, exact inter-title gap and final-title/action boundary, with and without feedback, in Light/Dark at 1000 DIP/96 DPI and 360 DIP/240 DPI. Verification and the complete changed-file inventory are recorded in [the current UI evidence](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026). The original Rules quarantine remains unchanged; offscreen renders do not establish physical/screen-reader acceptance.
+
+## Title editor refinement — 4 December 2026
+
+Started on clean `develop`, HEAD `bda113553bc0bfec3843eb48f1e1ec0411b685c9`. All database and image fixtures are synthetic; no production journal or Git writes are involved.
+
+This update supersedes the older 500-character authoring limit and keep-open-on-save behavior below. Save title / Cancel use the Rule form's eight-DIP action spacing; each saved title's Edit / Delete pair uses the Rule row's six-DIP spacing. Existing semantic styles and alignment remain intact.
+
+New or edited title names must contain non-whitespace text and be at most **100 characters**. The text field, ViewModel save validation and persistence store enforce that authoring limit. Existing longer titles are still read and displayed in full, including when loaded into the editor; an attempted Save explains the limit and retains the draft until the user deliberately shortens it. The storage schema and backup/restore capacity remain unchanged so old names are never silently truncated, rewritten or rejected during restore.
+
+A verified successful create/edit closes Modify title, clears the draft and returns logical focus to **Modify title** through the existing loaded-view focus handler. Editing a saved title reopens the form. Validation, write conflict, write error or unverified readback leaves the editor and entered text open with actionable feedback. The existing five-second success timer is preserved. Delete behavior, Rule data and assessments are unchanged.
+
+Focused tests cover 99/100/101-character boundaries, whitespace, create/edit, persistence validation, write failures/conflicts, closure, controlled-clock success expiry, and legacy names through complete backup/restore and logical export. The compiled WPF check covers action geometry, unchanged semantic styles, the field limit, retained invalid text and logical focus after create/edit at Light/Dark 1000 DIP/96 DPI and 360 DIP/240 DPI. Final Release build passed with **zero warnings/errors in 9.58 seconds** (`build-final.log`). Focused Rules checks passed **89 cases, zero failed, with the unchanged single quarantine skip** in 26 seconds (`focused-final/`); the two store/backup tests passed in 10 seconds (`focused-store/`). The initial focused run passed 88 cases and exposed one new layout-fixture selector error: it included nested button-template grids rather than only saved-title rows. The selector now verifies exactly two title rows and their real button gaps; no assertion, deadline or quarantine was weakened. Four compiled title-editor renders were inspected in Light/Dark at both sizes: spacing, wrapping and button visibility are readable. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks passed: **5,581 passed, 0 failed, 1 skipped; exit 0; 14m 06.90s**. Run: `release-20261204-213853-ac13f065ad3e45e0b591873bbad28af4`. Top-level passes: 152 exclusive WPF, 589 Domain, 1,034 Application, 1,658 Infrastructure and 2,148 parallel Desktop. The 5,582 top-level identities are unique across the exact complementary partitions; child results are not added to these totals. The 11 additional passing cases are ten new ViewModel cases and one new store case. The sole skip remains exactly `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`; its declaration, scheduling, watchdogs and quarantine policy are unchanged. No gate failures occurred; this does not establish a fix for unexplained historical failures. The local gate finished within 20 minutes; hosted timing for this resulting tree is not verified. See `release.log`, `release-timing.json`, `tested-source.json`, and the run's `summary.json`/TRX files. Evidence is under `TestResults/RuleTitleRefinement/`. Physical mouse/keyboard, screen-reader speech and matching hosted CI remain unverified; compiled renders and logical focus checks are not live acceptance.
+
+Changed files:
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Application/Rules/IRuleTitleStore.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `src/PersonalTradingJournal.Infrastructure/Rules/RuleTitleStore.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RuleTitleTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/RuleTitlePortabilityTests.cs`
+
+## Collapsing feedback and message lifetimes — 4 December 2026
+
+This section supersedes the earlier reserved-feedback-height and success-only expiry behavior below. The feedback row has `Height="Auto"` and no `MinHeight`. When its only child is collapsed, its actual height is zero and the stacked titles start at the top of the scrollable content. Visible feedback retains a 74-DIP minimum box plus its existing 12-DIP bottom spacing; longer messages wrap and expand. The Rule drop regression now measures the exact feedback-row height delta while retaining row identity, persisted order, focus and both scroll-offset assertions. It no longer expects a permanently reserved header.
+
+Every Rules feedback path was audited:
+
+| Paths | Lifetime / resolution |
+| --- | --- |
+| Explicit Refresh; verified Rule/title create, edit, delete; successful Rule reorder | Success, five seconds from the latest message. No success on activation or ordinary selection. |
+| Rule Cancel; title editor Cancel; declined Rule/title Delete; declined navigation/discard; corrected Rule validation | Information, five seconds. Identical repeated text receives a new timer too. |
+| Loading, Rule saving/deleting, Rule create/edit instructions, title create/edit instructions | Active instructions, cleared or replaced at completion or when the form closes. They do not expire halfway through an active operation. |
+| Explicit read cancellation, uncommitted Rule-save cancellation, canceled move with verified persisted-order readback | Information, five seconds. The selected data/draft is retained according to the existing workflow. |
+| Validation failures, authoring conflicts, missing Rule/state, storage/readback errors, failed order verification | Actionable Error, retained until corrected, replaced by an explicit action, or dismissed through the existing form/navigation path. |
+| Rule save committed but verification canceled; title cancellation with unverified saved state | Actionable Error requiring refresh, retained instead of timing away uncertainty. |
+
+Every replacement cancels the previous timer; identity checks prevent a delayed old expiry from clearing a newer message. Deactivation cancels feedback and suppresses messages from a late write completion in the hidden workspace. Activation restores normal feedback without showing initial-load success. No polling, retries, deadlines, persistence or quarantine policy changed.
+
+Controlled-clock tests cover previously persistent informational actions, identical consecutive messages, corrected validation versus retained errors, title cancellation/deletion, active loading instructions, canceled loads, deactivation and late write completion. The compiled WPF check asserts zero hidden-row height, normal visible spacing, near-top title placement after expiry, exact saved title order, wrapping and stacking in Light/Dark at 1000 DIP/96 DPI and 360 DIP/240 DPI. The fixture uses a WPF dispatcher synchronization context for bound async Refresh, and inspects current title containers after immutable snapshot replacement. These fixture corrections retain the behavioral assertions.
+
+Release build passed with **zero warnings/errors in 8.15 seconds**. Final focused Rules checks passed **79 tests with zero failures and the unchanged single quarantine skip** in 18 seconds (`acceptance-focused/*.trx`). Earlier focused runs exposed a missing WPF synchronization context in the expanded bound-Refresh fixture, then a stale visual-container reference after Refresh; both fixture defects were corrected while retaining the geometry, binding and order assertions. The prior title-feature gate's nine failures remain historical unresolved evidence; this change does not claim their underlying cause fixed. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks: **5,570 passed, 0 failed, 1 skipped; exit 0; 14m 10.83s**. Run: `release-20261204-193046-8a61552358dc4ef0a172211f69f75db1`. Passes: 152 exclusive WPF, 589 Domain, 1,034 Application, 1,657 Infrastructure and 2,138 parallel Desktop. The sole skip remains `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`; its quarantine declaration and policy are unchanged. Child counts are not added to these top-level totals. Evidence: `release.log`, `release-timing.json`, and the run's `summary.json`/TRX files.
+
+The exact nine failed top-level cases from the previous gate were matched by VSTest test ID and full parameterized name against this gate and all nine **passed**: four Session Brief composition parameters, two Review Preparation parameters, Breakdown table, Breakdown accessibility and Tradovate bound preview. No recurrence was observed, so no additional correction or repeated gate was used. The passing result does not establish a cause or fix for the earlier timeout/abort boundaries. Comparison evidence is `TestResults/RulesFeedbackLayout/prior-failure-comparison.json`. The complete local gate now passes within 20 minutes; hosted timing for this resulting tree remains unverified.
+
+The eight hidden/visible Light/Dark renders at 1000 DIP/96 DPI and 360 DIP/240 DPI were inspected. The hidden feedback row measures zero height, and the title-list origin is at the top; visible feedback preserves normal spacing, readable wrapping and the saved stacked order. Evidence is under `TestResults/RulesFeedbackLayout/` (`renders/`, `build-final.log`, `acceptance-focused/`). Physical mouse/keyboard, focus-restoration and screen-reader speech remain pending; compiled/offscreen checks are not native acceptance.
+
+
+## Saved page titles and feedback — 4 December 2026
+
+This current contract supersedes the historical static-motto, ten-second feedback and quiet-successful-move descriptions retained below.
+
+The fixed Bulgarian motto has been removed. **Modify title**, beside **Create rule**, opens one optional title-name field and the saved list. **Save title** appends a new title; **Edit** loads a saved title into that same field, preserving its place; **Delete** removes only that title after confirmation. Titles appear centered, stacked in saved creation order, with the previous heading font and theme styling. Names wrap at narrow widths and are limited to 500 characters. Titles are independent of Rules, Rule ordering, revisions and assessments.
+
+The additive `AddRuleTitles` migration creates `RuleTitles` with independent identity, position and optimistic version checks. It seeds no motto and modifies no existing Rule. Complete SQLite backups contain titles automatically. Restore accepts supported previous backups through `AddSetupExamples` and migrates them with an empty title list; it does not fabricate titles. Setup-image inventory now checks migration presence rather than only the last migration name, preserving existing image backup/restore behavior. Logical export version **23** adds the ordered `ruleTitles` metadata table; it is an export, not a restorable backup. The complete backup archive format remains version 1.
+
+Automatic activation and ordinary Rule selection produce no success box. Explicit **Refresh**, verified Rule/title create/edit/delete, and successful Rule moves show success for **five seconds**. A later message replaces the earlier one and owns a fresh five-second timer; old expiry cannot clear it. Errors and validation remain visible through their existing resolution path. Navigation clears pending feedback. The feedback area reserves its normal height to prevent reorder success from shifting the list under the pointer; longer error text can expand naturally.
+
+**Cancel** is visible in both new and existing Rule forms, uses the shared neutral Cancel style, and asks the existing discard guard when fields are dirty. Confirmed cancellation closes the form and clears the draft without a write. Focus returns to the selected Rule's Edit action or Create rule; title editor focus returns to Modify title. Hidden title fields cannot take Rule-editor focus.
+
+Release build passed with **zero warnings/errors** (pre-gate build: **5.43 seconds**). Focused verification covered **508 distinct passing cases and the existing Rules quarantine skip**: 14 Domain, 58 Application, 103 Desktop, and 333 Infrastructure cases. The broad `acceptance-focused` run had 332 Infrastructure passes and one fixture-clock failure; `portability-final` reran that corrected case and passed. These are combined distinct-case results, not a claim that the earlier run was all green. Earlier iterations also exposed and corrected draft cancellation reopening, reorder feedback shifting the list, exact migration/index/export expectations, and restore handling of the new latest schema. The quarantine remains the exact original one-test skip; no new test is skipped.
+
+Light/Dark compiled renders were inspected at **1000 DIP / 96 DPI** and **360 DIP / 240 DPI**, covering centered title display, title editing/list actions and visible Create-rule Cancel. The new isolated layout test passed, and the existing drop-transition checks retained their original row, focus, scroll and coordinate assertions. The clock tests use controlled time with no sleeps. Synthetic title tests exercise optimistic conflicts, restart/readback, preservation of a saved Rule, complete archive restore, logical export, and restoring supported pre-title backups with an empty title list. Evidence is under `TestResults/RuleTitles/` (`renders/`, `acceptance-focused/`, `portability-final/`, `build.log`).
+
+The first complete gate (`release-20261204-135928-2a6b2da5254c4004b93a647aa1c5ed1b`) finished **5,560 passed, 4 failed, 1 existing Rules skip; exit 1; 14m 58.38s**. Failures were `JournalDatabaseInitializerTests.InitializeAsyncCreatesMigratedUsableEmptyDatabase`, `InitializeAsyncIsIdempotent`, and `SqlitePersistenceIntegrityTests.ModelContainsOnlyTheIntendedBusinessUniqueIndexes` / `ModelContainsExactlyExpectedRecordsWithDomainOwnedIdentifiers`. The initializer expected lists/count omitted the new migration; the model guards omitted the new entity/index. These exact guards now include the approved additions. Review also aligned the title's manually assigned identity with `ValueGeneratedNever` in the model and snapshot. No assertion was broadened or removed.
+
+The first correction run passed 13/14; its remaining idempotency assertion still expected 33 migration-history rows instead of 34 and was corrected. Final correction verification passed **33 Desktop + 14 Infrastructure tests, zero failed/skipped**, including initializer, integrity, title portability and an unsaved-title → already-selected-Rule Edit guard. Evidence: `schema-final/`, `corrections-final/`; final Release build **zero warnings/errors, 21.99 seconds** (`build-final.log`). The final complete gate finished after those corrections: **5,556 passed, 9 failed, 1 skipped; exit 1; 22m 23.14s**. Run: `release-20261204-141749-34b11fb76d9a4051906c1fe7d9b0671b`. Exclusive WPF passed 152/152; Domain 589/589; Application 1,034/1,034; Infrastructure 1,657/1,657. Parallel Desktop finished 2,124 passed, 9 failed, and the original Rules skip (2,134 total). Rules-namespace cases had no failures; the sole skip is still `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The quarantine's underlying CLR cause has not been fixed. The final local gate exceeded the hosted 20-minute Test-step budget by 2m 23.14s; hosted timing for this tree remains unverified. Failure propagation, watchdogs, scheduling and quarantine policy are unchanged. No unchanged full-gate retry was used.
+
+The nine top-level failures correspond to five isolated child runs, not nine independently observed hangs:
+
+| Parent group | Failed parent cases | Observed boundary |
+| --- | ---: | --- |
+| Session Brief composition | 4 | Shared `brief-composition-20261204-143045-5acfbcf03bb5410cb84b4995a8cc9e9b`: 30-second inactivity watchdog, dump and aborted host. Sequence records only Dark / 1000×850 / 240 DPI as started and incomplete; child TRX has zero completed cases. Last phase entered `vm.SaveAsync()` through the dispatcher pump. |
+| Review Preparation | 2 | Shared `review-preparation-20261204-143256-0c337589fe7a4e3b95ae91ceb8961d48`: 30-second inactivity watchdog and aborted host. Sequence records width 980 / 96 DPI as started and incomplete. |
+| Breakdown table | 1 | `breakdown-table-20261204-143507-6b3d1aa2cee747d6bbec2c3555fa5f0a`: `Calendar STA timed out in phase 'test action'`; STA remained alive at the recorded 30-second boundary. |
+| Breakdown accessibility | 1 | `breakdown-accessibility-20261204-143719-af2b99323cb743ff8f33bb9de1f5ffb2`: STA timeout propagated through its isolated child. |
+| Tradovate bound preview | 1 | `tradovate-bound-preview-20261204-143906-0b6dbfe879df4ee7b591a59257ef0133`: inactivity watchdog, dump and aborted host; retained STA log reached `test action`. |
+
+These observations establish timeout/abort boundaries, not root causes or deadlocks. No dump-stack diagnosis or causal link to Rules is claimed. They are not labeled pre-existing or environmental. Release acceptance remains blocked by these failures and the elapsed-time limit; no assertions, skips or deadlines were changed to obtain a pass. Exact failed identities are listed at the end of this guide. Final evidence is in `TestResults/RuleTitles/release-final.log`, `release-final-timing.json`, and the run's `summary.json`, parent/child TRX, output, phase logs and retained dump artifacts. Earlier logs and TRX remain retained. Physical mouse/keyboard and focus-restoration acceptance, screen-reader speech, and hosted CI for this tree remain pending. Offscreen render inspection is not native UI acceptance. No production journal or production-data repair was used.
+
+
 The current Calendar day dialog omits the **Assess day Rules…** button. The Rules catalog, historical assessments and stored review evidence remain available through their existing paths. Earlier assessment entry points and validation below are historical. See [Calendar day details](trading-calendar.md#selected-day-read-path-and-modal-m134-and-refinements).
 
 ## PR #21 — Owned assessment close coordination (14 October 2026)
@@ -1095,3 +1214,72 @@ The first complete parallel run (`artifacts/m182-full`) passed **3,921/3,925**: 
 - `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integration/ProductionPersistenceIntegrationTests.cs`
 - `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integrity/SqlitePersistenceIntegrityTests.cs`
 - `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Migrations/InitialMigrationTests.cs`
+
+### Files changed for saved titles and feedback
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Application/Backups/BackupArchiveContract.cs`
+- `src/PersonalTradingJournal.Application/Backups/IPortableExportService.cs`
+- `src/PersonalTradingJournal.Application/Rules/IRuleTitleStore.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Settings/DataBackupsViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml.cs`
+- `src/PersonalTradingJournal.Infrastructure/Backups/PortableExportSchema.cs`
+- `src/PersonalTradingJournal.Infrastructure/Backups/RestorePreflightService.cs`
+- `src/PersonalTradingJournal.Infrastructure/Backups/SqliteDatabaseSnapshotService.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/JournalDbContext.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/Migrations/20261204134350_AddRuleTitles.Designer.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/Migrations/20261204134350_AddRuleTitles.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/Migrations/JournalDbContextModelSnapshot.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/PersistenceServiceCollectionExtensions.cs`
+- `src/PersonalTradingJournal.Infrastructure/Persistence/Records/RuleTitleRecord.cs`
+- `src/PersonalTradingJournal.Infrastructure/Rules/RuleTitleStore.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RuleTitleTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesFeedbackTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesOrderTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewModelTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/NotebookImagePortabilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/NotebookPortabilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/PortableExportTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/RuleTitlePortabilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/SavedPeriodPortabilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/SetupExampleTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integration/ProductionPersistenceIntegrationTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Migrations/InitialMigrationTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Rules/TradingRulePersistenceTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Rules/TradingRulePortabilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/TradingPlans/DailyTradingPrincipleTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/TradingPlans/SharedTradingPlanTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/TradingPlans/TradingPlanPortabilityTests.cs`
+
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Initialization/JournalDatabaseInitializerTests.cs`
+
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integrity/SqlitePersistenceIntegrityTests.cs`
+
+### Exact failed top-level cases in the final Rules gate
+
+- `PersonalTradingJournal.Desktop.Tests.Breakdown.BreakdownAccessibilityViewTests.OwnedFocusValidationAutomationAndRetainedStatesInBothThemes`
+- `PersonalTradingJournal.Desktop.Tests.Breakdown.BreakdownTableViewTests.BoundTableSortSelectionCoverageVirtualizationAndReachabilityInBothThemes`
+- `PersonalTradingJournal.Desktop.Tests.Import.TradovateBoundPreviewTests.LiveBoundPreviewPublishesNewYorkPeriodsWithoutWritingOrConfirming`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.ReviewPreparationViewTests.BoundDailyAndPeriodPreparationMissingRetrospectiveAndSavedCitationsWrapAndNavigate(width: 460, dpi: 240)`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.ReviewPreparationViewTests.BoundDailyAndPeriodPreparationMissingRetrospectiveAndSavedCitationsWrapAndNavigate(width: 980, dpi: 96)`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1000, height: 850, dpi: 240, theme: "Dark")`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1000, height: 850, dpi: 240, theme: "Light")`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1586, height: 1000, dpi: 96, theme: "Dark")`
+- `PersonalTradingJournal.Desktop.Tests.TradingPlans.SessionBriefCompositionTests.ProductionShellDraftReadyAndInvalidComposition(width: 1586, height: 1000, dpi: 96, theme: "Light")`
+
+### Files changed for collapsing feedback and message lifetimes
+
+- `README.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.Titles.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Rules/RulesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesDropTransitionTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesFeedbackTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`

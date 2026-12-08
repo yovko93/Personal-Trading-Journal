@@ -170,10 +170,10 @@ public sealed class AccountBalanceLayoutTests
             Assert.Equal(2, removeButtons.Length);
             foreach (var remove in removeButtons)
             {
-                Assert.Same(app.Resources["PtjDangerButtonStyle"], remove.Style);
-                Assert.Equal(((SolidColorBrush)app.Resources["PtjDangerBrush"]).Color, ((SolidColorBrush)remove.Background).Color);
-                Assert.Equal(((SolidColorBrush)app.Resources["PtjDangerBrush"]).Color, ((SolidColorBrush)remove.BorderBrush).Color);
-                Assert.Equal(((SolidColorBrush)app.Resources["PtjSurfaceBrush"]).Color, ((SolidColorBrush)remove.Foreground).Color);
+                Assert.Same(app.Resources["PtjRemoveButtonStyle"], remove.Style);
+                Assert.Equal(((SolidColorBrush)app.Resources["PtjRemoveActionBrush"]).Color, ((SolidColorBrush)remove.Background).Color);
+                Assert.Equal(((SolidColorBrush)app.Resources["PtjRemoveActionTextBrush"]).Color, ((SolidColorBrush)remove.BorderBrush).Color);
+                Assert.Equal(((SolidColorBrush)app.Resources["PtjRemoveActionTextBrush"]).Color, ((SolidColorBrush)remove.Foreground).Color);
                 Assert.Same(vm.RemovePayoutCommand, remove.Command);
                 Assert.Null(remove.ContextMenu);
                 Assert.Contains(Assert.IsType<AccountPayout>(remove.CommandParameter), vm.Payouts);

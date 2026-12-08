@@ -45,6 +45,22 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.ArchivedPlaybookFile", b =>
+                {
+                    b.Property<string>("StorageKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Sha256")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("StorageKey");
+
+                    b.ToTable("ArchivedPlaybookFiles", (string)null);
+                });
+
             modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.CoachingAnalysisRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -107,58 +123,6 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                     b.ToTable("CoachingAnalyses", null, t =>
                         {
                             t.HasCheckConstraint("CK_CoachingAnalyses_Scope", "(ScopeKind = 0 AND AccountId IS NULL) OR (ScopeKind = 1 AND AccountId IS NOT NULL)");
-                        });
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.CurrentPlaybookExampleRecord", b =>
-                {
-                    b.Property<Guid>("TradingSetupId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("ExampleId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ImageSha256")
-                        .HasColumnType("TEXT");
-
-                    b.Property<long?>("ImageSizeBytes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ImageStorageKey")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid?>("SourceScreenshotId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("TradingSetupId", "ExampleId");
-
-                    b.HasIndex("SourceScreenshotId");
-
-                    b.ToTable("CurrentPlaybookExamples", (string)null);
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.CurrentPlaybookRecord", b =>
-                {
-                    b.Property<Guid>("TradingSetupId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DefinitionJson")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("LegacyRevision")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("TradingSetupId");
-
-                    b.HasIndex("TradingSetupId", "LegacyRevision");
-
-                    b.ToTable("CurrentPlaybooks", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_CurrentPlaybooks_Content", "Version > 0 AND ((LegacyRevision IS NOT NULL AND LegacyRevision = Version AND DefinitionJson IS NULL) OR (LegacyRevision IS NULL AND DefinitionJson IS NOT NULL))");
                         });
                 });
 
@@ -765,130 +729,65 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookExampleRecord", b =>
+            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.RuleTitleRecord", b =>
                 {
-                    b.Property<Guid>("TradingSetupId")
+                    b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Revision")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<Guid>("ExampleId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Annotation")
+                    b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(4000)
+                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ImageFileName")
-                        .HasMaxLength(180)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ImageSha256")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
-
-                    b.Property<long?>("ImageSizeBytes")
+                    b.Property<long>("Position")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("ImageStorageKey")
-                        .HasMaxLength(180)
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Kind")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasDefaultValue(0);
-
-                    b.Property<int>("Position")
+                    b.Property<int>("Version")
                         .HasColumnType("INTEGER");
 
-                    b.Property<Guid?>("SourceScreenshotId")
-                        .HasColumnType("TEXT");
+                    b.HasKey("Id");
 
-                    b.Property<Guid?>("SourceTradeId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("TradingSetupId", "Revision", "ExampleId");
-
-                    b.HasIndex("ImageStorageKey");
-
-                    b.HasIndex("SourceScreenshotId");
-
-                    b.HasIndex("TradingSetupId", "Revision", "Position")
+                    b.HasIndex("Position")
                         .IsUnique();
 
-                    b.ToTable("PlaybookExamples", null, t =>
+                    b.ToTable("RuleTitles", null, t =>
                         {
-                            t.HasTrigger("PlaybookExamples_NoDelete");
-
-                            t.HasTrigger("PlaybookExamples_NoUpdate");
-
-                            t.HasCheckConstraint("CK_PlaybookExamples_Position", "Position >= 0 AND Position < 12");
-
-                            t.HasCheckConstraint("CK_PlaybookExamples_Source", "SourceScreenshotId IS NULL OR SourceTradeId IS NOT NULL");
+                            t.HasCheckConstraint("CK_RuleTitles_Content", "length(trim(Name)) > 0 AND length(Name) <= 500 AND Position > 0 AND Version > 0");
                         });
                 });
 
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", b =>
+            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.SetupExampleRecord", b =>
                 {
-                    b.Property<Guid>("TradingSetupId")
+                    b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Revision")
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SetupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Confirmations")
+                    b.Property<string>("StorageKey")
                         .IsRequired()
-                        .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ContractVersion")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("EntryConditions")
-                        .IsRequired()
-                        .HasMaxLength(4000)
+                    b.Property<string>("Timeframe")
+                        .HasMaxLength(80)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ExecutionGuidance")
-                        .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("TEXT");
+                    b.HasKey("Id");
 
-                    b.Property<string>("Invalidation")
-                        .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("TEXT");
+                    b.HasIndex("SetupId");
 
-                    b.Property<string>("MarketContext")
-                        .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("RecordedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SetupDescription")
-                        .HasMaxLength(2000)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SetupName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("TradingSetupId", "Revision");
-
-                    b.ToTable("PlaybookRevisions", null, t =>
-                        {
-                            t.HasTrigger("PlaybookRevisions_NoDelete");
-
-                            t.HasTrigger("PlaybookRevisions_NoUpdate");
-
-                            t.HasCheckConstraint("CK_PlaybookRevisions_Version", "ContractVersion = 1 AND Revision >= 1");
-                        });
+                    b.ToTable("SetupExamples", (string)null);
                 });
 
             modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TopstepImportedRowRecord", b =>
@@ -1096,79 +995,6 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("TradeMistakes", (string)null);
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TradePlaybookAssociationRecord", b =>
-                {
-                    b.Property<Guid>("TradeId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("DefinitionJson")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("RecordedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("Revision")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("TradeOpenedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid?>("TradingSetupId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("TradeId", "Sequence");
-
-                    b.HasIndex("TradingSetupId", "Revision");
-
-                    b.ToTable("TradePlaybookAssociations", null, t =>
-                        {
-                            t.HasTrigger("TradePlaybookAssociations_NoDelete");
-
-                            t.HasTrigger("TradePlaybookAssociations_NoUpdate");
-
-                            t.HasCheckConstraint("CK_TradePlaybookAssociations_Snapshot", "Sequence > 0 AND ((Revision IS NULL AND DefinitionJson IS NULL) OR (TradingSetupId IS NOT NULL AND Revision > 0 AND DefinitionJson IS NOT NULL))");
-                        });
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TradePlaybookContextRecord", b =>
-                {
-                    b.Property<Guid>("TradeId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("CapturedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("ContractVersion")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("DefinitionJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Revision")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("TradeOpenedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("TradingSetupId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("TradeId");
-
-                    b.HasIndex("TradingSetupId", "Revision");
-
-                    b.ToTable("TradePlaybookContexts", null, t =>
-                        {
-                            t.HasTrigger("TradePlaybookContexts_NoUpdate");
-
-                            t.HasCheckConstraint("CK_TradePlaybookContexts_Version", "ContractVersion = 1");
-                        });
                 });
 
             modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TradeRecord", b =>
@@ -1750,34 +1576,6 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.CurrentPlaybookExampleRecord", b =>
-                {
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradeScreenshotRecord", null)
-                        .WithMany()
-                        .HasForeignKey("SourceScreenshotId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.CurrentPlaybookRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.CurrentPlaybookRecord", b =>
-                {
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradingSetupRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId", "LegacyRevision")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
             modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.DailyJournalRecord", b =>
                 {
                     b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradingAccountRecord", null)
@@ -1841,26 +1639,12 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookExampleRecord", b =>
-                {
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradeScreenshotRecord", null)
-                        .WithMany()
-                        .HasForeignKey("SourceScreenshotId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId", "Revision")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", b =>
+            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.SetupExampleRecord", b =>
                 {
                     b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradingSetupRecord", null)
                         .WithMany()
-                        .HasForeignKey("TradingSetupId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasForeignKey("SetupId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -1902,35 +1686,6 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                     b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradingMistakeRecord", null)
                         .WithMany()
                         .HasForeignKey("TradingMistakeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TradePlaybookAssociationRecord", b =>
-                {
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradeRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId", "Revision")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.TradePlaybookContextRecord", b =>
-                {
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.TradeRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("PersonalTradingJournal.Infrastructure.Persistence.Records.PlaybookRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("TradingSetupId", "Revision")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

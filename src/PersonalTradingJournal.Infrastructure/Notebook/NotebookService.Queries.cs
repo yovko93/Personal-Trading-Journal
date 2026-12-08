@@ -141,7 +141,7 @@ public sealed partial class NotebookService
         {
             string? label = link.Kind == NotebookTargetKind.Trade ? trades.GetValueOrDefault(link.TargetId) : setups.GetValueOrDefault(link.TargetId)?.Name;
             return new NotebookResolvedLink(link, label is not null ? NotebookTargetAvailability.Available : NotebookTargetAvailability.Unavailable,
-                label ?? link.LastKnownLabel, link.Kind == NotebookTargetKind.TradingSetup && setups.GetValueOrDefault(link.TargetId)?.IsActive == false);
+                label ?? link.LastKnownLabel, false);
         }).ToImmutableArray();
     }
 }

@@ -55,7 +55,7 @@ public sealed class RuleRow(TradingRuleDetails details, int displayNumber = 0) :
 }
 
 /// <summary>Global principle catalog. Assessment targets and history belong to separate workflows.</summary>
-public sealed class RulesViewModel : ObservableObject
+public sealed partial class RulesViewModel : ObservableObject
 {
     internal RulesDragDiagnostics? DragDiagnostics { get; } = RulesDragDiagnostics.Enabled ? new() : null;
     private readonly ITradingRuleReader _reader;
@@ -75,6 +75,8 @@ public sealed class RulesViewModel : ObservableObject
     private readonly TimeProvider _clock;
     private CancellationTokenSource? _feedbackLifetime;
     private RuleFeedbackKind _feedbackKind;
+    private bool _feedbackIsInstruction;
+    private bool _feedbackActive = true;
     internal Task FeedbackExpiryTask { get; private set; } = Task.CompletedTask;
     private string _message = "";
     private string[] _baseline = [];
@@ -83,9 +85,10 @@ public sealed class RulesViewModel : ObservableObject
     private IReadOnlyList<RuleRow> _rules = [];
 
     public RulesViewModel(ITradingRuleReader reader, ITradingRuleStore store,
-        WriteTradingRuleUseCase writer, IDialogService dialogs, TimeProvider? timeProvider = null, ITradingRuleOrderStore? orderStore = null)
+        WriteTradingRuleUseCase writer, IDialogService dialogs, TimeProvider? timeProvider = null, ITradingRuleOrderStore? orderStore = null, IRuleTitleStore? titleStore = null)
     {
         _reader = reader; _store = store; _writer = writer; _dialogs = dialogs; _clock = timeProvider ?? TimeProvider.System;
+        InitializeTitles(titleStore);
         _order = orderStore ?? store as ITradingRuleOrderStore;
         if (DragDiagnostics is { } diagnostics) PropertyChanged += (_, _) => diagnostics.Count(RuleDragCounter.PropertyNotifications);
         MoveUpCommand = new AsyncRelayCommand<RuleRow>(row => MoveByAsync(row, -1), row => CanMove(row, -1));
@@ -102,7 +105,7 @@ public sealed class RulesViewModel : ObservableObject
         CreateCommand = new RelayCommand(Create, () => !IsBusy);
         EditCommand = new RelayCommand(Edit, () => !IsBusy && !IsEditing && SelectedRule?.Details.Revision.IsActive == true && SelectedRule.Details.Revision.Definition.IsGlobal);
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => IsEditing && !IsBusy && !_unverified);
-        CancelEditCommand = new RelayCommand(() => { if (TryLeave()) { IsEditing = false; Message = "Editing cancelled."; } }, () => IsEditing && !IsWriting);
+        CancelEditCommand = new RelayCommand(() => { if (TryLeave()) { Populate(null); IsEditing = false; Message = "Editing cancelled."; } }, () => IsEditing && !IsWriting);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsWriting);
         CancelOperationCommand = new RelayCommand(() => { _read?.Cancel(); _move?.Cancel(); SaveCommand.Cancel(); DeleteCommand.Cancel(); }, () => IsBusy);
     }
@@ -120,32 +123,36 @@ public sealed class RulesViewModel : ObservableObject
     public bool CanSelect => !IsBusy;
     public bool CanEdit => !IsBusy;
     public bool HasErrors => Fields.Any(f => f.IsInvalid);
-    public bool HasUnsavedChanges => IsEditing && !Fields.Select(f => f.Text).SequenceEqual(_baseline);
+    public bool HasUnsavedChanges => IsEditing && !Fields.Select(f => f.Text).SequenceEqual(_baseline) || HasTitleDraft;
     public int ValidationAttempt { get; private set; }
     public bool HasMessage => Message.Length > 0;
     public string Message { get => _message; private set => Feedback(value); }
     public RuleFeedbackKind FeedbackKind => _feedbackKind;
     public string FeedbackHeading => FeedbackKind switch { RuleFeedbackKind.Success => "Success", RuleFeedbackKind.Error => "Error", _ => "Information" };
-    private void Feedback(string message, RuleFeedbackKind kind = RuleFeedbackKind.Information)
+    private void Feedback(string message, RuleFeedbackKind kind = RuleFeedbackKind.Information, bool expires = true)
     {
         _feedbackLifetime?.Cancel();
         _feedbackLifetime = null;
+        if (!_feedbackActive) { message = ""; kind = RuleFeedbackKind.Information; expires = false; }
         _feedbackKind = kind;
+        _feedbackIsInstruction = !expires;
         SetProperty(ref _message, message, nameof(Message));
         OnPropertyChanged(nameof(HasMessage)); OnPropertyChanged(nameof(FeedbackKind)); OnPropertyChanged(nameof(FeedbackHeading));
-        if (message.Length > 0)
+        if (message.Length > 0 && expires && kind != RuleFeedbackKind.Error)
         {
             var lifetime = new CancellationTokenSource();
             _feedbackLifetime = lifetime;
             FeedbackExpiryTask = ExpireFeedbackAsync(lifetime);
         }
     }
+    private void Instruction(string message) => Feedback(message, expires: false);
+    private void ClearInstruction() { if (_feedbackIsInstruction) Message = ""; }
     private async Task ExpireFeedbackAsync(CancellationTokenSource lifetime)
     {
         try
         {
             // Capture the UI synchronization context; timer completion never changes focus.
-            await Task.Delay(TimeSpan.FromSeconds(10), _clock, lifetime.Token);
+            await Task.Delay(TimeSpan.FromSeconds(5), _clock, lifetime.Token);
             if (!ReferenceEquals(_feedbackLifetime, lifetime)) return;
             _feedbackLifetime = null;
             SetProperty(ref _message, "", nameof(Message)); OnPropertyChanged(nameof(HasMessage));
@@ -165,7 +172,7 @@ public sealed class RulesViewModel : ObservableObject
     public IAsyncRelayCommand RefreshCommand { get; }
     public IRelayCommand CancelOperationCommand { get; }
 
-    public Task ActivateAsync() => LoadTask = LoadAsync(true);
+    public Task ActivateAsync() { _feedbackActive = true; return LoadTask = LoadAsync(true); }
     public bool TryLeave()
     {
         if (IsWriting) { Message = "Wait for the Rule operation to finish, or cancel it before leaving."; return false; }
@@ -173,7 +180,7 @@ public sealed class RulesViewModel : ObservableObject
         Message = "Action cancelled. Your unsaved fields are retained.";
         return false;
     }
-    public void Deactivate() { Message = ""; ++_generation; _read?.Cancel(); _read = null; IsLoading = false; IsEditing = false; }
+    public void Deactivate() { _feedbackActive = false; CloseTitles(); Message = ""; ++_generation; _read?.Cancel(); _read = null; IsLoading = false; IsEditing = false; }
     public bool TrySelect(RuleRow? row)
     {
         if (row?.Id == _selected?.Id) return true;
@@ -185,23 +192,31 @@ public sealed class RulesViewModel : ObservableObject
     {
         if (!TryLeave()) return;
         // A failed refresh preserves fields and selected state; discard only after successful loading.
-        await (LoadTask = LoadAsync(true));
+        await (LoadTask = LoadAsync(true, reportSuccess: true));
     }
-    private async Task LoadAsync(bool catalog)
+    private async Task LoadAsync(bool catalog, bool reportSuccess = false)
     {
         _read?.Cancel(); using var cancel = new CancellationTokenSource(); _read = cancel;
-        long generation = ++_generation; _loaded = false; IsLoading = true; Message = "Loading Rules…";
+        long generation = ++_generation; _loaded = false; IsLoading = true; Instruction("Loading Rules…");
         try
         {
             var page = catalog ? await CatalogAsync(cancel.Token) : null;
+            bool verifyTitleWrite = _titleWriteNeedsRefresh;
+            var titles = catalog && _titleStore is not null ? await _titleStore.ReadAsync(cancel.Token) : null;
             var selectedId = _pendingRuleId ?? _selected?.Id;
             if (selectedId is not null) DragDiagnostics?.Count(RuleDragCounter.RevisionReads);
             var current = selectedId is null ? null : (await _reader.ReadRevisionsAsync(selectedId.Value, limit: 1, cancellationToken: cancel.Token)).FirstOrDefault();
             cancel.Token.ThrowIfCancellationRequested(); if (generation != _generation) return;
             if (page is not null) PublishCatalog(page);
+            if (titles is not null)
+            {
+                Titles = titles;
+                if (verifyTitleWrite) _titleWriteNeedsRefresh = false;
+            }
             _selected = current is { Revision.IsActive: true, Revision.Definition.IsGlobal: true } ? new(current) : null;
             _unverified = false; _pendingRuleId = null; IsEditing = false;
-            _loaded = true; Feedback(catalog ? "Rules refreshed." : "Rule loaded.", RuleFeedbackKind.Success);
+            _loaded = true; CloseTitles();
+            if (reportSuccess) Feedback("Rules refreshed.", RuleFeedbackKind.Success); else Message = "";
         }
         catch (OperationCanceledException) { if (generation == _generation) Message = "Loading cancelled. Your fields are retained; Refresh to try again."; }
         catch (Exception) { if (generation == _generation) Feedback("Rules could not be loaded completely. Your previous list and fields are retained; Refresh to try again.", RuleFeedbackKind.Error); }
@@ -210,13 +225,16 @@ public sealed class RulesViewModel : ObservableObject
     private void Create()
     {
         if (!TryLeave()) return;
+        CloseTitles();
         _selected = null; _editId = Guid.NewGuid(); _expected = 0; _unverified = false; _pendingRuleId = null;
-        Populate(null); Message = "Enter a Rule, optionally add a Criterion, then Save.";
+        Populate(null); Instruction("Enter a Rule, optionally add a Criterion, then Save.");
     }
     private void Edit()
     {
+        if (!TryLeave()) return;
+        CloseTitles();
         _editId = _selected!.Id; _expected = _selected.Details.Revision.Revision; _unverified = false;
-        Populate(_selected.Details.Revision.Definition); Message = "Editing rule. Changes are not saved until you choose Save.";
+        Populate(_selected.Details.Revision.Definition); Instruction("Editing rule. Changes are not saved until you choose Save.");
     }
     private void Populate(TradingRuleDefinition? definition)
     {
@@ -243,7 +261,7 @@ public sealed class RulesViewModel : ObservableObject
     }
     private async Task WriteAsync(WriteTradingRuleCommand command, CancellationToken token)
     {
-        IsWriting = true; Message = command.Action == TradingRuleAuthoringAction.Delete ? "Deleting rule…" : "Saving rule…"; bool committed = false;
+        IsWriting = true; Instruction(command.Action == TradingRuleAuthoringAction.Delete ? "Deleting rule…" : "Saving rule…"); bool committed = false;
         try
         {
             var result = await _writer.ExecuteAsync(command, token);
@@ -266,7 +284,7 @@ public sealed class RulesViewModel : ObservableObject
             Feedback(command.Action == TradingRuleAuthoringAction.Delete ? "Rule deleted. Existing assessments are retained." : "Rule saved.", RuleFeedbackKind.Success);
             if (!latest.IsActive) _selected = null;
         }
-        catch (OperationCanceledException) { Message = committed ? "Save committed but verification was cancelled. Your fields are retained. Refresh before saving again." : "Save cancelled. Your fields are retained; no success was reported."; }
+        catch (OperationCanceledException) { Feedback(committed ? "Save committed but verification was cancelled. Your fields are retained. Refresh before saving again." : "Save cancelled. Your fields are retained; no success was reported.", committed ? RuleFeedbackKind.Error : RuleFeedbackKind.Information); }
         catch (Exception) { Feedback(committed ? "Save committed but readback failed. Your fields are retained. Refresh to verify before saving again." : "Rule could not be saved. Your fields are retained. Try again or Refresh.", RuleFeedbackKind.Error); }
         finally { IsWriting = false; }
     }
@@ -363,16 +381,14 @@ public sealed class RulesViewModel : ObservableObject
             };
             if (saved) kind = RuleFeedbackKind.Success;
         }
-        catch (OperationCanceledException) { message = "Move cancelled. The persisted order has been reloaded."; }
+        catch (OperationCanceledException) { message = "Move cancelled. The persisted order has been reloaded."; kind = RuleFeedbackKind.Information; }
         catch (Exception) { message = "Rule could not be moved. The persisted order has been reloaded; Refresh before trying again."; }
         try
         {
             // Read after cancellation too: a commit may already have completed. Never invent a local order.
             PublishCatalog(await CatalogAsync(CancellationToken.None), ruleId);
             if (saved) IsEditing = false;
-            // A quiet move must not collapse an unrelated feedback box and shift the list.
-            // Its existing ten-second lifetime remains unchanged. Errors still replace it.
-            if (!saved) Feedback(message, kind);
+            Feedback(saved ? "Rule order saved." : message, kind);
         }
         catch (Exception)
         {
@@ -382,6 +398,7 @@ public sealed class RulesViewModel : ObservableObject
     }
     private void Changed()
     {
+        NotifyTitleCommands();
         MoveUpCommand?.NotifyCanExecuteChanged(); MoveDownCommand?.NotifyCanExecuteChanged();
         EditRowCommand?.NotifyCanExecuteChanged(); DeleteCommand?.NotifyCanExecuteChanged();
         foreach (string property in new[] { nameof(SelectedRule), nameof(EditingRuleId), nameof(NewRuleEditor), nameof(ShowEmpty), nameof(IsBusy), nameof(CanSelect), nameof(CanEdit), nameof(HasUnsavedChanges) }) OnPropertyChanged(property);

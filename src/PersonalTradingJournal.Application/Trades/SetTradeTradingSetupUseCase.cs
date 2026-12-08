@@ -64,11 +64,6 @@ public sealed class SetTradeTradingSetupUseCase
                     "The selected trading setup was not found.");
             }
 
-            if (!tradingSetup.IsActive)
-            {
-                throw new InvalidOperationException(
-                    "The selected trading setup is inactive.");
-            }
         }
 
         if (trade.TradingSetupId == command.TradingSetupId)

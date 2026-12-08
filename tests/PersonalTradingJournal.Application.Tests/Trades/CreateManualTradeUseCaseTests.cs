@@ -136,12 +136,12 @@ public sealed class CreateManualTradeUseCaseTests
     }
 
     [Fact]
-    public async Task ExecuteAsyncRejectsInactiveSetupWithoutPersisting()
+    public async Task ExecuteAsyncCreatesTradeWithLegacyInactiveSetup()
     {
         TradingAccount account = CreateTradingAccount();
         Instrument instrument = CreateInstrument();
         var setup = new TradingSetup("Silver Bullet", null, ReferenceCreatedAtUtc);
-        setup.Deactivate(ReferenceCreatedAtUtc.AddMinutes(1));
+        setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, ReferenceCreatedAtUtc.AddMinutes(1));
         var tradeStore = new RecordingTradeStore();
         var useCase = new CreateManualTradeUseCase(
             new StubTradingAccountStore(account),
@@ -154,12 +154,10 @@ public sealed class CreateManualTradeUseCaseTests
             TradingSetupId = setup.Id,
         };
 
-        InvalidOperationException exception =
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => useCase.ExecuteAsync(command));
-
-        Assert.Equal("The selected trading setup is inactive.", exception.Message);
-        Assert.Equal(0, tradeStore.AddCallCount);
+        await useCase.ExecuteAsync(command);
+        Assert.Equal(1, tradeStore.AddCallCount);
+        Assert.Equal(setup.Id, tradeStore.AddedTrade!.TradingSetupId);
+        Assert.False(setup.IsActive);
     }
 
     [Fact]

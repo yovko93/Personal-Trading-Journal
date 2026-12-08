@@ -70,7 +70,7 @@ public sealed class TradingMistakeDeletionStoreTests
     }
 
     [Fact]
-    public async Task ReferencedMistakeCanBeEditedAndDeactivatedWithoutRewritingAssociation()
+    public async Task LegacyInactiveReferencedMistakeCanBeEditedWithoutRewritingAssociation()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         (TradingMistake mistake, _, TradeMistake association) =
@@ -80,7 +80,7 @@ public sealed class TradingMistakeDeletionStoreTests
         TradingMistake loaded = Assert.IsType<TradingMistake>(
             await store.GetByIdAsync(mistake.Id));
         loaded.UpdateDetails("Renamed Mistake", "Clarified", Timestamp.AddHours(2));
-        loaded.Deactivate(Timestamp.AddHours(3));
+        loaded = TradingMistake.Rehydrate(loaded.Id, loaded.Name, loaded.Description, false, loaded.CreatedAtUtc, loaded.UpdatedAtUtc);
 
         await store.UpdateAsync(loaded);
 

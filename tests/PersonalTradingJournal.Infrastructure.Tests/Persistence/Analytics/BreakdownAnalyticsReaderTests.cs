@@ -228,7 +228,7 @@ public sealed class BreakdownAnalyticsReaderTests
         Assert.Equal(1, result.Summary.Data.UnclassifiedTradeCount);
         Assert.Equal(1, result.Summary.Data.UnavailableSetupMetadataCount);
         Assert.Equal(new[] { absent.Id }, Assert.Single(result.Groups, g => g.Key.ReferenceId == missing.Id).Metrics.TradeIds);
-        Assert.Contains("inactive", Assert.Single(result.Groups, g => g.Key.ReferenceId == one.Id).Label);
+        Assert.Equal(one.Name, Assert.Single(result.Groups, g => g.Key.ReferenceId == one.Id).Label);
         var accounts = await Reader(db).GetAsync(new("USD", grouping: BreakdownGrouping.Account));
         Assert.Equal(2, accounts.Groups.Count);
         Assert.Contains("inactive", Assert.Single(accounts.Groups, g => g.Key.ReferenceId == a).Label);
@@ -238,7 +238,7 @@ public sealed class BreakdownAnalyticsReaderTests
     }
 
     [Theory]
-    [InlineData(BreakdownGrouping.TradingSetup, "Before", "After · inactive")]
+    [InlineData(BreakdownGrouping.TradingSetup, "Before", "After")]
     [InlineData(BreakdownGrouping.Account, "Account", "New account label")]
     [InlineData(BreakdownGrouping.Instrument, "TEST", "NEW")]
     public async Task SingleSelectRemainsCoherentWhileWriterCommitsAndNextRequestIsFresh(
@@ -369,7 +369,7 @@ public sealed class BreakdownAnalyticsReaderTests
     private static async Task<TradingSetup> Setup(ReaderTestDatabase db, string name, bool active)
     {
         var setup = new TradingSetup(name, null, Audit);
-        if (!active) setup.Deactivate(Audit.AddDays(1));
+        if (!active) setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, Audit.AddDays(1));
         await using var context = await db.ContextFactory.CreateDbContextAsync();
         context.TradingSetups.Add(TradingSetupPersistenceMapper.ToRecord(setup));
         await context.SaveChangesAsync();

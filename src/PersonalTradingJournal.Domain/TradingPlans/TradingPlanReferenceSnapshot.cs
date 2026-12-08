@@ -125,7 +125,7 @@ public sealed partial class TradingPlanReferenceSnapshot
             ArgumentNullException.ThrowIfNull(source.Revision);
             CheckTime(capturedAtUtc, source.Setup.UpdatedAtUtc);
             CheckTime(capturedAtUtc, source.Revision.RecordedAtUtc);
-            if (!source.Setup.IsActive || source.Revision.TradingSetupId != source.Setup.Id ||
+            if (source.Revision.TradingSetupId != source.Setup.Id ||
                 content.Scenarios.Where(s => s.Setup?.SetupId == source.Setup.Id).Any(s =>
                     s.Setup!.ExpectedPlaybookRevision != source.Revision.Revision ||
                     s.Setup.ExpectedUpdatedAtUtc != source.Setup.UpdatedAtUtc))

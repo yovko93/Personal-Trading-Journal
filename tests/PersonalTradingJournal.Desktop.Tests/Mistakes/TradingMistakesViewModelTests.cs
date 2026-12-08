@@ -10,6 +10,13 @@ public sealed class TradingMistakesViewModelTests
     private static readonly DateTimeOffset Timestamp = new(2026, 9, 8, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void NoStatusCommandsOrBusyStateRemainOnTheWorkspace()
+    {
+        Assert.Null(typeof(TradingMistakesViewModel).GetProperty("ToggleActiveCommand"));
+        Assert.Null(typeof(TradingMistakesViewModel).GetProperty("IsChangingStatus"));
+    }
+
+    [Fact]
     public async Task InitialLoadShowsActiveAndInactiveOnlyOnce()
     {
         TradingMistakeListItem[] rows = [Item(true), Item(false)]; var reader = new FakeTradingMistakeReader(); reader.EnqueueResult(rows);
@@ -89,31 +96,9 @@ public sealed class TradingMistakesViewModelTests
     }
 
     [Theory]
-    [InlineData(true, false, "Trading mistake deactivated.")]
-    [InlineData(false, true, "Trading mistake activated.")]
-    public async Task ToggleUsesExactIdAndReloads(bool initial, bool desired, string message)
-    {
-        TradingMistakeListItem row = Item(initial); var mistake = TradingMistake.Rehydrate(row.Id, row.Name, null, initial, Timestamp, Timestamp);
-        var store = new FakeTradingMistakeStore { Mistake = mistake }; TradingMistakeListItem[] rows = [row with { IsActive = desired }];
-        var reader = new FakeTradingMistakeReader(); reader.EnqueueResult(rows); TradingMistakesViewModel viewModel = Create(reader, store);
-        await viewModel.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal(row.Id, store.RequestedId); Assert.Equal(desired, mistake.IsActive); Assert.Equal(1, store.UpdateCalls);
-        Assert.Same(rows, viewModel.TradingMistakes); Assert.Equal(message, viewModel.SuccessMessage);
-    }
-
-    [Fact]
-    public async Task MissingAndLifecycleFailureUseSafeMessages()
-    {
-        TradingMistakeListItem row = Item(true); var store = new FakeTradingMistakeStore(); TradingMistakesViewModel viewModel = Create(store: store);
-        await viewModel.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal("The selected trading mistake is no longer available.", viewModel.SaveErrorMessage);
-        store.Mistake = TradingMistake.Rehydrate(row.Id, row.Name, null, true, Timestamp, Timestamp);
-        store.UpdateException = new IOException("secret"); await viewModel.ToggleActiveCommand.ExecuteAsync(row);
-        Assert.Equal("Trading mistake status could not be changed.", viewModel.SaveErrorMessage);
-    }
-
-    [Fact]
-    public async Task ViewLoadsDetailsAndEditPrepopulatesWhileCancelDoesNotPersist()
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ViewLoadsDetailsAndEditPrepopulatesWhileCancelDoesNotPersist(bool fromView)
     {
         TradingMistakeDetails details = Details();
         var reader = new FakeTradingMistakeReader { DetailsToReturn = details };
@@ -125,8 +110,11 @@ public sealed class TradingMistakesViewModelTests
         };
         TradingMistakesViewModel viewModel = Create(reader, store);
 
-        await viewModel.ViewCommand.ExecuteAsync(details.Id);
-        Assert.Same(details, viewModel.SelectedTradingMistake);
+        if (fromView)
+        {
+            await viewModel.ViewCommand.ExecuteAsync(details.Id);
+            Assert.Same(details, viewModel.SelectedTradingMistake);
+        }
         Assert.False(viewModel.IsEditFormVisible);
 
         await viewModel.EditCommand.ExecuteAsync(details.Id);
@@ -135,7 +123,14 @@ public sealed class TradingMistakesViewModelTests
         Assert.Equal(details.Description, viewModel.EditDescriptionText);
 
         viewModel.EditNameText = "Changed";
+        viewModel.EditDescriptionText = "Unsaved";
         viewModel.CancelEditCommand.Execute(null);
+        Assert.Null(viewModel.SelectedTradingMistake);
+        Assert.Empty(viewModel.EditNameText);
+        Assert.Empty(viewModel.EditDescriptionText);
+        Assert.Equal(details.Name, store.Mistake.Name);
+        Assert.Equal(details.Description, store.Mistake.Description);
+        Assert.Equal(details.UpdatedAtUtc, store.Mistake.UpdatedAtUtc);
         Assert.False(viewModel.IsEditFormVisible);
         Assert.Equal(0, store.UpdateCalls);
     }
@@ -206,7 +201,7 @@ public sealed class TradingMistakesViewModelTests
     }
 
     [Fact]
-    public async Task ReferencedDeleteShowsDeactivateInformation()
+    public async Task ReferencedDeleteExplainsHistoricalLinkProtection()
     {
         TradingMistakeDetails details = Details();
         var store = new FakeTradingMistakeStore
@@ -228,7 +223,8 @@ public sealed class TradingMistakesViewModelTests
         await viewModel.DeleteCommand.ExecuteAsync(details.Id);
 
         Assert.Equal("Cannot delete trading mistake", dialog.InformationRequest?.Title);
-        Assert.Contains("Deactivate", dialog.InformationRequest?.Message, StringComparison.Ordinal);
+        Assert.Contains("historical", dialog.InformationRequest?.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Deactivate", dialog.InformationRequest!.Message, StringComparison.Ordinal);
         Assert.Equal(0, deletionStore.DeleteCallCount);
     }
 
@@ -280,7 +276,6 @@ public sealed class TradingMistakesViewModelTests
 
         Assert.True(viewModel.IsDeleting);
         Assert.False(viewModel.ViewCommand.CanExecute(Guid.NewGuid()));
-        Assert.False(viewModel.ToggleActiveCommand.CanExecute(Item(true)));
 
         deletionStore.Complete();
         await deleting;
@@ -291,7 +286,7 @@ public sealed class TradingMistakesViewModelTests
     {
         var reader = new BlockingReader(); TradingMistakesViewModel viewModel = BuildWithBlockingReader(reader);
         Task load = viewModel.EnsureLoadedAsync(); await reader.Started.Task;
-        Assert.True(viewModel.IsLoading); Assert.False(viewModel.ShowCreateCommand.CanExecute(null)); Assert.False(viewModel.ToggleActiveCommand.CanExecute(Item(true)));
+        Assert.True(viewModel.IsLoading); Assert.False(viewModel.ShowCreateCommand.CanExecute(null));
         reader.Complete([]); await load;
     }
 
@@ -303,7 +298,7 @@ public sealed class TradingMistakesViewModelTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
     }
 
-    private static TradingMistakesViewModel Create(
+    internal static TradingMistakesViewModel Create(
         FakeTradingMistakeReader? reader = null,
         FakeTradingMistakeStore? store = null,
         FakeTradingMistakeNameChecker? checker = null,
@@ -316,7 +311,6 @@ public sealed class TradingMistakesViewModelTests
         return new(
             reader,
             new CreateTradingMistakeUseCase(store, checker, time),
-            new TradingMistakeLifecycleUseCase(store, time),
             new GetTradingMistakeDetailsUseCase(reader),
             new UpdateTradingMistakeUseCase(store, checker, time),
             new DeleteTradingMistakeUseCase(store, deletionStore),
@@ -329,7 +323,6 @@ public sealed class TradingMistakesViewModelTests
         return new(
             reader,
             new CreateTradingMistakeUseCase(store, checker, time),
-            new TradingMistakeLifecycleUseCase(store, time),
             new GetTradingMistakeDetailsUseCase(reader),
             new UpdateTradingMistakeUseCase(store, checker, time),
             new DeleteTradingMistakeUseCase(store, new FakeTradingMistakeDeletionStore()),

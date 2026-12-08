@@ -7,7 +7,8 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
 {
     public TradovateExecutionReconstructionResult Reconstruct(
         TradovateCsvParseResult parseResult,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<TradovateCostFill>? fills = null)
     {
         ArgumentNullException.ThrowIfNull(parseResult);
         cancellationToken.ThrowIfCancellationRequested();
@@ -51,6 +52,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             diagnostics,
             cancellationToken);
 
+        var exactFills = fills is null ? null : TradovateCostReconciler.ValidateReconstructionFills(executions, fills);
         var candidates = new List<TradovateTradeCandidate>();
         foreach (IGrouping<string, TradovateMatchedFillRow> symbolRows in rows
                      .GroupBy(row => row.BrokerSymbol, StringComparer.Ordinal)
@@ -89,7 +91,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
                     symbolExecutions,
                     symbolRows.ToArray(),
                     diagnostics,
-                    cancellationToken));
+                    cancellationToken, exactFills));
             }
         }
 
@@ -457,7 +459,8 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
         IReadOnlyList<TradovateReconstructedExecution> executions,
         IReadOnlyList<TradovateMatchedFillRow> sourceRows,
         List<TradovateReconstructionDiagnostic> diagnostics,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, TradovateCostFill>? exactFills)
     {
         var candidates = new List<TradovateTradeCandidate>();
         var current = new List<TradovateReconstructedExecution>();
@@ -473,7 +476,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             cancellationToken.ThrowIfCancellationRequested();
             TradovateReconstructedExecution[] timestampGroup = timestampGroups[groupIndex].ToArray();
             TradovateTimestampOrderResolver.Result resolved = TradovateTimestampOrderResolver.Resolve(
-                timestampGroup, signedPosition, sourceRows, cancellationToken);
+                timestampGroup, signedPosition, sourceRows, cancellationToken, exactFills);
             if (resolved.Order is null)
             {
                 int[] affectedRecords = timestampGroup

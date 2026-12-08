@@ -26,8 +26,7 @@
                 <Button Content="Clear Setup" Command="{Binding ClearTradingSetupCommand}"
                         Visibility="{Binding HasSavedTradeSetup, Converter={StaticResource VisibleIf}}"
                         Style="{DynamicResource PtjSecondaryButtonStyle}" Margin="0,0,8,8" />
-                <Button Content="Cancel" Command="{Binding CancelSetupEditorCommand}"
-                        Style="{DynamicResource PtjSecondaryButtonStyle}" Margin="0,0,8,8" />
+                <Button Content="Cancel" Command="{Binding CancelSetupEditorCommand}" Margin="0,0,8,8"  Style="{DynamicResource PtjCancelButtonStyle}" />
                 <Button x:Name="SaveClassification" Content="Save Setup" Command="{Binding SaveTradingSetupCommand}"
                         Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,0,0,8" />
             </WrapPanel>

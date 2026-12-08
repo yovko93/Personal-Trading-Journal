@@ -16,7 +16,7 @@
         <Style TargetType="TextBox" BasedOn="{StaticResource PtjTextBoxStyle}" />
         <Style TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}"><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="12,5" /><Setter Property="FontSize" Value="13" /></Style>
         <!-- Reuse opaque shared action templates: fading the whole button reduces text contrast. -->
-        <Style x:Key="ApplyAction" TargetType="Button" BasedOn="{StaticResource PtjPlaybookCreateButtonStyle}">
+        <Style x:Key="ApplyAction" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceCreateButtonStyle}">
             <Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="14,5" />
         </Style>
         <Style x:Key="InformationAction" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
@@ -229,7 +229,15 @@
                     </TextBlock>
                 </DockPanel>
             </Border>
-            <Button Content="Cancel loading" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+            <Button Content="Cancel loading" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" >
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="Padding" Value="12,5" />
+                    <Setter Property="MinHeight" Value="32" />
+                </Style>
+            </Button.Style>
+            </Button>
             <TextBlock x:Name="OperationStatus" Text="{Binding StatusMessage}" interactions:LiveAnnouncement.Text="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite" Margin="0,2,0,6">
                 <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                     <Style.Triggers><Trigger Property="Text" Value="Breakdown loaded."><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
@@ -313,7 +321,15 @@
                             </UniformGrid>
                             <TextBlock Text="{Binding Group.Metrics.Coverage}" Style="{StaticResource Caption}" ToolTip="{Binding Group.Metrics.CoverageDetails}" AutomationProperties.HelpText="{Binding Group.Metrics.CoverageDetails}" />
                             <TextBlock Text="{Binding Group.Metrics.Sample}" Style="{StaticResource OptionalText}" Foreground="{DynamicResource PtjWarningBrush}" ToolTip="Fewer than 20 evaluable Trades; a display heuristic, not statistical confidence." />
-                            <Button x:Name="SelectedTradesButton" Content="{Binding ViewTradesLabel}" Style="{StaticResource ViewTradesAction}" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Group}" AutomationProperties.Name="{Binding Group.Label, StringFormat=View contributing Trades for {0}}" />
+                            <Button x:Name="SelectedTradesButton" Content="{Binding ViewTradesLabel}" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Group}" AutomationProperties.Name="{Binding Group.Label, StringFormat=View contributing Trades for {0}}" >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+                                    <Setter Property="FontSize" Value="13" />
+                                    <Setter Property="Padding" Value="12,5" />
+                                    <Setter Property="MinHeight" Value="32" />
+                                </Style>
+                            </Button.Style>
+                            </Button>
                             <Expander Header="Metric details" Margin="0,6,0,0" Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.Name="Selected group metric definitions and coverage">
                                 <StackPanel Margin="0,6,0,0">
                                     <TextBlock Text="{Binding Outcomes}" /><TextBlock Text="{Binding Averages}" />
@@ -350,7 +366,13 @@
                         <DataGridTemplateColumn Header="Profit Factor" SortMemberPath="ProfitFactor" Width="110"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Metrics.ProfitFactor}" Style="{StaticResource Number}" ToolTip="{Binding Metrics.FactorExplanation}" AutomationProperties.HelpText="{Binding Metrics.FactorExplanation}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Basis / Coverage" SortMemberPath="Coverage" Width="210"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Margin="7,8" Text="{Binding Metrics.Coverage}" TextWrapping="Wrap" ToolTip="{Binding Metrics.CoverageDetails}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Action" Width="108" CanUserSort="False"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-                            <Button Content="View trades" Style="{StaticResource ViewTradesAction}" HorizontalAlignment="Left" Padding="8,3" MinHeight="28" Margin="7,2" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat=View contributing Trades for {0}}" />
+                            <Button Content="View trades" HorizontalAlignment="Left" Padding="8,3" MinHeight="28" Margin="7,2" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat=View contributing Trades for {0}}" >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+                                    <Setter Property="FontSize" Value="13" />
+                                </Style>
+                            </Button.Style>
+                            </Button>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>

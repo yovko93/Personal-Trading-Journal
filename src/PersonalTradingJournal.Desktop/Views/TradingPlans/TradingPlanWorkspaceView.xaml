@@ -40,9 +40,27 @@
    <WrapPanel x:Name="TopActions" Grid.Column="1" HorizontalAlignment="Right" Visibility="{Binding IsBriefSelected, Converter={StaticResource VisibleIf}}">
     <Button x:Name="SaveDraft" Content="Save Draft" Command="{Binding SaveCommand}" Style="{StaticResource PlanSaveDraft}" />
     <Button Content="Mark as Ready" Command="{Binding MarkReadyCommand}" Style="{StaticResource PlanReadyAction}" />
-    <Button x:Name="StartDraft" Content="Start Draft / Edit" Command="{Binding StartDraftCommand}" Style="{StaticResource PlanEditAction}" Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" />
+    <Button x:Name="StartDraft" Content="Start Draft / Edit" Command="{Binding StartDraftCommand}" Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" >
+    <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0,2,6,2" />
+        </Style>
+    </Button.Style>
+    </Button>
     <Button Content="Delete Plan" Command="{Binding DeletePlanCommand}" Style="{StaticResource PlanRemove}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Delete loaded Plan" />
-    <Button Content="Cancel operation" Command="{Binding CancelCommand}" Style="{StaticResource Action}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" />
+    <Button Content="Cancel operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" >
+    <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0,4,8,4" />
+        </Style>
+    </Button.Style>
+    </Button>
    </WrapPanel>
   </Grid>
   <Grid>
@@ -120,7 +138,16 @@
        <ContentControl Content="{Binding Notice}" ContentTemplate="{StaticResource PlanInfoBox}" HorizontalContentAlignment="Stretch" />
        <WrapPanel>
         <Button Content="Reload principles" Command="{Binding ReloadCommand}" Style="{StaticResource PlanAction}" Visibility="{Binding Notice.HasText, Converter={StaticResource VisibleIf}}" />
-        <Button Content="Cancel principles operation" Command="{Binding CancelCommand}" Style="{StaticResource PlanAction}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" />
+        <Button Content="Cancel principles operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" >
+        <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="MinHeight" Value="32" />
+                <Setter Property="Margin" Value="0,2,6,2" />
+            </Style>
+        </Button.Style>
+        </Button>
        </WrapPanel>
        <ItemsControl x:Name="PrincipleRows" ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate><DataTemplate>
@@ -130,7 +157,16 @@
            <TextBlock Text="{Binding Number}" Foreground="{DynamicResource PtjAccentBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-          <Button Grid.Column="2" Content="×" Style="{StaticResource PlanRemove}" VerticalAlignment="Center" Click="OnPrincipleRemoveClick" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Text, StringFormat=Remove daily principle: {0}}" />
+          <Button Grid.Column="2" Content="×" VerticalAlignment="Center" Click="OnPrincipleRemoveClick" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Text, StringFormat=Remove daily principle: {0}}" >
+          <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                  <Setter Property="FontSize" Value="13" />
+                  <Setter Property="Padding" Value="8,4" />
+                  <Setter Property="MinHeight" Value="32" />
+                  <Setter Property="Margin" Value="4,2" />
+              </Style>
+          </Button.Style>
+          </Button>
          </Grid></Border>
         </DataTemplate></ItemsControl.ItemTemplate>
        </ItemsControl>

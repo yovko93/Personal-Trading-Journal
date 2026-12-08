@@ -10,6 +10,19 @@ public sealed class TradingMistakeTests
     private static readonly DateTimeOffset CreatedAtUtc =
         new(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DetailEditsPreserveLegacyFlagAndIdentityWithoutLifecycleMethods(bool legacyFlag)
+    {
+        var mistake = RehydrateMistake(isActive: legacyFlag);
+        var id = mistake.Id;
+        Assert.True(mistake.UpdateDetails("Edited", "Full description", CreatedAtUtc.AddDays(2)));
+        Assert.Equal(id, mistake.Id); Assert.Equal(legacyFlag, mistake.IsActive);
+        Assert.Null(typeof(TradingMistake).GetMethod("Activate"));
+        Assert.Null(typeof(TradingMistake).GetMethod("Deactivate"));
+    }
+
     [Fact]
     public void CreatesValidTradingMistake()
     {
@@ -118,86 +131,6 @@ public sealed class TradingMistakeTests
 
         Assert.Throws<ArgumentException>(
             () => CreateMistake(createdAtUtc: nonUtcTimestamp));
-    }
-
-    [Fact]
-    public void DeactivateChangesStateAndAdvancesTimestamp()
-    {
-        TradingMistake mistake = CreateMistake();
-        DateTimeOffset deactivatedAtUtc = CreatedAtUtc.AddMinutes(1);
-
-        mistake.Deactivate(deactivatedAtUtc);
-
-        Assert.False(mistake.IsActive);
-        Assert.Equal(deactivatedAtUtc, mistake.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RepeatedDeactivateIsNoOp()
-    {
-        TradingMistake mistake = CreateMistake();
-        DateTimeOffset firstUpdatedAtUtc = CreatedAtUtc.AddMinutes(1);
-        mistake.Deactivate(firstUpdatedAtUtc);
-
-        mistake.Deactivate(CreatedAtUtc.AddMinutes(2));
-
-        Assert.False(mistake.IsActive);
-        Assert.Equal(firstUpdatedAtUtc, mistake.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void ActivateRestoresStateAndAdvancesTimestamp()
-    {
-        TradingMistake mistake = CreateMistake();
-        mistake.Deactivate(CreatedAtUtc.AddMinutes(1));
-        DateTimeOffset activatedAtUtc = CreatedAtUtc.AddMinutes(2);
-
-        mistake.Activate(activatedAtUtc);
-
-        Assert.True(mistake.IsActive);
-        Assert.Equal(activatedAtUtc, mistake.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RepeatedActivateIsNoOp()
-    {
-        TradingMistake mistake = CreateMistake();
-
-        mistake.Activate(CreatedAtUtc.AddMinutes(1));
-
-        Assert.True(mistake.IsActive);
-        Assert.Equal(CreatedAtUtc, mistake.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RejectsBackwardsLifecycleTimestampWithoutChangingState()
-    {
-        TradingMistake mistake = CreateMistake();
-        DateTimeOffset deactivatedAtUtc = CreatedAtUtc.AddMinutes(2);
-        mistake.Deactivate(deactivatedAtUtc);
-
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => mistake.Activate(CreatedAtUtc.AddMinutes(1)));
-        Assert.False(mistake.IsActive);
-        Assert.Equal(deactivatedAtUtc, mistake.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RejectsNonUtcLifecycleTimestampWithoutChangingState()
-    {
-        TradingMistake mistake = CreateMistake();
-        var nonUtcTimestamp = new DateTimeOffset(
-            2026,
-            6,
-            1,
-            13,
-            0,
-            0,
-            TimeSpan.FromHours(2));
-
-        Assert.Throws<ArgumentException>(() => mistake.Deactivate(nonUtcTimestamp));
-        Assert.True(mistake.IsActive);
-        Assert.Equal(CreatedAtUtc, mistake.UpdatedAtUtc);
     }
 
     [Theory]

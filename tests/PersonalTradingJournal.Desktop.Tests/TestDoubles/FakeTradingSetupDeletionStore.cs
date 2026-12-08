@@ -9,7 +9,7 @@ internal sealed class FakeTradingSetupDeletionStore : ITradingSetupDeletionStore
     public int HasTradesCallCount { get; private set; }
     public int DeleteCallCount { get; private set; }
 
-    public Task<bool> HasTradesAsync(
+    public Task<bool> HasReferencesAsync(
         Guid setupId,
         CancellationToken cancellationToken = default)
     {

@@ -1,0 +1,169 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using PersonalTradingJournal.Application.Mistakes;
+using PersonalTradingJournal.Desktop.Tests.CalendarPage;
+using PersonalTradingJournal.Desktop.Tests.Setups;
+using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Desktop.Views.Mistakes;
+
+namespace PersonalTradingJournal.Desktop.Tests.Mistakes;
+
+public sealed class MistakesWorkspaceViewTests
+{
+    [Fact]
+    public async Task BoundColumnsMenusCancelAndDetailsAcrossThemesAndDpi()
+    {
+        const string host = "PTJ_MISTAKES_LAYOUT_HOST";
+        if (Environment.GetEnvironmentVariable(host) != "1")
+        {
+            await IsolatedTestProcess.RunSuiteAsync(typeof(MistakesWorkspaceViewTests), "mistakes-layout", host,
+                TimeSpan.FromSeconds(60), caseHangTimeout: TimeSpan.FromSeconds(30));
+            return;
+        }
+        await CalendarStaTest.RunAsync(() =>
+        {
+            var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            try
+            {
+                foreach (string theme in new[] { "Light", "Dark" })
+                foreach (var (width, dpi) in new[] { (1000, 96), (460, 240) })
+                {
+                    app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
+                    var now = DateTimeOffset.UnixEpoch;
+                    TradingMistakeListItem[] catalog = [
+                        new(Guid.NewGuid(), "Early entry", "First explanation line.\nSecond explanation line.\n" + string.Join(" ", Enumerable.Repeat("Full retained description", 70)), true, now, now),
+                        new(Guid.NewGuid(), "Late exit", null, false, now, now)];
+                    var reader = new FakeTradingMistakeReader();
+                    reader.EnqueueResult(catalog);
+                    var store = new FakeTradingMistakeStore();
+                    var vm = TradingMistakesViewModelTests.Create(reader, store);
+                    vm.EnsureLoadedAsync().GetAwaiter().GetResult();
+                    var view = new TradingMistakesView { DataContext = vm, Background = (Brush)app.Resources["PtjBackgroundBrush"] };
+                    VisualTreeHelper.SetRootDpi(view, new DpiScale(dpi / 96d, dpi / 96d));
+                    void Layout()
+                    {
+                        view.Measure(new Size(width, 740));
+                        view.Arrange(new Rect(0, 0, width, 740));
+                        view.UpdateLayout();
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                        view.UpdateLayout();
+                    }
+                    Layout();
+                    var headers = (Grid)view.FindName("MistakeHeaders");
+                    var scroll = (ScrollViewer)view.FindName("MistakeTableScroll");
+                    Assert.Equal(new[] { "Name", "Description", "Actions" },
+                        headers.Children.OfType<TextBlock>().Select(t => t.Text));
+                    Assert.Equal(width < 590, scroll.ScrollableWidth > 0);
+                    var descriptionHeader = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 1);
+                    Assert.Equal(168, headers.ColumnDefinitions[0].ActualWidth);
+                    Assert.InRange(descriptionHeader.TranslatePoint(new(), scroll).X, 200, 202);
+                    Render("list");
+                    scroll.ScrollToRightEnd(); Layout(); Render("actions");
+                    var rows = SetupExampleViewTests.Children(view).OfType<Grid>().Where(g => g.Name == "MistakeRow").ToArray();
+                    Assert.Equal(2, rows.Length);
+                    foreach (var row in rows)
+                    {
+                        for (int column = 0; column < 3; column++)
+                        {
+                            Assert.Equal(headers.ColumnDefinitions[column].ActualWidth, row.ColumnDefinitions[column].ActualWidth, 1);
+                            Assert.InRange(Math.Abs(headers.TranslatePoint(new(headers.ColumnDefinitions[column].Offset, 0), scroll).X -
+                                row.TranslatePoint(new(row.ColumnDefinitions[column].Offset, 0), scroll).X), 0, 1);
+                        }
+                        var description = row.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 1);
+                        Assert.Equal(60, description.ActualHeight); Assert.Equal(20, description.LineHeight);
+                        Assert.Equal(TextWrapping.Wrap, description.TextWrapping); Assert.Equal(TextTrimming.CharacterEllipsis, description.TextTrimming);
+                        var source = ((TradingMistakeListItem)row.DataContext).Description ?? "—";
+                        Assert.Equal(source, description.Text); Assert.Equal(source, description.ToolTip);
+                        Assert.Equal(source, new TextBlockAutomationPeer(description).GetName());
+                        if (((TradingMistakeListItem)row.DataContext).Description is not null)
+                        {
+                            var runs = Glyphs(VisualTreeHelper.GetDrawing(description)!).ToArray();
+                            Assert.Equal(3, runs.Select(g => Math.Round(g.BaselineOrigin.Y, 2)).Distinct().Count());
+                            Assert.Contains(runs, g => g.GlyphTypeface.CharacterToGlyphMap.TryGetValue(0x2026, out var glyph) && g.GlyphIndices.Contains(glyph));
+                        }
+                        var heading = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 2);
+                        double rowCenter = row.TranslatePoint(new(row.ColumnDefinitions[2].Offset + row.ColumnDefinitions[2].ActualWidth / 2, 0), scroll).X;
+                        Assert.InRange(Math.Abs(heading.TranslatePoint(new(heading.ActualWidth / 2, 0), scroll).X - rowCenter), 0, 1);
+                        foreach (int column in new[] { 0, 1 })
+                        {
+                            var cell = row.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == column);
+                            var label = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == column);
+                            Assert.InRange(Math.Abs(cell.TranslatePoint(new(), scroll).X - label.TranslatePoint(new(), scroll).X), 0, 1);
+                        }
+                        var buttons = SetupExampleViewTests.Children(row).OfType<Button>().ToArray();
+                        Assert.Equal(2, buttons.Length);
+                        Assert.Same(vm.ViewCommand, buttons[0].Command);
+                        var item = (TradingMistakeListItem)row.DataContext;
+                        Assert.Equal(item.Id, buttons[0].CommandParameter);
+                        var more = buttons[1];
+                        Assert.True(more.Focusable);
+                        Assert.True(PersonalTradingJournal.Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(more));
+                        Assert.InRange(more.TranslatePoint(new(more.ActualWidth, 0), scroll).X, 0, scroll.ViewportWidth + 1);
+                        var menu = more.ContextMenu;
+                        menu.PlacementTarget = more;
+                        menu.Measure(new Size(260, 300)); menu.Arrange(new Rect(menu.DesiredSize)); menu.UpdateLayout();
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                        Assert.Equal(new[] { "Edit", "Delete" }, menu.Items.OfType<MenuItem>().Select(m => m.Header));
+                        var edit = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Edit"));
+                        Assert.Same(vm.EditCommand, edit.Command);
+                        Assert.Equal(item.Id, edit.CommandParameter);
+                        Assert.True(edit.Focusable && edit.Command.CanExecute(edit.CommandParameter));
+                        Assert.Contains(menu.Items.OfType<MenuItem>(), m => Equals(m.Header, "Delete") && ReferenceEquals(m.Command, vm.DeleteCommand));
+                        reader.DetailsToReturn = new(item.Id, item.Name, item.Description, item.IsActive, now, now);
+                        vm.EditCommand.ExecuteAsync(edit.CommandParameter).GetAwaiter().GetResult();
+                        Assert.Equal(item.Id, reader.RequestedId);
+                        vm.EditNameText = "Draft";
+                        vm.CancelEditCommand.Execute(null); Layout();
+                        Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("MistakeDetails")).Visibility);
+                        Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("MistakeEditor")).Visibility);
+                        Assert.Null(vm.SelectedTradingMistake);
+                    }
+                    reader.DetailsToReturn = new(catalog[0].Id, catalog[0].Name, catalog[0].Description, true, now, now);
+                    vm.ViewCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult(); Layout();
+                    var details = (Border)view.FindName("MistakeDetails");
+                    Assert.Equal(Visibility.Visible, details.Visibility);
+                    Assert.Equal(2, SetupExampleViewTests.Children(details).OfType<Separator>().Count());
+                    Assert.Contains(SetupExampleViewTests.Children(details).OfType<TextBlock>(), t => t.Text == catalog[0].Description);
+                    Assert.DoesNotContain(SetupExampleViewTests.Children(view).OfType<TextBlock>(), t => t.Text is "Status" or "Active" or "Inactive");
+                    foreach (var more in SetupExampleViewTests.Children(details).OfType<Button>().Where(b => b.ContextMenu is not null))
+                        Assert.Equal(new[] { "Delete" }, more.ContextMenu.Items.OfType<MenuItem>().Select(m => m.Header));
+                    Render("details");
+                    vm.EditCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult(); Layout();
+                    vm.EditDescriptionText = "Discard";
+                    vm.CancelEditCommand.Execute(null); Layout();
+                    Assert.Equal(Visibility.Collapsed, details.Visibility);
+                    Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("MistakeEditor")).Visibility);
+                    Assert.Equal(0, store.UpdateCalls);
+                    Assert.Equal("Early entry", vm.TradingMistakes[0].Name);
+
+                    void Render(string state)
+                    {
+                        string directory = Path.Combine(Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY")!, "renders");
+                        Directory.CreateDirectory(directory);
+                        var bitmap = new RenderTargetBitmap(width * dpi / 96, 740 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
+                        bitmap.Render(view);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var file = File.Create(Path.Combine(directory, $"{theme}-{width}-{dpi}-{state}.png"));
+                        encoder.Save(file);
+                    }
+                }
+            }
+            finally { app.Shutdown(); }
+        });
+    }
+    private static IEnumerable<GlyphRun> Glyphs(Drawing drawing)
+    {
+        if (drawing is GlyphRunDrawing glyph) yield return glyph.GlyphRun;
+        if (drawing is DrawingGroup group)
+            foreach (var child in group.Children)
+                foreach (var run in Glyphs(child)) yield return run;
+    }
+
+}
+

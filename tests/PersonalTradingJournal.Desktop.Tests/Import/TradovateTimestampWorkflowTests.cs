@@ -68,8 +68,7 @@ public sealed class TradovateTimestampWorkflowTests
             picker.Csv = ResolvedCsv;
             await vm.SelectCsvCommand.ExecuteAsync(null);
             Assert.Equal(ImportWorkflowPhase.FileAnalyzed, vm.Phase);
-            Assert.Null(vm.SelectedAccount);
-            vm.SelectedAccount = vm.Accounts[0];
+            Assert.Equal(vm.Accounts[0].Id, vm.SelectedAccount?.Id);
             Assert.True(vm.BuildPreviewCommand.CanExecute(null));
             Assert.False(vm.HasPreview);
             Assert.DoesNotContain(vm.Diagnostics, item => item.Code == TradovateReconstructionDiagnosticCodes.TimestampOrderAmbiguous);
@@ -124,6 +123,71 @@ public sealed class TradovateTimestampWorkflowTests
                 DataSource = paths.DatabasePath,
                 ForeignKeys = true,
             }.ToString());
+            SqliteConnection.ClearPool(connection);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task VerifiedSubsecondsResolveAmbiguityAndFundingIsDisclosedBeforeDeclinedConfirmation()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"FundingWorkflow-{Guid.NewGuid():N}");
+        var paths = new LocalApplicationPaths(root);
+        paths.EnsureDirectoriesExist();
+        var services = new ServiceCollection();
+        services.AddPersistence(paths);
+        var provider = services.BuildServiceProvider();
+        try
+        {
+            await provider.GetRequiredService<JournalDatabaseInitializer>().InitializeAsync();
+            await provider.GetRequiredService<ITradingAccountStore>().AddAsync(new TradingAccount(
+                "Synthetic funding", TradingAccountType.Personal, "Tradovate", "SIM-FUND", "USD", 100m, DateTimeOffset.UtcNow));
+            var picker = new Picker { Csv = UnresolvedCsv };
+            var preparation = new TradovateImportPreparationService(provider.GetRequiredService<ITradingAccountReader>());
+            var dialog = new FakeDialogService { ConfirmationResult = false };
+            var vm = new ImportViewModel(provider.GetRequiredService<ITradingAccountReader>(),
+                new TradovateCsvParser(), new TradovateExecutionReconstructor(),
+                new TradovateInstrumentResolver(provider.GetRequiredService<IInstrumentReader>()),
+                preparation, new TradovateImportPreviewBuilder(), picker,
+                new ImportTradovateTradesUseCase(preparation, provider.GetRequiredService<ITradovateImportStore>(), TimeProvider.System),
+                dialog, new PersonalTradingJournal.Infrastructure.Imports.Csv.ImportCsvFormatDetector(), null!, null!, null!, null!, new TradovateCostCsvParser());
+            await vm.EnsureLoadedAsync(); vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+            await vm.SelectCsvCommand.ExecuteAsync(null); vm.SelectedAccount = Assert.Single(vm.Accounts);
+            Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+            picker.Csv = "_id,Fill ID,Account,Contract,B/S,Quantity,Price,Timestamp,_timestamp,_tradeDate,commission,_active\n" +
+                "TIED-SELL,TIED-SELL,SIM-FUND,MNQU6,Sell,1,102,09/10/2026 10:00:00,2026-09-10 07:00:00.649Z,2026-09-10,0.52,true\n" +
+                "TIED-BUY,TIED-BUY,SIM-FUND,MNQU6,Buy,1,100,09/10/2026 10:00:00,2026-09-10 07:00:00.720Z,2026-09-10,0.52,true";
+            await vm.SelectFillsCommand.ExecuteAsync(null);
+            picker.Csv = "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+                "SIM-FUND,FUND,09/10/2026 09:00:00,2026-09-10,100,100,Fund Transaction,USD,\n" +
+                "SIM-FUND,C1,09/10/2026 10:00:00,2026-09-10,-0.52,99.48,Commission,USD,MNQU6\n" +
+                "SIM-FUND,C2,09/10/2026 10:00:00,2026-09-10,-0.52,98.96,Commission,USD,MNQU6\n" +
+                "SIM-FUND,P1,09/10/2026 10:00:00,2026-09-10,4,102.96,Trade Paired,USD,MNQU6";
+            await vm.SelectCashHistoryCommand.ExecuteAsync(null);
+            Assert.True(vm.BuildPreviewCommand.CanExecute(null));
+            await vm.BuildPreviewCommand.ExecuteAsync(null);
+            Assert.Equal(ImportWorkflowPhase.PreviewReady, vm.Phase);
+            Assert.Single(vm.Trades);
+            Assert.Contains("Trade Net 2.96 for 1 reported closed Trade", vm.VerifiedCostSummary);
+            Assert.Contains("Opening Fund Transaction FUND", vm.VerifiedCostSummary);
+            Assert.Contains("Account Current Balance and starting capital remain unchanged", vm.VerifiedCostSummary);
+            await vm.ConfirmImportCommand.ExecuteAsync(null);
+            Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);
+            await using var db = await provider.GetRequiredService<IDbContextFactory<JournalDbContext>>().CreateDbContextAsync();
+            Assert.Empty(await db.Trades.ToArrayAsync()); Assert.Empty(await db.TradovateImportedExecutions.ToArrayAsync());
+            var balance = Assert.Single(await provider.GetRequiredService<ITradingAccountBalanceReader>().GetAllWithBalancesAsync()).CurrentBalance!;
+            Assert.Equal(100m, balance.Value);
+            picker.Csv = "invalid";
+            await vm.SelectFillsCommand.ExecuteAsync(null);
+            Assert.False(vm.ConfirmImportCommand.CanExecute(null)); Assert.Null(vm.VerifiedCostSummary);
+            vm.ClearCostSourcesCommand.Execute(null);
+            Assert.False(vm.BuildPreviewCommand.CanExecute(null)); // clearing cannot retain exact ordering evidence
+            Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        }
+        finally
+        {
+            await provider.DisposeAsync();
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = paths.DatabasePath, ForeignKeys = true }.ToString());
             SqliteConnection.ClearPool(connection);
             Directory.Delete(root, recursive: true);
         }

@@ -58,7 +58,16 @@
        <Expander x:Name="InstrumentPicker" Header="＋ Add Instrument" VerticalAlignment="Bottom" Margin="0,4,0,4" Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Add or remove Instrument">
         <StackPanel Width="190" Margin="0,6,0,0">
          <ComboBox x:Name="CatalogSelector" ItemsSource="{Binding AvailableInstruments}" SelectedItem="{Binding InstrumentToAdd}" DisplayMemberPath="Symbol" Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Instrument catalog for new context" />
-         <WrapPanel><Button Content="Add" Command="{Binding AddInstrumentCommand}" Style="{StaticResource PlanPrimary}" AutomationProperties.Name="Add Instrument" /><Button Content="Remove" Command="{Binding RemoveInstrumentCommand}" Style="{StaticResource PlanRemove}" AutomationProperties.Name="Remove selected Instrument" /></WrapPanel>
+         <WrapPanel><Button Content="Add" Command="{Binding AddInstrumentCommand}" Style="{StaticResource PlanPrimary}" AutomationProperties.Name="Add Instrument" /><Button Content="Remove" Command="{Binding RemoveInstrumentCommand}" AutomationProperties.Name="Remove selected Instrument" >
+         <Button.Style>
+             <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                 <Setter Property="FontSize" Value="13" />
+                 <Setter Property="Padding" Value="8,4" />
+                 <Setter Property="MinHeight" Value="32" />
+                 <Setter Property="Margin" Value="4,2" />
+             </Style>
+         </Button.Style>
+         </Button></WrapPanel>
         </StackPanel>
        </Expander>
       </WrapPanel>
@@ -94,7 +103,16 @@
        <Button Command="{Binding OpenCommand}" Style="{StaticResource PlanAction}" AutomationProperties.Name="{Binding Label, StringFormat=Open {0} screenshot}">
         <StackPanel><Image Source="{Binding Thumbnail}" Height="62" Stretch="Uniform" /><TextBlock Text="{Binding Label}" HorizontalAlignment="Center" /></StackPanel>
        </Button>
-       <Button Content="Remove" Command="{Binding RemoveCommand}" Style="{StaticResource PlanRemove}" AutomationProperties.Name="{Binding Label, StringFormat=Remove {0} Draft screenshot}" />
+       <Button Content="Remove" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Label, StringFormat=Remove {0} Draft screenshot}" >
+       <Button.Style>
+           <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+               <Setter Property="FontSize" Value="13" />
+               <Setter Property="Padding" Value="8,4" />
+               <Setter Property="MinHeight" Value="32" />
+               <Setter Property="Margin" Value="4,2" />
+           </Style>
+       </Button.Style>
+       </Button>
       </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
      </ItemsControl>
     </StackPanel>

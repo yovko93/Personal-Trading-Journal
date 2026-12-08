@@ -4,7 +4,7 @@ using PersonalTradingJournal.Domain.Notebook;
 namespace PersonalTradingJournal.Application.Notebook;
 
 /// <summary>Existing targets only. Trades include inactive accounts/instruments; Setups include
-/// inactive definitions, explicitly labelled. Neither selection nor resolution mutates targets.</summary>
+/// all saved definitions regardless of legacy status. Neither selection nor resolution mutates targets.</summary>
 public sealed class NotebookTargetQuery
 {
     public NotebookTargetQuery(NotebookTargetKind kind, string search = "", int limit = 25, string? cursor = null)

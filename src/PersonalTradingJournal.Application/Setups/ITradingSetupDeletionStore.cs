@@ -2,7 +2,7 @@ namespace PersonalTradingJournal.Application.Setups;
 
 public interface ITradingSetupDeletionStore
 {
-    Task<bool> HasTradesAsync(
+    Task<bool> HasReferencesAsync(
         Guid setupId,
         CancellationToken cancellationToken = default);
 

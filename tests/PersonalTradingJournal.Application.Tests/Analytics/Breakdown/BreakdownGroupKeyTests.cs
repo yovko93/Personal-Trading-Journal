@@ -16,7 +16,7 @@ public sealed class BreakdownGroupKeyTests
         Assert.Equal(first.GetLabel("Same name"), second.GetLabel("Same name"));
         Assert.NotEqual(first, second);
         var values = new Dictionary<BreakdownGroupKey, string> { [first] = "first", [second] = "second" };
-        Assert.Equal("Renamed · inactive", first.GetLabel("Renamed", isActive: false));
+        Assert.Equal(dimension == BreakdownGrouping.TradingSetup ? "Renamed" : "Renamed · inactive", first.GetLabel("Renamed", isActive: false));
         Assert.StartsWith("Missing ", first.GetLabel());
         Assert.Contains(first.ReferenceId!.Value.ToString("D"), first.GetLabel());
         Assert.Equal("first", values[Reference(dimension, first.ReferenceId.Value)]);
@@ -34,7 +34,7 @@ public sealed class BreakdownGroupKeyTests
         Assert.Equal("Unclassified", unclassified.GetLabel());
         Assert.False(retained.IsUnclassified);
         Assert.Equal($"Missing Setup ({id:D})", retained.GetLabel());
-        Assert.Equal("Historical · inactive", retained.GetLabel("Historical", false));
+        Assert.Equal("Historical", retained.GetLabel("Historical", false));
         Assert.NotEqual(unclassified, retained);
         Assert.NotEqual(BreakdownGroupKey.ForAccount(id), BreakdownGroupKey.ForInstrument(id));
         Assert.NotEqual(retained, BreakdownGroupKey.ForInstrument(id));

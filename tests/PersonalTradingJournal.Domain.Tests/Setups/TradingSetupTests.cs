@@ -10,6 +10,17 @@ public sealed class TradingSetupTests
     private static readonly DateTimeOffset CreatedAtUtc =
         new(2026, 5, 15, 10, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DetailEditsPreserveLegacyFlagAndIdentityWithoutLifecycleMethods(bool legacy)
+    {
+        var setup = TradingSetup.Rehydrate(ExistingId, "Legacy", "Description", legacy, CreatedAtUtc, CreatedAtUtc);
+        Assert.True(setup.UpdateDetails("Edited", "Full text", CreatedAtUtc.AddDays(1)));
+        Assert.Equal(ExistingId, setup.Id); Assert.Equal(legacy, setup.IsActive);
+        Assert.Null(typeof(TradingSetup).GetMethod("Activate")); Assert.Null(typeof(TradingSetup).GetMethod("Deactivate"));
+    }
+
     [Fact]
     public void CreatesValidTradingSetup()
     {
@@ -115,86 +126,6 @@ public sealed class TradingSetupTests
 
         Assert.Throws<ArgumentException>(
             () => CreateSetup(createdAtUtc: nonUtcTimestamp));
-    }
-
-    [Fact]
-    public void DeactivateChangesStateAndAdvancesTimestamp()
-    {
-        TradingSetup setup = CreateSetup();
-        DateTimeOffset deactivatedAtUtc = CreatedAtUtc.AddMinutes(1);
-
-        setup.Deactivate(deactivatedAtUtc);
-
-        Assert.False(setup.IsActive);
-        Assert.Equal(deactivatedAtUtc, setup.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RepeatedDeactivateIsNoOp()
-    {
-        TradingSetup setup = CreateSetup();
-        DateTimeOffset firstUpdatedAtUtc = CreatedAtUtc.AddMinutes(1);
-        setup.Deactivate(firstUpdatedAtUtc);
-
-        setup.Deactivate(CreatedAtUtc.AddMinutes(2));
-
-        Assert.False(setup.IsActive);
-        Assert.Equal(firstUpdatedAtUtc, setup.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void ActivateRestoresStateAndAdvancesTimestamp()
-    {
-        TradingSetup setup = CreateSetup();
-        setup.Deactivate(CreatedAtUtc.AddMinutes(1));
-        DateTimeOffset activatedAtUtc = CreatedAtUtc.AddMinutes(2);
-
-        setup.Activate(activatedAtUtc);
-
-        Assert.True(setup.IsActive);
-        Assert.Equal(activatedAtUtc, setup.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RepeatedActivateIsNoOp()
-    {
-        TradingSetup setup = CreateSetup();
-
-        setup.Activate(CreatedAtUtc.AddMinutes(1));
-
-        Assert.True(setup.IsActive);
-        Assert.Equal(CreatedAtUtc, setup.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RejectsBackwardsLifecycleTimestampWithoutChangingState()
-    {
-        TradingSetup setup = CreateSetup();
-        DateTimeOffset deactivatedAtUtc = CreatedAtUtc.AddMinutes(2);
-        setup.Deactivate(deactivatedAtUtc);
-
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => setup.Activate(CreatedAtUtc.AddMinutes(1)));
-        Assert.False(setup.IsActive);
-        Assert.Equal(deactivatedAtUtc, setup.UpdatedAtUtc);
-    }
-
-    [Fact]
-    public void RejectsNonUtcLifecycleTimestampWithoutChangingState()
-    {
-        TradingSetup setup = CreateSetup();
-        var nonUtcTimestamp = new DateTimeOffset(
-            2026,
-            5,
-            15,
-            13,
-            0,
-            0,
-            TimeSpan.FromHours(2));
-
-        Assert.Throws<ArgumentException>(() => setup.Deactivate(nonUtcTimestamp));
-        Assert.True(setup.IsActive);
-        Assert.Equal(CreatedAtUtc, setup.UpdatedAtUtc);
     }
 
     [Theory]

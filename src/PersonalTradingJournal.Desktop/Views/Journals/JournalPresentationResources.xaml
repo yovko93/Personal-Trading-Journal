@@ -46,50 +46,20 @@
     <Style x:Key="JournalComboBox" TargetType="ComboBox" BasedOn="{StaticResource PtjComboBoxStyle}">
         <Setter Property="FontSize" Value="16" />
     </Style>
-    <!-- Closing a read-only view is red outlined; permanent deletion is solid danger. -->
+    <!-- Closing a read-only view is pale red; permanent deletion remains destructive. -->
     <Style x:Key="JournalCloseButton" TargetType="Button" BasedOn="{StaticResource PtjJournalCloseButtonStyle}">
         <Setter Property="FontSize" Value="16" />
     </Style>
     <Style x:Key="JournalDeleteButton" TargetType="Button" BasedOn="{StaticResource PtjDangerButtonStyle}">
         <Setter Property="FontSize" Value="16" />
     </Style>
-    <Style x:Key="JournalReviewButton" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource PtjJournalReviewBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjJournalReviewForegroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjJournalReviewForegroundBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalReviewHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalReviewPressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
+    <Style x:Key="JournalReviewButton" TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+        <Setter Property="FontSize" Value="16" />
     </Style>
-    <Style x:Key="JournalEditorButton" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource PtjJournalEditorBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjJournalEditorForegroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjJournalEditorForegroundBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalEditorHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalEditorPressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
+    <Style x:Key="JournalEditorButton" TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+        <Setter Property="FontSize" Value="16" />
     </Style>
-    <Style x:Key="JournalRevisionButton" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource PtjJournalRevisionBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjJournalRevisionForegroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjJournalRevisionForegroundBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalRevisionHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalRevisionPressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
+    <Style x:Key="JournalRevisionButton" TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+        <Setter Property="FontSize" Value="16" />
     </Style>
 </ResourceDictionary>

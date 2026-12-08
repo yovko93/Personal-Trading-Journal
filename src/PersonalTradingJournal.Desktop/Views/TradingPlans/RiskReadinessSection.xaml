@@ -80,8 +80,17 @@
                                             <TextBlock Text="{Binding Availability}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjWarningBrush}"
                                                        Visibility="{Binding HasAvailabilityWarning, Converter={StaticResource VisibleIf}}" />
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="×" Command="{Binding RemoveCommand}" Style="{StaticResource PlanRemove}" VerticalAlignment="Center"
-                                                AutomationProperties.Name="{Binding Name, StringFormat=Unlink rule: {0}}" ToolTip="Unlink from this Draft only; the catalog Rule and saved Ready snapshots are retained." />
+                                        <Button Grid.Column="1" Content="×" Command="{Binding RemoveCommand}" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Unlink rule: {0}}" ToolTip="Unlink from this Draft only; the catalog Rule and saved Ready snapshots are retained." >
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
+                                                        <Setter Property="FontSize" Value="13" />
+                                                        <Setter Property="Padding" Value="8,4" />
+                                                        <Setter Property="MinHeight" Value="32" />
+                                                        <Setter Property="Margin" Value="4,2" />
+                                                    </Style>
+                                                </Button.Style>
+                                                </Button>
                                     </Grid>
                                 </Border>
                             </DataTemplate></ItemsControl.ItemTemplate>

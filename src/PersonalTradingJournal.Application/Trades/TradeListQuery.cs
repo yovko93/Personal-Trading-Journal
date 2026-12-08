@@ -8,7 +8,10 @@ public sealed record TradeListQuery
         TradeListSortColumn sortColumn,
         TradeListSortDirection sortDirection,
         Guid? tradingAccountId = null,
-        TradeIdCohort? cohort = null)
+        TradeIdCohort? cohort = null,
+        Guid? instrumentId = null,
+        TradeClosurePeriod? closurePeriod = null,
+        TradeOutcomeFilter outcome = TradeOutcomeFilter.All)
     {
         if (pageNumber < 1)
         {
@@ -45,6 +48,13 @@ public sealed record TradeListQuery
         if (tradingAccountId == Guid.Empty)
             throw new ArgumentException("Select a valid Account ID or omit the Account filter.", nameof(tradingAccountId));
 
+        if (instrumentId == Guid.Empty)
+            throw new ArgumentException("Select a valid Instrument ID or omit the Instrument filter.", nameof(instrumentId));
+        if (!Enum.IsDefined(outcome)) throw new ArgumentOutOfRangeException(nameof(outcome));
+
+        InstrumentId = instrumentId;
+        ClosurePeriod = closurePeriod;
+        Outcome = outcome;
         TradingAccountId = tradingAccountId;
         Cohort = cohort;
         PageNumber = pageNumber;
@@ -53,6 +63,9 @@ public sealed record TradeListQuery
         SortDirection = sortDirection;
     }
 
+    public Guid? InstrumentId { get; }
+    public TradeClosurePeriod? ClosurePeriod { get; }
+    public TradeOutcomeFilter Outcome { get; }
     public int PageNumber { get; }
     public Guid? TradingAccountId { get; }
     public TradeIdCohort? Cohort { get; }

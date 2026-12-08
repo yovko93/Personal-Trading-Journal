@@ -5,17 +5,16 @@ using PersonalTradingJournal.Desktop.Dialogs;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Setups;
 
-public sealed class TradingSetupsViewModel : ObservableObject
+public sealed partial class TradingSetupsViewModel : ObservableObject
 {
     private const string NotFoundMessage =
         "The selected trading setup is no longer available. The list was refreshed.";
     private const string DeleteBlockedMessage =
-        "This setup is used by existing trades and cannot be deleted. " +
-        "Deactivate it instead to preserve historical trade classification.";
+        "This setup is referenced by existing Trades or Notebook links and cannot be deleted. " +
+        "Its links and images are preserved; you can still edit and use this setup.";
 
     private readonly ITradingSetupReader _reader;
     private readonly CreateTradingSetupUseCase _createUseCase;
-    private readonly TradingSetupLifecycleUseCase _lifecycleUseCase;
     private readonly GetTradingSetupDetailsUseCase _detailsUseCase;
     private readonly UpdateTradingSetupUseCase _updateUseCase;
     private readonly DeleteTradingSetupUseCase _deleteUseCase;
@@ -25,7 +24,6 @@ public sealed class TradingSetupsViewModel : ObservableObject
     private bool _hasLoadedSuccessfully;
     private bool _isLoading;
     private bool _isSaving;
-    private bool _isChangingStatus;
     private bool _isLoadingDetails;
     private bool _isUpdating;
     private bool _isDeleting;
@@ -48,45 +46,53 @@ public sealed class TradingSetupsViewModel : ObservableObject
     public TradingSetupsViewModel(
         ITradingSetupReader reader,
         CreateTradingSetupUseCase createUseCase,
-        TradingSetupLifecycleUseCase lifecycleUseCase,
         GetTradingSetupDetailsUseCase detailsUseCase,
         UpdateTradingSetupUseCase updateUseCase,
         DeleteTradingSetupUseCase deleteUseCase,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        ISetupExampleStore? examples = null,
+        Screenshots.IWorkspaceImageViewer? viewer = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(createUseCase);
-        ArgumentNullException.ThrowIfNull(lifecycleUseCase);
         ArgumentNullException.ThrowIfNull(detailsUseCase);
         ArgumentNullException.ThrowIfNull(updateUseCase);
         ArgumentNullException.ThrowIfNull(deleteUseCase);
         ArgumentNullException.ThrowIfNull(dialogService);
         _reader = reader;
         _createUseCase = createUseCase;
-        _lifecycleUseCase = lifecycleUseCase;
         _detailsUseCase = detailsUseCase;
         _updateUseCase = updateUseCase;
         _deleteUseCase = deleteUseCase;
         _dialogService = dialogService;
+        _examples = examples;
+        _viewer = viewer;
+        StageExamplesCommand = new AsyncRelayCommand(StageExamplesAsync, () => _viewer is not null && IsImageFormOpen && !IsBusy);
+        RemoveStagedCommand = new RelayCommand<StagedSetupExample>(
+            RemoveStaged,
+            item => item is not null && IsImageFormOpen && !IsBusy);
+        BackToCardsCommand = new RelayCommand(() => Preview = null);
+        UploadExampleCommand = new AsyncRelayCommand(UploadExampleAsync, () => CanUseImages && PendingExample is null);
+        SaveExampleCommand = new AsyncRelayCommand(SaveExampleAsync, () => CanUseImages && PendingExample is not null);
+        CancelExampleCommand = new RelayCommand(ClearPendingExample, () => !IsBusy && PendingExample is not null);
+        ViewExampleCommand = new AsyncRelayCommand<SetupExampleCard>(ViewExampleAsync, IsCurrentCard);
+        RemoveExampleCommand = new AsyncRelayCommand<SetupExampleCard>(RemoveExampleAsync, IsCurrentCard);
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
         ShowCreateCommand = new RelayCommand(
             ShowCreate,
-            () => !IsCreateFormVisible && !IsEditFormVisible && !IsBusy);
+            () => !IsCreateFormVisible && !IsEditFormVisible && !IsBusy && PendingExample is null);
         CancelCreateCommand = new RelayCommand(
             CancelCreate,
             () => IsCreateFormVisible && !IsSaving);
         CreateCommand = new AsyncRelayCommand(
             CreateAsync,
             () => IsCreateFormVisible && !IsBusy && !string.IsNullOrWhiteSpace(NameText));
-        ToggleActiveCommand = new AsyncRelayCommand<TradingSetupListItem>(
-            ToggleAsync,
-            setup => setup is not null && !IsBusy && !IsCreateFormVisible && !IsEditFormVisible);
         ViewCommand = new AsyncRelayCommand<Guid>(ViewAsync, CanUseRowAction);
         EditCommand = new AsyncRelayCommand<Guid>(EditAsync, CanUseRowAction);
         CloseDetailsCommand = new RelayCommand(
             CloseDetails,
-            () => SelectedTradingSetup is not null && !IsBusy && !IsEditFormVisible);
+            () => SelectedTradingSetup is not null && PendingExample is null && !IsBusy && !IsEditFormVisible);
         CancelEditCommand = new RelayCommand(
             CancelEdit,
             () => IsEditFormVisible && !IsUpdating);
@@ -104,8 +110,6 @@ public sealed class TradingSetupsViewModel : ObservableObject
             if (SetProperty(ref _tradingSetups, value))
             {
                 OnPropertyChanged(nameof(HasTradingSetups));
-                OnPropertyChanged(nameof(SelectedTradingSetupListItem));
-                ToggleActiveCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -113,7 +117,6 @@ public sealed class TradingSetupsViewModel : ObservableObject
     public bool HasTradingSetups => TradingSetups.Count > 0;
     public bool IsLoading { get => _isLoading; private set { if (SetProperty(ref _isLoading, value)) NotifyCommands(); } }
     public bool IsSaving { get => _isSaving; private set { if (SetProperty(ref _isSaving, value)) NotifyCommands(); } }
-    public bool IsChangingStatus { get => _isChangingStatus; private set { if (SetProperty(ref _isChangingStatus, value)) NotifyCommands(); } }
     public bool IsLoadingDetails { get => _isLoadingDetails; private set { if (SetProperty(ref _isLoadingDetails, value)) NotifyCommands(); } }
     public bool IsUpdating { get => _isUpdating; private set { if (SetProperty(ref _isUpdating, value)) NotifyCommands(); } }
     public bool IsDeleting { get => _isDeleting; private set { if (SetProperty(ref _isDeleting, value)) NotifyCommands(); } }
@@ -161,19 +164,21 @@ public sealed class TradingSetupsViewModel : ObservableObject
         get => _selectedTradingSetup;
         private set
         {
+            if (_selectedTradingSetup?.Id != value?.Id)
+            {
+                Preview = null;
+                ExampleCards = [];
+                ClearPendingExample();
+            }
             if (SetProperty(ref _selectedTradingSetup, value))
             {
                 OnPropertyChanged(nameof(HasSelectedTradingSetup));
-                OnPropertyChanged(nameof(SelectedTradingSetupListItem));
                 NotifyCommands();
             }
         }
     }
 
     public bool HasSelectedTradingSetup => SelectedTradingSetup is not null;
-    public TradingSetupListItem? SelectedTradingSetupListItem => SelectedTradingSetup is null
-        ? null
-        : TradingSetups.FirstOrDefault(item => item.Id == SelectedTradingSetup.Id);
 
     public string? ValidationErrorMessage { get => _validationErrorMessage; private set => SetMessage(ref _validationErrorMessage, value, nameof(HasValidationError)); }
     public bool HasValidationError => ValidationErrorMessage is not null;
@@ -192,7 +197,6 @@ public sealed class TradingSetupsViewModel : ObservableObject
     public IRelayCommand ShowCreateCommand { get; }
     public IRelayCommand CancelCreateCommand { get; }
     public IAsyncRelayCommand CreateCommand { get; }
-    public IAsyncRelayCommand<TradingSetupListItem> ToggleActiveCommand { get; }
     public IAsyncRelayCommand<Guid> ViewCommand { get; }
     public IAsyncRelayCommand<Guid> EditCommand { get; }
     public IRelayCommand CloseDetailsCommand { get; }
@@ -204,6 +208,10 @@ public sealed class TradingSetupsViewModel : ObservableObject
 
     public void ResetTransientState()
     {
+        CreateCommand.Cancel();
+        ViewExampleCommand.Cancel();
+        UploadExampleCommand.Cancel();
+        SaveExampleCommand.Cancel();
         ViewCommand.Cancel();
         EditCommand.Cancel();
 
@@ -253,7 +261,8 @@ public sealed class TradingSetupsViewModel : ObservableObject
         IsSaving = true;
         try
         {
-            await _createUseCase.ExecuteAsync(new CreateTradingSetupCommand(NameText, DescriptionText), token);
+            var images = NewUploads();
+            await _createUseCase.ExecuteAsync(new CreateTradingSetupCommand(NameText, DescriptionText, images), token);
             SuccessMessage = "Trading setup created.";
             ResetDraft();
             IsCreateFormVisible = false;
@@ -271,15 +280,20 @@ public sealed class TradingSetupsViewModel : ObservableObject
     }
 
     private bool CanUseRowAction(Guid setupId) =>
-        setupId != Guid.Empty && !IsBusy && !IsCreateFormVisible && !IsEditFormVisible;
+        setupId != Guid.Empty && PendingExample is null && !IsBusy && !IsCreateFormVisible && !IsEditFormVisible;
 
-    private async Task ViewAsync(Guid setupId, CancellationToken token) =>
-        _ = await LoadDetailsAsync(setupId, token);
+    public event EventHandler<EventArgs>? DetailsOpened;
+
+    private async Task ViewAsync(Guid setupId, CancellationToken token)
+    {
+        if (await LoadDetailsAsync(setupId, token) is not null)
+            DetailsOpened?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Read-only identity navigation; independent of list membership/activation.</summary>
     public async Task<bool> OpenDetailsByIdAsync(Guid setupId, CancellationToken token = default)
     {
-        if (setupId == Guid.Empty || IsCreateFormVisible || IsEditFormVisible) return false;
+        if (setupId == Guid.Empty || PendingExample is not null || IsCreateFormVisible || IsEditFormVisible) return false;
         // Drain the destination's existing list loader before invoking its normal details use case.
         await _loadGate.WaitAsync(token); _loadGate.Release();
         if (IsBusy) return false;
@@ -290,6 +304,8 @@ public sealed class TradingSetupsViewModel : ObservableObject
     {
         TradingSetupDetails? setup = await LoadDetailsAsync(setupId, token);
         if (setup is null) return;
+        Preview = null;
+        StagedExamples = ExampleCards.Select(card => new StagedSetupExample(card)).ToArray();
         EditNameText = setup.Name;
         EditDescriptionText = setup.Description ?? string.Empty;
         IsEditNameInvalid = false;
@@ -312,7 +328,9 @@ public sealed class TradingSetupsViewModel : ObservableObject
                 return null;
             }
 
+            token.ThrowIfCancellationRequested();
             SelectedTradingSetup = setup;
+            await LoadExamplesAsync(setup.Id, token);
             return setup;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -333,6 +351,10 @@ public sealed class TradingSetupsViewModel : ObservableObject
 
     private void CancelEdit()
     {
+        StageExamplesCommand.Cancel();
+        StagedExamples = [];
+        EditNameText = EditDescriptionText = string.Empty;
+        SelectedTradingSetup = null;
         IsEditNameInvalid = false;
         EditErrorMessage = null;
         IsEditFormVisible = false;
@@ -352,13 +374,26 @@ public sealed class TradingSetupsViewModel : ObservableObject
         IsUpdating = true;
         try
         {
+            var imageEdits = GetImageEdits();
             UpdateTradingSetupResult result = await _updateUseCase.ExecuteAsync(
-                new UpdateTradingSetupCommand(SelectedTradingSetup.Id, EditNameText, EditDescriptionText), token);
+                new UpdateTradingSetupCommand(SelectedTradingSetup.Id, EditNameText, EditDescriptionText, imageEdits), token);
             SelectedTradingSetup = result.TradingSetup;
+            StagedExamples = [];
             ReplaceListItem(result.TradingSetup);
             IsEditNameInvalid = false;
             IsEditFormVisible = false;
             SuccessMessage = result.WasChanged ? "Trading setup updated." : null;
+            if (imageEdits is not null)
+            {
+                try { await LoadExamplesAsync(result.TradingSetup.Id, token); }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    ExampleCards = [];
+                    ActionErrorMessage = "Changes saved. Reopen the Setup to reload its images.";
+                }
+            }
+            if (!result.CleanupComplete)
+                ActionErrorMessage = "Changes saved. Some unused image files could not be removed.";
             if (result.WasChanged) _ = await LoadAsync(true, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -429,30 +464,6 @@ public sealed class TradingSetupsViewModel : ObservableObject
         finally { IsDeleting = false; }
     }
 
-    private async Task ToggleAsync(TradingSetupListItem? setup, CancellationToken token)
-    {
-        if (setup is null) return;
-        ValidationErrorMessage = SaveErrorMessage = SuccessMessage = null;
-        IsChangingStatus = true;
-        try
-        {
-            await _lifecycleUseCase.ExecuteAsync(
-                new SetTradingSetupActiveStateCommand(setup.Id, !setup.IsActive), token);
-            SuccessMessage = setup.IsActive ? "Trading setup deactivated." : "Trading setup activated.";
-            _ = await LoadAsync(true, token);
-            if (SelectedTradingSetup?.Id == setup.Id) _ = await LoadDetailsAsync(setup.Id, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (KeyNotFoundException)
-        {
-            SaveErrorMessage = "The selected trading setup is no longer available.";
-            if (SelectedTradingSetup?.Id == setup.Id) SelectedTradingSetup = null;
-            _ = await LoadAsync(true, token);
-        }
-        catch (Exception) { SaveErrorMessage = "Trading setup status could not be changed."; }
-        finally { IsChangingStatus = false; }
-    }
-
     private void ReplaceListItem(TradingSetupDetails setup)
     {
         var replacement = new TradingSetupListItem(
@@ -461,10 +472,12 @@ public sealed class TradingSetupsViewModel : ObservableObject
         TradingSetups = TradingSetups.Select(item => item.Id == setup.Id ? replacement : item).ToArray();
     }
 
-    private bool IsBusy => IsLoading || IsSaving || IsChangingStatus || IsLoadingDetails || IsUpdating || IsDeleting;
+    private bool IsBusy => IsImageBusy || IsLoading || IsSaving || IsLoadingDetails || IsUpdating || IsDeleting;
 
     private void ResetDraft()
     {
+        StageExamplesCommand.Cancel();
+        StagedExamples = [];
         NameText = string.Empty;
         DescriptionText = string.Empty;
         IsNameInvalid = false;
@@ -479,10 +492,17 @@ public sealed class TradingSetupsViewModel : ObservableObject
     {
         RefreshCommand.NotifyCanExecuteChanged(); ShowCreateCommand.NotifyCanExecuteChanged();
         CancelCreateCommand.NotifyCanExecuteChanged(); CreateCommand.NotifyCanExecuteChanged();
-        ToggleActiveCommand.NotifyCanExecuteChanged(); ViewCommand.NotifyCanExecuteChanged();
+        ViewCommand.NotifyCanExecuteChanged();
         EditCommand.NotifyCanExecuteChanged(); CloseDetailsCommand.NotifyCanExecuteChanged();
         CancelEditCommand.NotifyCanExecuteChanged(); SaveChangesCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        StageExamplesCommand.NotifyCanExecuteChanged();
+        RemoveStagedCommand.NotifyCanExecuteChanged();
+        UploadExampleCommand.NotifyCanExecuteChanged();
+        SaveExampleCommand.NotifyCanExecuteChanged();
+        CancelExampleCommand.NotifyCanExecuteChanged();
+        ViewExampleCommand.NotifyCanExecuteChanged();
+        RemoveExampleCommand.NotifyCanExecuteChanged();
     }
 
     private async Task<bool> LoadAsync(bool force, CancellationToken token)

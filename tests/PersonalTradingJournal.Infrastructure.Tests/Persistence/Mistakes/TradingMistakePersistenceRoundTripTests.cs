@@ -20,7 +20,7 @@ public sealed class TradingMistakePersistenceRoundTripTests
             "FOMO",
             "Entered because price was moving away before planned confirmation.",
             createdAtUtc);
-        original.Deactivate(updatedAtUtc);
+        original = TradingMistake.Rehydrate(original.Id, original.Name, original.Description, false, createdAtUtc, updatedAtUtc);
 
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();

@@ -115,7 +115,7 @@ public sealed class JournalViewTests
         if (!completed)
         {
             JournalButtonAssertions.States(save, "Save");
-            JournalButtonAssertions.States(cancel, "Draft");
+            JournalButtonAssertions.SemanticStates(cancel, "Cancel");
             JournalButtonAssertions.CallToAction((Button)view.FindName("AddJournal"));
             JournalButtonAssertions.CallToAction((Button)view.FindName("ContinueJournal"));
         }

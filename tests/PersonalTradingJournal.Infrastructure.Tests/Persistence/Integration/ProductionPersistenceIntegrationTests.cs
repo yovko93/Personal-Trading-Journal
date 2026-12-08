@@ -98,7 +98,7 @@ public sealed class ProductionPersistenceIntegrationTests
                     "20261019100107_DirectPlaybookDefinitions",
                     "20261019160256_TombstoneTradingPlans",
                     "20261019171746_AddDailyTradingPrinciples",
-                    "20261020085611_AddNotebook", "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace",
+                    "20261020085611_AddNotebook", "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace", "20261122212516_RetirePlaybook", "20261123085402_AddSetupExamples", "20261204134350_AddRuleTitles",
                 ],
                 await readContext.Database.GetAppliedMigrationsAsync());
 
@@ -206,14 +206,14 @@ public sealed class ProductionPersistenceIntegrationTests
                 TradingSetupRecord setupRecord = await updateContext.TradingSetups
                     .SingleAsync(record => record.Id == TradingSetupId);
                 TradingSetup setup = TradingSetupPersistenceMapper.ToDomain(setupRecord);
-                setup.Deactivate(DeactivatedAtUtc.AddTicks(1));
+                setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, false, setup.CreatedAtUtc, DeactivatedAtUtc.AddTicks(1));
                 updateContext.Entry(setupRecord).CurrentValues.SetValues(
                     TradingSetupPersistenceMapper.ToRecord(setup));
 
                 TradingMistakeRecord mistakeRecord = await updateContext.TradingMistakes
                     .SingleAsync(record => record.Id == TradingMistakeId);
                 TradingMistake mistake = TradingMistakePersistenceMapper.ToDomain(mistakeRecord);
-                mistake.Deactivate(DeactivatedAtUtc.AddTicks(2));
+                mistake = TradingMistake.Rehydrate(mistake.Id, mistake.Name, mistake.Description, false, mistake.CreatedAtUtc, DeactivatedAtUtc.AddTicks(2));
                 updateContext.Entry(mistakeRecord).CurrentValues.SetValues(
                     TradingMistakePersistenceMapper.ToRecord(mistake));
 

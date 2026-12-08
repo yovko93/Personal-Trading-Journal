@@ -17,7 +17,6 @@ public sealed partial class NotebookService
         public string Label { get; init; } = "";
         public string Account { get; init; } = "";
         public DateTimeOffset? Opened { get; init; }
-        public bool IsActive { get; init; }
     }
     private static IQueryable<LinkTargetRow> TradeTargets(JournalDbContext db, IQueryable<TradeRecord>? trades = null) =>
         from t in (trades ?? db.Trades).AsNoTracking()
@@ -26,7 +25,7 @@ public sealed partial class NotebookService
         join b in db.TradeBrowse.AsNoTracking() on t.Id equals b.TradeId into browse
         from b in browse.DefaultIfEmpty()
         select new LinkTargetRow { Id = t.Id, Label = i.Symbol, Account = a.Name,
-            Opened = b == null ? null : b.OpenedAtUtc, IsActive = true };
+            Opened = b == null ? null : b.OpenedAtUtc };
 
     private static string TradeLabel(LinkTargetRow row) => $"{row.Label} · {row.Account} · " +
         (row.Opened is { } time ? $"{TradingTimePolicy.ConvertUtcToTradingTime(time):g} NY" : "Time unavailable") + $" · {row.Id}";
@@ -56,14 +55,14 @@ public sealed partial class NotebookService
             setups = db.TradingSetups.FromSqlInterpolated($"SELECT * FROM TradingSetups WHERE ptj_notebook_contains(Name, {search}) OR ptj_notebook_contains(Id, {search})");
         }
         IQueryable<LinkTargetRow> rows = query.Kind == NotebookTargetKind.Trade ? TradeTargets(db, trades) :
-            setups.AsNoTracking().Select(x => new LinkTargetRow { Id = x.Id, Label = x.Name, Account = "", Opened = null, IsActive = x.IsActive });
+            setups.AsNoTracking().Select(x => new LinkTargetRow { Id = x.Id, Label = x.Name, Account = "", Opened = null });
         long total = await rows.LongCountAsync(ct);
         if (cursor is not null) rows = rows.Where(x => string.Compare(x.Id.ToString(), cursor.Id) > 0);
         var page = await rows.OrderBy(x => x.Id).Take(query.Limit + 1).ToArrayAsync(ct);
         var shown = page.Take(query.Limit).ToArray();
         return new([.. shown.Select(x => new NotebookLinkTarget(query.Kind, x.Id,
             query.Kind == NotebookTargetKind.Trade ? TradeLabel(x) : x.Label,
-            query.Kind == NotebookTargetKind.Trade ? "Trade" : $"Trading Setup · {(x.IsActive ? "Active" : "Inactive")} · {x.Id}"))], total,
+            query.Kind == NotebookTargetKind.Trade ? "Trade" : $"Trading Setup · {x.Id}"))], total,
             page.Length > query.Limit ? EncodeCursor(scope, "", shown[^1].Id, DateTimeOffset.MinValue) : null);
     }
 }

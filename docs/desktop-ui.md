@@ -1,10 +1,101 @@
 # Desktop UI Architecture
 
+## Setup lifecycle retirement and Mistakes column position — 5 December 2026
+
+Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+Setups now has Name, Description and Actions, with no current Status or lifecycle actions. Legacy inactive Setups remain selectable in Trades and Notebook; their IDs, images and historical references persist. Referenced deletion checks both Trades and typed Notebook links, with a transactional recheck before image cleanup. Mistakes now uses shared 168-DIP Name columns so Description begins at about 201 DIP in header and rows, retaining three-line ellipsis and full tooltip/accessibility text. [Current results, compatibility and complete changed-file inventory](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+## Rules, Instruments and Mistakes refinement — 5 December 2026
+
+Started on clean `develop`, HEAD `9791fbc14af798cec4d82bda2e8c18c8f2608fd2`. All journals and files used for verification are synthetic. No production data, commits, pushes or merges are involved.
+
+Rules titles retain their centered 24-DIP heading style and wrap naturally. Only later title containers receive an eight-DIP top margin; the first has zero margin, and the final title has no bottom margin before Create rule / Modify title. The compiled check measures all three boundaries rather than relying on XAML alone. See [Rules guide](trading-rules.md#compact-saved-titles--5-december-2026).
+
+The Instruments baseline **already matched** the actual row Actions column midpoint in Light/Dark at 2000/96, 1280/96 and 480/240 DIP/DPI: respectively about 1911, 1191 and 391 DIP after scrolling to the right. No offset defect was reproduced. The heading now stretches across the same 144-DIP cell with centered text, making the column contract explicit without an arbitrary offset. View and overflow remain at the row column's right edge with their existing dimensions and padding. Before/after geometry JSON and compiled renders are retained under `TestResults/RulesInstrumentsMistakes/`.
+
+Mistakes now has only **Name, Description and Actions**. The Status column/badge, row/detail Activate/Deactivate entries, ToggleActive command and busy state, lifecycle use case/command/DI registration, and Domain activation methods are removed. Catalog ordering is case-insensitive Name then ID, independent of the legacy flag. All saved Mistakes, including formerly inactive records, can be viewed, edited and selected for new Trade assignments. Existing duplicate checks, exact Trade targeting, guarded deletion of unused records and protection of referenced records remain. Blocked deletion explains historical-link protection instead of suggesting a removed action. Live Trade and Calendar/Journal classification displays no longer label Mistakes inactive; Setup/Account/Instrument status and immutable saved reviews are unchanged.
+
+**Compatibility decision:** retain `TradingMistakes.IsActive` and its read-only Domain/projection equivalents only as legacy storage/export/review data. Detail edits preserve its original bit along with identity and creation time. No current eligibility, sorting, command or status display depends on it. There is no schema/format rewrite or normalization of user records, so current databases and supported older complete backups keep their Mistakes and historical links. Logical export retains the compatibility field. Existing saved review snapshots/citations remain readable and are not rewritten. Tests cover legacy false values through current backup/restore and export, both supported older backup schemas, preserved Trade association IDs/notes, editing and subsequent assignment. See [backup compatibility](backup-restore.md#retired-mistake-status-compatibility--5-december-2026).
+
+Each list description has three 20-DIP lines, wraps, and uses an actual rendered ellipsis when longer. The full value remains in View, tooltip and automation name. The shared table binds its width to the horizontal viewport with a 590-DIP minimum: this is necessary because unbounded horizontal measurement otherwise lets a long description expand star columns to its full text width. An initial focused check reproduced that normal-width overflow, and the viewport constraint corrects it while preserving usable narrow horizontal scrolling. Header/row widths, origins and Actions midpoints are measured in the compiled test; it also checks exactly three rendered text baselines and an ellipsis glyph, not merely a clipping rectangle.
+
+Final Release build passed with **zero warnings/errors in 8.18 seconds** (`build-acceptance.log`). Final focused Desktop checks passed **362 cases, zero failed, with the original single Rules quarantine skip** in 59 seconds (`focused-acceptance/`). Core checks passed **58 Domain, 33 Application and 62 Infrastructure cases**, zero failed/skipped (`focused-core/`; its overlapping Desktop selection is superseded by final Desktop results). This is **515 distinct passing focused cases plus one existing skip**, without adding child counts. The earlier focused width assertion failed in both overlapping selections and is retained as evidence of the unconstrained-description overflow corrected above; no assertion or deadline was weakened. Before/after Instruments geometry, Rules title renders, and Mistakes left/right-scrolled list/detail renders were inspected in both themes and size classes. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks passed and **passed: 5,570 passed, 0 failed, 1 skipped; exit 0; 14m 09.53s**. Run: `release-20261204-223343-deb4f21cede34dbaac3ccdc86f22543b`. Top-level passes: 153 exclusive WPF, 585 Domain, 1,027 Application, 1,659 Infrastructure and 2,146 parallel Desktop. The 5,571 top-level identities are unique across the complementary partitions; child results are evidence, not extra totals. The sole skip remains exactly `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`, the previously authorized CLR-crash quarantine; its cause is not claimed fixed and its declaration/policy are unchanged. No new skip, retry, deadline or concurrency change was introduced. The local gate finished within 20 minutes; hosted timing for this resulting tree is unverified. Compared with the preceding 5,582-case gate, the inventory has 11 fewer cases: Domain −4, Application −7, combined Desktop −1 and Infrastructure +1, reflecting removal of obsolete lifecycle coverage plus replacement/legacy regressions. Renamed/parameterized identities are recorded separately in `inventory-comparison.json`; the lower total is not an omitted partition. Exact evidence: `release.log`, `release-timing.json`, `tested-source.json`, `inventory-comparison.json`, and the run's `summary.json`/parent and child TRX files. Evidence is under `TestResults/RulesInstrumentsMistakes/`. The exact original Rules quarantine is unchanged. Physical mouse/touchpad inspection, native high-DPI appearance and screen-reader speech remain pending; compiled renders, automation names and logical focus are automated evidence. Matching hosted CI is not verified.
+
 ## Purpose
 
 `PersonalTradingJournal.Desktop` contains the Windows WPF presentation layer and the application's composition root. M4 established the shell, M5 added Accounts and Instruments, M6–M8 completed manual Trade capture, browsing, closure, and screenshots, M9 added Trading Setup and Trading Mistake classification, and the Desktop Theme System added persisted System/Dark/Light appearance. Later milestones added CSV import, Dashboard analytics, Calendar review and the M14.2 daily Journal editor. Remaining placeholder destinations are intentionally unimplemented.
 
 This document explains how to extend the Desktop layer without moving trading logic or persistence access into the UI.
+
+## Semantic action styling
+
+Close, View, Edit, Remove and Cancel use shared role styles and Light/Dark resources throughout the application, including compact row-menu Edit entries and image/dialog actions. Close is pale red and remains distinct from destructive Remove. Existing commands, geometry and confirmation behavior are preserved. See [the semantic action guide](semantic-actions.md) for the inventory, state/contrast checks, exact changed files and verification limits.
+
+## Overflow menu triggers
+
+All three-dot triggers use `PtjOverflowButtonStyle`. Light uses a soft gray-green fill and Dark uses a muted deep teal. Both use the theme accent for the dots, a subtle border, stronger hover and pressed fills, a keyboard focus ring, and a neutral disabled palette. An open menu uses the pressed treatment. The shared style uses the existing 36-DIP icon-button height. Trading Setups and Mistakes keep their 78-DIP row buttons.
+
+| Workspace | Three-dot triggers |
+| --- | --- |
+| Accounts | List row and details |
+| Instruments | List row and details |
+| Trades | List row and details |
+| Trading Setups | List row and details |
+| Mistakes | List row and details |
+| Notebook | Global tag and note actions |
+
+The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. Notebook Refresh and the New note templates chevron retain their own styles.
+
+### Overflow verification
+
+The Release build completed with zero warnings and errors in 1m 02.40s. The focused run returned **59 passed, 10 failed, 0 skipped**, exit 1. The source inventory, shared compiled states, and bound layout checks passed. The failures were three Instruments mouse-ownership checks, four Notebook note menu readiness checks, two Notebook tag menu ownership checks, and one Notebook native Trash case. The Instruments and note menu snapshots record HWND `0x304D6` (window class `Campaign Manager`, process `RUXIMIH`) at the intended coordinates and in the foreground. The fixture windows did not own those native input targets.
+
+Compiled renders of the shared states and representative Instruments, Trades, Trading Setups and Mistakes layouts were inspected in Light and Dark at normal widths and at 360–480 DIP/240 DPI. The three dots and keyboard focus ring are visible, and the bound row actions fit their columns. Evidence is under `TestResults/OverflowButtons/focused/`.
+
+After the desktop was cleared, the same focused selection passed **69 tests, 0 failed, 0 skipped**, exit 0. The native Instruments and Notebook checks passed, including repeated clicks, keyboard operation and the expected menu commands. The Notebook captures show the three dots in focus, open, hover and disabled states in both themes at 1280 DIP/96 DPI and 480 DIP/240 DPI. The Dark narrow Instruments popup retained its lavender Edit and destructive Delete colors. Results and images are under `TestResults/OverflowButtons/focused-clear-desktop/`.
+
+The first complete-gate attempt was stopped during the exclusive WPF partition at 5m 35.80s after the user cleared the desktop. It returned exit 1 and has no complete totals. Its evidence is under `TestResults/OverflowButtons/gate/release-20261206-164929-c1ff2d0201b3425e9c3a9c82f7b7f5ad/`.
+
+The complete gate on the clear desktop finished in **13m 56.95s** with **5,564 passed, 0 failed and 1 skipped**, exit 0. Top-level results were 153 exclusive WPF passes, 581 Domain passes, 1,021 Application passes, 1,665 Infrastructure passes and 2,144 parallel Desktop passes. The sole skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The summary and TRX evidence are under `TestResults/OverflowButtons/gate-clear-desktop/release-20261206-165931-f7ff98c6188c4a8dadb0dd9e3d9c1e89/`. Manual interaction, screen-reader speech and hosted CI were outside this local verification.
+
+### Changed files
+
+- `README.md`
+- `docs/desktop-ui.md`
+- `src/PersonalTradingJournal.Desktop/Resources/Controls.xaml`
+- `src/PersonalTradingJournal.Desktop/Resources/Themes/LightTheme.xaml`
+- `src/PersonalTradingJournal.Desktop/Resources/Themes/DarkTheme.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Accounts/AccountsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Instruments/InstrumentsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Notebook/NotebookWorkspaceView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Setups/TradingSetupsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Trades/TradesView.xaml`
+- `tests/PersonalTradingJournal.Desktop.Tests/Notebook/NotebookHeaderViewTests.Menus.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/EntityActionResourceTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/SemanticActionStyleTests.cs`
+
+## Mistakes workspace
+
+Historical workspace implementation and verification follow. The Status column/lifecycle described here is superseded by [the 5 December refinement](#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+The Mistakes list shows Name, Description, Status and Actions with matching header and row columns. The table shares horizontal scrolling at narrow widths and uses the Setups row action geometry. View opens the selected Mistake. The row overflow menu contains Edit, the applicable Activate/Deactivate action and Delete.
+
+Edit loads the exact row ID. Cancel clears the draft and selected detail, returning directly to the list whether editing began from a row or from View. The existing Save workflow handles persisted changes. The View layout uses themed separators around Description and a wrapping Created/Updated group, matching Trading Setups.
+
+### Verification on 26 November 2026
+
+Based on develop `89e6888c1c300b33f32399ae6125441acbe5251c` plus this workspace change. Release built with zero warnings and errors in 47.63s. The focused Desktop run passed 22 cases. ViewModel regressions cover both Edit entry paths, discarded text and unchanged stored values with zero update calls. The isolated compiled WPF regression checks two distinct row targets, menu commands and focusability, column offsets, horizontal reachability, detail dividers and collapsed detail/editor visibility after Cancel.
+
+Eight compiled renders were inspected in Light and Dark at 1000 DIP/96 DPI and 460 DIP/240 DPI. At narrow widths the shared scrollbar exposes the Actions column and preserves alignment. Artifacts are under `TestResults/mistakes-workspace/focused/mistakes-layout-20261126-161454-8e193502dbe649ec9a51ce99f14a4faf/renders/`.
+
+The complete Release gate passed with **5,512 passed, 0 failed and 1 existing Rules quarantine skip**, exit 0, in **14m 02.26s**. Exclusive WPF passed 152, Domain 589, Application 1,034, Infrastructure 1,630 and parallel Desktop 2,107. The single skip is the documented Rules view quarantine. The two additional top-level cases cover the second Cancel entry path and the compiled Mistakes workspace. Results are retained in `TestResults/mistakes-workspace/gate/release-20261126-161514-00892655a6c841f7a4d1cb6b7ea64b4c/`, with `gate-time.json` in the workspace results directory. Hosted verification remains pending.
+
+Changed files are `README.md`, `docs/desktop-ui.md`, `src/PersonalTradingJournal.Desktop/ViewModels/Mistakes/TradingMistakesViewModel.cs`, `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`, `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/TradingMistakesViewModelTests.cs` and `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/MistakesWorkspaceViewTests.cs`.
+
+Native mouse/keyboard menu activation, physical horizontal scrolling and screen-reader announcements remain pending. The compiled checks verify bindings, focusable controls and layout.
+
 
 ## Shell Structure
 
@@ -46,15 +137,15 @@ The current navigation order is:
 - Notebook
 - **Trading:** Trades, Journal, Calendar, Import
 - **Analysis:** Performance, Setups, Mistakes, Breakdown
-- **Planning:** Playbook, Trading Plan, Rules
+- **Planning:** Trading Plan, Rules
 - **Review:** Daily Review, Weekly Review, Monthly Review
 - Accounts
 - Instruments
 - Settings
 
-There are 19 destinations in total.
+There are 18 destinations in total.
 
-`MainWindowViewModel` builds one deterministic navigation catalog for the 19 destinations. `TopNavigationItems` contains Dashboard and Notebook; `NavigationSections` contains the collapsible Trading, Analysis, Planning, and Review groups; and `BottomNavigationItems` contains Accounts, Instruments, and Settings below a semantic divider. `MainWindow.xaml` renders these collections through shared item and section templates instead of repeating one Button block per route.
+`MainWindowViewModel` builds one deterministic navigation catalog for the 18 destinations. `TopNavigationItems` contains Dashboard and Notebook; `NavigationSections` contains the collapsible Trading, Analysis, Planning, and Review groups; and `BottomNavigationItems` contains Accounts, Instruments, and Settings below a semantic divider. `MainWindow.xaml` renders these collections through shared item and section templates instead of repeating one Button block per route.
 
 `CurrentDestination` remains authoritative routing state. The catalog's item-level `IsSelected` values are synchronized from it so exactly one destination receives selected styling. Every item passes its typed destination through `CommandParameter` to the existing centralized `NavigateCommand`; section headers only toggle their own `IsExpanded` state and never navigate. Groups start expanded, retain their state for the main-window session, and automatically expand if navigation targets one of their children.
 
@@ -234,7 +325,7 @@ View loads the selected Trade through `ITradeDetailReader` and opens the authori
 
 The detail presents current Account and Instrument identity labels; direction and status; current optional Trading Setup; opened and optional closed timestamps in New York; open quantity; total costs; average entry and optional average exit prices; gross and net P&L; and the historical pricing point value and currency. Gross and Net P&L use the same positive/negative/zero/null semantic foreground rules, with Net P&L given slightly stronger typographic emphasis. An open partially exited Trade may have a non-null average exit price while gross and net P&L remain null under Domain semantics.
 
-The Setup section displays `—` when unclassified, marks an inactive historical Setup neutrally, lists active replacement options, and supports assign/change/clear through the Application use case. Successful mutations reload authoritative detail; safe section-local feedback distinguishes validation, persistence, and reload outcomes.
+The Setup section displays `—` when unclassified, lists every saved Setup regardless of its legacy activity bit, and supports assign/change/clear through the Application use case. Successful mutations reload authoritative detail; safe section-local feedback distinguishes validation, persistence, and reload outcomes.
 
 Trading Mistakes are displayed as separate assigned observations with optional Notes. The picker excludes already assigned items and permits only active catalog definitions; inactive historical assignments remain visible and removable. Add and Remove use independent Application workflows, reload authoritative assignments and options, and never infer mistake severity or trade quality from P&L.
 
@@ -244,7 +335,7 @@ Executions are shown individually in ascending sequence order as the complete li
 
 ### Trade Edit and Delete
 
-Edit reuses the Manual Trade form language and prepopulates authoritative Account, Instrument, Direction, optional Setup, quantity, timestamps, prices, commission, and fees from `TradeDetail`, including execution identities rather than formatted display strings. Persisted UTC execution instants are formatted as New York input and convert back to the same UTC instants when unchanged; imported Sofia source timestamps are not shown in the manual edit fields. A Trade containing any unknown execution commission or fee is refused rather than converting that unknown value to zero. The selector lists expose active alternatives plus an inactive Account, Instrument, or Setup already assigned to the Trade; other inactive records cannot be newly selected. Switching Long/Short is translated into corrected opening/closing execution sides. The current UI deliberately edits the one-entry/optional-full-exit manual shape and refuses to flatten a richer multi-execution lifecycle into that form.
+Edit reuses the Manual Trade form language and prepopulates authoritative Account, Instrument, Direction, optional Setup, quantity, timestamps, prices, commission, and fees from `TradeDetail`, including execution identities rather than formatted display strings. Persisted UTC execution instants are formatted as New York input and convert back to the same UTC instants when unchanged; imported Sofia source timestamps are not shown in the manual edit fields. A Trade containing any unknown execution commission or fee is refused rather than converting that unknown value to zero. Account/Instrument selectors retain their existing active-alternative/historical-reference rules. Every saved Setup is selectable, including legacy inactive definitions. Switching Long/Short is translated into corrected opening/closing execution sides. The current UI deliberately edits the one-entry/optional-full-exit manual shape and refuses to flatten a richer multi-execution lifecycle into that form.
 
 Saving calls `UpdateTradeUseCase`, which corrects immutable executions and lets the Domain recalculate status, exposure, averages, costs, and P&L. The same Instrument retains its historical pricing snapshot, while an Instrument change rebuilds it and revalidates quantity semantics. Existing execution IDs and hidden broker/import provenance are preserved when their logical execution remains. Setup may be kept, changed to an active Setup, or cleared. Trade Mistake assignments and screenshot metadata/files remain unchanged. Cancel performs no write and returns to the existing detail; success reloads authoritative detail and the current Trade page without clearing screenshot or mistake state.
 
@@ -252,9 +343,9 @@ Delete uses the shared Danger confirmation and identifies the Trade by Instrumen
 
 ## Trading Setup and Trading Mistake Catalogs
 
-Analysis → Setups opens the Trading Setups catalog, and Analysis → Mistakes opens the Trading Mistakes catalog. Both pages retain lazy list loading, explicit Refresh, inline Name/optional Description creation, active/inactive status, and reversible Activate/Deactivate actions. Inactive records remain visible for historical context.
+Analysis → Setups opens the Trading Setups catalog, and Analysis → Mistakes opens the Trading Mistakes catalog. Both pages retain lazy list loading, explicit Refresh and inline Name/optional Description creation. Neither catalog has a current activity lifecycle; all legacy records remain available.
 
-Trading Setup and Trading Mistake rows additionally provide View, Edit, and an overflow menu with the one applicable lifecycle action plus Delete. Their compact details show description, status, and audit timestamps. Edit allows normalized Name/Description changes even when referenced because historical records retain stable catalog Ids. Unused catalog entries may be hard deleted after safe-default destructive confirmation; referenced deletion is blocked with guidance to Deactivate instead. A Mistake reference is determined through the separate `TradeMistake` association, which is never removed or rewritten by catalog edits. Deactivation preserves historical review data, while only active Setups and Mistakes remain eligible for new assignment.
+Setup and Mistake rows provide View and a menu with Edit and Delete. Neither menu has a lifecycle action. Both detail pages show description and audit timestamps; neither detail page shows status. Edit allows normalized Name/Description changes even when referenced because historical records retain stable catalog Ids. Unused catalog entries may be hard deleted after safe-default destructive confirmation; referenced deletion is blocked; the information explains protection of historical links. A Mistake reference is determined through the separate `TradeMistake` association, which is never removed or rewritten by catalog edits. Historical review data is preserved, and all saved Setups remain eligible for new assignment. Every Mistake remains eligible regardless of its legacy status bit.
 
 Create actions require a non-blank Name and are blocked while saving. Opening and cancelling a form reset its draft according to the established catalog behavior. Duplicate names and other validation failures remain near the form; successful writes close/reset the form and trigger a best-effort authoritative list reload without reclassifying a completed write as failure.
 
@@ -267,7 +358,7 @@ Accounts, Instruments, Trading Setups, and Trading Mistakes keep separate feedba
 - list/read errors;
 - create and field-validation errors;
 - edit errors;
-- activate/deactivate errors; and
+- activate/deactivate errors for Accounts and Instruments; and
 - row-action errors such as missing details or failed deletion.
 
 After a successful catalog create, update, lifecycle, or delete write, the corresponding ViewModel reloads its authoritative list projection. If that reload fails, the successful mutation is not reported as a write failure; the existing list is retained or corrected locally where required, and a list-level refresh warning directs the user to retry Refresh.
@@ -329,7 +420,7 @@ Keyboard focus and active selection are independent visual states: focus has a v
 - Feature ViewModels must not query `JournalDbContext` or EF Core directly.
 - `AccountsViewModel` depends on account-specific list/detail reads and create, update, delete, and active-lifecycle use cases plus the Desktop dialog boundary.
 - `InstrumentsViewModel` depends on instrument-specific list/detail reads and create, update, delete, and active-lifecycle use cases plus the Desktop dialog boundary.
-- `TradingSetupsViewModel` and `TradingMistakesViewModel` depend on purpose-specific Application catalog readers and create/detail/update/delete/lifecycle use cases.
+- `TradingSetupsViewModel` and `TradingMistakesViewModel` depend on purpose-specific Application catalog readers and create/detail/update/delete use cases. Neither Setup nor Mistake has a lifecycle use case.
 - `TradesViewModel` depends on purpose-specific Application readers and use cases for Trade capture/browsing/correction/closure/deletion, Setup classification, Trading Mistake associations, and screenshots, plus the Desktop dialog boundary for destructive confirmation.
 - `JournalViewModel` depends on `IDailyJournalRepository`, `ITradingAccountReader`, the Desktop dialog boundary and an optional `TimeProvider`; it edits one date/Account scope and does not read or alter Trades.
 - `ImportViewModel` orchestrates the Application import contracts, read-only preview builder, and `ImportTradovateTradesUseCase` after dialog approval; it neither resolves a database context nor calls an Infrastructure write store directly.
@@ -408,3 +499,48 @@ The following are intentionally not implemented:
 ## Next Milestone
 
 The Journal editor, Trade context, Daily Review completion, Calendar launch and paged Review History are implemented with explicit revisioned writes and read-only history browsing. Implementation and historical test results do not establish Journal interactive acceptance. Earlier milestone acceptance gates, including [M10 acceptance](m10-acceptance.md), remain governed by their own records.
+
+## Files changed for Rules, Instruments and Mistakes refinement
+
+- `README.md`
+- `docs/backup-restore.md`
+- `docs/desktop-ui.md`
+- `docs/instruments-ui.md`
+- `docs/trading-rules.md`
+- `src/PersonalTradingJournal.Application/Mistakes/AssignTradeMistakeUseCase.cs`
+- `src/PersonalTradingJournal.Application/Mistakes/SetTradingMistakeActiveStateCommand.cs` (removed)
+- `src/PersonalTradingJournal.Application/Mistakes/TradeMistakeListItem.cs`
+- `src/PersonalTradingJournal.Application/Mistakes/TradingMistakeDetails.cs`
+- `src/PersonalTradingJournal.Application/Mistakes/TradingMistakeLifecycleUseCase.cs` (removed)
+- `src/PersonalTradingJournal.Application/Mistakes/TradingMistakeListItem.cs`
+- `src/PersonalTradingJournal.Desktop/App.xaml.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Calendar/CalendarTradePresentation.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Mistakes/TradingMistakesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Instruments/InstrumentsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Trades/TradesView.xaml`
+- `src/PersonalTradingJournal.Domain/Mistakes/TradingMistake.cs`
+- `src/PersonalTradingJournal.Infrastructure/Mistakes/TradingMistakeReader.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Mistakes/TradeMistakeUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Application.Tests/Mistakes/TradingMistakeUseCaseTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Calendar/CalendarInlineTradeTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Instruments/InstrumentsViewTests.Layout.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Instruments/InstrumentsViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Journals/JournalTradeContextSqliteTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/MistakesWorkspaceViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/TradingMistakesViewModelTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowViewModelTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Resources/EntityActionResourceTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradeMistakeAssignmentViewModelTests.cs`
+- `tests/PersonalTradingJournal.Domain.Tests/Mistakes/TradingMistakeTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/MistakeStatusCompatibilityTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Backups/SetupExampleTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Integration/ProductionPersistenceIntegrationTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Mistakes/TradingMistakeCatalogPersistenceTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Mistakes/TradingMistakeDeletionStoreTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Mistakes/TradingMistakePersistenceMapperTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Mistakes/TradingMistakePersistenceRoundTripTests.cs`
+- `docs/domain-model.md`

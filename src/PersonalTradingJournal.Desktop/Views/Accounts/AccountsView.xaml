@@ -221,8 +221,7 @@
                             HorizontalAlignment="Right"
                             Orientation="Horizontal">
                     <Button Command="{Binding CancelCreateCommand}"
-                            Content="Cancel"
-                            Style="{StaticResource PtjSecondaryButtonStyle}" />
+                            Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <Button Margin="8,0,0,0"
                             Command="{Binding CreateAccountCommand}"
                             Content="Create Account"
@@ -341,8 +340,7 @@
                                         </TextBlock>
                                         <TextBlock Text="{Binding CreatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm:ss} UTC}" VerticalAlignment="Center" Margin="0,0,16,0" Style="{StaticResource PtjSecondaryTextStyle}" />
                                         <Button Content="Remove" AutomationProperties.Name="Remove erroneous payout"
-                                                Command="{Binding DataContext.RemovePayoutCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                Style="{StaticResource PtjDangerButtonStyle}" />
+                                                Command="{Binding DataContext.RemovePayoutCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"  Style="{DynamicResource PtjRemoveButtonStyle}" />
                                     </WrapPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -354,17 +352,23 @@
                             HorizontalAlignment="Right"
                             Orientation="Horizontal">
                     <Button Command="{Binding CloseAccountDetailsCommand}"
-                            Content="Close"
-                            Style="{StaticResource PtjSecondaryButtonStyle}" />
+                            Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
                     <Button Margin="8,0,0,0"
                             Command="{Binding EditAccountCommand}"
                             CommandParameter="{Binding SelectedAccount.Id}"
-                            Content="Edit"
-                            Style="{StaticResource PtjEntityActionButtonStyle}" />
+                            Content="Edit" >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+                                    <Setter Property="FontSize" Value="13" />
+                                    <Setter Property="Padding" Value="10,6" />
+                                    <Setter Property="MinHeight" Value="32" />
+                                </Style>
+                            </Button.Style>
+                            </Button>
                     <Button Margin="8,0,0,0"
                             AutomationProperties.Name="More account actions"
                             interactions:EntityActionMenu.OpensContextMenu="True"
-                            Style="{StaticResource PtjIconButtonStyle}"
+                            Style="{StaticResource PtjOverflowButtonStyle}"
                             Tag="{Binding}"
                             ToolTip="More account actions">
                         <Button.ContextMenu>
@@ -512,7 +516,7 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                    <Button Command="{Binding CancelEditCommand}" Content="Cancel" Style="{StaticResource PtjSecondaryButtonStyle}" />
+                    <Button Command="{Binding CancelEditCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <Button Margin="8,0,0,0" Command="{Binding SaveChangesCommand}" Content="Save Changes" Style="{StaticResource PtjPrimaryButtonStyle}" />
                 </StackPanel>
             </StackPanel>
@@ -755,9 +759,16 @@
                                                     HorizontalAlignment="Right" VerticalAlignment="Center"
                                                     Orientation="Horizontal">
                                             <Button Command="{Binding DataContext.ViewAccountCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                                                    CommandParameter="{Binding Id}"
-                                                    Style="{StaticResource PtjEntityActionButtonStyle}" Height="36"
+                                                    CommandParameter="{Binding Id}" Height="36"
                                                     ToolTip="View account details">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
+                                                            <Setter Property="FontSize" Value="13" />
+                                                            <Setter Property="Padding" Value="10,6" />
+                                                            <Setter Property="MinHeight" Value="32" />
+                                                        </Style>
+                                                    </Button.Style>
+
                                                 <StackPanel Orientation="Horizontal">
                                                     <Viewbox Width="14" Height="14">
                                                         <Path Data="{StaticResource PtjIconView}"
@@ -772,7 +783,7 @@
                                             <Button Margin="4,0,0,0"
                                                     AutomationProperties.Name="More account actions"
                                                     interactions:EntityActionMenu.OpensContextMenu="True"
-                                                    Style="{StaticResource PtjIconButtonStyle}" Height="36"
+                                                    Style="{StaticResource PtjOverflowButtonStyle}" Height="36"
                                                     Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                                     ToolTip="More account actions">
                                                 <Button.ContextMenu>
@@ -780,8 +791,7 @@
                                                                  Style="{StaticResource PtjEntityActionMenuStyle}">
                                                         <MenuItem Header="Edit" Command="{Binding Tag.EditAccountCommand}"
                                                                   CommandParameter="{Binding DataContext.Id}"
-                                                                  AutomationProperties.Name="{Binding DataContext.Name, StringFormat=Edit account {0}}"
-                                                                  Style="{StaticResource PtjEntityActionMenuItemStyle}">
+                                                                  AutomationProperties.Name="{Binding DataContext.Name, StringFormat=Edit account {0}}" Style="{DynamicResource PtjEditMenuItemStyle}">
                                                             <MenuItem.Icon>
                                                                 <Viewbox><Path Data="{StaticResource PtjIconEdit}" Fill="{x:Null}"
                                                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}"

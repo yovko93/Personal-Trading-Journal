@@ -1,5 +1,88 @@
 # Tradovate verified costs
 
+## Opening funding and subsecond ordering
+
+On 2026-12-01, the unmodified `Performance (2).csv`, `Fills (2).csv` and `Cash History (2).csv` from Downloads were checked read-only on develop, starting at `54de0bb37dff45eeafb57a1bce283fb8054e893c`. No production journal was opened and no import was confirmed. Raw CSVs remain outside source control.
+
+Two independent boundaries were demonstrated. `TradovateCashEntry.ValidateMovement`, called from the Cash History parser, previously rejected `Fund Transaction` as an unsupported movement. Separately, Performance-only reconstruction reported `TIMESTAMP_ORDER_AMBIGUOUS` at 2026-11-16 01:00:02 for Sell 735124161864 and Buy 735124161885. The old workflow reached that decision before using supporting fill timing. The exact Fills instants are 2026-11-15 23:00:02.649Z and 23:00:02.720Z respectively, establishing Sell before Buy.
+
+The funding contract is intentionally narrow: one positive whole-cent contractless opening entry, exact Account/USD currency, nonblank unique transaction ID, zero pre-funding balance, consistent date, strictly before all fills and other cash activity, and continuous chronological balances throughout the statement. Other unsupported cash movement types remain errors. Funding is disclosed separately, with no ledger, payout or Account-balance write. The existing Manual Adjustment policy remains separate.
+
+Verified reconstruction now accepts validated Fills evidence before resolving same-second order. It retains the bounded matched-lot search and adds exact UTC ordering constraints. Ties still require a unique economic allocation, and UTC evidence inconsistent with the matched lot roles is blocked. Performance-only behavior is unchanged. Preview rebuilds reconstruction from the current source snapshots; clearing supporting files discards exact-order evidence. Import persistence, cost allocation, manual-edit protections and replay conflict checks are unchanged.
+
+The read-only probe uses the production parsers, reconstructor, preparation, reconciliation, preview builder and Import ViewModel, an in-memory synthetic Account matching the source ID, and a store that throws on any attempted import write. It captured and declined the real confirmation request. It found **270 Performance rows, 394 unique fills with exact ID-set equality, 50 reconstructed closed Trades, and zero prepared UTC differences**. Gross is **−1,952.50 USD**, commissions **624.00 USD**, Trade Net **−2,576.50 USD**. The separately disclosed opening funding is **+50,000.00 USD**, with total cash movement and ending balance **47,423.50 USD**. The 665 Cash History rows comprise 270 Trade Paired rows, 394 commissions and one funding entry. Cash IDs are unique, the pre-funding balance is zero, and every adjacent running balance reconciles. This does not claim that the user's Account starting balance equals the broker funding.
+
+Source SHA-256 values were checked before and after the probe:
+
+| File | SHA-256 |
+| --- | --- |
+| Performance (2).csv | `65ACAB33E43338DB91F66FCDD9F4D68B21F43EE93416F3024EF423CE6749D9DD` |
+| Fills (2).csv | `B02391B114656C92E9265F82F036897DB799378F8FC6153FC99A5E680982354E` |
+| Cash History (2).csv | `7EBCA52DE94F0294578032548917EEE36AE7AD80F43E0B68A2166741FC69A2DD` |
+
+Evidence is retained locally under `TestResults/TradovateNovemberFunding/`: `read-only-preview.log`, the read-only `preview-probe/`, `build.log` and focused TRX/logs. Synthetic regressions cover funding acceptance and replay without balance inflation, malformed/duplicate/late funding, opening/continuous balances, Account/currency mismatch, exact subsecond order, unresolved ties, contradictory lot roles, mismatched source fields, declined confirmation and clearing sources. Existing regressions cover protected imported descriptions, manual costs, timestamp conflicts and enrichment.
+
+Release build: **passed, zero warnings/errors, 13.81 seconds**. Final focused tests: **314 passed, zero failed/skipped** (76 Application, 194 Infrastructure, 44 Desktop); the Domain project has no cases matching this focused filter. The complete `pwsh -File scripts/Test-Release.ps1` gate ran once after focused checks: **5,540 passed, 0 failed, 1 skipped; exit 0; 13m 49.87s**. Run: `release-20261201-211016-e50d995910cd4654bc6175e928070252`. The top-level passes are 152 exclusive WPF, 589 Domain, 1,034 Application, 1,655 Infrastructure and 2,110 parallel Desktop. The sole skip remains `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`, the existing [Rules quarantine](rules-view-quarantine.md). Child evidence is not added to these totals. Stage wall times were 6m 59.68s exclusive and 6m 49.64s parallel, including process startup and result collection. Timing and console evidence are in `release-timing.json` and `release.log`; the run directory retains top-level and isolated-child TRX files. This is local evidence, not hosted CI verification. Live file-picker interaction, visible confirmation layout and screen-reader speech for the new funding disclosure remain unverified. Automated ViewModel confirmation is not live UI acceptance. Hosted CI must cover the resulting tree before hosted acceptance can be claimed.
+
+### Files changed for opening funding and ordering
+
+- `README.md`
+- `docs/tradovate-csv-import.md`
+- `docs/tradovate-verified-costs.md`
+- `src/PersonalTradingJournal.Application/Imports/Tradovate/ITradovateExecutionReconstructor.cs`
+- `src/PersonalTradingJournal.Application/Imports/Tradovate/TradovateCostReconciler.cs`
+- `src/PersonalTradingJournal.Application/Imports/Tradovate/TradovateCostSources.cs`
+- `src/PersonalTradingJournal.Infrastructure/Imports/Tradovate/TradovateExecutionReconstructor.cs`
+- `src/PersonalTradingJournal.Infrastructure/Imports/Tradovate/TradovateTimestampOrderResolver.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Import/ImportViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Import/ImportViewModel.Costs.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Imports/Tradovate/TradovateFundingOrderingTests.cs` (new synthetic regressions)
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Imports/Tradovate/TradovateVerifiedCostTests.cs` (fixture uses validated source timing)
+- `tests/PersonalTradingJournal.Desktop.Tests/Import/TradovateTimestampWorkflowTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Import/ImportViewModelTests.cs` (test-double signature)
+- `tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowViewModelTests.cs` (test-double signature)
+
+## Explicit timestamp repair
+
+The maintenance workflow in `scripts/TradovateTimestampRepair` repairs a reviewed Performance-only import when the original Europe/Sofia interpretation conflicts with a complete Fills export whose display timestamps consistently use UTC+02:00. The baseline identifies every execution in the selected source scope, including whole-second records that already satisfy verified import. It carries the Account ID, external Account ID, currency, exact Fills SHA-256 and the diagnosed Trade/execution/Fill/allocation identities and source facts. Keep this baseline and all private reports outside source control.
+
+Build the tool and produce a dry run against a consistent SQLite snapshot.
+
+```powershell
+dotnet build scripts/TradovateTimestampRepair -c Release
+dotnet run --project scripts/TradovateTimestampRepair -c Release --no-build -- dry-run <snapshot.db> <baseline.json> <Fills.csv> <report.json>
+```
+
+The command opens its database in SQLite ReadOnly mode. It compares every baseline timestamp, source identity, quantity, price, side, symbol, Account and currency. Missing or duplicate Fill IDs, changed source bytes, changed membership, partial repair and unexplained timestamp differences abort the operation. A saved whole-second timestamp in the accepted group must stay exact. The report lists every proposed table, row key, field and before/after UTC instant, together with source, scope and current-state hashes.
+
+The explicit Apply mode requires the previously reviewed report and its SHA-256. Obtain separate authorization before running it on a user journal.
+
+```powershell
+dotnet run --project scripts/TradovateTimestampRepair -c Release --no-build -- apply <journal.db> <baseline.json> <Fills.csv> <approved-report.json> <report-sha256> <new-backup.ptjbackup> <new-result.json>
+```
+
+Apply first rebuilds the diff and checks the approved state. It creates and verifies a complete backup through the existing archive service, including original screenshot and Setup-image files. It then revalidates inside the transaction. SQLite rejects promotion of a stale read snapshot if another writer commits. A changed source, database state or approved diff blocks the write. Keep the backup, baseline, approved report and result as the recovery and audit record. Existing output and backup paths are never overwritten. The app should be closed during any separately approved maintenance run, and reopened afterward so views and analytics reload.
+
+The transaction changes `TradeExecutions.ExecutedAtUtc`, `TradovateImportedExecutions.SourceFillExecutedAtUtc` and necessary `TradeBrowse.OpenedAtUtc`/`ClosedAtUtc` projections. The Trade record has no independent stored open/close fields. Calendar membership and New York display dates are derived from execution instants through the existing timezone and 18:00 trading-day policy. No separate Calendar date column needs rewriting. The repair validates that Gross, Net, costs and position state stay equal.
+
+The transaction retains Trade/execution IDs, Description, Setup classification, Mistake notes and references, screenshot ownership, pricing snapshots, sequence and import identities. File operations are limited to the complete backup. Saved Journal dates and immutable review snapshots retain their historical content. The repair keeps `ImportedAtUtc` and `UpdatedAtUtc` intact. Cost enrichment remains a separate import operation, subject to the existing safeguards for edited Trades and known or manually edited costs. Normal import continues to reject a one-hour mismatch. A repeated repair recognizes the complete corrected state and makes zero changes.
+
+### Timestamp repair verification
+
+Verified on develop at `1874428da3c4c7b2a579ce22d60a9eab534ae624` plus the working-tree changes. The Release solution build passed with zero warnings and errors in 23.72s. The maintenance command build passed with zero warnings and errors in 2.05s. All 169 focused Tradovate infrastructure checks passed, including 17 repair cases. They cover rejected source, duplicate identities, stale timestamps and metadata, partial state, altered approval, backup failure, changes during backup, transactional rollback, complete-backup contents, metadata and screenshot preservation, accepted whole-second records, replay and New York Calendar movement.
+
+A fresh SQLite backup snapshot of the local journal passed `quick_check`. Only the dry-run command was run against it, using the independently retained diagnosed baseline and exact October Fills bytes. It proposes 618 `TradeExecutions.ExecutedAtUtc` changes, 618 matching import-evidence changes and 256 TradeBrowse boundary changes across 128 Trades. All 157 accepted whole-second execution records remain outside the diff. Four Trades move to the next New York Calendar trading date. A follow-up read confirmed that all 775 snapshot execution and evidence timestamps still matched the original baseline.
+
+Private review artifacts are under `TestResults/tradovate-time-repair/review/`, which is ignored by Git. `proposed-field-changes.csv` lists every proposed table, row, field, before/after instant and seconds difference with its Trade and Fill identities. `october-dry-run.json` is the machine-readable approval diff. `diagnosed-baseline.json` is the independent baseline. `calendar-date-effects.csv` lists all affected closing dates, and `review-summary.json` includes the source and approval-report hashes. The Fills SHA-256 is `2a3f0faabfb68031d2bc01e8c267ef819df7fdb4d9f85a28eeb3e5b0e5e492a6`. The reviewed report SHA-256 is `75398b23adb0e3ed867404295952b08c798042f0bb354fa453abeb226f267989`.
+
+Production application of this diff awaits separate explicit approval.
+
+The complete local Release gate finished with **5,509 passed, 1 failed and 1 existing Rules quarantine skip**, exit 1 in **14m 24.41s**. Domain passed 589, Application 1,034, Infrastructure 1,630 and parallel Desktop 2,105 with the single Rules skip. Exclusive WPF passed 151 and failed 1. The sole failing top-level case was `SetupCardInputTests.MouseAndSpaceOpenOriginalAndReturnFocusWithoutRemovingExample`. Its retained child TRX identifies `SetupCardInputTests.cs:60`, the foreground-window assertion immediately before native input. Expected HWND was `2033344`, actual `65920`. The readiness log identified the test window as active, but its sampled foreground HWND differed. The actual foreground owner and cause remain unproven. This counts as one top-level failure. The Setup test implementation was unchanged by this task, and the gate was run once.
+
+Gate artifacts are under `TestResults/tradovate-time-repair/gate/release-20261125-124529-768888aa8512471b9cfe5b04aca64bd1/`. The parent timer is `TestResults/tradovate-time-repair/gate-time.json`. The eight changed files are listed in `TestResults/tradovate-time-repair/changed-files.txt`.
+
+Changed files for the repair are `README.md`, this guide, `scripts/TradovateTimestampRepair/Program.cs`, `scripts/TradovateTimestampRepair/TradovateTimestampRepair.csproj`, `src/PersonalTradingJournal.Application/Imports/Tradovate/TradovateTimestampRepair.cs`, `src/PersonalTradingJournal.Infrastructure/Imports/Tradovate/TradovateTimestampRepairService.cs`, `tests/PersonalTradingJournal.Infrastructure.Tests/Imports/Tradovate/TradovateTimestampRepairTests.cs`, and `tests/PersonalTradingJournal.Infrastructure.Tests/Imports/Tradovate/TradovateVerifiedCostTests.cs`. The last file exposes its existing synthetic fixture helpers for reuse.
+
 ## September reporting mismatch
 
 At the baseline `ce24472c8aee4a3a912f0d70fdc8fc86eaf1862b`, the raw 185-fill export blocked with 0 missing and 40 extra. The supplied screenshots for September 22 show 40 Fills, zero Performance Trades and zero Cash History transactions. Read-only CSV inspection agreed. Both dates on the extra Fill rows were September 22, the quantity netted to zero in its contract, and the Fills commission column summed to **85.28 USD**. These observations establish the discrepancy between reports.

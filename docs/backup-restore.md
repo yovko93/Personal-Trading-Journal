@@ -1,5 +1,29 @@
 # Backup and restore
 
+## Retired Setup status compatibility — 5 December 2026
+
+Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+The physical TradingSetups.IsActive field is retained only for old journals, exports and saved snapshots. Its true/false value is preserved through edits, complete backup/restore and logical export, but no current selection, status display or authoring operation depends on it. No schema rewrite, normalization or format change occurs. Current archive regressions preserve a legacy inactive Setup, original example image bytes, Timeframe and exact Notebook links, then verify editability and deletion protection. Supported pre-Setup-image and pre-Rule-title archives likewise retain their original Setup IDs and bits. Shared attachment ownership, path/content validation and immutable saved reviews remain intact. [Results and exact changes](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
+
+## Retired Mistake status compatibility — 5 December 2026
+
+Release verification completed: **zero build warnings/errors; 515 distinct focused passes; complete gate 5,570 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 09.53s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+Mistake status is no longer an application feature. The physical `TradingMistakes.IsActive` column and its export/projection fields remain only for compatibility with existing journals, supported older backups and saved review snapshots. Its original true/false value is preserved through edits, complete backup/restore and logical export; it never filters availability or blocks new Trade assignments. No migration, deletion, flag normalization or backup/export format change is needed. Mistake and Trade-association IDs, notes, audit fields and immutable review evidence are retained. The deleted activation/deactivation use case is not revived on restore.
+
+Synthetic regressions restore a current archive with a legacy inactive Mistake and an existing Trade link, verify its unchanged export data, edit it and assign it to another Trade. The supported pre-Setup-image and pre-Rule-title backup upgrades also retain and list a legacy inactive Mistake. See [current results](desktop-ui.md#rules-instruments-and-mistakes-refinement--5-december-2026).
+
+## Trading Setup example images
+
+A complete backup includes each Setup image's original bytes under `attachments/screenshots/`. The SQLite metadata identifies the owning Setup, original filename, optional Timeframe, storage key, byte count and SHA-256. Restore checks the trusted schema, safe attachment paths, file inventory, lengths and hashes before replacing installed data. An image retained by more than one owner is packaged once. Portable export v22 includes the metadata in `journal.json`. Use a complete backup when you need to recover the images.
+
+The current release also accepts complete backups ending in `20261122212516_RetirePlaybook` or `20261114204255_SimplifyTradeWorkspace` after independently verifying their exact schema and corresponding file inventory. After offline restore, startup applies outstanding migrations. Both older schemas start with empty Setup galleries. [Trading Setups](trading-setups.md)
+
+## Playbook archive and restore compatibility
+
+Portable export v21 includes archived content and image metadata. Complete backups include archived image originals. That release accepted its exact schema and the immediately preceding pre-retirement schema. Earlier compatibility notes below describe those releases. [Historical Playbook archive](playbook.md)
+
 ## Trades workspace — current extension
 
 Portable export **v20** adds the optional Trade `description` to JSON and `trades.csv`. Screenshot capture time and descriptions already stored remain in exports even though Trades no longer edits or displays them. The current database migration removes Trade association/capture rows; empty compatibility tables remain in the export contract and reject new inserts. Whole-database archive v1 retains descriptions, screenshots, shared Playbook images and immutable review JSON. Existing exact-schema restore checks remain: older archives are not silently rewritten or accepted. See [Trades workspace](trades-workspace.md) for migration, isolated round-trip tests and actual verification.

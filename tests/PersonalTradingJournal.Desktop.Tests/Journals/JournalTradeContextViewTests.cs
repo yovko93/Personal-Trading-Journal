@@ -116,7 +116,7 @@ public sealed class JournalTradeContextViewTests
             TextBlock estimated = Assert.Single(Descendants(grid).OfType<TextBlock>(), t => t.Text == "Estimated");
             Assert.Equal(row.IsEstimated ? Visibility.Visible : Visibility.Collapsed, estimated.Visibility);
         }
-        Assert.Contains(vm.Rows, r => r.SetupText.Contains("(inactive)") && r.MistakesText.Contains("Unavailable Mistake"));
+        Assert.Contains(vm.Rows, r => r.SetupText != "None assigned" && !r.SetupText.Contains("(inactive)") && r.MistakesText.Contains("Unavailable Mistake"));
         Assert.Contains(vm.Rows, r => r.AccountText.Contains("(inactive)") && r.InstrumentText.Contains("(inactive)"));
         Assert.Contains(vm.Rows, r => r.AccountText == "Unavailable Account" && r.InstrumentText == "Unavailable Instrument");
         Assert.Contains(vm.Rows, r => r.SetupText == "None assigned" && r.MistakesText == "None assigned");
