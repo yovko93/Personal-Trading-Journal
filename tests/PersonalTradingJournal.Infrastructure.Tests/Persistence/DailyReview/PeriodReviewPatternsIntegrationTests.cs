@@ -25,13 +25,14 @@ public sealed partial class DailyReviewEvidenceReaderTests
             new(RuleProfitBasis.StrictNet, 100, "USD")), Audit);
         Assert.True(await db.ServiceProvider.GetRequiredService<ITradingRuleStore>().TryAppendAsync(rule, 0));
         var target = TradingRuleAssessmentTarget.ForTrade(first.Id, a);
-        var run = await db.ServiceProvider.GetRequiredService<IAutomaticRuleChecks>().RunAsync(target);
+        var checks = new PersonalTradingJournal.Infrastructure.Rules.TradingRuleRepository(db.ContextFactory, new PlanClock(Close));
+        var run = await checks.RunAsync(target);
         var autoId = Assert.Single(run.AssessmentIds);
         var correction = PeriodAssessment(rule, target, TradingRuleAssessmentOutcome.ConfirmedViolation, [], autoId);
         var store = db.ServiceProvider.GetRequiredService<ITradingRuleAssessmentStore>();
         Assert.True(await store.TryAppendAsync(correction, 1, autoId));
         // Same evidence rerun does not supersede the later manual assessment.
-        Assert.Equal(0, (await db.ServiceProvider.GetRequiredService<IAutomaticRuleChecks>().RunAsync(target)).Recorded);
+        Assert.Equal(0, (await checks.RunAsync(target)).Recorded);
         foreach (var scope in new[] { TradingRuleAccountScope.AllAccounts, TradingRuleAccountScope.ForAccount(a), TradingRuleAccountScope.ForAccount(b) })
             Assert.True(await store.TryAppendAsync(PeriodAssessment(rule, TradingRuleAssessmentTarget.ForNewYorkDay(Day, scope),
                 TradingRuleAssessmentOutcome.CannotEvaluate, []), 1, null));

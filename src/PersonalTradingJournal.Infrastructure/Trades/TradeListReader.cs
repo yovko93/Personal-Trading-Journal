@@ -61,6 +61,8 @@ public sealed class TradeListReader : ITradeListReader
 
         if (query.InstrumentId is { } instrumentId)
             rows = rows.Where(row => row.Trade.InstrumentId == instrumentId);
+        if (query.Setup is { } setup)
+            rows = rows.Where(row => row.Trade.TradingSetupId == setup.SetupId);
         if (query.ClosurePeriod is { } period)
             rows = rows.Where(row => row.Browse.Status == TradeStatus.Closed &&
                 row.Browse.ClosedAtUtc >= period.FromUtc && row.Browse.ClosedAtUtc < period.BeforeUtc);

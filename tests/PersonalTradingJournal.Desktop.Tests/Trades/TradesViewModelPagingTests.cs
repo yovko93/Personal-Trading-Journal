@@ -7,6 +7,47 @@ namespace PersonalTradingJournal.Desktop.Tests.Trades;
 public sealed partial class TradesViewModelTests
 {
     [Fact]
+    public async Task SetupFilterRetainsIdentityAcrossImportAndBreakdownAndClearsDeletedSetup()
+    {
+        var setups = new FakeTradingSetupReader();
+        var legacy = new PersonalTradingJournal.Application.Setups.TradingSetupListItem(
+            Guid.NewGuid(), "Legacy", null, false, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        setups.EnqueueResult([legacy]);
+        setups.EnqueueResult([legacy with { Name = "Renamed" }]);
+        setups.EnqueueResult([]);
+        var reader = new FakeTradeListReader();
+        reader.EnqueuePage([], 42);
+        reader.EnqueuePage([], 42);
+        var vm = CreateViewModel(tradeListReader: reader, tradingSetupReader: setups);
+        await vm.EnsureLoadedAsync();
+        await vm.NextTradePageCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.CurrentPage);
+        vm.FilterSetup = vm.FilterSetups.Single(s => s.Id == legacy.Id);
+        await vm.FilterLoad;
+        Assert.Equal(1, vm.CurrentPage);
+        Assert.Equal(legacy.Id, reader.RequestedQueries[^1].Setup!.SetupId);
+        vm.InvalidateLoadedDataAfterExternalImport();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Renamed", vm.FilterSetup.Label);
+        Assert.Equal(legacy.Id, reader.RequestedQueries[^1].Setup!.SetupId);
+        Assert.True(vm.SetBreakdownScope(CohortContext(Guid.NewGuid())));
+        await vm.EnsureLoadedAsync();
+        Assert.Null(reader.RequestedQueries[^1].Setup);
+        await vm.ExitBreakdownScopeAsync();
+        Assert.Equal(legacy.Id, reader.RequestedQueries[^1].Setup!.SetupId);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("All setups", vm.FilterSetup.Label);
+        Assert.False(vm.HasListFilters);
+        Assert.Null(reader.RequestedQueries[^1].Setup);
+        vm.FilterSetup = vm.FilterSetups.Single(s => s.Label == "No setup assigned");
+        await vm.FilterLoad;
+        Assert.Equal(new TradeSetupFilter(null), reader.RequestedQueries[^1].Setup);
+        vm.ClearFiltersCommand.Execute(null);
+        await vm.FilterLoad;
+        Assert.Null(reader.RequestedQueries[^1].Setup);
+    }
+
+    [Fact]
     public async Task InitialBrowseStateRequestsFirstTwentyTradesOpenedDescending()
     {
         var reader = new FakeTradeListReader();

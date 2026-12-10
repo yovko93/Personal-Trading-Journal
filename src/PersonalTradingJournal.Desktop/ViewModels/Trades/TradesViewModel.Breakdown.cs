@@ -87,7 +87,8 @@ public sealed partial class TradesViewModel
         if (_browseDisposed || !HasBreakdownScope || !TryLeaveBreakdownScope()) return;
         InvalidateBrowse(); ResetTransientState(); _breakdownScope = null;
         var query = _ordinaryQuery; _ordinaryQuery = null;
-        CurrentPage = query?.PageNumber ?? 1; CurrentSortColumn = query?.SortColumn ?? TradeListSortColumn.OpenedAtUtc;
+        CurrentPage = query is not null && query.Setup == SelectedSetupFilter ? query.PageNumber : 1;
+        CurrentSortColumn = query?.SortColumn ?? TradeListSortColumn.OpenedAtUtc;
         CurrentSortDirection = query?.SortDirection ?? TradeListSortDirection.Descending;
         RecentTrades = []; TotalCount = 0; NotifyBreakdownScope();
         await LoadTradeListAsync(true, CancellationToken.None);

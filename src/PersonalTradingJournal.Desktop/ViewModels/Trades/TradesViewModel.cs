@@ -3053,6 +3053,9 @@ public sealed partial class TradesViewModel : ObservableObject
             TradeDataCommitted?.Invoke(this, EventArgs.Empty);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
             ShowTradingSetupSuccess();
+            if (!HasBreakdownScope && FilterSetup != AllSetups)
+                await LoadTradeListAsync(true, CancellationToken.None);
+            if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
 
             _ = await ReloadTradeDetailAfterTradingSetupAsync(
                 detail.Id,
@@ -4067,7 +4070,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     Guid? selectedTradingSetupId = SelectedTradingSetup?.Id;
                     _allAccountOptions = referenceData.Accounts;
                     _allInstrumentOptions = referenceData.Instruments;
-                    RefreshFilterOptions(referenceData);
+                    RefreshFilterOptions(referenceData, tradingSetups);
                     AccountOptions = referenceData.Accounts.All(option => option.IsActive)
                         ? referenceData.Accounts : referenceData.Accounts.Where(option => option.IsActive).ToList();
                     InstrumentOptions = referenceData.Instruments.All(option => option.IsActive)
@@ -4261,7 +4264,8 @@ public sealed partial class TradesViewModel : ObservableObject
                     }
                     else
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,
-                            FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod, outcome: FilterOutcome);
+                            FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod,
+                            outcome: FilterOutcome, setup: SelectedSetupFilter);
                     TradeListPage page = await _tradeListReader.GetPageAsync(
                         query,
                         cancellationToken);
@@ -4275,7 +4279,7 @@ public sealed partial class TradesViewModel : ObservableObject
                             query.SortColumn,
                             query.SortDirection,
                             query.TradingAccountId,
-                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome);
+                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome, query.Setup);
                         page = await _tradeListReader.GetPageAsync(
                             query,
                             cancellationToken);
@@ -4324,7 +4328,8 @@ public sealed partial class TradesViewModel : ObservableObject
         pageNumber ?? CurrentPage,
         PageSize,
         CurrentSortColumn,
-        CurrentSortDirection);
+        CurrentSortDirection,
+        setup: SelectedSetupFilter);
 
     private string GetSortIndicator(TradeListSortColumn column)
     {

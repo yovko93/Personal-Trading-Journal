@@ -13,12 +13,10 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
-                           Text="Reusable process and execution mistakes used during trade review." TextWrapping="Wrap" />
-                <Button Grid.Column="1" Margin="16,0,0,0" Command="{Binding RefreshCommand}"
-                        Content="Refresh" Style="{StaticResource PtjButtonStyle}" />
-                <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding ShowCreateCommand}"
+                <Button Grid.Column="1" Margin="0" Command="{Binding ShowCreateCommand}"
                         Content="New Mistake" Style="{StaticResource PtjPrimaryButtonStyle}" />
+                <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
+                        Content="Refresh" Style="{StaticResource PtjButtonStyle}" />
             </Grid>
 
             <Border Margin="0,16,0,0">

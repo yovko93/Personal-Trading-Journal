@@ -43,7 +43,7 @@ Accounts show cumulative payouts in the Account currency and deduct them from Cu
 | --- | --- |
 | Desktop application | Windows WPF application targeting .NET 10; build and run from source. |
 | Core workflows | Trade capture, CSV import, analytics, journaling, planning, reviews, and Notebook are implemented. |
-| Verification | Rules title write verification passed 96 focused checks. Release built with zero warnings or errors. The complete local gate finished in 15m 59.16s with **5,569 passed, 0 failed and the one existing Rules quarantine skip**, exit 0. [Verification and exact changes](docs/trading-rules.md#verifying-title-writes). |
+| Verification | Release built with zero warnings and errors. The local gate finished in 14m 28.03s with **5,570 passed, 0 failed and 1 existing Rules quarantine skip**, exit 0. [Workspace verification and exact changes](docs/trades-workspace.md#setup-filter-and-workspace-action-verification). |
 | Known gaps | The separate **Performance** navigation page remains a placeholder. Use **Dashboard** and **Breakdown** for implemented analytics. |
 | Deployment scope | Local Windows desktop application; web, multi-user, and cloud synchronization are not implemented. |
 
@@ -87,7 +87,7 @@ Manual Trade entry exposes named Account, Instrument, position and execution inp
 
 Imported Trades support Description-only editing. Trades displays Gross and Net P&L to two decimals and uses distinct colors for Setup, Mistake and Screenshot actions. See [imported descriptions and verification](docs/trades-workspace.md#imported-descriptions-and-trades-presentation).
 
-Filter the Trades list by Account, Instrument, closing period and Profit/Loss. Periods follow Calendar’s 18:00 New York cutoff. Profit/Loss uses verified Net when available and labels Gross-based estimates. Breakdown drill-down pauses these filters while showing its original contributors.
+Filter the Trades list by Account, Instrument, Trading Setup, closing period and Profit/Loss. Select a saved Setup or find Trades with no Setup assigned. Separate Entry and Exit columns show average execution prices to two decimal places. Periods follow Calendar’s 18:00 New York cutoff. Profit/Loss uses verified Net when available and labels Gross-based estimates. Breakdown drill-down pauses these filters while showing its original contributors.
 
 See the [Trades workspace guide](docs/trades-workspace.md) for screenshot staging, association retirement, migration and current verification. Saved immutable reviews and historical Rule assessments remain readable.
 

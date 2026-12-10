@@ -1,5 +1,9 @@
 # Desktop UI Architecture
 
+## Workspace actions
+
+Mistakes and Trading Setups open directly with their upper-right New and Refresh actions above the lists. Trades places Add Trade before Refresh. Rules groups its page actions at the upper right and keeps each row’s editing controls beside the content they affect. [Rules](trading-rules.md#title-spacing) · [Trades](trades-workspace.md#filtering-the-trade-list)
+
 ## Setup lifecycle retirement and Mistakes column position — 5 December 2026
 
 Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
