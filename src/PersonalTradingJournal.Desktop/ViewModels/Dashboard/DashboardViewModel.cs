@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Application.Accounts;
@@ -35,6 +36,7 @@ public sealed class DashboardViewModel : ObservableObject
     private DateOnly _anchor;
     private string? _selectedCurrency, _errorMessage, _statusMessage;
     private DashboardAnalyticsSnapshot? _snapshot;
+    private DashboardAnalyticsQuery? _appliedQuery;
     private DashboardCurrencyPresentation? _selected;
     private IReadOnlyList<string> _currencies = [];
 
@@ -71,6 +73,7 @@ public sealed class DashboardViewModel : ObservableObject
             if (IsDateRangeOpen) CancelRangeCommand.Execute(null);
             else IsDateRangeOpen = true;
         });
+        OpenSetupBreakdownCommand = new AsyncRelayCommand(OpenSetupBreakdown, CanOpenSetupBreakdown);
         ViewTradeCommand = new AsyncRelayCommand<TradeListItem>(async item =>
         {
             if (item is null || OpenTradeAsync is null) return;
@@ -151,10 +154,49 @@ public sealed class DashboardViewModel : ObservableObject
         get => _selectedCurrency;
         set { if (SetProperty(ref _selectedCurrency, value)) Present(); }
     }
-    public DashboardCurrencyPresentation? Selected { get => _selected; private set => SetProperty(ref _selected, value); }
-    public bool IsLoading { get => _isLoading; private set { SetProperty(ref _isLoading, value); CancelCommand.NotifyCanExecuteChanged(); ViewTradeCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(HasNoRecentTrades)); } }
+    public DashboardCurrencyPresentation? Selected
+    {
+        get => _selected;
+        private set { if (SetProperty(ref _selected, value)) OpenSetupBreakdownCommand.NotifyCanExecuteChanged(); }
+    }
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set
+        {
+            if (!SetProperty(ref _isLoading, value)) return;
+            CancelCommand.NotifyCanExecuteChanged();
+            ViewTradeCommand.NotifyCanExecuteChanged();
+            OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(ShowLoadingSkeleton));
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasNoRecentTrades));
+        }
+    }
+
+    public bool HasSnapshot => _snapshot is not null;
+    public bool ShowLoadingSkeleton => IsLoading && !HasSnapshot;
     public IReadOnlyList<TradeListItem> RecentTrades { get => _recentTrades; private set { SetProperty(ref _recentTrades, value); OnPropertyChanged(nameof(HasNoRecentTrades)); } }
     public bool HasNoRecentTrades => !IsLoading && _snapshot is not null && ErrorMessage is null && RecentTrades.Count == 0;
+    public Func<BreakdownQuery, Task>? OpenBreakdownAsync { get; set; }
+    public IAsyncRelayCommand OpenSetupBreakdownCommand { get; }
+    private bool CanOpenSetupBreakdown() => _active && !IsLoading && Selected is { IsEmpty: false }
+        && _appliedQuery is not null && OpenBreakdownAsync is not null;
+    private async Task OpenSetupBreakdown()
+    {
+        if (!CanOpenSetupBreakdown() || _appliedQuery is not { } query || Selected is not { } selected || OpenBreakdownAsync is not { } open) return;
+        try
+        {
+            await open(new BreakdownQuery(selected.Currency, query.TradingAccountId, query.InstrumentId,
+                query.ClosedFromNewYork, query.ClosedThroughNewYork, BreakdownCalculationMode.NetPreferred, BreakdownGrouping.TradingSetup));
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Dashboard Setup breakdown navigation failed");
+            if (_active) ErrorMessage = "Setup breakdown could not be opened. Try again.";
+        }
+    }
+
     public IAsyncRelayCommand<TradeListItem> ViewTradeCommand { get; }
     public Func<TradeListItem, Task>? OpenTradeAsync { get; set; }
     public bool IsEmpty => !IsLoading && ErrorMessage is null && _snapshot is not null && Currencies.Count == 0;
@@ -178,17 +220,16 @@ public sealed class DashboardViewModel : ObservableObject
         using var cancellation = new CancellationTokenSource();
         _loadCancellation = cancellation;
         string? preferredCurrency = _selectedCurrency;
-        _snapshot = null;
-        Selected = null;
-        RecentTrades = [];
-        Currencies = [];
         ErrorMessage = null;
-        StatusMessage = "Loading Dashboard…";
         IsLoading = true;
-        OnPropertyChanged(nameof(IsEmpty));
         try
         {
             DashboardAnalyticsQuery query = Query;
+            if (_appliedQuery != query || _snapshot is { Currencies.Count: 0 })
+                ClearResults();
+            StatusMessage = HasSnapshot
+                ? "Refreshing Dashboard… Showing the previous results for these filters."
+                : "Loading Dashboard…";
             DashboardAccountOption requestedAccount = SelectedAccount;
             // SQLite's async provider and aggregation can do substantial synchronous work.
             // Keep it off the dispatcher; resume here to publish UI state on the captured context.
@@ -207,11 +248,14 @@ public sealed class DashboardViewModel : ObservableObject
             PublishAccounts(result.accounts, requestedAccount);
             if (result.analytics is not { } snapshot)
             {
+                ClearResults();
                 ErrorMessage = "The selected account is no longer available. Choose another account or All accounts.";
                 StatusMessage = null;
                 return;
             }
             RecentTrades = result.recent!.Items;
+            preferredCurrency = SelectedCurrency ?? preferredCurrency;
+            _appliedQuery = query;
             _snapshot = snapshot;
             Currencies = snapshot.Currencies.Select(c => c.Currency).ToArray();
             _selectedCurrency = preferredCurrency is not null && Currencies.Contains(preferredCurrency)
@@ -225,6 +269,7 @@ public sealed class DashboardViewModel : ObservableObject
         catch (Exception exception)
         {
             if (generation != _generation) return;
+            ClearResults();
             _logger.LogError(exception, "Dashboard analytics load failed");
             ErrorMessage = "Dashboard could not be loaded. Select Refresh to retry.";
             StatusMessage = null;
@@ -235,11 +280,21 @@ public sealed class DashboardViewModel : ObservableObject
             {
                 _loadCancellation = null;
                 IsLoading = false;
-                OnPropertyChanged(nameof(IsEmpty));
-                OnPropertyChanged(nameof(HasNoRecentTrades));
+                OnPropertyChanged(nameof(HasSnapshot));
                 UpdatePeriod();
             }
         }
+    }
+
+    private void ClearResults()
+    {
+        _snapshot = null;
+        _appliedQuery = null;
+        Selected = null;
+        RecentTrades = [];
+        Currencies = [];
+        OnPropertyChanged(nameof(HasSnapshot));
+        OnPropertyChanged(nameof(ShowLoadingSkeleton));
     }
 
     private void Present()
@@ -247,7 +302,7 @@ public sealed class DashboardViewModel : ObservableObject
         CurrencyTradeMetrics? currency = _snapshot?.Currencies.FirstOrDefault(c => c.Currency == SelectedCurrency);
         // A successful empty read gets display-only zeroes, not a fabricated currency/metric bucket.
         Selected = currency is not null || _snapshot is { Currencies.Count: 0 }
-            ? new(currency, Query.ClosedFromNewYork) : null;
+            ? new(currency, _appliedQuery?.ClosedFromNewYork) : null;
     }
     private void PublishAccounts(IReadOnlyList<AccountListItem> accounts, DashboardAccountOption requested)
     {
@@ -319,9 +374,10 @@ public sealed class DashboardViewModel : ObservableObject
         ++_generation;
         _loadCancellation?.Cancel();
         _loadCancellation = null;
+        if (IsLoading) ClearResults();
         IsLoading = false;
+        OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
         StatusMessage = "Loading cancelled. Select Refresh to retry.";
-        OnPropertyChanged(nameof(IsEmpty));
     }
     private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
     private DateOnly Start(DateOnly date) => Period switch

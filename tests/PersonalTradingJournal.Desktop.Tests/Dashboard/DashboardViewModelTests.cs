@@ -1,5 +1,8 @@
 using System.Globalization;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
+using PersonalTradingJournal.Application.Accounts;
+using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Desktop.Converters;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
@@ -186,13 +189,46 @@ public sealed class DashboardViewModelTests
         Assert.Contains("Estimated", vm.Selected.CoverageNote);
         Assert.Equal(-285m, Assert.Single(vm.Selected.DailyPnl).Value);
         Assert.True(vm.Selected.Cards.Single(c => c.Label == "Net P&L").IsEstimated);
-        Assert.Contains("Estimated", Assert.Single(vm.Selected.Setups).Summary);
+        Assert.Equal("0 setups used · 0 of 1 closed trade assigned · 1 unassigned · USD", vm.Selected.SetupSummary);
         Assert.Null(vm.Selected.Source!.Metrics.Net.Total);
         vm.SelectedCurrency = "EUR";
         Assert.False(vm.Selected!.Source!.Metrics.EffectiveNet.IsEstimated);
         Assert.Equal(0m, Assert.Single(vm.Selected.CumulativePnl).Value);
         await vm.RefreshAsync();
         Assert.Equal("EUR", vm.SelectedCurrency);
+    }
+
+    [Fact]
+    public async Task SetupLinkUsesTheDisplayedPopulationAndIgnoresUnappliedDraftDates()
+    {
+        Guid setupId = Guid.NewGuid(), accountId = Guid.NewGuid();
+        var reader = Reader(Fact(8m, day: 24) with { TradingSetupId = setupId }, Fact(3m, day: 25) with { TradingSetupId = setupId },
+            Fact(-4m, day: 26), Fact(2m, day: 24) with { Currency = "EUR" });
+        var accounts = new FakeTradingAccountReader();
+        var account = new AccountListItem(accountId, "Archived account", TradingAccountType.Personal, null, null, "EUR", 0m, false);
+        for (int i = 0; i < 3; i++) accounts.EnqueueResult([account]);
+        var vm = new DashboardViewModel(reader, Clock("2026-09-29T12:00:00Z"), new FakeTradeListReader(), accounts);
+        BreakdownQuery? received = null;
+        vm.OpenBreakdownAsync = scope => { received = scope; return Task.CompletedTask; };
+        Assert.False(vm.OpenSetupBreakdownCommand.CanExecute(null));
+        await vm.ActivateAsync();
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == accountId);
+        await vm.LoadTask;
+        vm.LastWeekCommand.Execute(null);
+        await vm.LoadTask;
+        vm.SelectedCurrency = "USD";
+        vm.StartDate = new DateTime(2026, 1, 1); // The user has not applied this date.
+        Assert.Equal("1 setup used · 2 of 3 closed trades assigned · 1 unassigned · USD", vm.Selected!.SetupSummary);
+        Assert.True(vm.OpenSetupBreakdownCommand.CanExecute(null));
+        await vm.OpenSetupBreakdownCommand.ExecuteAsync(null);
+        Assert.NotNull(received);
+        Assert.Equal(vm.Query, received.TradeFilter);
+        Assert.Equal(accountId, received.TradeFilter.TradingAccountId);
+        Assert.Equal("USD", received.Currency);
+        Assert.Equal(BreakdownCalculationMode.NetPreferred, received.Mode);
+        Assert.Equal(BreakdownGrouping.TradingSetup, received.Grouping);
+        vm.Deactivate();
+        Assert.False(vm.OpenSetupBreakdownCommand.CanExecute(null));
     }
 
     [Fact]

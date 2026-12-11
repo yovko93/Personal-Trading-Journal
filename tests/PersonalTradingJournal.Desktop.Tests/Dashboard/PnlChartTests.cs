@@ -136,7 +136,10 @@ public sealed class PnlChartTests
             chart.Width = 360;
             Draw(chart, 240);
             var dates = Descendants(chart).OfType<TextBlock>().Where(t => (string?)t.Tag == "DateTick").ToArray();
-            Assert.Equal(points.Length + 1, dates.Length);
+            Assert.InRange(dates.Length, 2, points.Length);
+            Assert.EndsWith("\nStart", dates[0].Text);
+            Assert.Equal(points[^1].Date.ToString("yyyy-MM-dd"), dates[^1].Text);
+            Assert.Equal(points.Select(row => row.Date), Targets(chart).Skip(1).Select(target => ((DashboardChartRow)target.Tag).Date));
             for (int i = 1; i < dates.Length; i++)
                 Assert.True(dates[i - 1].TranslatePoint(new Point(dates[i - 1].ActualWidth, 0), chart).X < dates[i].TranslatePoint(new Point(), chart).X);
             ScrollViewer scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
@@ -302,11 +305,11 @@ public sealed class PnlChartTests
     {
         await OnSta(() =>
         {
-            PnlChart chart = Chart("Dark", Enumerable.Range(1, 8).Select(i => Row(i % 2 == 0 ? -i : i, i)).ToArray());
+            PnlChart chart = Chart("Dark", Enumerable.Range(1, 26).Select(i => Row(i % 2 == 0 ? -i : i, i)).ToArray());
             chart.Width = 360;
             Draw(chart, 240);
             ScrollViewer scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
-            scroll.ScrollToHorizontalOffset(300);
+            scroll.ScrollToHorizontalOffset(64);
             scroll.UpdateLayout();
             Border point = Targets(chart)[5];
             Border region = RegionFor(chart, point);
@@ -365,7 +368,7 @@ public sealed class PnlChartTests
     {
         await OnSta(() =>
         {
-            PnlChart chart = Chart("Light", [Row(10), Row(-5, 2), Row(0, 3), Row(4, 4)]);
+            PnlChart chart = Chart("Light", Enumerable.Range(1, 26).Select(i => Row(i, i)).ToArray());
             chart.Width = 360;
             var content = new StackPanel();
             content.Children.Add(new Border { Height = 250 });

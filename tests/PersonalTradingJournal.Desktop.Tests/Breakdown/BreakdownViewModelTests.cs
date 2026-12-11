@@ -15,6 +15,38 @@ namespace PersonalTradingJournal.Desktop.Tests.Breakdown;
 public sealed class BreakdownViewModelTests
 {
     [Fact]
+    public async Task DashboardScopeReplacesThePreviousPopulationAndItsPendingRefresh()
+    {
+        using var f = new BreakdownFixture();
+        await f.Vm.ActivateAsync();
+        f.Vm.SelectedInstrument = f.Vm.Instruments.Last();
+        f.Vm.Mode = BreakdownCalculationMode.Gross;
+        f.Reader.Drain();
+        f.Reader.Hold = true;
+        var old = f.Vm.ApplyAsync();
+        var pending = await f.Reader.Next();
+        var scope = new BreakdownQuery("JPY", BreakdownFixture.AccountId,
+            closedFromNewYork: new(2026, 3, 5), closedThroughNewYork: new(2026, 3, 9),
+            grouping: BreakdownGrouping.TradingSetup);
+        var scoped = f.Vm.ActivateAsync(scope);
+        var requested = await f.Reader.Next();
+        Assert.True(pending.Token.IsCancellationRequested);
+        Assert.Null(f.Vm.Result);
+        Assert.Equal(scope, requested.Query);
+        requested.Completion.SetResult(BreakdownFixture.Snapshot(scope));
+        await scoped;
+        pending.Completion.SetResult(BreakdownFixture.Snapshot(pending.Query));
+        await old;
+        Assert.Equal(scope, f.Vm.Result!.Query);
+        Assert.False(f.Vm.HasUnappliedChanges);
+        Assert.Equal(DashboardPeriod.Custom, f.Vm.Period);
+        Assert.Equal("2026-03-05", f.Vm.StartDateText);
+        Assert.Equal("2026-03-09", f.Vm.EndDateText);
+        Assert.Null(f.Vm.SelectedInstrument.Id);
+        Assert.Equal(BreakdownFixture.AccountId, f.Vm.SelectedAccount.Id);
+    }
+
+    [Fact]
     public async Task DefaultsLookupsAndRepeatedActivationLoadOnce()
     {
         using var f = new BreakdownFixture();

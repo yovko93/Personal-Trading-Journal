@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -82,6 +83,40 @@ public sealed class DailyPnlChartTests
     }
 
     [Fact]
+    public async Task WidthChangesResizeThePlottedAxesAndKeepDatedTargetsReachable()
+    {
+        await OnSta(() =>
+        {
+            DailyPnlChart chart = Chart("Dark", 480, 260, Row(12m, 1), Row(-4m, 2));
+            chart.ClearValue(FrameworkElement.WidthProperty);
+            chart.SetBinding(FrameworkElement.HeightProperty, new Binding(nameof(FrameworkElement.ActualWidth))
+            {
+                RelativeSource = RelativeSource.Self,
+                Converter = new DashboardPlotHeightConverter(),
+            });
+            var host = new StackPanel();
+            host.Children.Add(chart);
+
+            foreach ((int width, double expectedHeight) in new[] { (480, 230.4), (840, 300d), (300, 176d), (480, 230.4) })
+            {
+                Draw(host, width, 400, 96);
+                Assert.Equal(width, chart.ActualWidth);
+                Assert.Equal(expectedHeight, chart.ActualHeight, 5);
+                Line dateAxis = Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "DateAxis");
+                Assert.Equal(chart.ActualHeight - 38, dateAxis.Y1, 5);
+                Assert.InRange(dateAxis.TranslatePoint(new Point(dateAxis.X2, dateAxis.Y2), chart).X, width - 3, width + 3);
+                Border[] targets = Targets(chart);
+                Assert.Equal(new[] { 1, 2 }, targets.Select(target => ((DashboardChartRow)target.Tag).Date.Day));
+                Assert.All(targets, target =>
+                {
+                    Assert.True(target.Focusable && KeyboardNavigation.GetIsTabStop(target));
+                    Assert.InRange(target.TranslatePoint(new Point(target.ActualWidth / 2, 0), chart).X, 0, chart.ActualWidth);
+                });
+            }
+        });
+    }
+
+    [Fact]
     public async Task ManyDatesScrollWithoutOverlappingOrInventingMissingDays()
     {
         await OnSta(() =>
@@ -91,7 +126,11 @@ public sealed class DailyPnlChartTests
             DailyPnlChart chart = Chart("Light", 360, 260, rows);
             Draw(chart, 360, 260, 240);
             var dates = Descendants(chart).OfType<TextBlock>().Where(t => (string?)t.Tag == "DateTick").ToArray();
-            Assert.Equal(rows.Select(r => r.Date.ToString("yyyy-MM-dd")), dates.Select(t => t.Text));
+            Assert.InRange(dates.Length, 2, rows.Length - 1);
+            Assert.Equal(rows[0].Date.ToString("yyyy-MM-dd"), dates[0].Text);
+            Assert.Equal(rows[^1].Date.ToString("yyyy-MM-dd"), dates[^1].Text);
+            Assert.All(dates, tick => Assert.Contains(rows, row => row.Date.ToString("yyyy-MM-dd") == tick.Text));
+            Assert.Equal(rows.Select(row => row.Date), Targets(chart).Select(target => ((DashboardChartRow)target.Tag).Date));
             for (int i = 1; i < dates.Length; i++)
                 Assert.True(dates[i - 1].TranslatePoint(new Point(dates[i - 1].ActualWidth, 0), chart).X <
                             dates[i].TranslatePoint(new Point(), chart).X);

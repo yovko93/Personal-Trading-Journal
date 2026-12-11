@@ -13,7 +13,6 @@ namespace PersonalTradingJournal.Desktop.Views.Dashboard;
 /// <summary>A date-labeled, horizontally scrollable daily plot with a keyboard target for every source day.</summary>
 public sealed class DailyPnlChart : UserControl
 {
-    private const double SlotWidth = 88;
     private const double PlotTop = 16;
     private const double DateAxisHeight = 38;
     private readonly Grid _layout = new();
@@ -57,8 +56,8 @@ public sealed class DailyPnlChart : UserControl
         _layout.Children.Add(_valueAxis);
         _layout.Children.Add(_scroll);
         Content = _layout;
-        SizeChanged += (_, _) => Rebuild();
-        _scroll.SizeChanged += (_, _) => Rebuild();
+        SizeChanged += (_, _) => Rebuild(restoreFocus: true);
+        _scroll.SizeChanged += (_, _) => Rebuild(restoreFocus: true);
     }
 
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
@@ -85,12 +84,14 @@ public sealed class DailyPnlChart : UserControl
         }
     }
 
-    private void Rebuild()
+    private void Rebuild(bool restoreFocus = false)
     {
         if (_rebuilding || ActualHeight < 80 || ActualWidth < 120) return;
         _rebuilding = true;
         try
         {
+            var focusedDay = restoreFocus && Keyboard.FocusedElement is Border focused && _barTargets.Contains(focused)
+                ? focused.Tag as DashboardChartRow : null;
             foreach (Border target in _barTargets)
                 if (target.ToolTip is ToolTip tip) tip.IsOpen = false;
             _barTargets.Clear();
@@ -119,10 +120,11 @@ public sealed class DailyPnlChart : UserControl
             double axisWidth = Math.Max(72, tickLabels.Select(TextWidth).DefaultIfEmpty(0).Max() + 14);
             _axisColumn.Width = new GridLength(axisWidth);
             _valueAxis.Width = axisWidth;
-            double viewport = Math.Max(1, ActualWidth - axisWidth);
-            double plotWidth = Math.Max(viewport, points.Count * SlotWidth);
+            var dates = new DashboardDateAxis(ActualWidth - axisWidth, points.Count);
+            double plotWidth = dates.Width;
             _plot.Width = plotWidth;
-            double slot = plotWidth / points.Count;
+            foreach (int i in dates.LabelIndices(TextWidth("8888-88-88")))
+                AddDateLabel(points[i], dates, i, plotBottom);
 
             AddLine(_valueAxis, axisWidth - 1, PlotTop, axisWidth - 1, plotBottom, NeutralBrush, 1, "ValueAxis");
             AddLine(_plot, 0, plotBottom, plotWidth, plotBottom, NeutralBrush, 1, "DateAxis");
@@ -144,11 +146,10 @@ public sealed class DailyPnlChart : UserControl
                 for (int i = 0; i < points.Count; i++)
                 {
                     DashboardChartRow row = points[i];
-                    double x = (i + .5) * slot;
-                    AddDateLabel(row, x, plotBottom);
+                    double x = dates.Center(i);
                     double zero = Y(0);
                     double y = row.Value is { } value ? Y((double)value) : zero;
-                    AddBarTarget(row, x, y, zero, plotBottom, slot);
+                    AddBarTarget(row, x, y, zero, plotBottom, dates.SlotWidth);
                 }
             }
             else
@@ -156,21 +157,22 @@ public sealed class DailyPnlChart : UserControl
                 AddText(_plot, "Daily P&L values unavailable.", 8, PlotTop, "Unavailable daily chart");
                 for (int i = 0; i < points.Count; i++)
                 {
-                    double x = (i + .5) * slot;
-                    AddDateLabel(points[i], x, plotBottom);
-                    AddBarTarget(points[i], x, (PlotTop + plotBottom) / 2, (PlotTop + plotBottom) / 2, plotBottom, slot);
+                    double x = dates.Center(i);
+                    AddBarTarget(points[i], x, (PlotTop + plotBottom) / 2, (PlotTop + plotBottom) / 2, plotBottom, dates.SlotWidth);
                 }
             }
+            if (focusedDay is not null)
+                _barTargets.FirstOrDefault(target => ReferenceEquals(target.Tag, focusedDay))?.Focus();
         }
         finally { _rebuilding = false; }
     }
 
-    private void AddDateLabel(DashboardChartRow row, double center, double plotBottom)
+    private void AddDateLabel(DashboardChartRow row, DashboardDateAxis dates, int index, double plotBottom)
     {
         string date = row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var label = AddText(_plot, date, 0, plotBottom + 5, "DateTick");
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(label, center - label.DesiredSize.Width / 2);
+        Canvas.SetLeft(label, dates.LabelLeft(index, label.DesiredSize.Width));
         AutomationProperties.SetName(label, $"New York closure date {date}");
     }
 
@@ -204,7 +206,7 @@ public sealed class DailyPnlChart : UserControl
         var tooltipFollower = new ChartTooltipFollower(target, tip);
         // WPF's normal initial delay is noticeable on a dense chart. The tooltip is already
         // built from this row, so hovering only needs to open the existing instance.
-        target.GotKeyboardFocus += (_, _) => { target.BorderThickness = new Thickness(1); target.SetResourceReference(Border.BorderBrushProperty, "PtjAccentBrush"); tooltipFollower.AnchorToKeyboard(); };
+        target.GotKeyboardFocus += (_, _) => { target.BringIntoView(); target.BorderThickness = new Thickness(1); target.SetResourceReference(Border.BorderBrushProperty, "PtjAccentBrush"); tooltipFollower.AnchorToKeyboard(); };
         target.LostKeyboardFocus += (_, _) => { target.BorderThickness = new Thickness(0); tooltipFollower.ReleaseKeyboard(); };
         if (row.Value is { } value)
         {

@@ -66,7 +66,6 @@ public sealed record DashboardChartRow(DateOnly Date, decimal? Value, bool IsEst
     public string TradeCountText => $"{TradeCount.ToString(CultureInfo.CurrentCulture)} Trades";
     public string Description => $"{Date:yyyy-MM-dd}: {AmountText} · {TradeCountText}{(IsEstimated ? " · estimated — unknown costs use Gross as Net" : "")} · {Coverage}";
 }
-public sealed record DashboardSetupRow(string Name, string Summary);
 
 public sealed class DashboardCurrencyPresentation
 {
@@ -95,19 +94,16 @@ public sealed class DashboardCurrencyPresentation
             new("Total Trades", (source?.Metrics.ClosedTradeCount ?? 0).ToString(CultureInfo.CurrentCulture), "Fully closed Trades in this period and currency; excludes open and partially exited Trades."),
             new("Avg R", "Unavailable", "Authoritative initial risk per Trade is not recorded.")
         ];
-        Setups = (source?.Setups ?? []).Select(s => new DashboardSetupRow(
-            s.ReferenceStatus == SetupReferenceStatus.Unclassified ? "Unclassified"
-            : $"{s.Name ?? $"Missing Setup ({s.TradingSetupId})"}",
-            $"{s.Metrics.ClosedTradeCount} Trades · Net {Money(s.Metrics.EffectiveNet.Total, Currency)} · " +
-            $"Win rate {Number(s.Metrics.EffectiveNet.WinRatePercent, "%")} · Avg win {Money(s.Metrics.EffectiveNet.AverageWin.Value, Currency)} ({s.Metrics.EffectiveNet.AverageWin.Status}) · " +
-            $"Avg loss {Money(s.Metrics.EffectiveNet.AverageLoss.Value, Currency)} ({s.Metrics.EffectiveNet.AverageLoss.Status}) · " +
-            $"PF {Number(s.Metrics.EffectiveNet.ProfitFactor.Value)} ({s.Metrics.EffectiveNet.ProfitFactor.Status}) · {Coverage(s.Metrics.EffectiveNet)} · " +
-            $"Verified Net {Money(s.Metrics.Net.Total, Currency)} ({s.Metrics.Net.Coverage.KnownTradeCount}/{s.Metrics.ClosedTradeCount})")).ToArray();
+        int closed = source?.Metrics.ClosedTradeCount ?? 0;
+        int setupsUsed = source?.Setups.Count(group => group.TradingSetupId.HasValue) ?? 0;
+        int unassigned = source?.Setups.FirstOrDefault(group => group.TradingSetupId is null)?.Metrics.ClosedTradeCount ?? 0;
+        SetupSummary = closed == 0 ? "No closed trades in this selection."
+            : $"{setupsUsed} {(setupsUsed == 1 ? "setup" : "setups")} used · " +
+              $"{closed - unassigned} of {closed} closed {(closed == 1 ? "trade" : "trades")} assigned · {unassigned} unassigned · {Currency}";
     }
 
     public CurrencyTradeMetrics? Source { get; }
     public bool IsEmpty => Source is null || !Source.HasClosedTrades;
-    public bool HasNoSetups => Setups.Count == 0;
     public DateOnly? PeriodStart { get; }
     public string Currency => Source?.Currency ?? "";
     public IReadOnlyList<DashboardCard> Cards { get; }
@@ -115,11 +111,10 @@ public sealed class DashboardCurrencyPresentation
     public IReadOnlyList<DashboardChartRow> CumulativePnl { get; }
     public DashboardChartRow? BestDay { get; }
     public DashboardChartRow? WorstDay { get; }
-    public IReadOnlyList<DashboardSetupRow> Setups { get; }
+    public string SetupSummary { get; }
     public string CoverageNote => Source is null ? "No closed Trades in this scope." : Coverage(Source.Metrics.EffectiveNet);
     public static string Money(decimal? value, string currency) => value is { } amount ? $"{amount:N2} {currency}".TrimEnd() : "—";
     private string CardMoney(decimal? value) => value.HasValue ? Money(value, Currency) : "N/A";
-    private static string Number(decimal? value, string suffix = "") => value is { } amount ? $"{amount:N2}{suffix}" : "—";
     private DashboardCard DayCard(string label, DashboardChartRow? day) => new(label,
         CardMoney(day?.Value), day?.Description ?? "Unavailable: no closed Trades or incomplete daily outcome coverage.",
         day?.IsEstimated == true, day?.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture) ?? "", PnlValue: day?.Value);

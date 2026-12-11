@@ -1,10 +1,32 @@
 using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
+using PersonalTradingJournal.Desktop.Tests.Dashboard;
 using PersonalTradingJournal.Desktop.Tests.Breakdown;
 
 namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 
 public sealed partial class MainWindowViewModelTests
 {
+    [Fact]
+    public async Task DashboardLinkNavigatesDirectlyToTheDisplayedSetupScope()
+    {
+        using var breakdown = new BreakdownFixture();
+        var f = CreateFixture(breakdown: breakdown.Vm);
+        using var main = f.Main;
+        f.DashboardReader.Read = (_, _) => Task.FromResult(DashboardMetricCalculator.Calculate([
+            DashboardViewModelTests.Fact(8m) with { Currency = "JPY" }]));
+        await f.Dashboard.ActivateAsync();
+        Assert.True(f.Dashboard.OpenSetupBreakdownCommand.CanExecute(null));
+        await f.Dashboard.OpenSetupBreakdownCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Breakdown, main.CurrentDestination);
+        Assert.Same(breakdown.Vm, main.CurrentContentViewModel);
+        var request = Assert.Single(breakdown.Reader.Calls).Query;
+        Assert.Equal(new BreakdownQuery("JPY", grouping: BreakdownGrouping.TradingSetup), request);
+        Assert.Equal(request, breakdown.Vm.Result!.Query);
+        Assert.False(breakdown.Vm.HasUnappliedChanges);
+    }
+
     [Fact]
     public async Task DrillDownAndBackKeepDraftAndRefreshAppliedQueryThroughShell()
     {

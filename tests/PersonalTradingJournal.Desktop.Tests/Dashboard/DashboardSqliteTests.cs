@@ -4,9 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
+using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Instruments;
 using PersonalTradingJournal.Domain.Trades;
@@ -145,6 +147,17 @@ public sealed class DashboardSqliteTests(ITestOutputHelper output)
             Assert.Equal(5, vm.Selected!.Source!.Metrics.ClosedTradeCount);
             Assert.Equal(-205m, vm.Selected.Source!.Metrics.EffectiveNet.Total);
             Assert.Equal(vm.Query.ClosedFromNewYork, vm.Selected.PeriodStart);
+            using var breakdown = new BreakdownViewModel(provider.GetRequiredService<IBreakdownAnalyticsReader>(),
+                provider.GetRequiredService<ITradingAccountReader>(), provider.GetRequiredService<IInstrumentReader>(), new FixedTime(now));
+            vm.OpenBreakdownAsync = breakdown.ActivateAsync;
+            await vm.OpenSetupBreakdownCommand.ExecuteAsync(null);
+            var result = Assert.IsType<BreakdownAnalyticsSnapshot>(breakdown.Result);
+            Assert.Equal(vm.Query, result.Query.TradeFilter);
+            Assert.Equal("USD", result.Query.Currency);
+            Assert.Equal(BreakdownGrouping.TradingSetup, result.Query.Grouping);
+            Assert.Equal(vm.Selected.Source.Metrics.ClosedTradeCount, result.Summary.EligibleTradeCount);
+            Assert.Equal(vm.Selected.Source.Metrics.EffectiveNet.Total, result.Summary.Selected.Total);
+            Assert.Equal(1, result.Summary.FinancialSources.GrossFallbackCount);
             TradeExecution[] corrected = estimated.Executions.Select(e => TradeExecution.Rehydrate(e.Id, estimated.Id,
                 e.Sequence, e.ExecutedAtUtc, e.Side, e.Quantity, e.Price, e.Sequence == 2 ? 1m : 0m, 0m, null, null, null)).ToArray();
             estimated.CorrectDetails(account.Id, instrument.Id, estimated.Pricing, null, corrected, now);

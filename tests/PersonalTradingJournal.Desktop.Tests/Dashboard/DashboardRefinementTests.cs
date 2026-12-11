@@ -48,7 +48,8 @@ public sealed class DashboardRefinementTests
         Assert.Null(vm.Selected.WorstDay);
         Assert.Empty(vm.Selected.DailyPnl);
         Assert.Empty(vm.Selected.CumulativePnl);
-        Assert.True(vm.Selected.HasNoSetups);
+        Assert.Equal("No closed trades in this selection.", vm.Selected.SetupSummary);
+        Assert.False(vm.OpenSetupBreakdownCommand.CanExecute(null));
     }
 
     [Theory]
@@ -245,6 +246,39 @@ public sealed class DashboardRefinementTests
             }
         });
     }
+
+    [Fact]
+    public Task CardPanelReflowsInBothDirectionsAndMeasuresAllRowsForWrappedContent() => OnSta(() =>
+    {
+        var panel = new DashboardCardPanel { MinimumCardHeight = 152 };
+        var cards = Enumerable.Range(0, 7).Select(_ => new Border()).ToArray();
+        var longValue = new TextBlock
+        {
+            Text = string.Join(" ", Enumerable.Repeat("long amount", 80)),
+            TextWrapping = TextWrapping.Wrap
+        };
+        cards[^1].Child = longValue;
+        foreach (var card in cards) panel.Children.Add(card);
+        panel.Children.Insert(1, new Border { Visibility = Visibility.Collapsed, MinHeight = 2000 });
+
+        foreach (var (width, columns) in new[] { (1040, 4), (743, 2), (760, 3), (190, 1), (1040, 4) })
+        {
+            panel.Measure(new Size(width, double.PositiveInfinity));
+            panel.Arrange(new Rect(0, 0, width, panel.DesiredSize.Height));
+            double cellWidth = (width - (columns - 1) * panel.Spacing) / columns;
+            double cellHeight = Math.Max(152, cards[^1].DesiredSize.Height);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                Rect slot = LayoutInformation.GetLayoutSlot(cards[i]);
+                Assert.Equal(cellWidth, slot.Width, 6);
+                Assert.Equal(cellHeight, slot.Height, 6);
+                Assert.Equal(i % columns * (cellWidth + panel.Spacing), slot.X, 6);
+                Assert.Equal(i / columns * (cellHeight + panel.Spacing), slot.Y, 6);
+                Assert.InRange(slot.Right, 0, width + 0.001);
+            }
+            Assert.True(longValue.DesiredSize.Height <= cellHeight);
+        }
+    });
 
     private static DashboardCard Card(DashboardCurrencyPresentation view, string name) => Assert.Single(view.Cards, c => c.Label == name);
     private static DashboardAnalyticsSnapshot Snapshot(params decimal[] values) => DashboardMetricCalculator.Calculate(values.Select(v => DashboardViewModelTests.Fact(v)));

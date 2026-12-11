@@ -14,7 +14,6 @@ namespace PersonalTradingJournal.Desktop.Views.Dashboard;
 /// <summary>Cumulative realized P&L with dated, accessible points and a presentation-only period origin.</summary>
 public sealed class PnlChart : UserControl
 {
-    private const double SlotWidth = 88;
     private const double MaxHoverHalfWidth = 48;
     private const double PlotTop = 16;
     // Space for the origin's second-line "Start" label plus the horizontal scrollbar.
@@ -117,9 +116,9 @@ public sealed class PnlChart : UserControl
             double axisWidth = Math.Max(72, labels.Select(TextWidth).Max() + 14);
             _axisColumn.Width = new GridLength(axisWidth);
             _valueAxis.Width = axisWidth;
-            double plotWidth = Math.Max(Math.Max(1, ActualWidth - axisWidth), (points.Count + 1) * SlotWidth);
+            var dates = new DashboardDateAxis(ActualWidth - axisWidth, points.Count + 1);
+            double plotWidth = dates.Width;
             _plot.Width = plotWidth;
-            double slot = plotWidth / (points.Count + 1);
             double Y(double amount) => PlotTop + (scale.Maximum - amount) / (scale.Maximum - scale.Minimum) * (plotBottom - PlotTop);
             double zero = Y(0);
 
@@ -138,16 +137,16 @@ public sealed class PnlChart : UserControl
             }
 
             var origin = new DashboardChartRow(StartDate ?? points[0].Date, 0m, false, currency, "Period start before selected closed Trades", 0);
-            Point? previous = new Point(slot / 2, zero);
+            foreach (int i in dates.LabelIndices(TextWidth("8888-88-88")))
+                AddDateLabel(i == 0 ? origin.Date : points[i - 1].Date, dates, i, plotBottom);
+            Point? previous = new Point(dates.Center(0), zero);
             decimal previousValue = 0m;
-            AddDateLabel(origin.Date, slot / 2, plotBottom, true);
-            AddPointTarget(origin, slot / 2, zero, plotBottom, true);
+            AddPointTarget(origin, dates.Center(0), zero, plotBottom, dates.SlotWidth, true);
             for (int i = 0; i < points.Count; i++)
             {
                 DashboardChartRow row = points[i];
-                double x = (i + 1.5) * slot;
+                double x = dates.Center(i + 1);
                 double y = row.Value is { } amount ? Y((double)amount) : zero;
-                AddDateLabel(row.Date, x, plotBottom, false);
                 if (row.Value is { } value)
                 {
                     if (previous is { } prior)
@@ -157,7 +156,7 @@ public sealed class PnlChart : UserControl
                     previousValue = value;
                 }
                 else previous = null;
-                AddPointTarget(row, x, y, plotBottom, false);
+                AddPointTarget(row, x, y, plotBottom, dates.SlotWidth, false);
             }
             if (points.All(row => row.Value is null))
                 AddText(_plot, "Cumulative P&L values unavailable.", 8, PlotTop, "Unavailable cumulative chart");
@@ -223,12 +222,11 @@ public sealed class PnlChart : UserControl
 
     private void AddHoverRegions(double plotWidth, double plotBottom)
     {
-        Border[] plotted = _pointTargets.Where(target => target.Child is Canvas canvas &&
-            canvas.Children.OfType<Ellipse>().Any()).ToArray();
-        double[] centers = plotted.Select(target => Canvas.GetLeft(target) + target.Width / 2).ToArray();
-        for (int index = 0; index < plotted.Length; index++)
+        double[] centers = _pointTargets.Select(target => Canvas.GetLeft(target) + target.Width / 2).ToArray();
+        for (int index = 0; index < _pointTargets.Count; index++)
         {
-            Border target = plotted[index];
+            Border target = _pointTargets[index];
+            if (target.Tag is DashboardChartRow { Value: null }) continue;
             HoverRange range = GetHoverRange(centers, index, plotWidth);
             var region = new Border { Width = range.Right - range.Left, Height = plotBottom - PlotTop,
                 Background = Brushes.Transparent, Focusable = false, Tag = "CumulativeHoverRegion", DataContext = target };
@@ -262,23 +260,24 @@ public sealed class PnlChart : UserControl
         return new(Math.Max(left, x - maxHalfWidth), Math.Min(right, x + maxHalfWidth));
     }
 
-    private void AddDateLabel(DateOnly date, double center, double plotBottom, bool origin)
+    private void AddDateLabel(DateOnly date, DashboardDateAxis dates, int index, double plotBottom)
     {
+        bool origin = index == 0;
         string text = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         TextBlock label = AddText(_plot, origin ? text + "\nStart" : text, 0, plotBottom + 5, "DateTick");
         label.TextAlignment = TextAlignment.Center;
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(label, center - label.DesiredSize.Width / 2);
+        Canvas.SetLeft(label, dates.LabelLeft(index, label.DesiredSize.Width));
         AutomationProperties.SetName(label, $"{(origin ? "Period start" : "New York closure date")} {text}");
     }
 
-    private void AddPointTarget(DashboardChartRow row, double x, double y, double plotBottom, bool origin)
+    private void AddPointTarget(DashboardChartRow row, double x, double y, double plotBottom, double slotWidth, bool origin)
     {
         double top = Math.Clamp(y - 12, PlotTop, plotBottom - 24);
-        var target = new Border { Width = 40, Height = 24, Background = Brushes.Transparent, Focusable = true,
+        var target = new Border { Width = Math.Min(40, slotWidth), Height = 24, Background = Brushes.Transparent, Focusable = true,
             Tag = row, Name = origin ? "PeriodOrigin" : "CumulativePoint", Child = new Canvas() };
         KeyboardNavigation.SetIsTabStop(target, true);
-        Canvas.SetLeft(target, x - 20);
+        Canvas.SetLeft(target, x - target.Width / 2);
         Canvas.SetTop(target, top);
         string details = TooltipText(row, origin);
         AutomationProperties.SetName(target, details);
@@ -311,7 +310,7 @@ public sealed class PnlChart : UserControl
         if (row.Value is { } value)
         {
             var marker = new Ellipse { Width = 6, Height = 6, Fill = OutcomeBrush(Math.Sign(value)), IsHitTestVisible = false };
-            Canvas.SetLeft(marker, 17);
+            Canvas.SetLeft(marker, (target.Width - marker.Width) / 2);
             Canvas.SetTop(marker, y - top - 3);
             ((Canvas)target.Child).Children.Add(marker);
         }
