@@ -8,7 +8,7 @@ namespace PersonalTradingJournal.Desktop.Views.Dashboard;
 /// <summary>Shares a single animation clock among the visuals for one published Dashboard result.</summary>
 public static class DashboardReveal
 {
-    internal static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(650);
+    internal static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(1200);
 
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.RegisterAttached(
         "Progress", typeof(double), typeof(DashboardReveal),
@@ -63,7 +63,11 @@ public static class DashboardReveal
     {
         if (!GetMotionEnabled(host) || GetClock(host) is not null) return;
         if (GetSource(host) is null or ICollection { Count: 0 } or DashboardCurrencyPresentation { IsEmpty: true }) return;
-        var animation = new DoubleAnimation(0, 1, Duration) { FillBehavior = FillBehavior.Stop };
+        var animation = new DoubleAnimation(0, 1, Duration)
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
         var clock = animation.CreateClock();
         host.SetValue(ClockProperty, clock);
         clock.Completed += (_, _) =>

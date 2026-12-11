@@ -114,7 +114,7 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   HorizontalContentAlignment="Stretch">
-        <StackPanel>
+        <StackPanel Margin="0,0,16,0">
             <StackPanel HorizontalAlignment="Left" Margin="0,0,0,8">
                 <TextBlock Text="Account" Style="{StaticResource PtjCaptionTextStyle}" />
                 <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name" Width="220"

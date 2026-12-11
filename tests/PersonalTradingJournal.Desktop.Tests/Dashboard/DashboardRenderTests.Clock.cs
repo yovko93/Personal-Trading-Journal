@@ -28,8 +28,14 @@ public sealed partial class DashboardRenderTests
         DashboardReveal.SetSource(result, new object());
         AnimationClock first = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(result));
         Assert.Equal(0d, DashboardReveal.GetProgress(metric));
-        first.Controller!.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
+        Assert.Equal(TimeSpan.FromMilliseconds(1200), first.Timeline.Duration.TimeSpan);
+        var controller = first.Controller!;
+        controller.SeekAlignedToLastTick(DashboardReveal.Duration / 4, TimeSeekOrigin.BeginTime);
+        Assert.InRange(DashboardReveal.GetProgress(metric), .14, .15);
+        controller.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
         Assert.Equal(.5, DashboardReveal.GetProgress(metric), 5);
+        controller.SeekAlignedToLastTick(DashboardReveal.Duration * .75, TimeSeekOrigin.BeginTime);
+        Assert.InRange(DashboardReveal.GetProgress(metric), .85, .86);
 
         DashboardReveal.SetSource(result, new object());
         AnimationClock replacement = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(result));

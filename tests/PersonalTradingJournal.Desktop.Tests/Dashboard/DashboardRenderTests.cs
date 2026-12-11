@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -96,7 +97,14 @@ public sealed partial class DashboardRenderTests
             CheckTiles(cardPanel, columns);
             SaveRender(view, theme, "metrics", dpi);
 
-            var charts = (FrameworkElement)view.FindName("DashboardCharts");
+            var charts = (DashboardCardPanel)view.FindName("DashboardCharts");
+            Assert.Equal(Visibility.Visible, scroll.ComputedVerticalScrollBarVisibility);
+            var scrollbar = Assert.IsType<ScrollBar>(scroll.Template.FindName("PART_VerticalScrollBar", scroll));
+            double scrollbarLeft = Bounds(scrollbar, view).Left;
+            double rightmostTile = cardPanel.Children.Cast<ContentPresenter>().Max(tile => Bounds(tile, view).Right);
+            double rightmostChart = charts.Children.Cast<Border>().Max(chart => Bounds(chart, view).Right);
+            Assert.InRange(scrollbarLeft - rightmostTile, 15, 17);
+            Assert.InRange(scrollbarLeft - rightmostChart, 15, 17);
             var cumulative = Assert.Single(Find<PnlChart>(charts));
             var daily = Assert.Single(Find<DailyPnlChart>(charts));
             Assert.Equal(gross.Sum() - 2 * gross.Length, cumulative.Points![^1].Value);

@@ -19,6 +19,7 @@ public sealed class DailyPnlChart : UserControl
     private readonly ColumnDefinition _axisColumn = new();
     private readonly Canvas _valueAxis = new();
     private readonly Canvas _plot = new();
+    private readonly Canvas _bars = new() { IsHitTestVisible = false };
     private readonly ScrollViewer _scroll = new()
     {
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -54,8 +55,9 @@ public sealed class DailyPnlChart : UserControl
 
     public DailyPnlChart()
     {
-        // The shared transform grows every bar from the zero line. Keep the final hit
-        // regions and labels stable, including while a date has keyboard focus.
+        // Scale the entire signed series once per frame, even when years of dates are
+        // plotted. Zero markers, labels and hit targets stay at their final positions.
+        _bars.RenderTransform = _barReveal;
         DashboardReveal.SetProgress(_layout, 1d);
         _layout.ColumnDefinitions.Add(_axisColumn);
         _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -105,6 +107,7 @@ public sealed class DailyPnlChart : UserControl
             _barTargets.Clear();
             _valueAxis.Children.Clear();
             _plot.Children.Clear();
+            _bars.Children.Clear();
             IReadOnlyList<DashboardChartRow> points = Points ?? [];
             double height = ActualHeight, plotBottom = height - DateAxisHeight;
             _valueAxis.Height = height;
@@ -151,11 +154,15 @@ public sealed class DailyPnlChart : UserControl
                         Math.Abs(ticks[i]) < range.Step / 1000 ? 1 : .3);
                 }
 
+                double zero = Y(0);
+                _barReveal.CenterY = zero;
+                _bars.Width = plotWidth;
+                _bars.Height = plotBottom;
+                _plot.Children.Add(_bars);
                 for (int i = 0; i < points.Count; i++)
                 {
                     DashboardChartRow row = points[i];
                     double x = dates.Center(i);
-                    double zero = Y(0);
                     double y = row.Value is { } value ? Y((double)value) : zero;
                     AddBarTarget(row, x, y, zero, plotBottom, dates.SlotWidth);
                 }
@@ -199,7 +206,6 @@ public sealed class DailyPnlChart : UserControl
             Background = Brushes.Transparent,
             Focusable = true,
             Tag = row,
-            Child = new Canvas(),
         };
         KeyboardNavigation.SetIsTabStop(target, true);
         Canvas.SetLeft(target, center - targetWidth / 2);
@@ -224,12 +230,11 @@ public sealed class DailyPnlChart : UserControl
                 Height = barHeight,
                 Fill = value > 0m ? PositiveBrush : value < 0m ? NegativeBrush : NeutralBrush,
                 IsHitTestVisible = false,
-                RenderTransform = value == 0 ? Transform.Identity : _barReveal,
-                RenderTransformOrigin = new Point(.5, (zeroY - barTop) / barHeight),
+                Tag = row,
             };
-            Canvas.SetLeft(bar, (targetWidth - barWidth) / 2);
-            Canvas.SetTop(bar, barTop - targetTop);
-            ((Canvas)target.Child).Children.Add(bar);
+            Canvas.SetLeft(bar, center - barWidth / 2);
+            Canvas.SetTop(bar, barTop);
+            (value == 0 ? _plot : _bars).Children.Add(bar);
         }
         _plot.Children.Add(target);
         _barTargets.Add(target);

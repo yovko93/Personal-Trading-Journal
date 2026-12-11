@@ -73,7 +73,7 @@ public sealed class DailyPnlChartTests
             Assert.Equal(new[] { "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04" }, dates.Select(t => t.Text));
             Assert.All(dates, date => Assert.True(date.TranslatePoint(new Point(), chart).Y > zero.TranslatePoint(new Point(), chart).Y));
             Assert.Contains(Descendants(chart).OfType<TextBlock>(), t => (string?)t.Tag == "ValueTick" && t.Text.Contains("USD"));
-            var bars = targets.SelectMany(Descendants).OfType<Rectangle>().ToArray();
+            var bars = Bars(chart);
             Assert.Equal(3, bars.Length); // An unavailable value is a gap, not a zero bar.
             Assert.Equal(Color(chart.PositiveBrush), Color(bars[0].Fill));
             Assert.Equal(Color(chart.NegativeBrush), Color(bars[1].Fill));
@@ -93,18 +93,29 @@ public sealed class DailyPnlChartTests
             DashboardReveal.SetProgress(host, 0);
             Draw(host, 450, 260, 240);
             Border[] targets = Targets(chart);
-            var bars = targets.SelectMany(Descendants).OfType<Rectangle>().ToArray();
+            var bars = Bars(chart);
             Assert.Equal(3, bars.Length);
-            var grow = Assert.IsType<ScaleTransform>(bars[0].RenderTransform);
-            Assert.Same(grow, bars[1].RenderTransform);
-            Assert.Equal(Transform.Identity.Value, bars[2].RenderTransform.Value);
-            Assert.Equal(0d, grow.ScaleY);
-            Assert.Equal(1d, bars[0].RenderTransformOrigin.Y, 8);
-            Assert.Equal(0d, bars[1].RenderTransformOrigin.Y, 8);
             var zero = Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline");
-
-            DashboardReveal.SetProgress(host, .5);
-            Assert.Equal(.5, grow.ScaleY);
+            var layer = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(bars[0]));
+            Assert.Same(layer, VisualTreeHelper.GetParent(bars[1]));
+            var plot = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(zero));
+            Assert.Same(plot, VisualTreeHelper.GetParent(bars[2]));
+            Assert.All(bars, bar => Assert.True(bar.RenderTransform.Value.IsIdentity));
+            var grow = Assert.IsType<ScaleTransform>(layer.RenderTransform);
+            Assert.Equal(zero.Y1, grow.CenterY, 8);
+            foreach (double progress in new[] { 0d, .5d, 1d })
+            {
+                DashboardReveal.SetProgress(host, progress);
+                Draw(host, 450, 260, 240);
+                Assert.Equal(progress, grow.ScaleY);
+                Rect Bounds(Rectangle bar) => bar.TransformToAncestor(plot).TransformBounds(new Rect(bar.RenderSize));
+                Rect positive = Bounds(bars[0]), negative = Bounds(bars[1]), flat = Bounds(bars[2]);
+                Assert.Equal(zero.Y1, positive.Bottom, 5);
+                Assert.Equal(zero.Y1, negative.Top, 5);
+                Assert.Equal(progress * bars[0].Height, positive.Height, 5);
+                Assert.Equal(progress * bars[1].Height, negative.Height, 5);
+                Assert.Equal(5d, flat.Height, 5);
+            }
             Assert.Equal(targets, Targets(chart));
             Assert.Same(zero, Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline"));
             Assert.Contains("+200.00 USD", AutomationProperties.GetName(targets[0]));
@@ -112,9 +123,7 @@ public sealed class DailyPnlChartTests
             Assert.Contains("Unavailable", AutomationProperties.GetName(targets[3]));
             Assert.All(targets, target => Assert.Equal(1d, DashboardReveal.GetProgress(target)));
 
-            DashboardReveal.SetProgress(host, 1);
-            Assert.Equal(1d, grow.ScaleY);
-            Assert.Equal(bars, Targets(chart).SelectMany(Descendants).OfType<Rectangle>().ToArray());
+            Assert.Equal(bars, Bars(chart));
         });
     }
 
@@ -190,7 +199,7 @@ public sealed class DailyPnlChartTests
             Border zero = Targets(chart)[1];
             Assert.True(zero.ActualHeight >= 24);
             Assert.True(zero.Focusable && KeyboardNavigation.GetIsTabStop(zero));
-            Rectangle marker = Assert.Single(Descendants(zero).OfType<Rectangle>());
+            Rectangle marker = Assert.Single(Bars(chart), bar => ReferenceEquals(bar.Tag, zero.Tag));
             Assert.Equal(5, marker.Height);
             Assert.NotNull(VisualTreeHelper.HitTest(zero, new Point(zero.ActualWidth / 2, zero.ActualHeight / 2)));
         });
@@ -333,6 +342,8 @@ public sealed class DailyPnlChartTests
         new(new DateOnly(2026, 9, day), value, false, "USD", "Complete", tradeCount);
     private static Border[] Targets(DailyPnlChart chart) => Descendants(chart).OfType<Border>()
         .Where(border => border.Tag is DashboardChartRow).ToArray();
+    private static Rectangle[] Bars(DailyPnlChart chart) => Descendants(chart).OfType<Rectangle>()
+        .Where(bar => bar.Tag is DashboardChartRow).OrderBy(bar => ((DashboardChartRow)bar.Tag).Date).ToArray();
     private static Color Color(Brush? brush) => Assert.IsType<SolidColorBrush>(brush).Color;
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {
