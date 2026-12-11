@@ -210,7 +210,10 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="Period comparison" Style="{StaticResource Title}"/>
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False"
+                            <ScrollViewer x:Name="ComparisonScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          Focusable="True" KeyboardNavigation.IsTabStop="True"
+                                          AutomationProperties.Name="Period comparison"
+                                          AutomationProperties.HelpText="Use the Left and Right arrow keys to reach all comparison columns."
                                           interactions:NestedTableWheelRouting.ForwardVerticalWheel="True">
                                 <StackPanel MinWidth="580">
                                     <Border Background="{DynamicResource PtjPageHeaderSurfaceBrush}" Padding="6,8">

@@ -168,7 +168,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private bool _hasExit;
     private bool _hasReferenceDataLoadedSuccessfully;
     private bool _hasTradeListLoadedSuccessfully;
-    private long _externalImportVersion;
+    private long _externalChangeVersion;
     private bool _hasTradingMistakeOptionsLoadedSuccessfully;
     private Guid? _loadedTradeMistakesTradeId;
     private Guid? _loadedTradeScreenshotsTradeId;
@@ -2138,9 +2138,9 @@ public sealed partial class TradesViewModel : ObservableObject
         if (_browseActive && epoch == _browseEpoch) _ = await LoadTradeListAsync(forceRefresh: false, CancellationToken.None);
     }
 
-    public void InvalidateLoadedDataAfterExternalImport()
+    public void InvalidateLoadedDataAfterExternalChange()
     {
-        _externalImportVersion++;
+        _externalChangeVersion++;
         _hasReferenceDataLoadedSuccessfully = false;
         _hasTradeListLoadedSuccessfully = false;
     }
@@ -4050,7 +4050,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
             while (true)
             {
-                long version = _externalImportVersion;
+                long version = _externalChangeVersion;
                 IsLoading = true;
                 ErrorMessage = null;
 
@@ -4063,7 +4063,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     IReadOnlyList<TradingSetupListItem> tradingSetups =
                         await _tradingSetupReader.GetAllAsync(cancellationToken);
 
-                    if (version != _externalImportVersion) continue;
+                    if (version != _externalChangeVersion) continue;
 
                     Guid? selectedAccountId = SelectedAccount?.Id;
                     Guid? selectedInstrumentId = SelectedInstrument?.Id;
@@ -4098,7 +4098,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 {
                     throw;
                 }
-                catch (Exception) when (version != _externalImportVersion && !cancellationToken.IsCancellationRequested)
+                catch (Exception) when (version != _externalChangeVersion && !cancellationToken.IsCancellationRequested)
                 {
                     continue;
                 }
@@ -4248,7 +4248,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
             while (true)
             {
-                long version = _externalImportVersion;
+                long version = _externalChangeVersion;
                 IsTradeListLoading = true;
                 TradeListErrorMessage = null;
 
@@ -4286,7 +4286,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     }
 
                     if (!IsCurrent()) return false;
-                    if (version != _externalImportVersion) continue;
+                    if (version != _externalChangeVersion) continue;
 
                     CurrentPage = page.PageNumber;
                     CurrentSortColumn = query.SortColumn;
@@ -4302,7 +4302,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     if (!IsCurrent()) return false;
                     throw;
                 }
-                catch (Exception) when (version != _externalImportVersion && !cancellationToken.IsCancellationRequested)
+                catch (Exception) when (version != _externalChangeVersion && !cancellationToken.IsCancellationRequested)
                 {
                     continue;
                 }

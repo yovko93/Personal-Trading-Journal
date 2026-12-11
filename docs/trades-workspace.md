@@ -4,7 +4,7 @@
 
 Combine Account, Instrument, Trading Setup, Period and Profit/Loss above the list. The Account and Instrument pickers include inactive entries, labeled **inactive**, for historical browsing. Manual entry retains its own eligibility rules. Each filter change returns to page one with the current sort. The SQLite reader applies all selections together before counting, sorting and paging, so the total and the page buttons describe the same rows.
 
-**All setups** includes every Trade. **No setup assigned** selects Trades with an empty Setup reference. Choosing a named Setup matches its saved ID, including legacy inactive Setups. Refresh and import reloads keep a renamed Setup selected and return to All setups if the selected Setup has been deleted.
+**All setups** includes every Trade. **No setup assigned** selects Trades with an empty Setup reference. Choosing a named Setup matches its saved ID, including legacy inactive Setups. When you return from Trading Setups, the filter includes newly created Setups and shows their current names. A renamed Setup keeps its selection. Deleting the selected Setup returns just this filter to **All setups**.
 
 **Add Trade** and **Refresh** appear in that order at the upper right. The **Entry** and **Exit** columns show the existing average entry and exit prices to two decimal places. A dash indicates an unavailable exit price. Select Entry to sort by average entry price. On narrower windows, scroll the table horizontally to reach the remaining columns.
 

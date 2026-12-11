@@ -18,7 +18,7 @@ Open **Analysis → Performance** to compare two periods, then inspect the close
 
 The initial report selects all Accounts and Instruments, USD, this month to date in New York and comparison enabled. Change the draft and select **Apply**. For a complete calendar week or month use the arrows to move the draft. Custom dates accept `yyyy-MM-dd` or the calendar. F4 or Alt+Down opens the picker. Invalid text remains editable and From must be on or before To.
 
-The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
+The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. If an import commits while Apply is loading, Performance rereads the submitted period and keeps any later edits in the draft. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
 
 ### Period boundaries
 
@@ -53,7 +53,7 @@ A dash denotes unavailable data. The shared complete-coverage policy withholds t
 | Profit factor | Positive sum / absolute negative sum. Only losses give zero. Profit without losses shows ∞. All flat, no data and missing values have no finite factor. |
 | Average win and loss | Positive sum / wins and absolute negative sum / losses. An absent side has no average. |
 | Profitable trading days | Positive daily sums / fully valued New York close dates. Flat and losing days enter the denominator. Empty dates do not. |
-| Streaks | Consecutive positive or negative Trades. A breakeven ends both. Simultaneous all-positive or all-negative Trades count individually. Mixed simultaneous outcomes leave the affected streak unavailable. |
+| Streaks | Consecutive positive or negative Trades. A breakeven ends both. Trades with the same close instant count individually. The longest winning and losing streaks are evaluated independently. A streak shows a dash if changing the order of tied closes can change its length. |
 
 Changes are signed current minus previous using unrounded decimal values. Monetary results display two decimals in the selected currency. Win rate changes use percentage points (pp). Profit factor changes require two finite factors. Closed-count changes are neutral. A less negative drawdown yields a positive change. Shorter completed recovery yields a negative change and is favorable. Both periods must have a completed episode to compare duration. Different sources or cost coverage and mixed results keep numerical changes neutral and carry a warning.
 
@@ -72,7 +72,8 @@ Trading days count **distinct active New York close dates after the peak date th
 - **View current Trades** and **View previous Trades** use the full period's closed IDs, including unvalued Trades for review.
 - Select a chart point or use Left/Right, Home/End, Up/Down for periods and Enter. A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
 - Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
-- Changing data triggers the shared invalidation path. Reloading after a commit blocks stale navigation until successful. The chart restores an opened point when the selection still matches. A changed episode requires a new selection. Obsolete loads cannot publish over another request or mutate an inactive page.
+- Changing data triggers the shared invalidation path. Reloading after a commit blocks stale navigation until successful. The chart restores an opened point when its observation and contributors still match. If it disappears, select another point before pressing Enter. A changed episode stays unselected across refreshes until you choose another. Obsolete loads cannot publish over another request or mutate an inactive page.
+- In a narrow window, tab to the **Period comparison** table and use the Left and Right keys to scroll through the columns. Returning from a period’s Trades restores focus to its button when the report is ready.
 
 ## Implementation
 
@@ -96,6 +97,10 @@ The implementation started from clean develop `965d6db` on 11 December 2026. Che
 | Unmodified complete Release gate | Incomplete. Exclusive WPF aborted before running tests. MSBuild could not create the local IPC socket for the parallel stage. | 1 |
 
 Focused Application and SQLite cases are included in their project totals. A clean archive of the same commit produced the identical set of 4 Application and 215 Infrastructure failure names on this host. These include Windows filename cases and native filesystem operations. The comparison establishes reproducibility, without diagnosing all causes. The separate ViewModel harness reported platform compatibility warnings. No Windows test pass, quarantine result, visual acceptance or hosted CI result is inferred.
+
+### PR 30 regression checks
+
+On the original PR, two ViewModel tests reproduced the interrupted Apply and the episode selection changing on a second refresh. Five tied-close test cases also reproduced incorrect streak results. After the fixes, all 26 Performance calculation cases and nine isolated ViewModel cases passed on Linux. The Windows test suite also includes a chart-point deletion scenario, keyboard scrolling in the comparison table, and focus restoration during a delayed return from Trades.
 
 ### Repeat on Windows
 

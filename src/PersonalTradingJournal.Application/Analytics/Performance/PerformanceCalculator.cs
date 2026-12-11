@@ -40,8 +40,7 @@ public static class PerformanceCalculator
         token.ThrowIfCancellationRequested();
         rows.Sort((a, b) => Nullable.Compare(a.ClosedAtUtc, b.ClosedAtUtc));
         var metrics = new PnlAccumulator(PnlBasis.EffectiveNet);
-        var wins = new Streak();
-        var losses = new Streak();
+        List<CloseOutcomes> outcomes = [];
         var days = new List<PerformanceDay>();
         var observations = new List<CloseObservation>();
         decimal cumulative = 0, high = 0;
@@ -74,10 +73,7 @@ public static class PerformanceCalculator
                     if (amount < 0) negative++;
                 }
 
-                // A zero-value close breaks both streaks. An unordered group with both
-                // qualifying and nonqualifying outcomes cannot establish that streak.
-                wins.Add(positive, ids.Count);
-                losses.Add(negative, ids.Count);
+                outcomes.Add(new(positive, negative, ids.Count));
                 daily += movement;
                 if (incomplete) continue;
                 cumulative += movement;
@@ -96,20 +92,41 @@ public static class PerformanceCalculator
             throw new InvalidOperationException("Closing observations do not reconcile to realized P&L.");
         return new(range, new(rows.Select(t => t.TradeId)), result, missingCosts, days.AsReadOnly(),
             observations.AsReadOnly(), Episodes(observations, token),
-            result.Total.HasValue ? wins.Longest : null, result.Total.HasValue ? losses.Longest : null);
+            result.Total.HasValue ? LongestStreak(outcomes, static group => group.Wins, token) : null,
+            result.Total.HasValue ? LongestStreak(outcomes, static group => group.Losses, token) : null);
     }
 
-    private sealed class Streak
+    private readonly record struct CloseOutcomes(int Wins, int Losses, int Total);
+
+    private static int? LongestStreak(List<CloseOutcomes> outcomes, Func<CloseOutcomes, int> countMatches,
+        CancellationToken token)
     {
-        private int _length;
-        public int? Longest { get; private set; } = 0;
-        public void Add(int matching, int total)
+        int longestPossible = 0, longestTail = 0;
+        foreach (var group in outcomes)
         {
-            if (Longest is null) return;
-            if (matching == 0) _length = 0;
-            else if (matching == total) Longest = Math.Max(Longest.Value, _length += matching);
-            else Longest = null;
+            token.ThrowIfCancellationRequested();
+            int matches = countMatches(group);
+            // Putting all matches first extends the preceding run. Putting them last
+            // leaves the longest possible tail for the following close instant.
+            longestPossible = Math.Max(longestPossible, longestTail + matches);
+            longestTail = matches == group.Total ? longestTail + matches : matches;
         }
+        if (longestPossible <= 1) return longestPossible;
+
+        // Can any ordering keep every run shorter than the maximum? With k breaks,
+        // there are k slots before the final tail. Fill those slots first, including
+        // the run carried in from the previous instant, to minimize the next tail.
+        int limit = longestPossible - 1;
+        long shortestTail = 0;
+        foreach (var group in outcomes)
+        {
+            token.ThrowIfCancellationRequested();
+            int matches = countMatches(group);
+            int breaks = group.Total - matches;
+            shortestTail = Math.Max(0L, shortestTail + matches - (long)breaks * limit);
+            if (shortestTail > limit) return longestPossible;
+        }
+        return null;
     }
 
     private static IReadOnlyList<DrawdownEpisode> Episodes(List<CloseObservation> path, CancellationToken token)

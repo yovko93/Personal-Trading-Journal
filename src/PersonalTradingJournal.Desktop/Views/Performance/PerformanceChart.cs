@@ -55,7 +55,7 @@ public sealed class PerformanceChart : Control
         _currentPath = _priorPath = null;
         _follower.ReleaseKeyboard();
         _previous = Plot?.Current.Count == 0;
-        _index = 0;
+        _index = -1;
         if (Plot is { Count: > 0 } plot)
         {
             _scale = ChartValueScale.For([plot.Minimum, plot.Maximum]);
@@ -63,15 +63,20 @@ public sealed class PerformanceChart : Control
                 vm.ReturnFocus == (plot.IsDrawdown ? "drawdown" : "curve"))
             {
                 var points = prior.Previous ? plot.Previous : plot.Current;
+                if (points.Count > 0) _previous = prior.Previous;
                 for (int i = 0; i < points.Count; i++)
                 {
                     if (!points[i].Target.SameSelection(prior)) continue;
-                    _previous = prior.Previous;
                     _index = i;
                     break;
                 }
             }
+            else _index = 0;
             Inspect();
+            if (_index < 0 && IsKeyboardFocused && AutomationPeer.ListenerExists(AutomationEvents.Notification))
+                UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseNotificationEvent(
+                    AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent,
+                    _detail.Text, nameof(PerformanceChart));
         }
         else
         {
@@ -149,7 +154,7 @@ public sealed class PerformanceChart : Control
         }
         End(plot.Previous, BorderBrush);
         End(plot.Current, Foreground);
-        if ((IsKeyboardFocused || IsMouseOver) && Active.Count > 0)
+        if ((IsKeyboardFocused || IsMouseOver) && _index >= 0)
         {
             var center = new Point(X(_index + 1), Y(Active[_index].Value));
             dc.DrawLine(new Pen(BorderBrush, 1), new(center.X, bounds.Top), new(center.X, bounds.Bottom));
@@ -160,8 +165,9 @@ public sealed class PerformanceChart : Control
     private void Inspect()
     {
         if (Active.Count == 0) return;
-        _index = Math.Clamp(_index, 0, Active.Count - 1);
-        _detail.Text = Active[_index].Target.Details;
+        _detail.Text = _index < 0
+            ? "The selected observation is no longer available. Use the arrow keys to select another."
+            : Active[_index].Target.Details;
         AutomationProperties.SetItemStatus(this, _detail.Text);
         InvalidateVisual();
     }
@@ -225,9 +231,12 @@ public sealed class PerformanceChart : Control
             case Key.End: _index = Active.Count - 1; break;
             case Key.Up when Plot!.Current.Count > 0: _previous = false; break;
             case Key.Down when Plot!.Previous.Count > 0: _previous = true; break;
-            case Key.Enter: Open(); return true;
+            case Key.Enter:
+                if (_index >= 0) Open();
+                return true;
             default: return false;
         }
+        _index = Math.Clamp(_index, 0, Active.Count - 1);
         Inspect();
         return true;
     }

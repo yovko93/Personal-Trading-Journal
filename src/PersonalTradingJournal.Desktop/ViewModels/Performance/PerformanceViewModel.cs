@@ -16,7 +16,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private readonly ITradingAccountReader _accounts;
     private readonly IInstrumentReader _instruments;
     private readonly TimeProvider _clock;
-    private CancellationTokenSource? _owner;
+    private (CancellationTokenSource Source, PerformanceQuery Query)? _load;
     private bool _active, _disposed, _stale, _updating;
     private string _status = "", _error = "", _validation = "";
     private string _currency = "USD", _start, _end;
@@ -64,7 +64,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public PerformancePresentation? Applied { get; private set; }
     public bool HasReport => Applied is not null;
-    public bool IsLoading => _owner is not null;
+    public bool IsLoading => _load is not null;
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
     public string Validation { get => _validation; private set => SetProperty(ref _validation, value); }
@@ -197,7 +197,9 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _stale = true;
-        if (_active) _ = RefreshAsync();
+        if (!_active) return;
+        if (_load is { } pending) LoadTask = LoadAsync(pending.Query);
+        else _ = RefreshAsync();
     }
 
     public void Deactivate()
@@ -230,8 +232,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
 
     private void Stop()
     {
-        var old = _owner;
-        _owner = null;
+        var old = _load?.Source;
+        _load = null;
         old?.Cancel();
         NotifyBusy();
     }
@@ -247,7 +249,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         Stop();
         using var owner = new CancellationTokenSource();
-        _owner = owner;
+        _load = (owner, query);
         var token = owner.Token;
         Error = "";
         Status = "Loading Performance…" + Retained;
@@ -269,7 +271,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
                     ? instruments.FirstOrDefault(x => x.Id == i)?.Symbol ?? $"Unavailable instrument ({i})" : "All instruments";
                 return (View: new PerformancePresentation(report, account, instrument, token), accounts, instruments);
             }, token);
-            if (_owner != owner || !_active) return;
+            if (_load?.Source != owner || !_active) return;
             PublishOptions(result.accounts, result.instruments);
             bool sameScope = Applied?.Report.Query == query;
             if (!sameScope)
@@ -279,8 +281,9 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             }
             var prior = sameScope ? _episode : null;
             Applied = result.View;
-            _episode = prior is null ? Applied.Episodes.FirstOrDefault()
-                : Applied.Episodes.FirstOrDefault(e => e.SameSelection(prior));
+            _episode = sameScope
+                ? Applied.Episodes.FirstOrDefault(e => prior is not null && e.SameSelection(prior))
+                : Applied.Episodes.FirstOrDefault();
             _stale = false;
             OnPropertyChanged(nameof(Applied));
             OnPropertyChanged(nameof(HasReport));
@@ -293,13 +296,13 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception)
         {
-            if (_owner != owner || !_active) return;
+            if (_load?.Source != owner || !_active) return;
             Status = "";
             Error = "Could not load Performance. Check the journal and try again." + Retained;
         }
         finally
         {
-            if (_owner == owner) { _owner = null; NotifyBusy(); }
+            if (_load?.Source == owner) { _load = null; NotifyBusy(); }
         }
     }
 

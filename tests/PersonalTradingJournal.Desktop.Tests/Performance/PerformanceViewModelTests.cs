@@ -55,6 +55,43 @@ public sealed class PerformanceViewModelTests
     }
 
     [Fact]
+    public async Task CommitDuringApplyReloadsSubmittedPeriodAndPreservesLaterDraft()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        await vm.ActivateAsync();
+        vm.Preset = PerformancePreset.Custom;
+        vm.StartText = "2026-10-01";
+        vm.EndText = "2026-10-31";
+        var started = new TaskCompletionSource<PerformanceQuery>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.Read = async (query, _) =>
+        {
+            started.SetResult(query);
+            await release.Task;
+            return reader.Sample(query);
+        };
+        var applying = vm.ApplyAsync();
+        try
+        {
+            var submitted = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.EndText = "2026-10-15";
+            reader.Read = null;
+            vm.OnDataCommitted();
+            await vm.LoadTask;
+            Assert.Same(submitted, reader.Calls.Last());
+            Assert.Same(submitted, vm.Applied!.Report.Query);
+            Assert.Equal("2026-10-15", vm.EndText);
+            Assert.True(vm.HasUnappliedChanges);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await applying;
+        }
+    }
+
+    [Fact]
     public async Task ChangedOrDeletedEpisodeCannotBeReplacedByAnotherSelection()
     {
         var reader = new PerformanceFixture();
@@ -69,8 +106,15 @@ public sealed class PerformanceViewModelTests
         Assert.Null(vm.SelectedEpisode);
         Assert.False(vm.ViewTradesCommand.CanExecute(original));
         Assert.Contains("episode changed", vm.Status);
+
+        await vm.RefreshAsync();
+        Assert.Null(vm.SelectedEpisode);
+        Assert.False(vm.ViewTradesCommand.CanExecute(Assert.Single(vm.Applied.Episodes)));
+
         vm.SelectedEpisode = vm.Applied.Episodes[0];
         Assert.True(vm.ViewTradesCommand.CanExecute(vm.SelectedEpisode));
+        await vm.RefreshAsync();
+        Assert.Same(Assert.Single(vm.Applied.Episodes), vm.SelectedEpisode);
     }
 
     [Fact]

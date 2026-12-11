@@ -210,6 +210,49 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task ReturningToTradesReflectsCreatedRenamedAndDeletedSetups()
+    {
+        var fixture = CreateFixture();
+        using var main = fixture.Main;
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        fixture.Trades.FilterOutcome = TradeOutcomeFilter.Profit;
+        await fixture.Trades.FilterLoad;
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+
+        fixture.Setups.ShowCreateCommand.Execute(null);
+        fixture.Setups.NameText = "Breakout";
+        await fixture.Setups.CreateCommand.ExecuteAsync(null);
+        var setup = Assert.IsType<PersonalTradingJournal.Domain.Setups.TradingSetup>(fixture.SetupStore.Setup);
+        var row = new TradingSetupListItem(setup.Id, setup.Name, setup.Description, setup.IsActive,
+            setup.CreatedAtUtc, setup.UpdatedAtUtc);
+        fixture.SetupReader.EnqueueResult([row]);
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        fixture.Trades.FilterSetup = Assert.Single(fixture.Trades.FilterSetups, item => item.Id == setup.Id);
+        await fixture.Trades.FilterLoad;
+
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+        fixture.SetupReader.DetailsToReturn = new(setup.Id, setup.Name, setup.Description, setup.IsActive,
+            setup.CreatedAtUtc, setup.UpdatedAtUtc);
+        await fixture.Setups.EditCommand.ExecuteAsync(setup.Id);
+        fixture.Setups.EditNameText = "Opening range breakout";
+        await fixture.Setups.SaveChangesCommand.ExecuteAsync(null);
+        fixture.SetupReader.EnqueueResult([row with { Name = setup.Name }]);
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        Assert.Equal("Opening range breakout", fixture.Trades.FilterSetup.Label);
+        Assert.Equal(setup.Id, fixture.TradeListReader.RequestedQueries[^1].Setup?.SetupId);
+
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+        fixture.SetupDialogs.ConfirmationResult = true;
+        await fixture.Setups.DeleteCommand.ExecuteAsync(setup.Id);
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        Assert.DoesNotContain(fixture.Trades.FilterSetups, item => item.Id == setup.Id);
+        Assert.Equal("All setups", fixture.Trades.FilterSetup.Label);
+        var restored = fixture.TradeListReader.RequestedQueries[^1];
+        Assert.Null(restored.Setup);
+        Assert.Equal(TradeOutcomeFilter.Profit, restored.Outcome);
+    }
+
+    [Fact]
     public void NavigateToImport_UsesRetainedImportViewModelAndLoadsAccountsOnly()
     {
         ViewModelFixture fixture = CreateFixture();
@@ -769,7 +812,7 @@ public sealed partial class MainWindowViewModelTests
         };
         if (destination == NavigationDestination.Trades)
         {
-            fixture.Trades.InvalidateLoadedDataAfterExternalImport();
+            fixture.Trades.InvalidateLoadedDataAfterExternalChange();
             fixture.TradeListReader.EnqueueBehavior(_ =>
             {
                 readStarted.TrySetResult();
@@ -1259,6 +1302,7 @@ public sealed partial class MainWindowViewModelTests
         var setupReader = new FakeTradingSetupReader();
         setupReader.EnqueueResult([]);
         var setupStore = new FakeTradingSetupStore();
+        var setupDialogs = new FakeDialogService();
         var setupNameChecker = new FakeTradingSetupNameChecker();
         var mistakeReader = new FakeTradingMistakeReader(); mistakeReader.EnqueueResult([]);
         var mistakeStore = new FakeTradingMistakeStore(); var mistakeChecker = new FakeTradingMistakeNameChecker();
@@ -1351,7 +1395,7 @@ public sealed partial class MainWindowViewModelTests
             new DeleteTradingSetupUseCase(
                 setupStore,
                 new FakeTradingSetupDeletionStore()),
-            new FakeDialogService());
+            setupDialogs);
         var mistakes = new TradingMistakesViewModel(mistakeReader,
             new CreateTradingMistakeUseCase(mistakeStore, mistakeChecker, timeProvider),
             new GetTradingMistakeDetailsUseCase(mistakeReader),
@@ -1434,6 +1478,8 @@ public sealed partial class MainWindowViewModelTests
             instrumentReader,
             mistakeReader,
             setupReader,
+            setupStore,
+            setupDialogs,
             tradeReferenceDataReader,
             tradeListReader,
             tradeDetailReader,
@@ -1487,6 +1533,8 @@ public sealed partial class MainWindowViewModelTests
         FakeInstrumentReader InstrumentReader,
         FakeTradingMistakeReader MistakeReader,
         FakeTradingSetupReader SetupReader,
+        FakeTradingSetupStore SetupStore,
+        FakeDialogService SetupDialogs,
         FakeManualTradeReferenceDataReader TradeReferenceDataReader,
         FakeTradeListReader TradeListReader,
         FakeTradeDetailReader TradeDetailReader,

@@ -174,6 +174,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _themeService.ThemeChanged += OnThemeChanged;
         _importViewModel.ImportCommitted += OnImportCommitted;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
+        _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = OpenReadOnlyTradeAsync;
@@ -324,6 +325,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.Dispose();
         _importViewModel.ImportCommitted -= OnImportCommitted;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
+        _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = null;
@@ -353,7 +355,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             long instrumentsVersion = _topstepChanges.InstrumentsVersion;
             if (tradesVersion != _observedTopstepTradesVersion)
             {
-                _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+                _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
                 _observedTopstepTradesVersion = tradesVersion;
                 tradesChanged = true;
             }
@@ -729,7 +731,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnImportCommitted(object? sender, ImportCommittedEventArgs e)
     {
         OnTradeDataCommitted(sender, EventArgs.Empty);
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         if (e.CreatedInstrumentCount > 0)
         {
             _instrumentsViewModel.InvalidateLoadedDataAfterExternalImport();
@@ -744,7 +746,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _dispatcher.BeginInvoke(() => OnCalendarTradeCommitted(sender, e));
             return;
         }
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         _dashboardViewModel.OnDataCommitted();
         _breakdownViewModel?.OnDataCommitted();
         _performance?.OnDataCommitted();
@@ -755,9 +757,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ActivePeriod?.OnDataCommitted();
     }
 
+    private void OnSetupCatalogCommitted(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
+        if (CurrentDestination == NavigationDestination.Trades)
+            _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
+    }
+
     private void OnAccountTradesDeleted(object? sender, EventArgs e)
     {
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         OnTradeDataCommitted(sender, e);
     }
 

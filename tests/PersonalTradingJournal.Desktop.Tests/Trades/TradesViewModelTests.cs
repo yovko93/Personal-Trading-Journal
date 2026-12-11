@@ -1239,7 +1239,7 @@ public sealed partial class TradesViewModelTests
             tradeListReader: tradeListReader);
         await viewModel.EnsureLoadedAsync();
 
-        viewModel.InvalidateLoadedDataAfterExternalImport();
+        viewModel.InvalidateLoadedDataAfterExternalChange();
         await viewModel.EnsureLoadedAsync();
 
         Assert.Same(refreshedTrades, viewModel.RecentTrades);
@@ -1279,7 +1279,7 @@ public sealed partial class TradesViewModelTests
         viewModel.FilterAccount = viewModel.FilterAccounts[1];
         viewModel.FilterInstrument = viewModel.FilterInstruments[1];
         await viewModel.FilterLoad;
-        viewModel.InvalidateLoadedDataAfterExternalImport();
+        viewModel.InvalidateLoadedDataAfterExternalChange();
         await viewModel.RefreshCommand.ExecuteAsync(null);
 
         Assert.Equal([true, true], reader.IncludeInactiveRequests);

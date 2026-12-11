@@ -34,7 +34,8 @@ public partial class PerformanceView : UserControl
             "drawdown" => DrawdownChart,
             "curve" => CumulativeChart,
             _ => AccountPicker
-        });
+        }, waitForEnabled: (DataContext as PerformanceViewModel)?.ReturnFocus is "current" or "previous");
+        DataContextChanged += (_, _) => _focus.Invalidate();
         Unloaded += (_, _) => _focus.Invalidate();
     }
 

@@ -133,10 +133,27 @@ public sealed class PerformanceTests
             Assert.Equal(2, result.Observations.Count);
             Assert.Equal(2, result.Observations[0].Cohort.TradeIds.Count);
             Assert.Null(result.BestWinningStreak);
-            Assert.Null(result.LongestLosingStreak);
+            Assert.Equal(1, result.LongestLosingStreak);
             Assert.Equal(0, result.MaxDrawdown);
             Assert.Equal(14, result.Metrics.Total);
         }
+    }
+
+    [Theory]
+    [InlineData("WL|L", 1, null)]
+    [InlineData("W|WL|L", null, null)]
+    [InlineData("WW|WL|WW", 3, 1)]
+    [InlineData("WL|WL|0|WWWW", 4, null)]
+    [InlineData("WWW0", null, 0)]
+    [InlineData("WWWW|0|WL|W|0|LLL", 4, 3)]
+    public void ReportsEachLongestStreakWhenEveryTiedOrderAgrees(string groups, int? wins, int? losses)
+    {
+        var rows = groups.Split('|').SelectMany((group, day) =>
+            group.Select(outcome => Close(outcome switch { 'W' => 1m, 'L' => -1m, _ => 0m }, day)));
+        var result = PerformanceCalculator.Calculate(Month, rows).Current;
+
+        Assert.Equal(wins, result.BestWinningStreak);
+        Assert.Equal(losses, result.LongestLosingStreak);
     }
 
     [Fact]

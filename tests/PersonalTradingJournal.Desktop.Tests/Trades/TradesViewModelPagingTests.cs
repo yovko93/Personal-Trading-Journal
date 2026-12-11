@@ -26,7 +26,7 @@ public sealed partial class TradesViewModelTests
         await vm.FilterLoad;
         Assert.Equal(1, vm.CurrentPage);
         Assert.Equal(legacy.Id, reader.RequestedQueries[^1].Setup!.SetupId);
-        vm.InvalidateLoadedDataAfterExternalImport();
+        vm.InvalidateLoadedDataAfterExternalChange();
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.Equal("Renamed", vm.FilterSetup.Label);
         Assert.Equal(legacy.Id, reader.RequestedQueries[^1].Setup!.SetupId);

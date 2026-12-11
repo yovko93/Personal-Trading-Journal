@@ -8,10 +8,12 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.Performance;
+using PersonalTradingJournal.Domain.Trades;
 
 namespace PersonalTradingJournal.Desktop.Tests.Performance;
 
@@ -93,9 +95,58 @@ public sealed class PerformanceViewTests
                 vm.StartText = "bad";
                 Pump(vm.ApplyAsync());
                 Assert.NotEmpty(vm.Validation);
+                VerifyReturnAfterTradeDeletion(drawdown: false);
+                VerifyReturnAfterTradeDeletion(drawdown: true);
             }
             finally { SynchronizationContext.SetSynchronizationContext(previous); }
         });
+    }
+
+    private static void VerifyReturnAfterTradeDeletion(bool drawdown)
+    {
+        var fixture = new PerformanceFixture();
+        var firstId = Guid.NewGuid();
+        var lastId = Guid.NewGuid();
+        bool deleted = false;
+        fixture.Read = (query, _) =>
+        {
+            var first = query.Current.ClosedFromUtc!.Value.AddHours(9);
+            var last = first.AddDays(1);
+            List<TradeAnalyticsFact> facts = [new(firstId, TradeStatus.Closed, first, first, query.Currency, null, 25, 0, 25)];
+            if (!deleted) facts.Add(new(lastId, TradeStatus.Closed, last, last, query.Currency, null, -10, 0, -10));
+            return Task.FromResult(PerformanceCalculator.Calculate(query, facts));
+        };
+        using var vm = fixture.Create();
+        var opened = new List<Guid>();
+        vm.OpenTradesAsync = context =>
+        {
+            opened.Add(Assert.Single(context.Cohort.TradeIds));
+            return Task.CompletedTask;
+        };
+        Pump(vm.ActivateAsync());
+        var chart = new PerformanceChart { DataContext = vm, Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve };
+        Assert.True(chart.SelectByKey(Key.End));
+        Assert.True(chart.SelectByKey(Key.Enter));
+        Assert.Equal(lastId, Assert.Single(opened));
+
+        Pump(vm.RefreshAsync());
+        chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
+        opened.Clear();
+        Assert.True(chart.SelectByKey(Key.Enter));
+        Assert.Equal(lastId, Assert.Single(opened));
+
+        vm.Deactivate();
+        deleted = true;
+        vm.OnDataCommitted();
+        Pump(vm.ActivateAsync());
+        chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
+        Assert.Single(chart.Plot.Current);
+        Assert.Contains("no longer available", AutomationProperties.GetItemStatus(chart));
+        Assert.True(chart.SelectByKey(Key.Enter));
+        Assert.Single(opened);
+        Assert.True(chart.SelectByKey(Key.Right));
+        Assert.True(chart.SelectByKey(Key.Enter));
+        Assert.Equal(new[] { lastId, firstId }, opened);
     }
 
     private static void Pump(Task task)
