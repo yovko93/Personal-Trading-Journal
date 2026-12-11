@@ -5,7 +5,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 
 public sealed record DashboardCard(string Label, DashboardNumber Number, string Explanation,
     bool IsEstimated = false, string Date = "", WinRatePresentation? Ring = null, ProfitFactorPresentation? Factor = null,
-    AverageWinLossPresentation? Averages = null, decimal? PnlValue = null)
+    AverageWinLossPresentation? Averages = null, decimal? PnlValue = null, string Coverage = "")
 {
     public string Value => Number.TextAt(1);
 }
@@ -102,6 +102,11 @@ public sealed class DashboardCurrencyPresentation
         var winRate = new WinRatePresentation(net);
         var profitFactor = new ProfitFactorPresentation(net, Currency);
         int closed = source?.Metrics.ClosedTradeCount ?? 0;
+        int rTradeCount = source?.AverageRTradeCount ?? 0;
+        string rCoverage = $"{rTradeCount:N0} of {closed:N0} closed {(closed == 1 ? "trade" : "trades")}";
+        string rExplanation = rTradeCount > 0 && source?.AverageR is null
+            ? "The calculated Avg R is outside the displayable range."
+            : "Avg R averages verified Net P&L divided by Initial Risk per eligible Trade.";
         Cards = [
             new("Net P&L", DashboardNumber.Money(IsEmpty ? 0m : net!.Total, Currency, "—"), note, estimated,
                 PnlValue: IsEmpty ? 0m : net!.Total),
@@ -111,7 +116,9 @@ public sealed class DashboardCurrencyPresentation
             DayCard("Best Day", BestDay),
             DayCard("Worst Day", WorstDay),
             new("Total Trades", DashboardNumber.Count(closed), "Fully closed Trades in this period and currency; excludes open and partially exited Trades."),
-            new("Avg R", new(null, Unavailable: "Unavailable"), "Authoritative initial risk per Trade is not recorded.")
+            new("Avg R", new(source?.AverageR, "+0.00;-0.00;0.00", "R", "Unavailable"),
+                $"{rCoverage} have recorded Initial Risk and verified Net P&L. {rExplanation}",
+                Coverage: rCoverage)
         ];
         int setupsUsed = source?.Setups.Count(group => group.TradingSetupId.HasValue) ?? 0;
         int unassigned = source?.Setups.FirstOrDefault(group => group.TradingSetupId is null)?.Metrics.ClosedTradeCount ?? 0;

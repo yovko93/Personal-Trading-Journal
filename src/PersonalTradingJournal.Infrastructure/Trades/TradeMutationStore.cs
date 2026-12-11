@@ -8,7 +8,7 @@ using PersonalTradingJournal.Infrastructure.Persistence.Records;
 
 namespace PersonalTradingJournal.Infrastructure.Trades;
 
-public sealed class TradeMutationStore : ITradeMutationStore, IImportedTradeDescriptionStore
+public sealed class TradeMutationStore : ITradeMutationStore, IImportedTradeDescriptionStore, ITradeInitialRiskStore
 {
     private readonly IDbContextFactory<JournalDbContext> _contextFactory;
 
@@ -69,6 +69,16 @@ public sealed class TradeMutationStore : ITradeMutationStore, IImportedTradeDesc
         return description;
     }
 
+    public async Task SaveInitialRiskAsync(Guid tradeId, string currency, decimal? amount, CancellationToken cancellationToken = default)
+    {
+        Trade.ValidateInitialRisk(amount);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        // Risk is user-entered metadata. Saving it must preserve the importer's economics revision.
+        int affected = await context.Trades.Where(trade => trade.Id == tradeId && trade.PricingCurrency == currency)
+            .ExecuteUpdateAsync(update => update.SetProperty(trade => trade.InitialRisk, amount), cancellationToken);
+        if (affected == 0) throw new InvalidOperationException("The Trade or its currency changed. Reopen Trade Details and try again.");
+    }
+
     public async Task SaveAsync(
         Trade trade,
         CancellationToken cancellationToken = default)
@@ -115,6 +125,11 @@ public sealed class TradeMutationStore : ITradeMutationStore, IImportedTradeDesc
         currentRecord.TradingAccountId = replacementRecord.TradingAccountId;
         currentRecord.InstrumentId = replacementRecord.InstrumentId;
         currentRecord.PricingPointValue = replacementRecord.PricingPointValue;
+        if (currentRecord.PricingCurrency != replacementRecord.PricingCurrency)
+        {
+            currentRecord.InitialRisk = null;
+            context.Entry(currentRecord).Property(record => record.InitialRisk).IsModified = true;
+        }
         currentRecord.PricingCurrency = replacementRecord.PricingCurrency;
         currentRecord.TradingSetupId = trade.TradingSetupId;
         currentRecord.UpdatedAtUtc = trade.UpdatedAtUtc;

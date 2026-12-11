@@ -197,7 +197,8 @@ public sealed class SetupExampleTests
     [Theory]
     [InlineData("20261122212516_RetirePlaybook")]
     [InlineData("20261123085402_AddSetupExamples")]
-    public async Task LastSchemaWithoutImagesRestoresAndUpgradesWithAnEmptyGallery(string migration)
+    [InlineData("20261204134350_AddRuleTitles")]
+    public async Task SupportedOlderSchemaRestoresAndUpgradesWithAnEmptyGallery(string migration)
     {
         await using var old = await Fixture.Create(migration);
         Guid legacyMistakeId = Guid.NewGuid();
@@ -225,7 +226,13 @@ public sealed class SetupExampleTests
         }
         await using var target = await Fixture.Create();
         var check = await new RestorePreflightService().InspectAsync(archive, target.Root);
-        Assert.Equal(migration == "20261123085402_AddSetupExamples" ? BackupSchemaCompatibility.VerifiedBeforeRuleTitles : BackupSchemaCompatibility.VerifiedBeforeSetupImages, check.Compatibility);
+        var expected = migration switch
+        {
+            "20261204134350_AddRuleTitles" => BackupSchemaCompatibility.VerifiedBeforeInitialRisk,
+            "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,
+            _ => BackupSchemaCompatibility.VerifiedBeforeSetupImages
+        };
+        Assert.Equal(expected, check.Compatibility);
         await target.Stop();
         Assert.Equal(JournalRestoreStatus.Restored, (await new JournalRestoreService(target.Paths).RestoreAsync(new(archive, check.Summary!.ArchiveSha256))).Status);
         await target.Restart();

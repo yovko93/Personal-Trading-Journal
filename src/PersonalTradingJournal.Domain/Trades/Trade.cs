@@ -49,7 +49,21 @@ public sealed class Trade : AuditableEntity
 
     public string? Description { get; private set; }
 
+    public decimal? InitialRisk { get; private set; }
+
     public bool IsImported { get; private init; }
+
+    public void SetInitialRisk(decimal? amount)
+    {
+        ValidateInitialRisk(amount);
+        InitialRisk = amount;
+    }
+
+    public static void ValidateInitialRisk(decimal? amount)
+    {
+        if (amount is <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "Initial Risk must be greater than zero.");
+    }
 
     public bool SetDescription(string? description, DateTimeOffset updatedAtUtc)
     {
@@ -163,11 +177,13 @@ public sealed class Trade : AuditableEntity
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
         string? description = null,
-        bool isImported = false)
+        bool isImported = false,
+        decimal? initialRisk = null)
     {
         ArgumentNullException.ThrowIfNull(pricing);
         ArgumentNullException.ThrowIfNull(executions);
 
+        ValidateInitialRisk(initialRisk);
         return new Trade(
             id,
             tradingAccountId,
@@ -176,7 +192,7 @@ public sealed class Trade : AuditableEntity
             tradingSetupId,
             executions,
             createdAtUtc,
-            updatedAtUtc) { Description = description, IsImported = isImported };
+            updatedAtUtc) { Description = description, IsImported = isImported, InitialRisk = initialRisk };
     }
 
     public void SetTradingSetup(

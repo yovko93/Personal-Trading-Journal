@@ -50,6 +50,7 @@ public sealed class DashboardAnalyticsReader(IDbContextFactory<JournalDbContext>
                 row.Browse.TotalCosts, row.Browse.NetPnL)
             {
                 InstrumentSymbol = row.Instrument == null ? null : row.Instrument.Symbol,
+                InitialRisk = row.Trade.InitialRisk,
                 Direction = row.Browse.Direction,
                 AverageEntryPrice = row.Browse.AverageEntryPrice,
                 AverageExitPrice = row.Browse.AverageExitPrice

@@ -12,7 +12,7 @@ public sealed partial class TradesViewModelTests
         var assigned = new FakeTradeMistakeReader();
         if (imported)
         {
-            detail = detail with { IsImported = true, Description = "Imported annotation", TradingSetupId = setup.Id, TradingSetupName = setup.Name };
+            detail = detail with { IsImported = true, Description = "Imported annotation", InitialRisk = 200m, TradingSetupId = setup.Id, TradingSetupName = setup.Name };
             assigned.EnqueueResult([CreateTradeMistakeListItem(item.Id, Guid.NewGuid(), "Saved mistake")]);
         }
         var reader = new FakeTradeDetailReader(); reader.EnqueueResult(detail);
@@ -34,7 +34,7 @@ public sealed partial class TradesViewModelTests
             content.EnqueueResult(new(screenshot.Id, item.Id, screenshot.FileName, new System.IO.MemoryStream([1, 2, 3])));
         }
         var vm = CreateViewModel(tradeDetailReader: reader, tradeListReader: list, tradingSetupReader: setups, tradingMistakeReader: mistakes, tradeScreenshotReader: screenshots,
-            tradeMistakeReader: assigned, importedDescriptionStore: new RecordingDescriptions(),
+            tradeMistakeReader: assigned, importedDescriptionStore: new RecordingDescriptions(), initialRiskStore: new RecordingRiskStore(),
             tradeScreenshotContentReader: content, tradeScreenshotImageDecoder: new FakeTradeScreenshotImageDecoder { ImageToReturn = image ?? new System.Windows.Media.DrawingImage() });
         await vm.EnsureLoadedAsync(); await vm.ShowTradeDetailCommand.ExecuteAsync(item);
         return vm;

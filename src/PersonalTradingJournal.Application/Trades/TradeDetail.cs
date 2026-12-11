@@ -41,6 +41,7 @@ public sealed record TradeDetail(
     string? Description = null)
 {
     public bool IsImported { get; init; }
+    public decimal? InitialRisk { get; init; }
 
     public EffectiveNetPnL EffectiveNet => EffectiveNetPnL.Resolve(Status, GrossPnL, NetPnL);
 }
