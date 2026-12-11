@@ -1,5 +1,9 @@
 # Backup and restore
 
+## Initial Risk
+
+Portable export v24 includes the optional `initialRisk` amount in `journal.json` and `trades.csv`. Complete backups include the stored Trade amounts. Backups made immediately before the Initial Risk migration can be verified and restored. PTJ adds the empty field on startup.
+
 ## Retired Setup status compatibility — 5 December 2026
 
 Final local verification: **zero Release build warnings/errors; 1,111 distinct focused passes; complete gate 5,560 passed, 0 failed and the one unchanged Rules quarantine skip; exit 0; 14m 05.65s**. Compiled Light/Dark normal/narrow high-DPI renders were inspected. Physical UI/screen-reader acceptance and matching hosted CI remain unverified. [Exact evidence and changed files](trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).

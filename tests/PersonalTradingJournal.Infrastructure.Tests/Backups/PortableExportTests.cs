@@ -32,7 +32,7 @@ public sealed class PortableExportTests
         var service = f.Services.GetRequiredService<IPortableExportService>(); Assert.False(Directory.Exists(Output(f)));
         var result = await service.CreateAsync(Output(f)); Assert.True(result.Succeeded, result.ToString()); Assert.Equal(2, result.Rows); // Rules and principles concurrency singletons, no user records.
         using var document = Read(f); var root = document.RootElement;
-        Assert.Equal(23, root.GetProperty("version").GetInt32()); Assert.False(root.GetProperty("restorableBackup").GetBoolean());
+        Assert.Equal(24, root.GetProperty("version").GetInt32()); Assert.False(root.GetProperty("restorableBackup").GetBoolean());
         Assert.Equal("metadata-only", root.GetProperty("screenshotContent").GetString());
         foreach (var table in PortableExportSchema.Tables) Assert.Equal(table.Name is "tradingRuleCatalogState" or "dailyTradingPrincipleState" ? 1 : 0, root.GetProperty("tables").GetProperty(table.Name).GetArrayLength());
         Assert.Equal(0, root.GetProperty("tables").GetProperty("tradingRuleCatalogState")[0].GetProperty("version").GetInt64());
@@ -81,6 +81,13 @@ public sealed class PortableExportTests
         Assert.Equal(2, tables.GetProperty("accounts").GetArrayLength());
         Assert.Equal(new[] { "EUR", "USD" }, tables.GetProperty("accounts").EnumerateArray().Select(r => r.GetProperty("currency").GetString()).Order());
         Assert.All(tables.GetProperty("trades").EnumerateArray(), t => Assert.Equal("Trade-only description 🙂\nSecond line", t.GetProperty("description").GetString()));
+        var usd = Assert.Single(tables.GetProperty("trades").EnumerateArray(), trade => trade.GetProperty("pricingCurrency").GetString() == "USD");
+        var eur = Assert.Single(tables.GetProperty("trades").EnumerateArray(), trade => trade.GetProperty("pricingCurrency").GetString() == "EUR");
+        Assert.Equal("200.25", usd.GetProperty("initialRisk").GetString());
+        Assert.Equal(JsonValueKind.Null, eur.GetProperty("initialRisk").ValueKind);
+        var tradesCsv = ParseCsv(await File.ReadAllTextAsync(Path.Combine(Output(f), "trades.csv")));
+        int risk = Array.IndexOf(tradesCsv[0], "initialRisk");
+        Assert.Equal(new[] { "200.25", "null" }, tradesCsv.Skip(1).Select(row => row[risk]).Order(StringComparer.Ordinal));
         Assert.Equal(2, tables.GetProperty("screenshots").GetArrayLength()); Assert.Empty(Directory.GetDirectories(Output(f)));
         Assert.Equal(2, tables.GetProperty("journals").GetArrayLength()); Assert.Equal(3, tables.GetProperty("journalRevisions").GetArrayLength());
         Assert.Contains(tables.GetProperty("journals").EnumerateArray(), j => j.GetProperty("tradingAccountId").ValueKind == JsonValueKind.Null);
@@ -257,6 +264,7 @@ public sealed class PortableExportTests
             var trades = await db.Trades.OrderBy(t => t.Id).ToArrayAsync(); var accounts = await db.TradingAccounts.OrderBy(a => a.Id).ToArrayAsync();
             accountId = accounts[0].Id; accounts[0].Name = "=Account, \"one\""; accounts[0].StartingBalance = -123.4567890123456789012345678m;
             accounts[1].Currency = "EUR"; accounts[1].IsActive = false; trades[1].PricingCurrency = "EUR";
+            trades[0].InitialRisk = 200.25m;
             var setup = new TradingSetupRecord { Id = Guid.NewGuid(), Name = "Synthetic setup", CreatedAtUtc = now, UpdatedAtUtc = now };
             var mistake = new TradingMistakeRecord { Id = Guid.NewGuid(), Name = "Synthetic mistake", CreatedAtUtc = now, UpdatedAtUtc = now };
             db.TradingSetups.Add(setup); db.TradingMistakes.Add(mistake); trades[0].TradingSetupId = setup.Id;
