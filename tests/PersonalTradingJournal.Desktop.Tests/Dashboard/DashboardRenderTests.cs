@@ -11,6 +11,7 @@ using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 using PersonalTradingJournal.Desktop.Views.Dashboard;
+using PersonalTradingJournal.Domain.Trades;
 
 namespace PersonalTradingJournal.Desktop.Tests.Dashboard;
 
@@ -73,13 +74,22 @@ public sealed partial class DashboardRenderTests
             Assert.Equal(Visibility.Visible, skeleton.Visibility);
             Assert.Equal(Visibility.Collapsed, content.Visibility);
             CheckTiles((Panel)skeleton.FindName("PlaceholderCards"), columns);
+            CheckSpotlightLayout((Panel)skeleton.FindName("PlaceholderTradeSpotlights"), columns == 4);
             SaveRender(view, theme, "loading", dpi);
         }
 
-        decimal[] gross = [75, -32, 90, 43, -28, 17, -10, 52, -90, 122, 34, -9];
+        decimal[] gross = [75, -32, 90, 43, -28, 17, -10, 52, -90, 125, 34, -9];
         var setup = Guid.NewGuid();
         var facts = gross.Select((value, i) => DashboardViewModelTests.Fact(value, costs: 2, day: i + 1)
-            with { TradingSetupId = i % 4 == 0 ? null : setup });
+            with
+            {
+                TradingSetupId = i % 4 == 0 ? null : setup,
+                InstrumentSymbol = i == 8 ? "MNQZ6" : "MESZ6",
+                Direction = i == 8 ? TradeDirection.Short : TradeDirection.Long,
+                Size = i == 8 ? 2m : 4m,
+                AverageEntryPrice = i == 8 ? 18500.25m : 5500.25m,
+                AverageExitPrice = i == 8 ? 18522.75m : 5506.50m
+            });
         pending.SetResult(DashboardMetricCalculator.Calculate(facts, [new(setup, "Opening range", true)]));
         Pump(initialLoad);
         CheckRecentTradeReveal(view);
@@ -96,6 +106,12 @@ public sealed partial class DashboardRenderTests
             Assert.Equal(vm.Selected!.Cards.Count, cardPanel.Children.Count);
             CheckTiles(cardPanel, columns);
             SaveRender(view, theme, "metrics", dpi);
+
+            var spotlights = (DashboardCardPanel)view.FindName("TradeSpotlights");
+            CheckSpotlightLayout(spotlights, columns == 4);
+            scroll.ScrollToVerticalOffset(Bounds(spotlights, (FrameworkElement)scroll.Content).Top);
+            view.UpdateLayout();
+            SaveRender(view, theme, "best-worst-trades", dpi);
 
             var charts = (DashboardCardPanel)view.FindName("DashboardCharts");
             Assert.Equal(Visibility.Visible, scroll.ComputedVerticalScrollBarVisibility);
@@ -141,6 +157,7 @@ public sealed partial class DashboardRenderTests
         Assert.Equal(Visibility.Collapsed, skeleton.Visibility);
         Assert.Empty(Assert.Single(Find<DailyPnlChart>(content)).Points!);
         Assert.False(link.IsEnabled);
+        CheckEmptySpotlights(view, vm.Selected!);
 
         reader.Read = (_, _) => Task.FromException<DashboardAnalyticsSnapshot>(new IOException("Synthetic read failure"));
         Pump(vm.RefreshAsync());
@@ -181,6 +198,7 @@ public sealed partial class DashboardRenderTests
                 Assert.Single(Find<TextBlock>(netTile), text => AutomationProperties.GetName(text) == net.Value).Text);
             Assert.Equal(DashboardCurrencyPresentation.Money(worst.PnlValue * percent / 100m, "USD"),
                 Assert.Single(Find<TextBlock>(worstTile), text => AutomationProperties.GetName(text) == worst.Value).Text);
+            CheckSpotlightValues(view, report, progress);
             Assert.Equal(observations, daily.Points!.Select(point => point.Value));
             Assert.Equal(net.PnlValue, cumulative.Points![^1].Value);
             Assert.All(graphs, graph => Assert.Equal(progress, DashboardReveal.GetProgress(graph)));

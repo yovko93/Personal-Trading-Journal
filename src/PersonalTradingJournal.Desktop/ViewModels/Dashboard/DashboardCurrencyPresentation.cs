@@ -92,6 +92,12 @@ public sealed class DashboardCurrencyPresentation
         bool rankable = DailyPnl.Count > 0 && DailyPnl.All(p => p.Value.HasValue);
         BestDay = rankable ? DailyPnl.OrderByDescending(p => p.Value).ThenBy(p => p.Date).First() : null;
         WorstDay = rankable ? DailyPnl.OrderBy(p => p.Value).ThenBy(p => p.Date).First() : null;
+        var coverage = net?.Coverage;
+        TradeRankingCoverage = coverage?.Status == MetricCoverageStatus.Partial
+            ? $"P&L available for {coverage.KnownTradeCount} of {coverage.ClosedTradeCount} closed trades."
+            : "";
+        BestTrade = new("Best Trade", source?.BestTrade, coverage, TradeRankingCoverage);
+        WorstTrade = new("Worst Trade", source?.WorstTrade, coverage, TradeRankingCoverage);
         var averages = new AverageWinLossPresentation(net, Currency);
         var winRate = new WinRatePresentation(net);
         var profitFactor = new ProfitFactorPresentation(net, Currency);
@@ -121,6 +127,9 @@ public sealed class DashboardCurrencyPresentation
     public IReadOnlyList<DashboardChartRow> CumulativePnl { get; }
     public DashboardChartRow? BestDay { get; }
     public DashboardChartRow? WorstDay { get; }
+    public DashboardTradeHighlight BestTrade { get; }
+    public DashboardTradeHighlight WorstTrade { get; }
+    public string TradeRankingCoverage { get; }
     public DashboardSetupCoverage SetupCoverage { get; }
     public string SetupSummary => SetupCoverage.TextAt(1);
     public string CoverageNote => Source is null ? "No closed Trades in this scope." : Coverage(Source.Metrics.EffectiveNet);

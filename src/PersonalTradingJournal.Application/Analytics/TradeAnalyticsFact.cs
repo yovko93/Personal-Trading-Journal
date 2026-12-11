@@ -1,3 +1,4 @@
+using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Domain.Trades;
 
 namespace PersonalTradingJournal.Application.Analytics;
@@ -20,11 +21,22 @@ public sealed record TradeAnalyticsFact(
 {
     public string? InstrumentSymbol { get; init; }
 
+    public TradeDirection? Direction { get; init; }
+    public decimal? Size { get; init; }
+    public decimal? AverageEntryPrice { get; init; }
+    public decimal? AverageExitPrice { get; init; }
+
     public static TradeAnalyticsFact FromTrade(Trade trade)
     {
         ArgumentNullException.ThrowIfNull(trade);
         return new(trade.Id, trade.Status, trade.OpenedAtUtc, trade.ClosedAtUtc,
             trade.Pricing.Currency, trade.TradingSetupId, trade.GrossPnL,
-            trade.TotalCosts, trade.NetPnL);
+            trade.TotalCosts, trade.NetPnL)
+        {
+            Direction = trade.Direction,
+            Size = TradePositionSize.Calculate(trade.Executions.Select(e => (e.Side, e.Quantity))),
+            AverageEntryPrice = trade.AverageEntryPrice,
+            AverageExitPrice = trade.AverageExitPrice
+        };
     }
 }

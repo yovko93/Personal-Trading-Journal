@@ -46,6 +46,9 @@ public sealed record DashboardAnalyticsQuery
         ClosedBeforeUtc = closedThroughNewYork is { } last ? StartUtc(last.AddDays(1), nameof(closedThroughNewYork)) : null;
     }
 
+    /// <summary>The Calendar date grid consumes aggregate metrics only.</summary>
+    public bool IncludeRankedTradeDetails => !_useCalendarTradingDays;
+
     public Guid? TradingAccountId { get; }
     public Guid? InstrumentId { get; }
     public DateOnly? ClosedFromNewYork { get; }

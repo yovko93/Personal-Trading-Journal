@@ -105,10 +105,13 @@ public static class DashboardMetricCalculator
                             ReferenceStatus = SetupReferenceStatus.Available }
                         : metrics with { ReferenceStatus = SetupReferenceStatus.Missing };
                 }).ToArray();
+            var (best, worst) = FindTradeExtremes(closed, cancellationToken);
             currencies.Add(new(currency.Key, currency.Count() - closed.Length,
                 cumulativeDays.Snapshot(), days.AsReadOnly(), weeks.AsReadOnly(), Array.AsReadOnly(setups),
                 dailyPnl.AsReadOnly(), cumulativePnl.AsReadOnly())
             {
+                BestTrade = best,
+                WorstTrade = worst,
                 RecentTrades = Array.AsReadOnly(closed.OrderByDescending(t => t.ClosedAtUtc)
                     .ThenBy(t => t.TradeId).Take(10).ToArray())
             });
@@ -123,6 +126,30 @@ public static class DashboardMetricCalculator
 
     public static DateOnly GetWeekStartingMonday(DateOnly newYorkDate) =>
         newYorkDate.AddDays(-(((int)newYorkDate.DayOfWeek + 6) % 7));
+
+    private static (TradeAnalyticsFact? Best, TradeAnalyticsFact? Worst) FindTradeExtremes(
+        TradeAnalyticsFact[] orderedClosedTrades, CancellationToken token)
+    {
+        TradeAnalyticsFact? best = null, worst = null;
+        decimal highest = 0m, lowest = 0m;
+        // Already ordered by close time then ID. Keep the first Trade in a tie.
+        foreach (var trade in orderedClosedTrades)
+        {
+            token.ThrowIfCancellationRequested();
+            if (EffectiveNetPnL.Resolve(trade.Status, trade.GrossPnL, trade.NetPnL).Value is not { } value) continue;
+            if (best is null || value > highest)
+            {
+                best = trade;
+                highest = value;
+            }
+            if (worst is null || value < lowest)
+            {
+                worst = trade;
+                lowest = value;
+            }
+        }
+        return (best, worst);
+    }
 
     private static ClosedTradeMetrics Summarize(TradeAnalyticsFact[] closed, CancellationToken token)
     {

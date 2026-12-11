@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Setups;
 using PersonalTradingJournal.Application.Trades;
@@ -351,7 +352,51 @@ public sealed class DashboardAnalyticsReaderTests
     }
 
     [Fact]
-    public async Task NoPagingNoExecutionLoadsNoWritesAndCancellationReachesSql()
+    public async Task RankedTradesUseFilteredHistoryAndMatchBrowsePricesAndPeakPositionSize()
+    {
+        await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await References(db);
+        var (otherAccount, otherInstrument) = await References(db);
+        var id = Guid.NewGuid();
+        var scaledShort = Trade.Rehydrate(id, account, instrument, new(1m, "USD"), null,
+        [
+            new(id, 1, Close.AddMinutes(-3), ExecutionSide.Sell, 1.5m, 100m, 0m, 0m, null, null, null),
+            new(id, 2, Close.AddMinutes(-2), ExecutionSide.Buy, 1m, 99m, 0m, 0m, null, null, null),
+            new(id, 3, Close.AddMinutes(-1), ExecutionSide.Sell, 2m, 104m, 0m, 0m, null, null, null),
+            new(id, 4, Close, ExecutionSide.Buy, 2.5m, 96m, 1m, 0m, null, null, null)
+        ], Audit, Audit);
+        var loss = TradeFact(account, instrument, -20m, Close.AddHours(1), costs: null);
+        var eur = TradeFact(account, instrument, 80m, currency: "EUR");
+        await Add(db, scaledShort, loss, eur, TradeFact(otherAccount, instrument, 150m),
+            TradeFact(account, otherInstrument, -150m), TradeFact(account, instrument, 200m, Close.AddDays(-1)));
+        await Add(db, Enumerable.Range(1, 12).Select(i => TradeFact(account, instrument, 0m, Close.AddHours(1).AddMinutes(i))).ToArray());
+        var snapshot = await Reader(db).GetAsync(new(account, instrument, new(2026, 3, 8), new(2026, 3, 8)));
+
+        var usd = Assert.Single(snapshot.Currencies, bucket => bucket.Currency == "USD");
+        var best = Assert.IsType<TradeAnalyticsFact>(usd.BestTrade);
+        Assert.DoesNotContain(usd.RecentTrades, trade => trade.TradeId == id);
+        Assert.Equal(id, best.TradeId);
+        Assert.Equal(TradeDirection.Short, best.Direction);
+        Assert.Equal("TEST", best.InstrumentSymbol);
+        Assert.Equal(2.5m, best.Size); // Peak exposure after scaling down and then back in.
+        Assert.Equal(scaledShort.AverageEntryPrice, best.AverageEntryPrice);
+        Assert.Equal(scaledShort.AverageExitPrice, best.AverageExitPrice);
+        Assert.Equal(Close, best.ClosedAtUtc);
+        Assert.Equal(18m, best.NetPnL);
+
+        var worst = Assert.IsType<TradeAnalyticsFact>(usd.WorstTrade);
+        Assert.Equal(loss.Id, worst.TradeId);
+        Assert.Equal(TradeDirection.Long, worst.Direction);
+        Assert.Equal(2m, worst.Size);
+        Assert.Equal(-20m, worst.GrossPnL);
+        Assert.Null(worst.NetPnL);
+        var euro = Assert.Single(snapshot.Currencies, bucket => bucket.Currency == "EUR");
+        Assert.Equal(eur.Id, euro.BestTrade!.TradeId);
+        Assert.Equal(euro.BestTrade, euro.WorstTrade);
+    }
+
+    [Fact]
+    public async Task OnlyRankedTradesNeedExecutionQuantitiesAndCancellationReachesSql()
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
         var (account, instrument) = await References(db);
@@ -381,7 +426,8 @@ public sealed class DashboardAnalyticsReaderTests
         Assert.Equal(41, Assert.Single(series.Setups, s => s.TradingSetupId == a.Id).Metrics.ClosedTradeCount);
         Assert.Equal("Second", Assert.Single(series.Setups, s => s.TradingSetupId == b.Id).Name);
         Assert.Equal(40, Assert.Single(series.Setups, s => s.TradingSetupId is null).Metrics.ClosedTradeCount);
-        string sql = Assert.Single(commands.Sql);
+        Assert.Equal(2, commands.Sql.Count);
+        string sql = commands.Sql[0];
         Assert.Contains("LEFT JOIN", sql);
         Assert.Contains("TradingSetups", sql);
         Assert.Contains("WHERE", sql);
@@ -391,6 +437,16 @@ public sealed class DashboardAnalyticsReaderTests
         Assert.DoesNotContain("LIMIT", sql);
         Assert.DoesNotContain("TradeExecutions", sql);
         Assert.DoesNotContain("Screenshots", sql);
+        string sizeSql = commands.Sql[1];
+        Assert.Contains("TradeExecutions", sizeSql);
+        Assert.Contains("WHERE", sizeSql);
+        Assert.Contains("TradeId", sizeSql);
+        Assert.Contains("Quantity", sizeSql);
+        Assert.DoesNotContain("Commission", sizeSql);
+        Assert.Equal(series.BestTrade!.TradeId, series.WorstTrade!.TradeId);
+        Assert.Same(commands.Transactions[0], commands.Transactions[1]);
+        Assert.NotNull(commands.Transactions[0]);
+        Assert.Equal(series.BestTrade.TradeId, Assert.Single(commands.SizeIds));
         Assert.False(commands.TrackedEntities);
 
         using var cancellation = new CancellationTokenSource();
@@ -402,6 +458,10 @@ public sealed class DashboardAnalyticsReaderTests
         Assert.Equal(242, await connectionInfo.TradeExecutions.CountAsync());
         commands.CancelOnRead = null;
         Assert.Equal(121, (await reader.GetAsync(query)).SelectedTradeCount);
+        commands.Sql.Clear();
+        var calendar = new TradingCalendarReader(reader);
+        Assert.Single((await calendar.GetAsync(new(2026, 3, account))).Currencies);
+        Assert.DoesNotContain("TradeExecutions", Assert.Single(commands.Sql));
     }
 
     [Fact]
@@ -512,12 +572,17 @@ public sealed class DashboardAnalyticsReaderTests
     private sealed class ReadCommands : DbCommandInterceptor
     {
         public List<string> Sql { get; } = [];
+        public List<DbTransaction?> Transactions { get; } = [];
+        public List<Guid> SizeIds { get; } = [];
         public bool TrackedEntities { get; private set; }
         public CancellationTokenSource? CancelOnRead { get; set; }
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             Sql.Add(command.CommandText);
+            Transactions.Add(command.Transaction);
+            if (command.CommandText.Contains("TradeExecutions", StringComparison.Ordinal))
+                SizeIds.AddRange(command.Parameters.Cast<DbParameter>().Select(parameter => Guid.Parse(parameter.Value!.ToString()!)));
             TrackedEntities |= eventData.Context!.ChangeTracker.Entries().Any();
             Assert.StartsWith("SELECT", command.CommandText);
             CancelOnRead?.Cancel();

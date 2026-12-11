@@ -85,6 +85,50 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <DataTemplate x:Key="TradeSpotlightTemplate">
+            <Border Style="{StaticResource PtjCardStyle}" Focusable="True"
+                    ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" />
+                        <ColumnDefinition Width="7*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource PtjSecondaryTextStyle}"
+                                   FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TradeResult" Text="{dashboard:CountUp Number}"
+                                   AutomationProperties.Name="{Binding Value}" Style="{StaticResource DashboardCardValueStyle}"
+                                   FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock x:Name="TradeBasis" Text="{Binding Basis}" Style="{StaticResource PtjCaptionTextStyle}"
+                                   TextWrapping="Wrap" Visibility="{Binding HasTrade, Converter={StaticResource BoolVisibility}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center"
+                                Visibility="{Binding HasTrade, Converter={StaticResource BoolVisibility}}">
+                        <WrapPanel>
+                            <TextBlock x:Name="TradeSide" Text="{Binding Direction}" FontWeight="SemiBold"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" Margin="0,0,4,0" />
+                            <TextBlock x:Name="TradeSize" Text="{dashboard:CountUp Size, Format='0.############################', PreservePrecision=True}"
+                                       AutomationProperties.Name="{Binding Size, StringFormat=Size {0:0.############################}}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,0,6,0" />
+                            <TextBlock x:Name="TradeInstrument" Text="{Binding InstrumentSymbol}" FontWeight="SemiBold"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,2">
+                            <TextBlock x:Name="TradeEntry" Text="{dashboard:CountUp EntryPrice, Format=F2, Prefix='Entry '}"
+                                       AutomationProperties.Name="{Binding EntryPrice, StringFormat=Entry {0:F2}}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                            <TextBlock x:Name="TradeExit" Text="{dashboard:CountUp ExitPrice, Format=F2, Prefix='Exit '}"
+                                       AutomationProperties.Name="{Binding ExitPrice, StringFormat=Exit {0:F2}}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
+                        </WrapPanel>
+                        <TextBlock x:Name="TradeCloseTime" Text="{Binding ClosedAtText, StringFormat=Closed {0}}"
+                                   Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock x:Name="TradeEmptyReason" Grid.Column="1" VerticalAlignment="Center" Text="{Binding EmptyReason}"
+                               Style="{StaticResource DashboardFeedbackStyle}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
         <DataTemplate x:Key="AverageWinLossTemplate">
             <Grid ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -263,6 +307,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <dashboard:DashboardCardPanel x:Name="TradeSpotlights" MinimumCardWidth="430" MaximumColumns="2" Margin="0,12,0,0">
+                    <ContentPresenter x:Name="BestTradeSpotlight" Content="{Binding BestTrade}" ContentTemplate="{StaticResource TradeSpotlightTemplate}" />
+                    <ContentPresenter x:Name="WorstTradeSpotlight" Content="{Binding WorstTrade}" ContentTemplate="{StaticResource TradeSpotlightTemplate}" />
+                </dashboard:DashboardCardPanel>
+                <TextBlock Text="{Binding TradeRankingCoverage}" Style="{StaticResource DashboardFeedbackStyle}" Margin="0,4,0,0" />
                 <dashboard:DashboardCardPanel x:Name="DashboardCharts" MinimumCardWidth="430" MaximumColumns="2" Margin="0,8">
                     <Border Style="{StaticResource PtjCardStyle}">
                         <StackPanel>

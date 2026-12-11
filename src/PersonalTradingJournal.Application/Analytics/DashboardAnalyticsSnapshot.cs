@@ -34,6 +34,10 @@ public sealed record CurrencyTradeMetrics(
     public bool HasClosedTrades => Metrics.ClosedTradeCount > 0;
     /// <summary>Latest ten selected closed Trades by closure descending, then ID; never a metric population.</summary>
     public IReadOnlyList<TradeAnalyticsFact> RecentTrades { get; init; } = Array.Empty<TradeAnalyticsFact>();
+    /// <summary>Highest and lowest available effective Net among closed Trades in this currency.
+    /// Ties use earliest close, then Trade ID. A single eligible Trade can occupy both positions.</summary>
+    public TradeAnalyticsFact? BestTrade { get; init; }
+    public TradeAnalyticsFact? WorstTrade { get; init; }
     public bool HasClassifiedTrades => Setups.Any(setup => setup.TradingSetupId.HasValue);
 }
 

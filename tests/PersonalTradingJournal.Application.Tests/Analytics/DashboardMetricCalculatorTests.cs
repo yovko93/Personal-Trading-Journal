@@ -9,6 +9,77 @@ public sealed class DashboardMetricCalculatorTests
     private static readonly DateTimeOffset Closed = Opened.AddHours(1);
 
     [Fact]
+    public void RanksAllPricedClosedTradesByExactEffectiveNetWithinEachCurrency()
+    {
+        var best = Fact(20.004m, null) with { ClosedAtUtc = Closed.AddDays(-1), OpenedAtUtc = Opened.AddDays(-1) };
+        var worst = Fact(100m, 120m);
+        var euro = Fact(-500m) with { Currency = "EUR" };
+        var unknown = Fact(0m) with { GrossPnL = null, NetPnL = null };
+        var open = unknown with { TradeId = Guid.NewGuid(), Status = TradeStatus.Open, ClosedAtUtc = null };
+        var moreRecent = Enumerable.Range(1, 12).Select(i =>
+            Fact(20.003m) with { ClosedAtUtc = Closed.AddMinutes(i) });
+        var snapshot = DashboardMetricCalculator.Calculate(moreRecent.Concat([worst, euro, unknown, open, best]));
+
+        var usd = Assert.Single(snapshot.Currencies, c => c.Currency == "USD");
+        Assert.Same(best, usd.BestTrade);
+        Assert.Same(worst, usd.WorstTrade);
+        Assert.DoesNotContain(usd.RecentTrades, trade => trade == best || trade == worst);
+        Assert.Equal(1, usd.Metrics.EffectiveNet.Coverage.UnknownTradeCount);
+        Assert.Equal(1, usd.ExcludedOpenTradeCount);
+        var eur = Assert.Single(snapshot.Currencies, c => c.Currency == "EUR");
+        Assert.Same(euro, eur.BestTrade);
+        Assert.Same(euro, eur.WorstTrade);
+    }
+
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void TiedExtremesUseEarliestCloseThenIdRegardlessOfInputOrder(int pnl)
+    {
+        var first = Fact(pnl) with { TradeId = Guid.Parse("00000000-0000-0000-0000-000000000002") };
+        var sameClose = first with { TradeId = Guid.Parse("00000000-0000-0000-0000-000000000003") };
+        var later = first with { TradeId = Guid.Parse("00000000-0000-0000-0000-000000000001"), ClosedAtUtc = Closed.AddTicks(1) };
+        foreach (var bucket in new[] { Single(later, sameClose, first), Single(first, sameClose, later) })
+        {
+            Assert.Same(first, bucket.BestTrade);
+            Assert.Same(first, bucket.WorstTrade);
+        }
+    }
+
+    [Fact]
+    public void UnavailableOutcomesAndOpenTradesCannotProduceExtremes()
+    {
+        var unavailable = Fact(0m, null) with { GrossPnL = null };
+        var open = unavailable with { TradeId = Guid.NewGuid(), Status = TradeStatus.Open, ClosedAtUtc = null };
+        foreach (var bucket in new[] { Single(open), Single(open, unavailable) })
+        {
+            Assert.Null(bucket.BestTrade);
+            Assert.Null(bucket.WorstTrade);
+        }
+    }
+
+    [Fact]
+    public void RankedDomainTradeCarriesDirectionWeightedPricesAndPeakSimultaneousSize()
+    {
+        Guid id = Guid.NewGuid();
+        var trade = Trade.Start(Guid.NewGuid(), Guid.NewGuid(), new(2m, "USD"),
+            new TradeExecution(id, 1, Opened, ExecutionSide.Sell, 2m, 100m, 0m, 0m, null, null, null), Opened);
+        trade.AddExecution(Execution(id, 2, ExecutionSide.Buy, 1m, 90m, 0m, 0m), Closed);
+        trade.AddExecution(Execution(id, 3, ExecutionSide.Sell, 1.5m, 102m, 0m, 0m), Closed.AddMinutes(1));
+        trade.AddExecution(Execution(id, 4, ExecutionSide.Buy, 2.5m, 91m, 0m, 0m), Closed.AddMinutes(2));
+        var result = Single(TradeAnalyticsFact.FromTrade(trade));
+        var fact = Assert.IsType<TradeAnalyticsFact>(result.BestTrade);
+
+        Assert.Same(fact, result.WorstTrade);
+        Assert.Equal(TradeDirection.Short, fact.Direction);
+        Assert.Equal(2.5m, fact.Size);
+        Assert.Equal(trade.AverageEntryPrice, fact.AverageEntryPrice);
+        Assert.Equal(trade.AverageExitPrice, fact.AverageExitPrice);
+        Assert.Equal(Closed.AddMinutes(2), fact.ClosedAtUtc);
+    }
+
+    [Fact]
     public void UnknownCostsNeverBecomeZeroOrGrossFallback()
     {
         CurrencyTradeMetrics result = Single(Fact(5m, null), Fact(10m, 2m));
