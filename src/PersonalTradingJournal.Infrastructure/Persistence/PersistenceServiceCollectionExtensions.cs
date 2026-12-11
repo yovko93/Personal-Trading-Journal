@@ -6,6 +6,7 @@ using PersonalTradingJournal.Infrastructure.Backups;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
+using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
@@ -133,6 +134,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddTransient<ITradeListReader, TradeListReader>();
         services.AddTransient<IDashboardAnalyticsReader, DashboardAnalyticsReader>();
         services.AddTransient<IBreakdownAnalyticsReader, BreakdownAnalyticsReader>();
+        services.AddTransient<IPerformanceReader, PerformanceReader>();
         services.AddTransient<ITradingCalendarReader, TradingCalendarReader>();
         services.AddTransient<ITradingCalendarDayReader, TradingCalendarDayReader>();
         services.AddTransient<IDailyReviewEvidenceReader, DailyReviewEvidenceReader>();

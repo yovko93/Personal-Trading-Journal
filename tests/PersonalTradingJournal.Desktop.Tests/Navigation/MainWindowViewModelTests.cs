@@ -1247,7 +1247,8 @@ public sealed partial class MainWindowViewModelTests
         PersonalTradingJournal.Desktop.ViewModels.PeriodReviews.PeriodReviewWorkspaces? periods = null,
         PersonalTradingJournal.Desktop.ViewModels.Breakdown.BreakdownViewModel? breakdown = null,
         PersonalTradingJournal.Desktop.ViewModels.TradingPlans.TradingPlanWorkspaceViewModel? tradingPlan = null,
-        PersonalTradingJournal.Desktop.ViewModels.Notebook.NotebookWorkspaceViewModel? notebook = null)
+        PersonalTradingJournal.Desktop.ViewModels.Notebook.NotebookWorkspaceViewModel? notebook = null,
+        PersonalTradingJournal.Desktop.ViewModels.Performance.PerformanceViewModel? performance = null)
     {
         var accountReader = new FakeTradingAccountReader();
         accountReader.EnqueueResult([]);
@@ -1417,7 +1418,7 @@ public sealed partial class MainWindowViewModelTests
             trades,
             settings,
             themeService,
-            topstepChanges, dailyReview, rules, periods, breakdown, tradingPlan, notebook);
+            topstepChanges, dailyReview, rules, periods, breakdown, tradingPlan, notebook, performance);
 
         return new ViewModelFixture(
             main,

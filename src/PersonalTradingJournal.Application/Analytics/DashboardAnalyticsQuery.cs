@@ -53,6 +53,19 @@ public sealed record DashboardAnalyticsQuery
     public DateTimeOffset? ClosedFromUtc { get; }
     public DateTimeOffset? ClosedBeforeUtc { get; }
 
+    internal static string NormalizeHistoricalCurrency(string currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+            throw new ArgumentException("Select one historical pricing currency.", nameof(currency));
+
+        // Same normalization and maximum length as TradePricingSnapshot, not an ISO-only list.
+        string normalized = currency.Trim().ToUpperInvariant();
+        if (normalized.Length > 8)
+            throw new ArgumentOutOfRangeException(nameof(currency), "The currency cannot exceed 8 characters.");
+
+        return normalized;
+    }
+
     public DateOnly GetCloseDate(DateTimeOffset closedAtUtc)
     {
         DateTimeOffset local = TradingTimePolicy.ConvertUtcToTradingTime(closedAtUtc);

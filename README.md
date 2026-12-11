@@ -43,8 +43,8 @@ Accounts show cumulative payouts in the Account currency and deduct them from Cu
 | --- | --- |
 | Desktop application | Windows WPF application targeting .NET 10; build and run from source. |
 | Core workflows | Trade capture, CSV import, analytics, journaling, planning, reviews, and Notebook are implemented. |
-| Verification | Release built with zero warnings and errors. The local gate finished in 14m 28.03s with **5,570 passed, 0 failed and 1 existing Rules quarantine skip**, exit 0. [Workspace verification and exact changes](docs/trades-workspace.md#setup-filter-and-workspace-action-verification). |
-| Known gaps | The separate **Performance** navigation page remains a placeholder. Use **Dashboard** and **Breakdown** for implemented analytics. |
+| Verification | [M23 checks and remaining Windows acceptance](docs/performance-analytics.md#verification) · [Earlier workspace verification](docs/trades-workspace.md#setup-filter-and-workspace-action-verification). |
+| Performance | [Overview](docs/performance-analytics.md) implements M23.1–M23.6. M23.7 integration is in place with Windows acceptance pending. |
 | Deployment scope | Local Windows desktop application; web, multi-user, and cloud synchronization are not implemented. |
 
 The CI badge tracks `main`; it does not certify every development change. The [Notebook input diagnosis](docs/ci117-notebook-retained-onset.md#interactive-follow-up-and-bounded-input-correction) records the controlled reproduction, bounded native-movement correction and passing verification. The original hosted first-hit trigger remains unknown. See also the [Calendar lifecycle correction](docs/ci115-calendar-and-notebook.md). Detailed historical evidence is retained in the [development history](docs/development-history.md), [menu-readiness guide](docs/ci-menu-readiness.md) and [Daily Review diagnosis](docs/ci-daily-review-acceptance.md).
@@ -60,7 +60,7 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 | **Trade tracking** | Record executions and optional Trade descriptions, stage screenshots during manual creation, and browse compact image cards. Open Setup and Mistake editors only when needed. Trade Details adapts its summary to keep full New York timestamps readable on narrow windows. Scroll the page over execution data and use horizontal scrolling for extra columns on narrow windows. |
 | **Trading Setups** | Classify Trades and manage example charts and optional Timeframes when creating or editing a Setup. Select a card to preview its original below the gallery. [Trading Setups guide](docs/trading-setups.md) |
 | **CSV import** | Preview and confirm Tradovate matched fills and TopstepX Trades exports. Matching Tradovate Fills and Cash History verify costs and Net, including safe enrichment of unedited Performance imports. |
-| **Analytics** | Explore Dashboard metrics, Calendar results, and Breakdown groups with drill-down into the contributing trades. Calendar assigns Trades closed at or after 18:00 New York time to the next date. Open a date for daily P&L, the performance chart, Day Journal, and its Trades. |
+| **Analytics** | Use Dashboard for totals, Performance for period comparisons and realized drawdown, and Breakdown for groups. Performance uses New York close dates, a single historical currency and explicit Net/Gross coverage. Calendar assigns Trades closed at or after 18:00 New York time to the next date. Open a date for daily P&L, the performance chart, Day Journal, and its Trades. |
 | **Daily journal** | Capture reflections, save drafts and completed entries, and revisit revision history by date and account. |
 | **Planning** | Maintain trading rules, daily principles, and Trading Plans with saved Ready revisions. Historical Playbook content is available through portable export and complete backup. |
 | **Reviews** | Review daily, weekly, and monthly evidence, retain saved analyses, and optionally use AI-assisted coaching or the manual ChatGPT prompt workflow. |
@@ -87,7 +87,7 @@ Manual Trade entry exposes named Account, Instrument, position and execution inp
 
 Imported Trades support Description-only editing. Trades displays Gross and Net P&L to two decimals and uses distinct colors for Setup, Mistake and Screenshot actions. See [imported descriptions and verification](docs/trades-workspace.md#imported-descriptions-and-trades-presentation).
 
-Filter the Trades list by Account, Instrument, Trading Setup, closing period and Profit/Loss. Select a saved Setup or find Trades with no Setup assigned. Separate Entry and Exit columns show average execution prices to two decimal places. Periods follow Calendar’s 18:00 New York cutoff. Profit/Loss uses verified Net when available and labels Gross-based estimates. Breakdown drill-down pauses these filters while showing its original contributors.
+Filter the Trades list by Account, Instrument, Trading Setup, closing period and Profit/Loss. Select a saved Setup or find Trades with no Setup assigned. Separate Entry and Exit columns show average execution prices to two decimal places. Periods follow Calendar’s 18:00 New York cutoff. Profit/Loss uses verified Net when available and labels Gross-based estimates. Breakdown and Performance pause these filters while showing their original contributors. Performance uses New York midnight boundaries and opens the exact Trades behind each period, day, close or recovery episode.
 
 See the [Trades workspace guide](docs/trades-workspace.md) for screenshot staging, association retirement, migration and current verification. Saved immutable reviews and historical Rule assessments remain readable.
 
@@ -215,7 +215,7 @@ The gate permits only the [explicitly quarantined Rules-view test](docs/rules-vi
 | Topic | Guides |
 | --- | --- |
 | Trades and imports | [Domain model](docs/domain-model.md) · [Tradovate](docs/tradovate-csv-import.md) · [TopstepX](docs/topstep-csv-import.md) |
-| Analytics | [Dashboard](docs/dashboard-analytics.md) · [Calendar](docs/trading-calendar.md) · [Breakdown](docs/breakdown-analytics.md) |
+| Analytics | [Performance](docs/performance-analytics.md) · [Dashboard](docs/dashboard-analytics.md) · [Calendar](docs/trading-calendar.md) · [Breakdown](docs/breakdown-analytics.md) |
 | Journaling and reviews | [Daily Journal](docs/daily-journal.md) · [Daily Review](docs/daily-review.md) · [Weekly and Monthly Reviews](docs/period-reviews.md) · [Notebook](docs/notebook.md) |
 | Planning | [Historical Playbook archive](docs/playbook.md) · [Trading Plan](docs/trading-plan.md) · [Trading Rules](docs/trading-rules.md) |
 | Storage and recovery | [Persistence](docs/persistence.md) · [Backup and Restore](docs/backup-restore.md) |

@@ -3053,7 +3053,7 @@ public sealed partial class TradesViewModel : ObservableObject
             TradeDataCommitted?.Invoke(this, EventArgs.Empty);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
             ShowTradingSetupSuccess();
-            if (!HasBreakdownScope && FilterSetup != AllSetups)
+            if (!HasAnalyticsScope && FilterSetup != AllSetups)
                 await LoadTradeListAsync(true, CancellationToken.None);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
 
@@ -4234,7 +4234,7 @@ public sealed partial class TradesViewModel : ObservableObject
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _browseCancellation.Token);
         // Preserve ordinary post-commit reloads' non-cancellable contract. Scoped reads
         // additionally belong to the navigation session; epoch checks protect both paths.
-        if (HasBreakdownScope) cancellationToken = lifetime.Token;
+        if (HasAnalyticsScope) cancellationToken = lifetime.Token;
         try { await _tradeListLoadGate.WaitAsync(cancellationToken); }
         catch (OperationCanceledException) when (epoch != _browseEpoch || !_browseActive) { return false; }
 
@@ -4255,7 +4255,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 try
                 {
                     TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
-                    if (_breakdownScope is { } scope)
+                    if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
                     else if (HasClosurePeriod && AnchorDate == null)
                     {

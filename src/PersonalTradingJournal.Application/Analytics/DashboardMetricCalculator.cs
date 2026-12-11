@@ -156,7 +156,7 @@ public static class DashboardMetricCalculator
             _net.Snapshot(_count), _effectiveNet.Snapshot(_count));
     }
 
-    private static void Validate(TradeAnalyticsFact trade)
+    internal static void Validate(TradeAnalyticsFact trade)
     {
         ArgumentNullException.ThrowIfNull(trade);
         if (trade.TradeId == Guid.Empty || trade.TradingSetupId == Guid.Empty || !Enum.IsDefined(trade.Status))

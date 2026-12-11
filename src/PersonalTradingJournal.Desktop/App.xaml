@@ -7,6 +7,8 @@
              xmlns:commonViews="clr-namespace:PersonalTradingJournal.Desktop.Views.Common"
              xmlns:dashboardViewModels="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Dashboard"
              xmlns:dashboardViews="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
+             xmlns:performanceViewModels="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Performance"
+             xmlns:performanceViews="clr-namespace:PersonalTradingJournal.Desktop.Views.Performance"
              xmlns:breakdownViewModels="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Breakdown"
              xmlns:breakdownViews="clr-namespace:PersonalTradingJournal.Desktop.Views.Breakdown"
              xmlns:calendarViewModels="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Calendar"
@@ -61,6 +63,9 @@
             </DataTemplate>
             <DataTemplate DataType="{x:Type notebookViewModels:NotebookWorkspaceViewModel}">
                 <notebookViews:NotebookWorkspaceView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type performanceViewModels:PerformanceViewModel}">
+                <performanceViews:PerformanceView />
             </DataTemplate>
             <DataTemplate DataType="{x:Type breakdownViewModels:BreakdownViewModel}">
                 <breakdownViews:BreakdownView />

@@ -1,0 +1,120 @@
+# Performance Analytics
+
+Open **Analysis → Performance** to compare two periods, then inspect the closed Trades behind a result or recovery. [Dashboard](dashboard-analytics.md) gives a quick summary. [Breakdown](breakdown-analytics.md) groups Trades by a chosen dimension. Performance has one Overview. Dedicated Trends and Drawdown pages and rolling statistics remain future work.
+
+## Milestone status
+
+| Step | State | Scope |
+| --- | --- | --- |
+| M23.1 | Implemented | Shared eligibility, historical currency, basis and coverage, read-only report |
+| M23.2 | Implemented | Draft controls, applied periods, equivalent comparison and refresh |
+| M23.3 | Implemented | Distinct closes, drawdown and recovery episodes |
+| M23.4 | Implemented | Four cards, comparative daily curve and close-by-close drawdown |
+| M23.5 | Implemented | Seven comparison rows, consistency, denominators and change explanations |
+| M23.6 | Implemented | Period, date, close and episode membership, Back and Exit |
+| M23.7 | Integration implemented, acceptance pending | Release cross-build and portable checks ran. Windows execution, render inspection and a passing complete gate are outstanding. |
+
+## Read a report
+
+The initial report selects all Accounts and Instruments, USD, this month to date in New York and comparison enabled. Change the draft and select **Apply**. For a complete calendar week or month use the arrows to move the draft. Custom dates accept `yyyy-MM-dd` or the calendar. F4 or Alt+Down opens the picker. Invalid text remains editable and From must be on or before To.
+
+The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
+
+### Period boundaries
+
+Each domain Trade counts once on final closure. A partial exit leaves an open Trade out of the report until its final close. A reversal follows the existing flat-to-flat Trade identities. The excluded open count covers the Account, Instrument and historical currency across dates because an open Trade has no final close date.
+
+Performance uses the shared Dashboard and Breakdown **New York close date**. Both local midnights convert independently to UTC. The interval includes the start and excludes midnight after the last date. A spring transition can therefore contain 23 hours and a fall transition 25. [Calendar](trading-calendar.md) and ordinary [Trades](trades-workspace.md) period filters retain their 18:00 New York cutoff. For example, a 19:00 close belongs to today's Performance report and tomorrow's Calendar day.
+
+| Applied preset | Previous period |
+| --- | --- |
+| Calendar month | Entire preceding calendar month. September compares with August. |
+| Calendar week | Preceding Monday through Sunday |
+| This month to date | Same elapsed dates in the previous month, clipped at month end. December 1–11 compares with November 1–11. March 1–30, 2024 compares with February 1–29. |
+| This week to date | Previous Monday through the corresponding weekday |
+| Custom dates | Immediately preceding span of the same number of civil dates. December 1–11 compares with November 20–30. |
+| Last 30 days | The 30 calendar dates immediately before the current 30 dates |
+
+The applied preset determines the comparison. The displayed dates and number of active days can differ across periods.
+
+### Economics and coverage
+
+One historical Trade pricing currency is required. The field accepts historical codes even when absent from the current catalog. No FX conversion is applied. Account and Instrument membership uses stored IDs. Inactive references remain selectable. An unavailable selected reference retains its identity. Current catalog edits cannot reprice Trades.
+
+The shared effective P&L rule takes known Net, including zero, then known Gross when Net is unavailable. It never supplies missing costs. **Net** means every valued Trade uses Net. **Gross fallback** means all use Gross. **Mixed Net/Gross** identifies the combination. Coverage gives evaluable / closed Trades, counts by source, unvalued Trades and unknown costs in each period.
+
+A dash denotes unavailable data. The shared complete-coverage policy withholds totals, expectancy, rates, averages, factor, chronological curves, drawdown, recoveries and streaks for an incomplete period. Closed counts and known-source counts remain available. A day with any missing value is separately counted as incomplete and excluded from the profitable-day ratio. Entirely valued days in that period can still be counted. A missing result never becomes a zero.
+
+| Metric | Definition |
+| --- | --- |
+| Realized P&L | Sum of effective values at final close |
+| Expectancy / Trade | Realized total divided by all evaluable closed Trades including breakevens, when complete |
+| Win rate | Positive Trades / all closed Trades, including breakevens, times 100 |
+| Profit factor | Positive sum / absolute negative sum. Only losses give zero. Profit without losses shows ∞. All flat, no data and missing values have no finite factor. |
+| Average win and loss | Positive sum / wins and absolute negative sum / losses. An absent side has no average. |
+| Profitable trading days | Positive daily sums / fully valued New York close dates. Flat and losing days enter the denominator. Empty dates do not. |
+| Streaks | Consecutive positive or negative Trades. A breakeven ends both. Simultaneous all-positive or all-negative Trades count individually. Mixed simultaneous outcomes leave the affected streak unavailable. |
+
+Changes are signed current minus previous using unrounded decimal values. Monetary results display two decimals in the selected currency. Win rate changes use percentage points (pp). Profit factor changes require two finite factors. Closed-count changes are neutral. A less negative drawdown yields a positive change. Shorter completed recovery yields a negative change and is favorable. Both periods must have a completed episode to compare duration. Different sources or cost coverage and mixed results keep numerical changes neutral and carry a warning.
+
+## Curves and recovery
+
+Both periods start at zero. Each cumulative line ends at the exact period total. The horizontal position is the relative active day index within each period. Observations use end-of-day sums, retain original dates and stop independently. A solid line denotes current and a dashed line denotes previous. A point opens the Trades closed **on that date**.
+
+Current drawdown uses every distinct close instant, including intraday troughs. Equal timestamps produce one summed movement with every contributing ID. With running realized total C, high-water mark H starts at zero and takes the greater of the previous H and C. Drawdown is C − H. The deepest loss is stored as a positive magnitude and shown below zero. This measure resets at the start of each period and covers realized closes only. It cannot measure live equity, intratrade exposure or prop-firm trailing limits.
+
+An episode starts at the first close below the most recent peak. It records the deepest trough and ends at the first return to or above that peak. Touching a peak again moves the next anchor. An initial loss uses a virtual zero peak at the first close instant. An unfinished episode stays ongoing through the last observation and is excluded from completed duration ranking. A complete period with no decline has zero drawdown and no recovery duration.
+
+Trading days count **distinct active New York close dates after the peak date through recovery**. Same-date recovery counts zero. Elapsed duration also uses actual instants. Longest completed recovery ranks by active days, then elapsed duration, then earliest peak. For example, +100, −60, +20, +40 produces cumulative 100, 40, 60, 100 and drawdown 0, −60, −40, 0. The fourth close completes recovery.
+
+## Navigation and refresh
+
+- **View current Trades** and **View previous Trades** use the full period's closed IDs, including unvalued Trades for review.
+- Select a chart point or use Left/Right, Home/End, Up/Down for periods and Enter. A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
+- Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
+- Changing data triggers the shared invalidation path. Reloading after a commit blocks stale navigation until successful. The chart restores an opened point when the selection still matches. A changed episode requires a new selection. Obsolete loads cannot publish over another request or mutate an inactive page.
+
+## Implementation
+
+[Query](../src/PersonalTradingJournal.Application/Analytics/Performance/PerformanceQuery.cs), [calculation](../src/PersonalTradingJournal.Application/Analytics/Performance/PerformanceCalculator.cs) and [comparison](../src/PersonalTradingJournal.Application/Analytics/Performance/PerformanceComparison.cs) are independent of WPF. The [reader](../src/PersonalTradingJournal.Infrastructure/Analytics/PerformanceReader.cs) uses a single no-tracking statement for financial facts in both periods and the scoped open count. Two catalog reads supply display names. All full-report calculations run off the UI thread. There is no chart sampling cap, new persistent state, migration, import change or new dependency.
+
+The [view](../src/PersonalTradingJournal.Desktop/Views/Performance/PerformanceView.xaml) reuses the shell, theme resources, calendar controls, Dashboard currency formatting and focus conventions. The existing single-series charts cannot overlay unequal active-day ranges or inspect one point per distinct close. The [WPF plot](../src/PersonalTradingJournal.Desktop/Views/Performance/PerformanceChart.cs) therefore reuses Dashboard's scale and tooltip positioning with a frozen geometry per series. Only drawing coordinates use floating point. The report retains decimal amounts and exact IDs.
+
+## Verification
+
+The implementation started from clean develop `965d6db` on 11 December 2026. Checks used synthetic data on Linux with .NET SDK 10.0.302 and Windows targeting enabled. The Release solution cross-build finished with zero warnings and errors. EF reported no pending model change.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Focused Application | 20 passed, 0 failed or skipped | 0 |
+| Focused SQLite | 1 passed, 0 failed or skipped. One observed read included 258 current Trades, a previous Trade and two scoped open positions. | 0 |
+| Isolated .NET ViewModel harness | 8 passed, 0 failed or skipped. The harness linked the same ViewModel test source against the compiled Desktop library without loading WPF. | 0 |
+| Domain full project | 581 passed, 0 failed or skipped | 0 |
+| Application full project | 1,037 passed, 4 failed, 0 skipped | 1 |
+| Infrastructure full project | 1,451 passed, 215 failed, 0 skipped | 1 |
+| Focused Desktop via VSTest | Testhost could not start because Microsoft.WindowsDesktop.App 10 is unavailable | 1 |
+| Unmodified complete Release gate | Incomplete. Exclusive WPF aborted before running tests. MSBuild could not create the local IPC socket for the parallel stage. | 1 |
+
+Focused Application and SQLite cases are included in their project totals. A clean archive of the same commit produced the identical set of 4 Application and 215 Infrastructure failure names on this host. These include Windows filename cases and native filesystem operations. The comparison establishes reproducibility, without diagnosing all causes. The separate ViewModel harness reported platform compatibility warnings. No Windows test pass, quarantine result, visual acceptance or hosted CI result is inferred.
+
+### Repeat on Windows
+
+Use a normal interactive Windows session, PowerShell 7 and the pinned SDK. From the repository root run the following commands. The filter selects the new logic and compiled render cases separately from the required full gate.
+
+```powershell
+dotnet restore PersonalTradingJournal.sln
+dotnet build PersonalTradingJournal.sln --configuration Release --no-restore
+dotnet test tests/PersonalTradingJournal.Application.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~Analytics.PerformanceTests
+dotnet test tests/PersonalTradingJournal.Infrastructure.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceReadsBothPeriods
+dotnet test tests/PersonalTradingJournal.Desktop.Tests -c Release --no-build --no-restore --filter 'FullyQualifiedName~Tests.Performance.|FullyQualifiedName~PerformanceAndBreakdownReplaceScopes'
+dotnet ef migrations has-pending-model-changes --project src/PersonalTradingJournal.Infrastructure/PersonalTradingJournal.Infrastructure.csproj --context JournalDbContext --configuration Release --no-build
+git diff --check
+pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
+```
+
+EF requires the repository-compatible dotnet-ef tool. The [Release runner](../scripts/Test-Release.ps1) remains unchanged, including the [existing Rules quarantine](rules-view-quarantine.md). Review all five top-level TRX files and the exit code. The [WPF test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) writes PNGs beneath the Desktop test output's `performance-renders` directory. No render was generated on Linux.
+
+1. Inspect both themes at 1280 DIP / 96 DPI, 1024 DIP / 192 DPI and 440 DIP / 240 DPI. Check card wrapping, negative amounts, long reference names, chart legends, episode details, table scrolling and keyboard access. Also resize the actual shell to its minimum size.
+2. In an isolated test journal compare the preset examples. Enter invalid dates, correct them and switch currency. Check earlier results retain their labels until a successful Apply. Switch comparison off and back on. Test empty, Gross, Mixed and incomplete cases.
+3. Use mouse, keyboard and Narrator to inspect a point on each curve, a tied close and an ongoing episode. Verify exact IDs, button names, scope announcements and focus on return. Compare a same-day recovery with an initial loss across several dates.
+4. Set an ordinary Trading Setup filter and sort order. Traverse Breakdown, Performance and Trades. Check replacement, form guards, Back and Exit. Edit or delete a contributor, import another Trade and refresh. Check the original list excludes new matches while the refreshed report reflects committed changes.

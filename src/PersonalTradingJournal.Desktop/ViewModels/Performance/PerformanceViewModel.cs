@@ -1,0 +1,365 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PersonalTradingJournal.Application.Accounts;
+using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Performance;
+using PersonalTradingJournal.Application.Instruments;
+using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
+
+namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
+
+public sealed class PerformanceViewModel : ObservableObject, IDisposable
+{
+    private readonly IPerformanceReader _reader;
+    private readonly ITradingAccountReader _accounts;
+    private readonly IInstrumentReader _instruments;
+    private readonly TimeProvider _clock;
+    private CancellationTokenSource? _owner;
+    private bool _active, _disposed, _stale, _updating;
+    private string _status = "", _error = "", _validation = "";
+    private string _currency = "USD", _start, _end;
+    private bool _compare = true;
+    private PerformancePreset _preset;
+    private DateOnly _week, _month;
+    private BreakdownReferenceOption _account = new(null, "All accounts"), _instrument = new(null, "All instruments");
+    private PerformanceTarget? _episode;
+    internal PerformanceTarget? ReturnPoint { get; private set; }
+    private DateOnly Today => DashboardMetricCalculator.GetNewYorkCloseDate(_clock.GetUtcNow());
+
+    public PerformanceViewModel(IPerformanceReader reader, ITradingAccountReader accounts,
+        IInstrumentReader instruments, TimeProvider clock)
+    {
+        _reader = reader;
+        _accounts = accounts;
+        _instruments = instruments;
+        _clock = clock;
+        var today = Today;
+        _week = DashboardMetricCalculator.GetWeekStartingMonday(today);
+        _month = new(today.Year, today.Month, 1);
+        _start = Iso(_month);
+        _end = Iso(today);
+        Accounts = [_account];
+        Instruments = [_instrument];
+        ApplyCommand = new AsyncRelayCommand(ApplyAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        RefreshCommand = new AsyncRelayCommand(RefreshAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        CancelCommand = new RelayCommand(() =>
+        {
+            Stop();
+            Status = "Load cancelled." + Retained;
+        }, () => IsLoading);
+        EarlierCommand = new RelayCommand(() => Move(-1), () => CanMove(-1));
+        LaterCommand = new RelayCommand(() => Move(1), () => CanMove(1));
+        ViewTradesCommand = new AsyncRelayCommand<PerformanceTarget>(OpenAsync, CanOpen);
+    }
+
+    public IAsyncRelayCommand ApplyCommand { get; }
+    public IAsyncRelayCommand RefreshCommand { get; }
+    public IRelayCommand CancelCommand { get; }
+    public IRelayCommand EarlierCommand { get; }
+    public IRelayCommand LaterCommand { get; }
+    public IAsyncRelayCommand<PerformanceTarget> ViewTradesCommand { get; }
+    public Func<PerformanceTradeContext, Task>? OpenTradesAsync { get; set; }
+    public Task LoadTask { get; private set; } = Task.CompletedTask;
+    public PerformancePresentation? Applied { get; private set; }
+    public bool HasReport => Applied is not null;
+    public bool IsLoading => _owner is not null;
+    public string Status { get => _status; private set => SetProperty(ref _status, value); }
+    public string Error { get => _error; private set => SetProperty(ref _error, value); }
+    public string Validation { get => _validation; private set => SetProperty(ref _validation, value); }
+    private string Retained => HasReport ? " Showing the last successful report." : "";
+    public IReadOnlyList<BreakdownReferenceOption> Accounts { get; private set; }
+    public IReadOnlyList<BreakdownReferenceOption> Instruments { get; private set; }
+    public string CurrencyHelp { get; private set; } = "Enter a historical pricing currency. No FX conversion.";
+    public BreakdownReferenceOption Account
+    {
+        get => _account;
+        set { if (!_updating && value is not null && SetProperty(ref _account, value)) DraftChanged(); }
+    }
+    public BreakdownReferenceOption Instrument
+    {
+        get => _instrument;
+        set { if (!_updating && value is not null && SetProperty(ref _instrument, value)) DraftChanged(); }
+    }
+    public string Currency { get => _currency; set { if (SetProperty(ref _currency, value)) DraftChanged(); } }
+    public bool Compare { get => _compare; set { if (SetProperty(ref _compare, value)) DraftChanged(); } }
+    public IReadOnlyList<BreakdownChoice<PerformancePreset>> Presets { get; } =
+    [
+        new(PerformancePreset.MonthToDate, "This month to date"),
+        new(PerformancePreset.WeekToDate, "This week to date"),
+        new(PerformancePreset.Month, "Calendar month"),
+        new(PerformancePreset.Week, "Calendar week"),
+        new(PerformancePreset.Last30Days, "Last 30 days"),
+        new(PerformancePreset.Custom, "Custom dates")
+    ];
+
+    public PerformancePreset Preset
+    {
+        get => _preset;
+        set { if (SetProperty(ref _preset, value)) DraftChanged(); }
+    }
+    public bool IsCustom => Preset == PerformancePreset.Custom;
+    public bool CanNavigate => Preset is PerformancePreset.Month or PerformancePreset.Week;
+    public string DraftDates => CanNavigate && TryDraft(out var q, out _) ? PerformancePresentation.Range(q!.Current) : "";
+    public string StartText
+    {
+        get => _start;
+        set { if (SetProperty(ref _start, value)) { OnPropertyChanged(nameof(StartDate)); DraftChanged(); } }
+    }
+    public string EndText
+    {
+        get => _end;
+        set { if (SetProperty(ref _end, value)) { OnPropertyChanged(nameof(EndDate)); DraftChanged(); } }
+    }
+    public DateTime? StartDate
+    {
+        get => Parse(StartText)?.ToDateTime(TimeOnly.MinValue);
+        set { if (value is { } date) StartText = Iso(DateOnly.FromDateTime(date)); }
+    }
+    public DateTime? EndDate
+    {
+        get => Parse(EndText)?.ToDateTime(TimeOnly.MinValue);
+        set { if (value is { } date) EndText = Iso(DateOnly.FromDateTime(date)); }
+    }
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static DateOnly? Parse(string text) => DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
+        CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private DateOnly Shift(int n) => Preset == PerformancePreset.Month ? _month.AddMonths(n) : _week.AddDays(n * 7);
+    private bool CanMove(int n)
+    {
+        if (!CanNavigate) return false;
+        try { _ = new PerformanceQuery("USD", Preset, Shift(n), compare: Compare); return true; }
+        catch (ArgumentException) { return false; }
+    }
+    private void Move(int n)
+    {
+        if (!CanMove(n)) return;
+        if (Preset == PerformancePreset.Month) _month = Shift(n);
+        else _week = Shift(n);
+        DraftChanged();
+    }
+
+    public bool HasUnappliedChanges => !TryDraft(out var query, out _) || query != Applied?.Report.Query;
+    private void DraftChanged()
+    {
+        TryDraft(out _, out var error);
+        Validation = error;
+        OnPropertyChanged(nameof(IsCustom));
+        OnPropertyChanged(nameof(CanNavigate));
+        OnPropertyChanged(nameof(DraftDates));
+        OnPropertyChanged(nameof(HasUnappliedChanges));
+        EarlierCommand.NotifyCanExecuteChanged();
+        LaterCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool TryDraft(out PerformanceQuery? query, out string error)
+    {
+        query = null;
+        error = "";
+        var from = Parse(StartText);
+        var through = Parse(EndText);
+        if (IsCustom && (from is null || through is null))
+            error = "Enter both New York dates as yyyy-MM-dd.";
+        else if (IsCustom && from > through) error = "From must be on or before To.";
+        else if (string.IsNullOrWhiteSpace(Currency) || Currency.Trim().Length > 8)
+            error = "Enter one historical pricing currency (1–8 characters).";
+        if (error.Length != 0) return false;
+        DateOnly anchor = Preset switch
+        {
+            PerformancePreset.Week => _week,
+            PerformancePreset.Month => _month,
+            PerformancePreset.Custom => from!.Value,
+            _ => Today
+        };
+        try
+        {
+            query = new(Currency, Preset, anchor, through, Compare, Account.Id, Instrument.Id);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            error = "Choose dates with valid New York boundaries for both periods.";
+            return false;
+        }
+    }
+
+    public Task ActivateAsync()
+    {
+        if (_disposed) return Task.CompletedTask;
+        _active = true;
+        DraftChanged();
+        return RefreshAsync();
+    }
+
+    public void OnDataCommitted()
+    {
+        if (_disposed) return;
+        _stale = true;
+        if (_active) _ = RefreshAsync();
+    }
+
+    public void Deactivate()
+    {
+        _active = false;
+        Stop();
+        Status = "";
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Deactivate();
+        OpenTradesAsync = null;
+    }
+
+    public Task ApplyAsync()
+    {
+        if (_disposed || !_active) return Task.CompletedTask;
+        if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!);
+        Stop();
+        Validation = error;
+        Status = Retained.Trim();
+        return Task.CompletedTask;
+    }
+
+    public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
+        : Applied is { } applied ? LoadTask = LoadAsync(applied.Report.Query) : ApplyAsync();
+
+    private void Stop()
+    {
+        var old = _owner;
+        _owner = null;
+        old?.Cancel();
+        NotifyBusy();
+    }
+
+    private void NotifyBusy()
+    {
+        OnPropertyChanged(nameof(IsLoading));
+        CancelCommand.NotifyCanExecuteChanged();
+        ViewTradesCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task LoadAsync(PerformanceQuery query)
+    {
+        Stop();
+        using var owner = new CancellationTokenSource();
+        _owner = owner;
+        var token = owner.Token;
+        Error = "";
+        Status = "Loading Performance…" + Retained;
+        NotifyBusy();
+        try
+        {
+            var result = await Task.Run(async () =>
+            {
+                var accounts = await _accounts.GetAllAsync(token);
+                token.ThrowIfCancellationRequested();
+                var instruments = await _instruments.GetAllAsync(token);
+                token.ThrowIfCancellationRequested();
+                var report = await _reader.GetAsync(query, token);
+                token.ThrowIfCancellationRequested();
+                if (report.Query != query) throw new InvalidOperationException("Unexpected report scope.");
+                string account = query.Current.TradingAccountId is { } a
+                    ? accounts.FirstOrDefault(x => x.Id == a)?.Name ?? $"Unavailable account ({a})" : "All accounts";
+                string instrument = query.Current.InstrumentId is { } i
+                    ? instruments.FirstOrDefault(x => x.Id == i)?.Symbol ?? $"Unavailable instrument ({i})" : "All instruments";
+                return (View: new PerformancePresentation(report, account, instrument, token), accounts, instruments);
+            }, token);
+            if (_owner != owner || !_active) return;
+            PublishOptions(result.accounts, result.instruments);
+            bool sameScope = Applied?.Report.Query == query;
+            if (!sameScope)
+            {
+                ReturnPoint = null;
+                ReturnFocus = null;
+            }
+            var prior = sameScope ? _episode : null;
+            Applied = result.View;
+            _episode = prior is null ? Applied.Episodes.FirstOrDefault()
+                : Applied.Episodes.FirstOrDefault(e => e.SameSelection(prior));
+            _stale = false;
+            OnPropertyChanged(nameof(Applied));
+            OnPropertyChanged(nameof(HasReport));
+            OnPropertyChanged(nameof(SelectedEpisode));
+            OnPropertyChanged(nameof(HasUnappliedChanges));
+            Status = Applied.Current.Cohort.TradeIds.Count == 0 ? "No matching closed Trades in the current period."
+                : prior is not null && _episode is null ? "The selected episode changed. Review the refreshed results."
+                : "";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (_owner != owner || !_active) return;
+            Status = "";
+            Error = "Could not load Performance. Check the journal and try again." + Retained;
+        }
+        finally
+        {
+            if (_owner == owner) { _owner = null; NotifyBusy(); }
+        }
+    }
+
+    private void PublishOptions(IReadOnlyList<AccountListItem> accounts, IReadOnlyList<InstrumentListItem> instruments)
+    {
+        _updating = true;
+        try
+        {
+            Accounts = Options(accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), Account, "All accounts");
+            Instruments = Options(instruments.Select(i => new BreakdownReferenceOption(i.Id, i.Symbol + (i.IsActive ? "" : " · inactive"))), Instrument, "All instruments");
+            _account = Accounts.Single(x => x.Id == Account.Id);
+            _instrument = Instruments.Single(x => x.Id == Instrument.Id);
+            var currencies = accounts.Select(a => a.Currency).Concat(instruments.Select(i => i.Currency)).Distinct().Order();
+            CurrencyHelp = $"Catalog currencies {string.Join(", ", currencies)}. You can enter another historical currency. No conversion.";
+            foreach (var name in new[] { nameof(Accounts), nameof(Instruments), nameof(Account), nameof(Instrument), nameof(CurrencyHelp) })
+                OnPropertyChanged(name);
+        }
+        finally { _updating = false; }
+    }
+
+    private static List<BreakdownReferenceOption> Options(IEnumerable<BreakdownReferenceOption> items,
+        BreakdownReferenceOption selected, string all)
+    {
+        var values = items.OrderBy(i => i.Name).ThenBy(i => i.Id).ToList();
+        values.Insert(0, new(null, all));
+        if (values.All(x => x.Id != selected.Id))
+            values.Add(selected.Available ? new(selected.Id, selected.Name + " · unavailable", false) : selected);
+        return values;
+    }
+
+    public PerformanceTarget? SelectedEpisode
+    {
+        get => _episode;
+        set
+        {
+            if (value is not null && Applied?.Episodes.Any(e => ReferenceEquals(e, value)) == true &&
+                SetProperty(ref _episode, value)) ViewTradesCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanOpen(PerformanceTarget? target) =>
+        _active && !_stale && !IsLoading && Applied is { } view && target is { Cohort.TradeIds.Count: > 0 } &&
+        (ReferenceEquals(target, view.Current) || ReferenceEquals(target, view.Previous) || ReferenceEquals(target, _episode)
+         || view.Curve.Current.Any(p => ReferenceEquals(p.Target, target))
+         || view.Curve.Previous.Any(p => ReferenceEquals(p.Target, target))
+         || view.Drawdown.Current.Any(p => ReferenceEquals(p.Target, target)));
+
+    internal string? ReturnFocus { get; private set; }
+
+    private Task OpenAsync(PerformanceTarget? target)
+    {
+        if (!CanOpen(target) || OpenTradesAsync is null) return Task.CompletedTask;
+        var view = Applied!;
+        ReturnFocus = ReferenceEquals(target, view.Current) ? "current"
+            : ReferenceEquals(target, view.Previous) ? "previous"
+            : ReferenceEquals(target, _episode) ? "episode"
+            : view.Drawdown.Current.Any(p => ReferenceEquals(p.Target, target)) ? "drawdown" : "curve";
+        ReturnPoint = ReturnFocus is "drawdown" or "curve" ? target : null;
+        var period = target!.Previous ? view.Report.Previous! : view.Report.Current;
+        return OpenTradesAsync(new(Guid.NewGuid(), target.Cohort, target.Previous ? view.PreviousScope : view.Scope,
+            PerformancePresentation.CoverageFor(period), target.Label));
+    }
+}

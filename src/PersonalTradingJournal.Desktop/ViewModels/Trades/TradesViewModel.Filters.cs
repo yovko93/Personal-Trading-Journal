@@ -71,7 +71,7 @@ public sealed partial class TradesViewModel
     public bool HasClosurePeriod => FilterPeriod != TradePeriodFilter.AllDates;
     public bool HasListFilters => HasClosurePeriod || FilterOutcome != TradeOutcomeFilter.All ||
         FilterAccount.Id.HasValue || FilterInstrument.Id.HasValue || FilterSetup != AllSetups;
-    public bool ShowListFilters => !HasBreakdownScope;
+    public bool ShowListFilters => !HasAnalyticsScope;
 
     private TradeClosurePeriod? ClosurePeriod => AnchorDate is { } anchor
         ? TradeClosurePeriod.For(FilterPeriod, DateOnly.FromDateTime(anchor)) : null;
@@ -110,7 +110,7 @@ public sealed partial class TradesViewModel
         OnPropertyChanged(nameof(HasClosurePeriod));
         OnPropertyChanged(nameof(ClosureSummary));
         OnPropertyChanged(nameof(EmptyTradeListMessage));
-        if (reload && _browseActive && !HasBreakdownScope)
+        if (reload && _browseActive && !HasAnalyticsScope)
             FilterLoad = LoadTradeListAsync(true, CancellationToken.None);
     }
 
@@ -141,7 +141,7 @@ public sealed partial class TradesViewModel
         }
         finally { _updatingFilterOptions = false; }
 
-        if (!HasBreakdownScope && (oldAccount != FilterAccount.Id || oldInstrument != FilterInstrument.Id || oldSetup.Id != FilterSetup.Id))
+        if (!HasAnalyticsScope && (oldAccount != FilterAccount.Id || oldInstrument != FilterInstrument.Id || oldSetup.Id != FilterSetup.Id))
             FiltersChanged(reload: false);
     }
 }
