@@ -83,6 +83,42 @@ public sealed class DailyPnlChartTests
     }
 
     [Fact]
+    public async Task SignedBarsGrowFromZeroWithoutChangingLabelsHitTargetsOrUnavailableValues()
+    {
+        await OnSta(() =>
+        {
+            var chart = Chart("Light", 450, 260, Row(200m, 1), Row(-85m, 2), Row(0m, 3), Row(null, 4));
+            var host = new Grid();
+            host.Children.Add(chart);
+            DashboardReveal.SetProgress(host, 0);
+            Draw(host, 450, 260, 240);
+            Border[] targets = Targets(chart);
+            var bars = targets.SelectMany(Descendants).OfType<Rectangle>().ToArray();
+            Assert.Equal(3, bars.Length);
+            var grow = Assert.IsType<ScaleTransform>(bars[0].RenderTransform);
+            Assert.Same(grow, bars[1].RenderTransform);
+            Assert.Equal(Transform.Identity.Value, bars[2].RenderTransform.Value);
+            Assert.Equal(0d, grow.ScaleY);
+            Assert.Equal(1d, bars[0].RenderTransformOrigin.Y, 8);
+            Assert.Equal(0d, bars[1].RenderTransformOrigin.Y, 8);
+            var zero = Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline");
+
+            DashboardReveal.SetProgress(host, .5);
+            Assert.Equal(.5, grow.ScaleY);
+            Assert.Equal(targets, Targets(chart));
+            Assert.Same(zero, Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline"));
+            Assert.Contains("+200.00 USD", AutomationProperties.GetName(targets[0]));
+            Assert.Contains("-85.00 USD", AutomationProperties.GetName(targets[1]));
+            Assert.Contains("Unavailable", AutomationProperties.GetName(targets[3]));
+            Assert.All(targets, target => Assert.Equal(1d, DashboardReveal.GetProgress(target)));
+
+            DashboardReveal.SetProgress(host, 1);
+            Assert.Equal(1d, grow.ScaleY);
+            Assert.Equal(bars, Targets(chart).SelectMany(Descendants).OfType<Rectangle>().ToArray());
+        });
+    }
+
+    [Fact]
     public async Task WidthChangesResizeThePlottedAxesAndKeepDatedTargetsReachable()
     {
         await OnSta(() =>

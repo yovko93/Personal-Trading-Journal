@@ -280,6 +280,51 @@ public sealed class DashboardRefinementTests
         }
     });
 
+    [Fact]
+    public Task InheritedRevealDrawsRingAndAverageBarFromZeroThroughTheirFinalValues() => OnSta(() =>
+    {
+        var host = new StackPanel();
+        var ring = new OutcomeRing
+        {
+            Width = 120, Height = 120, WinBrush = Brushes.Green, NeutralBrush = Brushes.Gray,
+            Value = new WinRatePresentation(Snapshot(20m).Currencies.Single().Metrics.EffectiveNet)
+        };
+        var bar = new AverageComparisonBar
+        {
+            Width = 120, Height = 10, LossBrush = Brushes.Red, NeutralBrush = Brushes.Gray,
+            Value = new(Snapshot(10m, -50m).Currencies.Single().Metrics.EffectiveNet, "USD")
+        };
+        host.Children.Add(ring);
+        host.Children.Add(bar);
+
+        foreach (double progress in new[] { 0d, 0.5d, 1d })
+        {
+            host.SetValue(DashboardReveal.ProgressProperty, progress);
+            Draw(host, 120, 130, 96);
+            var arcs = VisualTreeHelper.GetDrawing(ring).Children.OfType<GeometryDrawing>().ToArray();
+            var fills = VisualTreeHelper.GetDrawing(bar).Children.OfType<GeometryDrawing>().ToArray();
+            Assert.Equal(Colors.Gray, BrushColor(arcs[0].Pen.Brush));
+            if (progress == 0)
+            {
+                Assert.Single(arcs);
+                Assert.Equal(Colors.Gray, BrushColor(Assert.Single(fills).Brush));
+                continue;
+            }
+            Assert.Equal(Colors.Green, BrushColor(arcs[1].Pen.Brush));
+            Assert.Equal(progress == 1d ? 96d : 48d, arcs[1].Geometry.Bounds.Width, 3);
+            Assert.Equal(120 * progress, fills[^1].Geometry.Bounds.Width, 3);
+            Assert.Equal(Colors.Red, BrushColor(fills[^1].Brush));
+            if (progress < 1d) Assert.Equal(Colors.Gray, BrushColor(fills[0].Brush));
+        }
+
+        ring.Value = new ProfitFactorPresentation(null, "USD");
+        bar.Value = new(null, "USD");
+        host.SetValue(DashboardReveal.ProgressProperty, 0.5d);
+        Draw(host, 120, 130, 96);
+        Assert.Equal(Colors.Gray, BrushColor(Assert.Single(VisualTreeHelper.GetDrawing(ring).Children.OfType<GeometryDrawing>()).Pen.Brush));
+        Assert.Equal(Colors.Gray, BrushColor(Assert.Single(VisualTreeHelper.GetDrawing(bar).Children.OfType<GeometryDrawing>()).Brush));
+    });
+
     private static DashboardCard Card(DashboardCurrencyPresentation view, string name) => Assert.Single(view.Cards, c => c.Label == name);
     private static DashboardAnalyticsSnapshot Snapshot(params decimal[] values) => DashboardMetricCalculator.Calculate(values.Select(v => DashboardViewModelTests.Fact(v)));
     private static DashboardViewModel Create(FakeDashboardAnalyticsReader reader) => new(reader,

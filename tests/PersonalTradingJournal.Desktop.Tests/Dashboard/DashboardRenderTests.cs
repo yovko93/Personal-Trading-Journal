@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,7 +13,7 @@ using PersonalTradingJournal.Desktop.Views.Dashboard;
 
 namespace PersonalTradingJournal.Desktop.Tests.Dashboard;
 
-public sealed class DashboardRenderTests
+public sealed partial class DashboardRenderTests
 {
     private const int ViewportHeight = 840;
     private static readonly (int Width, int Dpi, int Columns)[] Layouts =
@@ -41,6 +42,7 @@ public sealed class DashboardRenderTests
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                     VerifyDashboard(theme);
                 }
+                VerifyLiveRevealClocks();
             }
             finally { SynchronizationContext.SetSynchronizationContext(previous); }
         }, timeout: TimeSpan.FromSeconds(65));
@@ -50,7 +52,7 @@ public sealed class DashboardRenderTests
     {
         var pending = new TaskCompletionSource<DashboardAnalyticsSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = new FakeDashboardAnalyticsReader { Read = (_, _) => pending.Task };
-        var vm = new DashboardViewModel(reader, TimeProvider.System, new FakeTradeListReader(), new FakeTradingAccountReader())
+        var vm = new DashboardViewModel(reader, TimeProvider.System, RecentTradesForReveal(), new FakeTradingAccountReader())
         {
             OpenBreakdownAsync = _ => Task.CompletedTask
         };
@@ -78,6 +80,7 @@ public sealed class DashboardRenderTests
             with { TradingSetupId = i % 4 == 0 ? null : setup });
         pending.SetResult(DashboardMetricCalculator.Calculate(facts, [new(setup, "Opening range", true)]));
         Pump(initialLoad);
+        CheckRecentTradeReveal(view);
 
         Size widePlot = default;
         foreach (var (width, dpi, columns) in Layouts)
@@ -106,6 +109,9 @@ public sealed class DashboardRenderTests
             {
                 Assert.True(second.Left > first.Right);
                 widePlot = first.Size;
+                scroll.ScrollToVerticalOffset(Bounds(cards, (FrameworkElement)scroll.Content).Top);
+                view.UpdateLayout();
+                VerifyRevealFrames(view, theme, cards, cumulative, daily, vm.Selected!);
             }
             else Assert.True(second.Top > first.Bottom);
             if (columns == 1)
@@ -135,6 +141,66 @@ public sealed class DashboardRenderTests
         Assert.Contains(Find<TextBlock>(view), text => text.Text == vm.ErrorMessage && text.Visibility == Visibility.Visible);
         vm.Deactivate();
         view.DataContext = null;
+    }
+
+    private static void VerifyRevealFrames(DashboardView view, string theme, ItemsControl cards,
+        PnlChart cumulative, DailyPnlChart daily, DashboardCurrencyPresentation report)
+    {
+        var net = report.Cards.Single(card => card.Label == "Net P&L");
+        var worst = report.Cards.Single(card => card.Label == "Worst Day");
+        var netTile = (ContentPresenter)cards.ItemContainerGenerator.ContainerFromItem(net);
+        var worstTile = (ContentPresenter)cards.ItemContainerGenerator.ContainerFromItem(worst);
+        var rings = Find<OutcomeRing>(cards).Where(ring => ring.Value?.IsAvailable == true).ToArray();
+        Assert.Equal(2, rings.Length);
+        var bar = Assert.Single(Find<AverageComparisonBar>(cards), item => item.Value?.HasComparison == true);
+        FrameworkElement[] graphs = [cumulative, daily, .. rings, bar];
+
+        // A detached view has no active clock and must immediately show the final report.
+        Assert.Equal(1d, DashboardReveal.GetProgress(view));
+        Assert.Contains(Find<TextBlock>(netTile), text => text.Text == net.Value);
+        byte[][] finalPixels = graphs.Select(ReadPixels).ToArray();
+        byte[][] previous = finalPixels;
+        var observations = daily.Points!.Select(point => point.Value).ToArray();
+        foreach (int percent in new[] { 0, 50, 100 })
+        {
+            double progress = percent / 100d;
+            DashboardReveal.SetProgress(view, progress);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            view.UpdateLayout();
+            Assert.Equal(DashboardCurrencyPresentation.Money(net.PnlValue * percent / 100m, "USD"),
+                Assert.Single(Find<TextBlock>(netTile), text => AutomationProperties.GetName(text) == net.Value).Text);
+            Assert.Equal(DashboardCurrencyPresentation.Money(worst.PnlValue * percent / 100m, "USD"),
+                Assert.Single(Find<TextBlock>(worstTile), text => AutomationProperties.GetName(text) == worst.Value).Text);
+            Assert.Equal(observations, daily.Points!.Select(point => point.Value));
+            Assert.Equal(net.PnlValue, cumulative.Points![^1].Value);
+            byte[][] pixels = graphs.Select(ReadPixels).ToArray();
+            for (int i = 0; i < graphs.Length; i++)
+            {
+                Assert.False(pixels[i].AsSpan().SequenceEqual(previous[i]),
+                    $"{graphs[i].GetType().Name} did not change at {percent}%.");
+                if (percent == 100)
+                    Assert.True(pixels[i].AsSpan().SequenceEqual(finalPixels[i]),
+                        $"{graphs[i].GetType().Name} differs from its unanimated final frame.");
+            }
+            SaveRender(view, theme, $"reveal-{percent:D3}", 96);
+            previous = pixels;
+        }
+        view.ClearValue(DashboardReveal.ProgressProperty);
+    }
+
+    private static byte[] ReadPixels(FrameworkElement element)
+    {
+        // Sample each control in its own coordinates, including controls below the scroll viewport.
+        var bounds = new Rect(element.RenderSize);
+        var visual = new DrawingVisual();
+        using (var draw = visual.RenderOpen())
+            draw.DrawRectangle(new VisualBrush(element) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = bounds }, null, bounds);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height),
+            96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        byte[] pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        return pixels;
     }
 
     private static void CheckTiles(Panel panel, int columns)

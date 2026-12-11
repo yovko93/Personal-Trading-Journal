@@ -26,6 +26,7 @@ public sealed class DailyPnlChart : UserControl
         CanContentScroll = false,
     };
     private readonly List<Border> _barTargets = [];
+    private readonly ScaleTransform _barReveal = new();
     private bool _rebuilding;
 
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(nameof(Points),
@@ -47,8 +48,15 @@ public sealed class DailyPnlChart : UserControl
     private static DependencyProperty BrushProperty(string name) => DependencyProperty.Register(name,
         typeof(Brush), typeof(DailyPnlChart), new PropertyMetadata(Brushes.Gray, (owner, _) => ((DailyPnlChart)owner).Rebuild()));
 
+    static DailyPnlChart() => DashboardReveal.ProgressProperty.OverrideMetadata(typeof(DailyPnlChart),
+        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.Inherits,
+            (owner, args) => ((DailyPnlChart)owner)._barReveal.ScaleY = (double)args.NewValue));
+
     public DailyPnlChart()
     {
+        // The shared transform grows every bar from the zero line. Keep the final hit
+        // regions and labels stable, including while a date has keyboard focus.
+        DashboardReveal.SetProgress(_layout, 1d);
         _layout.ColumnDefinitions.Add(_axisColumn);
         _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(_scroll, 1);
@@ -216,6 +224,8 @@ public sealed class DailyPnlChart : UserControl
                 Height = barHeight,
                 Fill = value > 0m ? PositiveBrush : value < 0m ? NegativeBrush : NeutralBrush,
                 IsHitTestVisible = false,
+                RenderTransform = value == 0 ? Transform.Identity : _barReveal,
+                RenderTransformOrigin = new Point(.5, (zeroY - barTop) / barHeight),
             };
             Canvas.SetLeft(bar, (targetWidth - barWidth) / 2);
             Canvas.SetTop(bar, barTop - targetTop);

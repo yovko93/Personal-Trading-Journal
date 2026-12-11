@@ -111,7 +111,8 @@ public sealed class DashboardXamlTests
         }
         Assert.Empty(selected.Descendants(p + "Expander"));
         Assert.DoesNotContain("Show cumulative values", xaml);
-        Assert.Contains(selected.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding SetupSummary}");
+        Assert.Contains(selected.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp SetupCoverage}" &&
+            (string?)t.Attribute("AutomationProperties.Name") == "{Binding SetupSummary}");
         XElement setupLink = Assert.Single(selected.Descendants(p + "Button"), b => (string?)b.Attribute("Content") == "View Setup breakdown");
         Assert.Contains("DataContext.OpenSetupBreakdownCommand", (string?)setupLink.Attribute("Command"));
         Assert.Equal("{StaticResource PtjViewButtonStyle}", (string?)setupLink.Attribute("Style"));
@@ -136,16 +137,16 @@ public sealed class DashboardXamlTests
         Assert.Equal(new[] { "*", "4*", "*" }, barRow.Element(p + "Grid.ColumnDefinitions")!.Elements(p + "ColumnDefinition").Select(c => (string?)c.Attribute("Width")));
         XElement comparison = Assert.Single(barRow.Elements(chart + "AverageComparisonBar"));
         Assert.Equal("1", (string?)comparison.Attribute("Grid.Column"));
-        XElement ratio = Assert.Single(averageLayout.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding RatioText}");
+        XElement ratio = Assert.Single(averageLayout.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp RatioNumber}");
         Assert.Equal("1", (string?)ratio.Attribute("Grid.Row"));
         Assert.Equal("Center", (string?)ratio.Attribute("TextAlignment"));
         Assert.Contains("Win / Loss ratio", (string?)ratio.Attribute("AutomationProperties.Name"));
         XElement amountRow = Assert.Single(comparisonGroup.Elements(p + "Grid"), g => (string?)g.Attribute("Grid.Row") == "1");
         Assert.Equal(new[] { "*", "*" }, amountRow.Element(p + "Grid.ColumnDefinitions")!.Elements(p + "ColumnDefinition").Select(c => (string?)c.Attribute("Width")));
         Assert.Equal("Right", (string?)Assert.Single(amountRow.Elements(p + "TextBlock"), t => (string?)t.Attribute("Grid.Column") == "1").Attribute("TextAlignment"));
-        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding WinText}" &&
+        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp WinAmount}" &&
             (string?)t.Attribute("Foreground") == "{DynamicResource PtjSuccessBrush}");
-        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding LossText}" &&
+        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp LossAmount}" &&
             (string?)t.Attribute("Foreground") == "{DynamicResource PtjDangerBrush}");
         Assert.Contains("{Binding RatioText", averages.ToString());
         Assert.Single(cards.Descendants(chart + "DashboardCardPanel"));
@@ -158,7 +159,7 @@ public sealed class DashboardXamlTests
             (string?)t.Attribute("Text") == "{Binding Label}" && (string?)t.Attribute("Style") == "{StaticResource PtjSecondaryTextStyle}");
         Assert.Contains(cardLayout.Elements(p + "ContentControl"), c =>
             (string?)c.Attribute("Grid.Row") == "1" && (string?)c.Attribute("ContentTemplate") == "{StaticResource AverageWinLossTemplate}");
-        XElement cardValue = Assert.Single(cards.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding Value}");
+        XElement cardValue = Assert.Single(cards.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp Number}");
         Assert.Equal("{StaticResource DashboardCardValueStyle}", (string?)cardValue.Attribute("Style"));
         Assert.Null(cardValue.Attribute("Foreground"));
         XElement valueStyle = Assert.Single(view.Descendants(p + "Style"), s => (string?)s.Attribute(x + "Key") == "DashboardCardValueStyle");

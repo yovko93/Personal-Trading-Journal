@@ -105,8 +105,8 @@ public sealed class PnlChartTests
                 Assert.Equal(((ToolTip)target.ToolTip).Content, AutomationProperties.GetName(target));
                 Assert.Equal(100, ToolTipService.GetInitialShowDelay(target));
             });
-            Assert.Empty(Descendants(targets[4]).OfType<Ellipse>());
-            Assert.Equal(Color(chart.NeutralBrush), Color(Assert.Single(Descendants(targets[3]).OfType<Ellipse>()).Fill));
+            Assert.Empty(MarkersAt(chart, targets[4]));
+            Assert.Equal(Color(chart.NeutralBrush), Color(Assert.Single(MarkersAt(chart, targets[3])).Fill));
 
             chart.Points = [Row(0), Row(0, 2)];
             Draw(chart, dpi);
@@ -122,6 +122,49 @@ public sealed class PnlChartTests
             Draw(chart, dpi);
             Assert.Empty(Targets(chart));
             Assert.Contains(Descendants(chart).OfType<TextBlock>(), t => t.Text == "No cumulative P&L values in this scope.");
+        });
+    }
+
+    [Fact]
+    public async Task RevealClipsOnlyTheSeriesAndKeepsDenseTargetsAndGapsIntact()
+    {
+        await OnSta(() =>
+        {
+            var points = Enumerable.Range(1, 26).Select(day =>
+                Row(day % 5 == 0 ? null : day % 2 == 0 ? -day : day, day)).ToArray();
+            PnlChart chart = Chart("Dark", points);
+            var host = new Grid { Width = 360, Height = 260 };
+            chart.Width = 360;
+            host.Children.Add(chart);
+            DashboardReveal.SetProgress(host, 0);
+            Draw(host, 240);
+
+            var segments = Segments(chart);
+            Canvas series = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(segments[0]));
+            Assert.Equal(0d, Assert.IsType<RectangleGeometry>(series.Clip).Rect.Width);
+            var targets = Targets(chart);
+            Assert.Equal(points.Length + 1, targets.Length);
+            Assert.All(targets, t => Assert.NotSame(series, VisualTreeHelper.GetParent(t)));
+            Assert.Empty(MarkersAt(chart, targets[5]));
+            Assert.Equal(1d, DashboardReveal.GetProgress(targets[5]));
+            Assert.Contains("Unavailable", AutomationProperties.GetName(targets[5]));
+            Assert.Contains("-2.00 USD", AutomationProperties.GetName(targets[2]));
+            var zero = Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline");
+            Assert.NotSame(series, VisualTreeHelper.GetParent(zero));
+
+            DashboardReveal.SetProgress(host, .5);
+            Assert.Equal(series.Width / 2, Assert.IsType<RectangleGeometry>(series.Clip).Rect.Width, 8);
+            Assert.Equal(segments, Segments(chart));
+            Assert.Equal(targets, Targets(chart));
+
+            chart.Width = host.Width = 850;
+            Draw(host, 240);
+            Assert.True(series.Width > 500);
+            Assert.Equal(series.Width / 2, Assert.IsType<RectangleGeometry>(series.Clip).Rect.Width, 8);
+            DashboardReveal.SetProgress(host, 1);
+            Assert.Null(series.Clip);
+            Assert.Equal(points.Count(row => row.Value.HasValue) + 1, series.Children.OfType<Ellipse>().Count());
+            Assert.Equal(points.Select(row => row.Value), Targets(chart).Skip(1).Select(t => ((DashboardChartRow)t.Tag).Value));
         });
     }
 
@@ -196,8 +239,8 @@ public sealed class PnlChartTests
             loss.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseEnterEvent });
             AssertGuideAt(guide, loss, chart);
-            Assert.Equal(10, Assert.Single(Descendants(loss).OfType<Ellipse>()).Width);
-            Assert.Equal(6, Assert.Single(Descendants(targets[1]).OfType<Ellipse>()).Width);
+            Assert.Equal(10, Assert.Single(MarkersAt(chart, loss)).Width);
+            Assert.Equal(6, Assert.Single(MarkersAt(chart, targets[1])).Width);
             Assert.Contains("-30.00 USD", (string)((ToolTip)loss.ToolTip).Content);
             Assert.Equal(6, Segments(chart).Length); // Highlighting does not redraw the signed line.
 
@@ -205,8 +248,8 @@ public sealed class PnlChartTests
             next.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseEnterEvent });
             AssertGuideAt(guide, next, chart);
-            Assert.Equal(6, Assert.Single(Descendants(loss).OfType<Ellipse>()).Width);
-            Assert.Equal(10, Assert.Single(Descendants(next).OfType<Ellipse>()).Width);
+            Assert.Equal(6, Assert.Single(MarkersAt(chart, loss)).Width);
+            Assert.Equal(10, Assert.Single(MarkersAt(chart, next)).Width);
             next.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseLeaveEvent });
             Assert.Equal(Visibility.Collapsed, guide.Visibility);
@@ -441,6 +484,12 @@ public sealed class PnlChartTests
         return chart;
     }
     private static Border[] Targets(PnlChart chart) => Descendants(chart).OfType<Border>().Where(t => t.Tag is DashboardChartRow).ToArray();
+    private static IEnumerable<Ellipse> MarkersAt(PnlChart chart, Border target)
+    {
+        double center = Canvas.GetLeft(target) + target.Width / 2;
+        return Descendants(chart).OfType<Ellipse>().Where(marker =>
+            Math.Abs(Canvas.GetLeft(marker) + marker.Width / 2 - center) < .001);
+    }
     private static Border[] HoverRegions(PnlChart chart) => Descendants(chart).OfType<Border>()
         .Where(region => region.Tag as string == "CumulativeHoverRegion").ToArray();
     private static Border RegionFor(PnlChart chart, Border target) =>

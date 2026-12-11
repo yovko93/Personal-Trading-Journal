@@ -8,6 +8,8 @@ The eight metric cards share equal widths and heights. As the available space ch
 
 The Trading Setups summary shows how many distinct Setups were used, how many closed Trades have a Setup and how many are unassigned for the displayed currency. **View Setup breakdown** opens the Setup groups with that account, applied New York close-date range and historical currency already selected. Breakdown uses its Net preferred mode. The link becomes available when the loaded selection contains closed Trades, including Trades without a Setup. Unsaved edits in the date picker do not affect the link.
 
+When a result arrives, numeric measures count from zero to their exact formatted values over 650 milliseconds. Losses count down from zero. The outcome rings fill, daily bars grow from the zero line and the cumulative curve draws from left to right. Tooltips and accessible descriptions carry the final figures throughout. Dates, account names and unavailable values retain their original meaning. Switching currencies restarts the metrics for that currency. Recent Trades animates when its own rows are replaced. Turning off Windows animation effects displays the final result immediately.
+
 On the first read or a change of scope, placeholders reserve space for the metrics and charts while the data loads. Refreshing populated results for the same scope keeps those results visible with a loading message. A completed empty selection, cancellation and a failed read have distinct states.
 
 ## Scope and authoritative inputs

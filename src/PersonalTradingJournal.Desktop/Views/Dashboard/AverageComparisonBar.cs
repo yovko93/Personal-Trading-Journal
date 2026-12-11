@@ -7,6 +7,9 @@ namespace PersonalTradingJournal.Desktop.Views.Dashboard;
 
 public sealed class AverageComparisonBar : FrameworkElement
 {
+    static AverageComparisonBar() => DashboardReveal.ProgressProperty.OverrideMetadata(typeof(AverageComparisonBar),
+        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(AverageWinLossPresentation), typeof(AverageComparisonBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty WinBrushProperty = BrushProperty(nameof(WinBrush));
     public static readonly DependencyProperty LossBrushProperty = BrushProperty(nameof(LossBrush));
@@ -25,13 +28,12 @@ public sealed class AverageComparisonBar : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (Value is not { HasComparison: true } value)
-        {
+        double progress = DashboardReveal.GetProgress(this);
+        if (progress < 1 || Value is not { HasComparison: true })
             dc.DrawRectangle(NeutralBrush, null, new(0, 0, ActualWidth, ActualHeight));
-            return;
-        }
+        if (progress <= 0 || Value is not { HasComparison: true } value) return;
         Brush brush = value.Win!.Value > value.LossMagnitude!.Value ? WinBrush
             : value.Win.Value < value.LossMagnitude.Value ? LossBrush : NeutralBrush;
-        dc.DrawRectangle(brush, null, new(0, 0, ActualWidth, ActualHeight));
+        dc.DrawRectangle(brush, null, new(0, 0, ActualWidth * progress, ActualHeight));
     }
 }

@@ -4,6 +4,7 @@
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters"
              xmlns:dashboard="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
+             dashboard:DashboardReveal.MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
              Loaded="OnLoaded" Unloaded="OnUnloaded">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -34,7 +35,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp Percentage}" AutomationProperties.Name="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
                                VerticalAlignment="Center" TextWrapping="Wrap" />
                     <dashboard:OutcomeRing Grid.Column="1" Height="56" MaxWidth="56" Value="{Binding}"
                         WinBrush="{DynamicResource PtjSuccessBrush}" LossBrush="{DynamicResource PtjDangerBrush}"
@@ -42,11 +43,11 @@
                         ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
                 </Grid>
                 <WrapPanel Grid.Row="1" Margin="0,6,0,0">
-                    <TextBlock Text="{Binding WinsText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp Wins}" AutomationProperties.Name="{Binding WinsText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
                                Foreground="{DynamicResource PtjSuccessBrush}" />
-                    <TextBlock Text="{Binding LossesText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp Losses}" AutomationProperties.Name="{Binding LossesText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
                                Foreground="{DynamicResource PtjDangerBrush}" />
-                    <TextBlock Text="{Binding BreakEvensText}" Style="{StaticResource PtjCaptionTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp BreakEvens}" AutomationProperties.Name="{Binding BreakEvensText}" Style="{StaticResource PtjCaptionTextStyle}"
                                Visibility="{Binding HasBreakEvens, Converter={StaticResource BoolVisibility}}" />
                 </WrapPanel>
             </Grid>
@@ -56,7 +57,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp FactorNumber}" AutomationProperties.Name="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
                                VerticalAlignment="Center" TextWrapping="Wrap" />
                     <dashboard:OutcomeRing Grid.Column="1" Height="56" MaxWidth="56" Value="{Binding}"
                         WinBrush="{DynamicResource PtjSuccessBrush}" LossBrush="{DynamicResource PtjDangerBrush}"
@@ -64,9 +65,11 @@
                         ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
                 </Grid>
                 <StackPanel Grid.Row="1" Margin="0,6,0,0">
-                    <TextBlock Text="{Binding ProfitText, StringFormat=Profit: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp ProfitAmount, Prefix='Profit: '}"
+                               AutomationProperties.Name="{Binding ProfitText, StringFormat=Profit: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
                                TextWrapping="Wrap" Foreground="{DynamicResource PtjSuccessBrush}" />
-                    <TextBlock Text="{Binding LossText, StringFormat=Loss: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
+                    <TextBlock Text="{dashboard:CountUp LossAmount, Prefix='Loss: '}"
+                               AutomationProperties.Name="{Binding LossText, StringFormat=Loss: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
                                TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" />
                 </StackPanel>
             </Grid>
@@ -95,14 +98,14 @@
                     </Grid>
                     <Grid Grid.Row="1" Margin="0,10,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding WinText}" Foreground="{DynamicResource PtjSuccessBrush}" FontWeight="SemiBold"
+                        <TextBlock Text="{dashboard:CountUp WinAmount}" Foreground="{DynamicResource PtjSuccessBrush}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" AutomationProperties.Name="{Binding WinText, StringFormat=Average Win: {0}}" />
-                        <TextBlock Grid.Column="1" Text="{Binding LossText}" Foreground="{DynamicResource PtjDangerBrush}" FontWeight="SemiBold"
+                        <TextBlock Grid.Column="1" Text="{dashboard:CountUp LossAmount}" Foreground="{DynamicResource PtjDangerBrush}" FontWeight="SemiBold"
                                    TextAlignment="Right" TextWrapping="Wrap"
                                    AutomationProperties.Name="{Binding LossText, StringFormat=Average Loss: {0}}" />
                     </Grid>
                 </Grid>
-                <TextBlock Grid.Row="1" Text="{Binding RatioText}" FontSize="24" FontWeight="SemiBold"
+                <TextBlock Grid.Row="1" Text="{dashboard:CountUp RatioNumber}" FontSize="24" FontWeight="SemiBold"
                            TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}"
                            AutomationProperties.Name="{Binding RatioText, StringFormat=Win / Loss ratio: {0}}" />
             </Grid>
@@ -194,7 +197,7 @@
             <TextBlock Text="No closed Trades in this account/date scope. Choose another account or range."
                        Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,16"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisibility}}" />
-            <StackPanel x:Name="AnalyticsContent" DataContext="{Binding Selected}">
+            <StackPanel x:Name="AnalyticsContent" DataContext="{Binding Selected}" dashboard:DashboardReveal.Source="{Binding}">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Style.Triggers>
@@ -233,7 +236,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <TextBlock Text="{Binding Value}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"
+                                        <TextBlock Text="{dashboard:CountUp Number}" AutomationProperties.Name="{Binding Value}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"
                                                    Style="{StaticResource DashboardCardValueStyle}" Focusable="True"
                                                    ToolTip="{Binding Explanation}" AutomationProperties.HelpText="{Binding Explanation}" />
                                         <TextBlock Text="{Binding Date}" TextWrapping="Wrap">
@@ -309,7 +312,8 @@
                 <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
                     <StackPanel>
                         <TextBlock Text="Trading Setups" Style="{StaticResource PtjSectionTitleTextStyle}" />
-                        <TextBlock Text="{Binding SetupSummary}" Style="{StaticResource PtjSecondaryTextStyle}"
+                        <TextBlock Text="{dashboard:CountUp SetupCoverage}" AutomationProperties.Name="{Binding SetupSummary}"
+                                   Style="{StaticResource PtjSecondaryTextStyle}"
                                    Margin="0,4,0,10" TextWrapping="Wrap" />
                         <Button x:Name="ViewSetupBreakdown" Content="View Setup breakdown" HorizontalAlignment="Left"
                                 Style="{StaticResource PtjViewButtonStyle}"
@@ -344,7 +348,7 @@
                                 <TextBlock Grid.Column="5" Text="Net P&amp;L" Style="{StaticResource PtjCaptionTextStyle}" />
                                 <TextBlock Grid.Column="6" Text="Action" Style="{StaticResource PtjCaptionTextStyle}" />
                             </Grid>
-                            <ItemsControl ItemsSource="{Binding RecentTrades}">
+                            <ItemsControl ItemsSource="{Binding RecentTrades}" dashboard:DashboardReveal.Source="{Binding RecentTrades}">
                                 <ItemsControl.ItemTemplate><DataTemplate>
                                     <Border Style="{StaticResource PtjTradeOutcomeRowStyle}" Margin="0,0,0,8" Padding="12"
                                             BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1"
@@ -367,10 +371,20 @@
                                                 Margin="0,0,8,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" LineHeight="18"
                                                 LineStackingStrategy="BlockLineHeight" Style="{StaticResource PtjBodyTextStyle}" />
                                             <StackPanel Grid.Column="3" Margin="0,0,8,0">
-                                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"><Run Text="Entry " /><Run Text="{Binding AverageEntryPrice, StringFormat={}{0:F2}}" /></TextBlock>
-                                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"><Run Text="Exit " /><Run Text="{Binding AverageExitPrice, StringFormat={}{0:F2}, TargetNullValue=—}" /></TextBlock>
+                                                <TextBlock Text="{dashboard:CountUp AverageEntryPrice, Format=F2, Prefix='Entry '}"
+                                                           AutomationProperties.Name="{Binding AverageEntryPrice, StringFormat=Entry {0:F2}}"
+                                                           Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{dashboard:CountUp AverageExitPrice, Format=F2, Prefix='Exit '}"
+                                                           Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap">
+                                                    <AutomationProperties.Name>
+                                                        <MultiBinding StringFormat="Exit {0:F2}">
+                                                            <Binding Path="AverageExitPrice" TargetNullValue="—" />
+                                                        </MultiBinding>
+                                                    </AutomationProperties.Name>
+                                                </TextBlock>
                                             </StackPanel>
-                                            <TextBlock Grid.Column="4" Text="{Binding Size, StringFormat={}{0:0.############################}}"
+                                            <TextBlock Grid.Column="4" Text="{dashboard:CountUp Size, Format='0.############################', PreservePrecision=True}"
+                                                AutomationProperties.Name="{Binding Size, StringFormat=Size {0:0.############################}}"
                                                 Margin="0,0,8,0" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
                                             <StackPanel Grid.Column="5" Margin="0,0,8,0">
                                                 <TextBlock TextWrapping="Wrap">
@@ -380,7 +394,13 @@
                                                             <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Negative}"><Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" /></DataTrigger>
                                                         </Style.Triggers>
                                                     </Style></TextBlock.Style>
-                                                    <Run Text="{Binding EffectiveNet.Value, StringFormat={}{0:N2}, TargetNullValue=—}" /><Run Text=" " /><Run Text="{Binding Currency}" />
+                                                    <AutomationProperties.Name>
+                                                        <MultiBinding StringFormat="Net P&amp;L {0:N2} {1}">
+                                                            <Binding Path="EffectiveNet.Value" TargetNullValue="—" />
+                                                            <Binding Path="Currency" />
+                                                        </MultiBinding>
+                                                    </AutomationProperties.Name>
+                                                    <Run Text="{dashboard:CountUp EffectiveNet.Value, Format=N2}" /><Run Text=" " /><Run Text="{Binding Currency}" />
                                                 </TextBlock>
                                                 <TextBlock Text="Estimated" Style="{StaticResource PtjCaptionTextStyle}"
                                                     ToolTip="Estimated — commission/fees unknown"

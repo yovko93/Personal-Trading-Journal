@@ -3,9 +3,12 @@ using PersonalTradingJournal.Application.Analytics;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 
-public sealed record DashboardCard(string Label, string Value, string Explanation,
+public sealed record DashboardCard(string Label, DashboardNumber Number, string Explanation,
     bool IsEstimated = false, string Date = "", WinRatePresentation? Ring = null, ProfitFactorPresentation? Factor = null,
-    AverageWinLossPresentation? Averages = null, decimal? PnlValue = null);
+    AverageWinLossPresentation? Averages = null, decimal? PnlValue = null)
+{
+    public string Value => Number.TextAt(1);
+}
 
 public interface IOutcomeRingPresentation
 {
@@ -23,11 +26,15 @@ public sealed record WinRatePresentation(PnlMetrics? Metrics) : IOutcomeRingPres
     public decimal WinsShare => IsAvailable ? (decimal)Metrics!.KnownWins / Metrics.Coverage.ClosedTradeCount : 0m;
     public decimal LossesShare => IsAvailable ? (decimal)Metrics!.KnownLosses / Metrics.Coverage.ClosedTradeCount : 0m;
     public decimal BreakEvenShare => IsAvailable ? (decimal)Metrics!.KnownBreakEvens / Metrics.Coverage.ClosedTradeCount : 0m;
-    public string WinsText => $"{Metrics?.KnownWins ?? 0} {(IsAvailable || IsEmpty ? "wins" : "known wins")}";
-    public string LossesText => $"{Metrics?.KnownLosses ?? 0} {(IsAvailable || IsEmpty ? "losses" : "known losses")}";
-    public string BreakEvensText => $"{Metrics?.KnownBreakEvens ?? 0} break-even";
+    public DashboardNumber Wins => DashboardNumber.Count(Metrics?.KnownWins ?? 0, IsAvailable || IsEmpty ? " wins" : " known wins");
+    public DashboardNumber Losses => DashboardNumber.Count(Metrics?.KnownLosses ?? 0, IsAvailable || IsEmpty ? " losses" : " known losses");
+    public DashboardNumber BreakEvens => DashboardNumber.Count(Metrics?.KnownBreakEvens ?? 0, " break-even");
+    public DashboardNumber Percentage => IsEmpty ? new(0, "0", "%") : new(IsAvailable ? Metrics!.WinRatePercent : null, "N1", "%");
+    public string WinsText => Wins.TextAt(1);
+    public string LossesText => Losses.TextAt(1);
+    public string BreakEvensText => BreakEvens.TextAt(1);
     public bool HasBreakEvens => Metrics?.KnownBreakEvens > 0;
-    public string Value => IsEmpty ? "0%" : IsAvailable ? $"{Metrics!.WinRatePercent:N1}%" : "N/A";
+    public string Value => Percentage.TextAt(1);
     public string Description => IsAvailable
         ? $"Win rate {Value}. {Metrics!.KnownWins} wins, {Metrics.KnownLosses} losses, {Metrics.KnownBreakEvens} break-even Trades.{(Metrics.IsEstimated ? " Estimated — commission/fees unknown." : "")}"
         : IsEmpty ? "No closed Trades. Zero counts and 0% are empty-display values; no win rate has been calculated."
@@ -53,9 +60,12 @@ public sealed record ProfitFactorPresentation(PnlMetrics? Metrics, string Curren
     }
     public decimal LossesShare => IsAvailable ? 1m - WinsShare : 0m;
     public decimal BreakEvenShare => 0m;
-    public string Value => Metrics?.ProfitFactor.Value is { } factor ? $"{factor:N2}" : "N/A";
-    public string ProfitText => Profit is { } value ? DashboardCurrencyPresentation.Money(value, Currency) : "N/A";
-    public string LossText => Loss is { } value ? DashboardCurrencyPresentation.Money(value, Currency) : "N/A";
+    public DashboardNumber FactorNumber => new(Metrics?.ProfitFactor.Value);
+    public DashboardNumber ProfitAmount => DashboardNumber.Money(Profit, Currency);
+    public DashboardNumber LossAmount => DashboardNumber.Money(Loss, Currency);
+    public string Value => FactorNumber.TextAt(1);
+    public string ProfitText => ProfitAmount.TextAt(1);
+    public string LossText => LossAmount.TextAt(1);
     public string Description => $"Profit Factor {Value}: winning EffectiveNet {ProfitText}; absolute losing EffectiveNet {LossText}. " +
         $"{(IsEmpty ? "No closed Trades." : Metrics!.ProfitFactor.Status.ToString())}" +
         (Metrics?.IsEstimated == true ? " Estimated — commission/fees unknown." : "");
@@ -83,23 +93,23 @@ public sealed class DashboardCurrencyPresentation
         BestDay = rankable ? DailyPnl.OrderByDescending(p => p.Value).ThenBy(p => p.Date).First() : null;
         WorstDay = rankable ? DailyPnl.OrderBy(p => p.Value).ThenBy(p => p.Date).First() : null;
         var averages = new AverageWinLossPresentation(net, Currency);
+        var winRate = new WinRatePresentation(net);
+        var profitFactor = new ProfitFactorPresentation(net, Currency);
+        int closed = source?.Metrics.ClosedTradeCount ?? 0;
         Cards = [
-            new("Net P&L", IsEmpty ? Money(0m, Currency) : Money(net!.Total, Currency), note, estimated,
+            new("Net P&L", DashboardNumber.Money(IsEmpty ? 0m : net!.Total, Currency, "—"), note, estimated,
                 PnlValue: IsEmpty ? 0m : net!.Total),
-            new("Win Rate", new WinRatePresentation(net).Value, note, estimated, Ring: new(net)),
-            new("Profit Factor", new ProfitFactorPresentation(net, Currency).Value, $"{note} · {net?.ProfitFactor.Status}", estimated, Factor: new(net, Currency)),
-            new("Avg Win / Avg Loss", averages.RatioText, averages.Description, estimated, Averages: averages),
+            new("Win Rate", winRate.Percentage, note, estimated, Ring: winRate),
+            new("Profit Factor", profitFactor.FactorNumber, $"{note} · {net?.ProfitFactor.Status}", estimated, Factor: profitFactor),
+            new("Avg Win / Avg Loss", averages.RatioNumber, averages.Description, estimated, Averages: averages),
             DayCard("Best Day", BestDay),
             DayCard("Worst Day", WorstDay),
-            new("Total Trades", (source?.Metrics.ClosedTradeCount ?? 0).ToString(CultureInfo.CurrentCulture), "Fully closed Trades in this period and currency; excludes open and partially exited Trades."),
-            new("Avg R", "Unavailable", "Authoritative initial risk per Trade is not recorded.")
+            new("Total Trades", DashboardNumber.Count(closed), "Fully closed Trades in this period and currency; excludes open and partially exited Trades."),
+            new("Avg R", new(null, Unavailable: "Unavailable"), "Authoritative initial risk per Trade is not recorded.")
         ];
-        int closed = source?.Metrics.ClosedTradeCount ?? 0;
         int setupsUsed = source?.Setups.Count(group => group.TradingSetupId.HasValue) ?? 0;
         int unassigned = source?.Setups.FirstOrDefault(group => group.TradingSetupId is null)?.Metrics.ClosedTradeCount ?? 0;
-        SetupSummary = closed == 0 ? "No closed trades in this selection."
-            : $"{setupsUsed} {(setupsUsed == 1 ? "setup" : "setups")} used · " +
-              $"{closed - unassigned} of {closed} closed {(closed == 1 ? "trade" : "trades")} assigned · {unassigned} unassigned · {Currency}";
+        SetupCoverage = new(setupsUsed, closed, unassigned, Currency);
     }
 
     public CurrencyTradeMetrics? Source { get; }
@@ -111,12 +121,12 @@ public sealed class DashboardCurrencyPresentation
     public IReadOnlyList<DashboardChartRow> CumulativePnl { get; }
     public DashboardChartRow? BestDay { get; }
     public DashboardChartRow? WorstDay { get; }
-    public string SetupSummary { get; }
+    public DashboardSetupCoverage SetupCoverage { get; }
+    public string SetupSummary => SetupCoverage.TextAt(1);
     public string CoverageNote => Source is null ? "No closed Trades in this scope." : Coverage(Source.Metrics.EffectiveNet);
     public static string Money(decimal? value, string currency) => value is { } amount ? $"{amount:N2} {currency}".TrimEnd() : "—";
-    private string CardMoney(decimal? value) => value.HasValue ? Money(value, Currency) : "N/A";
     private DashboardCard DayCard(string label, DashboardChartRow? day) => new(label,
-        CardMoney(day?.Value), day?.Description ?? "Unavailable: no closed Trades or incomplete daily outcome coverage.",
+        DashboardNumber.Money(day?.Value, Currency), day?.Description ?? "Unavailable: no closed Trades or incomplete daily outcome coverage.",
         day?.IsEstimated == true, day?.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture) ?? "", PnlValue: day?.Value);
     private static string Coverage(PnlMetrics metrics) =>
         $"{(metrics.IsEstimated ? "Estimated — commission/fees unknown; Gross used as Net" : metrics.Basis == PnlBasis.Gross ? "Gross" : "Verified Net")} · " +
