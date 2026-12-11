@@ -387,7 +387,7 @@
                                                 AutomationProperties.Name="{Binding Size, StringFormat=Size {0:0.############################}}"
                                                 Margin="0,0,8,0" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
                                             <StackPanel Grid.Column="5" Margin="0,0,8,0">
-                                                <TextBlock TextWrapping="Wrap">
+                                                <TextBlock Text="{dashboard:CountUp EffectiveNet.Value, UnitPath=Currency}" TextWrapping="Wrap">
                                                     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Positive}"><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger>
@@ -400,7 +400,6 @@
                                                             <Binding Path="Currency" />
                                                         </MultiBinding>
                                                     </AutomationProperties.Name>
-                                                    <Run Text="{dashboard:CountUp EffectiveNet.Value, Format=N2}" /><Run Text=" " /><Run Text="{Binding Currency}" />
                                                 </TextBlock>
                                                 <TextBlock Text="Estimated" Style="{StaticResource PtjCaptionTextStyle}"
                                                     ToolTip="Estimated — commission/fees unknown"

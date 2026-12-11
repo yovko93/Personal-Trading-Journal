@@ -12,6 +12,7 @@ public sealed class CountUpExtension(string path) : MarkupExtension, IMultiValue
     public string Format { get; set; } = "N2";
     public string Unavailable { get; set; } = "—";
     public string Prefix { get; set; } = "";
+    public string? UnitPath { get; set; }
     public bool PreservePrecision { get; set; }
 
     public override object ProvideValue(IServiceProvider serviceProvider)
@@ -19,6 +20,7 @@ public sealed class CountUpExtension(string path) : MarkupExtension, IMultiValue
         var binding = new MultiBinding { Converter = this, Mode = BindingMode.OneWay };
         binding.Bindings.Add(new Binding(path));
         binding.Bindings.Add(new Binding { Path = new PropertyPath(DashboardReveal.ProgressProperty), RelativeSource = RelativeSource.Self });
+        if (UnitPath is not null) binding.Bindings.Add(new Binding(UnitPath));
         return binding.ProvideValue(serviceProvider);
     }
 
@@ -33,7 +35,8 @@ public sealed class CountUpExtension(string path) : MarkupExtension, IMultiValue
             long count => decimal.Truncate(DashboardNumber.Scale(count, progress)).ToString(Format, culture),
             _ => Unavailable
         };
-        return Prefix + text;
+        string unit = values.Length > 2 && values[2] is string { Length: > 0 } currency ? " " + currency : "";
+        return Prefix + text + unit;
     }
 
     private string FormatAmount(decimal target, double progress, CultureInfo culture)
