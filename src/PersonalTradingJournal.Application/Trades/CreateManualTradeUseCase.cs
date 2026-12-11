@@ -139,6 +139,7 @@ public sealed class CreateManualTradeUseCase
         }
 
         trade.SetDescription(command.Description, createdAtUtc);
+        trade.SetInitialRisk(command.InitialRisk);
         if (command.Screenshots is not { Count: > 0 } drafts)
             await _tradeStore.AddAsync(trade, cancellationToken);
         else

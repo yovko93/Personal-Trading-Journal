@@ -15,6 +15,7 @@ public sealed class TradeRecord
     public Guid? TradingSetupId { get; set; }
 
     public string? Description { get; set; }
+    public decimal? InitialRisk { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 

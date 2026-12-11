@@ -296,14 +296,34 @@ public sealed class DashboardMetricCalculatorTests
     }
 
     [Fact]
-    public void AverageRHasAnExplicitUnavailableReasonEvenForKnownPnl()
+    public void AverageRUsesEachClosedTradesVerifiedNetAndItsOwnRisk()
     {
-        foreach (var facts in new[] { Array.Empty<TradeAnalyticsFact>(), new[] { Fact(10m) } })
-        {
-            DashboardAnalyticsSnapshot result = DashboardMetricCalculator.Calculate(facts);
-            Assert.Null(result.AverageR);
-            Assert.Equal(AverageRUnavailableReason.AuthoritativeInitialRiskNotRecorded, result.AverageRReason);
-        }
+        var metrics = Single(
+            Fact(310m, 10m) with { InitialRisk = 200m },
+            Fact(-120m, 5m) with { InitialRisk = 250m },
+            Fact(10m), Fact(25m, null) with { InitialRisk = 100m });
+
+        Assert.Equal(0.5m, metrics.AverageR);
+        Assert.Equal(2, metrics.AverageRTradeCount);
+        Assert.Equal(4, metrics.Metrics.ClosedTradeCount);
+
+        var breakeven = Single(Fact(5m, 5m) with { InitialRisk = 100m });
+        Assert.Equal(0m, breakeven.AverageR);
+        Assert.Equal(1, breakeven.AverageRTradeCount);
+
+        var missing = Single(Fact(10m));
+        Assert.Null(missing.AverageR);
+        Assert.Equal(0, missing.AverageRTradeCount);
+    }
+
+    [Fact]
+    public void ExtremeRiskRatioDoesNotHideTheOtherDashboardMetrics()
+    {
+        var metrics = Single(Fact(100m) with { InitialRisk = 0.0000000000000000000000000001m });
+
+        Assert.Null(metrics.AverageR);
+        Assert.Equal(1, metrics.AverageRTradeCount);
+        Assert.Equal(100m, metrics.Metrics.Net.Total);
     }
 
     [Fact]

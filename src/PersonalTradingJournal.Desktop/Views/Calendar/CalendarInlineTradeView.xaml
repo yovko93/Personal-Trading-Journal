@@ -23,6 +23,7 @@
             <TextBlock Text="{Binding SelectedTradeDetail.Direction}" Margin="0,0,16,0" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
             <TextBlock Text="{Binding SelectedTradeDetail.Status}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
         </WrapPanel>
+        <tradeViews:TradeInitialRiskEditor Margin="0,4" />
         <tradeViews:TradeSetupClassificationView Margin="0,12" />
         <TextBlock Text="{Binding TradingSetupSaveErrorMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Assertive" />
         <TextBlock Text="Executions (New York)" FontWeight="SemiBold" Foreground="{DynamicResource PtjTextPrimaryBrush}" />

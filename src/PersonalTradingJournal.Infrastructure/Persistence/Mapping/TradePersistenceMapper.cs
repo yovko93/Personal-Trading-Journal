@@ -18,6 +18,7 @@ public static class TradePersistenceMapper
             PricingCurrency = trade.Pricing.Currency,
             TradingSetupId = trade.TradingSetupId,
             Description = trade.Description,
+            InitialRisk = trade.InitialRisk,
             CreatedAtUtc = trade.CreatedAtUtc,
             UpdatedAtUtc = trade.UpdatedAtUtc,
         };
@@ -48,6 +49,7 @@ public static class TradePersistenceMapper
             record.CreatedAtUtc,
             record.UpdatedAtUtc,
             record.Description,
-            isImported);
+            isImported,
+            record.InitialRisk);
     }
 }

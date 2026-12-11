@@ -20,6 +20,7 @@ public sealed record TradeAnalyticsFact(
     decimal? NetPnL)
 {
     public string? InstrumentSymbol { get; init; }
+    public decimal? InitialRisk { get; init; }
 
     public TradeDirection? Direction { get; init; }
     public decimal? Size { get; init; }
@@ -33,6 +34,7 @@ public sealed record TradeAnalyticsFact(
             trade.Pricing.Currency, trade.TradingSetupId, trade.GrossPnL,
             trade.TotalCosts, trade.NetPnL)
         {
+            InitialRisk = trade.InitialRisk,
             Direction = trade.Direction,
             Size = TradePositionSize.Calculate(trade.Executions.Select(e => (e.Side, e.Quantity))),
             AverageEntryPrice = trade.AverageEntryPrice,

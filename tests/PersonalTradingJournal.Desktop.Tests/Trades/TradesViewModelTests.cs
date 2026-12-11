@@ -3228,7 +3228,8 @@ public sealed partial class TradesViewModelTests
         FakeTradeDeletionStore? tradeDeletionStore = null,
         FakeDialogService? dialogService = null,
         UpdateTradeUseCase? updateTradeUseCase = null,
-        IImportedTradeDescriptionStore? importedDescriptionStore = null)
+        IImportedTradeDescriptionStore? importedDescriptionStore = null,
+        ITradeInitialRiskStore? initialRiskStore = null)
     {
         reader ??= new FakeManualTradeReferenceDataReader();
         tradeListReader ??= new FakeTradeListReader();
@@ -3307,7 +3308,8 @@ public sealed partial class TradesViewModelTests
                 tradeScreenshotFileStorage),
             dialogService,
             timeProvider,
-            importedDescriptionStore);
+            importedDescriptionStore,
+            initialRiskStore);
     }
 
     private static ManualTradeSaveFixture CreateSaveFixture(

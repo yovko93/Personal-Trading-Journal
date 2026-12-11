@@ -11,4 +11,5 @@ public sealed record CreateManualTradeCommand(
     ManualTradeExecutionInput Entry,
     ManualTradeExecutionInput? Exit,
     string? Description = null,
-    IReadOnlyList<ManualTradeScreenshot>? Screenshots = null);
+    IReadOnlyList<ManualTradeScreenshot>? Screenshots = null,
+    decimal? InitialRisk = null);

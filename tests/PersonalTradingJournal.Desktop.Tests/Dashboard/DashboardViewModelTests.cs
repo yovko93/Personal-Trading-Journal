@@ -34,6 +34,24 @@ public sealed class DashboardViewModelTests
     }
 
     [Fact]
+    public void AverageRCardShowsSignedRatioAndClosedTradeCoverage()
+    {
+        var metrics = Assert.Single(DashboardMetricCalculator.Calculate([
+            Fact(300m) with { InitialRisk = 200m },
+            Fact(-125m) with { InitialRisk = 250m },
+            Fact(20m, null) with { InitialRisk = 100m },
+            Fact(10m)]).Currencies);
+
+        var card = Assert.Single(new DashboardCurrencyPresentation(metrics).Cards, item => item.Label == "Avg R");
+        Assert.Equal("+" + 0.5m.ToString("0.00", CultureInfo.CurrentCulture) + "R", card.Value);
+        Assert.Equal("2 of 4 closed trades", card.Coverage);
+
+        var empty = Assert.Single(new DashboardCurrencyPresentation(null).Cards, item => item.Label == "Avg R");
+        Assert.Equal("Unavailable", empty.Value);
+        Assert.Equal("0 of 0 closed trades", empty.Coverage);
+    }
+
+    [Fact]
     public void CardsAreConciseAndRingIncludesBreakEvensWithoutInventingUnavailablePercentages()
     {
         var presentation = new DashboardCurrencyPresentation(Assert.Single(DashboardMetricCalculator.Calculate(

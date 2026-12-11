@@ -4,7 +4,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Trades;
 
 public sealed partial class TradesViewModel
 {
-    private enum ClassificationEditor { None, Setup, Mistake, Description }
+    private enum ClassificationEditor { None, Setup, Mistake, Description, InitialRisk }
 
     private ClassificationEditor _classificationEditor;
 
@@ -66,6 +66,7 @@ public sealed partial class TradesViewModel
                 or nameof(IsAssigningMistake) or nameof(IsRemovingMistake) or nameof(HasTradeDetailDraft) or nameof(IsUpdatingTrade))
             {
                 OpenDescriptionEditorCommand.NotifyCanExecuteChanged();
+                OpenInitialRiskEditorCommand.NotifyCanExecuteChanged();
                 OpenSetupEditorCommand.NotifyCanExecuteChanged();
                 OpenMistakeEditorCommand.NotifyCanExecuteChanged();
                 CancelSetupEditorCommand.NotifyCanExecuteChanged();
@@ -86,12 +87,17 @@ public sealed partial class TradesViewModel
     {
         if (_classificationEditor == editor) return;
         bool closedDescription = IsDescriptionEditorOpen;
+        bool closedInitialRisk = IsInitialRiskEditorOpen;
         _classificationEditor = editor;
         if (closedDescription)
         {
             TradeDescriptionDraft = string.Empty;
             TradeDescriptionError = null;
         }
+        if (closedInitialRisk) ResetInitialRiskInput(null);
+        OnPropertyChanged(nameof(IsInitialRiskEditorOpen));
+        OnPropertyChanged(nameof(InitialRiskInputLabel));
+        NotifyInitialRiskCommands();
         OnPropertyChanged(nameof(IsDescriptionEditorOpen));
         SaveTradeDescriptionCommand.NotifyCanExecuteChanged();
         CancelDescriptionEditorCommand.NotifyCanExecuteChanged();

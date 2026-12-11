@@ -397,6 +397,7 @@
                             <TextBlock Text="{Binding TradeDescriptionError}" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource PtjDangerBrush}" />
                         </StackPanel>
+                        <tradeViews:TradeInitialRiskEditor Margin="0,0,0,16" />
                         <tradeViews:TradeSetupClassificationView />
 
                         <TextBlock Margin="0,10,0,0"

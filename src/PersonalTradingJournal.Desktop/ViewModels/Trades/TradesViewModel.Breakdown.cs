@@ -56,6 +56,7 @@ public sealed partial class TradesViewModel
             const string message = "Save or cancel the open form before leaving Trades.";
             if (IsSetupEditorOpen) TradingSetupSaveErrorMessage = message;
             else if (IsMistakeEditorOpen) AssignMistakeErrorMessage = message;
+            else if (IsInitialRiskEditorOpen) InitialRiskError = message;
             else TradeDescriptionError = message;
             return false;
         }

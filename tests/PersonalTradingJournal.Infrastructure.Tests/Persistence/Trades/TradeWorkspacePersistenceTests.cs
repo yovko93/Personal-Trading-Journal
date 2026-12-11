@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
+using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Screenshots;
 using PersonalTradingJournal.Application.Setups;
@@ -10,6 +11,7 @@ using PersonalTradingJournal.Domain.Instruments;
 using PersonalTradingJournal.Domain.Trades;
 using PersonalTradingJournal.Domain.Screenshots;
 using PersonalTradingJournal.Infrastructure.Persistence;
+using PersonalTradingJournal.Infrastructure.Persistence.Records;
 using PersonalTradingJournal.Infrastructure.Trades;
 
 namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Trades;
@@ -74,6 +76,55 @@ public sealed class TradeWorkspacePersistenceTests
         var id = await UseCase(fixture).ExecuteAsync(command);
         Assert.Null((await fixture.ServiceProvider.GetRequiredService<ITradeDetailReader>().GetByIdAsync(id))!.Description);
         Assert.Empty(await fixture.ServiceProvider.GetRequiredService<ITradeScreenshotReader>().GetForTradeAsync(id));
+    }
+
+    [Fact]
+    public async Task InitialRiskRoundTripsAndRefreshesAverageRWithoutRewritingEconomics()
+    {
+        await using var fixture = await ReaderTestDatabase.CreateAsync();
+        var command = (await Prepare(fixture)) with { Screenshots = null, InitialRisk = 14m };
+        var id = await UseCase(fixture).ExecuteAsync(command);
+        var details = fixture.ServiceProvider.GetRequiredService<ITradeDetailReader>();
+        var dashboard = fixture.ServiceProvider.GetRequiredService<IDashboardAnalyticsReader>();
+        var riskStore = fixture.ServiceProvider.GetRequiredService<ITradeInitialRiskStore>();
+        var mutation = fixture.ServiceProvider.GetRequiredService<ITradeMutationStore>();
+        var original = (await mutation.GetByIdAsync(id))!;
+
+        Assert.Equal(14m, (await details.GetByIdAsync(id))!.InitialRisk);
+        Assert.Equal(0.5m, Assert.Single((await dashboard.GetAsync(new())).Currencies).AverageR);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => riskStore.SaveInitialRiskAsync(id, "EUR", 7m));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => riskStore.SaveInitialRiskAsync(id, "USD", 0m));
+
+        await riskStore.SaveInitialRiskAsync(id, "USD", 7m);
+        Assert.Equal(1m, Assert.Single((await dashboard.GetAsync(new())).Currencies).AverageR);
+        var updated = (await mutation.GetByIdAsync(id))!;
+        Assert.Equal(original.UpdatedAtUtc, updated.UpdatedAtUtc);
+        Assert.Equal(original.NetPnL, updated.NetPnL);
+
+        original.SetDescription("Concurrent annotation", Now);
+        await mutation.SaveAsync(original);
+        Assert.Equal(7m, (await details.GetByIdAsync(id))!.InitialRisk);
+
+        var execution = updated.Executions[0];
+        await using (var context = fixture.ContextFactory.CreateDbContext())
+        {
+            context.TradovateImportedExecutions.Add(new TradovateImportedExecutionRecord
+            {
+                TradeId = id,
+                TradeExecutionId = execution.Id,
+                TradingAccountIdAtImport = updated.TradingAccountId,
+                BrokerSymbol = "SYN",
+                Side = execution.Side,
+                ExternalExecutionId = "synthetic-entry",
+                ImportedAtUtc = Now
+            });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.True((await details.GetByIdAsync(id))!.IsImported);
+        await riskStore.SaveInitialRiskAsync(id, "USD", null);
+        Assert.Null((await details.GetByIdAsync(id))!.InitialRisk);
+        Assert.Null(Assert.Single((await dashboard.GetAsync(new())).Currencies).AverageR);
     }
 
     private static CreateManualTradeUseCase UseCase(ReaderTestDatabase f, ITradeScreenshotFileStorage? files = null, IManualTradeScreenshotStore? atomic = null) =>

@@ -391,6 +391,18 @@
                         </TextBlock.Style>
                     </TextBlock>
 
+                    <trades:TradeInitialRiskFields Margin="0,16,0,0">
+                        <trades:TradeInitialRiskFields.Style>
+                            <Style TargetType="trades:TradeInitialRiskFields">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsManualEntryVisible}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </trades:TradeInitialRiskFields.Style>
+                    </trades:TradeInitialRiskFields>
                     <TextBlock TextWrapping="Wrap" Text="Description (optional)" Style="{StaticResource PtjFormLabelTextStyle}" Margin="0,16,0,6" />
                     <TextBox Text="{Binding TradeDescriptionText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxLength="10000" Style="{StaticResource PtjTextBoxStyle}" AutomationProperties.Name="Trade description" />
                     <trades:TradeScreenshotWorkspace Margin="0,16,0,0"><trades:TradeScreenshotWorkspace.Style><Style TargetType="trades:TradeScreenshotWorkspace"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsManualEntryVisible}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></trades:TradeScreenshotWorkspace.Style></trades:TradeScreenshotWorkspace>

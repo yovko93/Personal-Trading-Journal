@@ -68,6 +68,12 @@ The following paths are relative to the repository root.
 | Desktop tests | `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelPagingTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradeWorkspaceViewTests.cs`, `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs` |
 | Documentation | `README.md`, `docs/trades-workspace.md`, `docs/trading-rules.md` |
 
+## Initial Risk
+
+Enter a positive amount in the Trade's pricing currency when adding a Trade manually. Use **Edit Initial Risk** in Trade Details for both manual and imported Trades. Save a blank field to clear the amount.
+
+**Calculate from initial stop** fills the risk amount from the distance between the entry and the initial stop, multiplied by the entry quantity and the instrument's point value. Use the original stop. For a Trade with multiple opening executions, enter the planned risk for the whole Trade. **Use Trading Plan Limit** fills the amount from a Ready Trading Plan for the New York entry date when its currency matches. Review the amount before saving.
+
 ## Imported descriptions and Trades presentation
 
 Use **Edit Description** in Trade Details to annotate an imported Tradovate or Topstep Trade. **Save Description** stores the text. Save a blank value to clear it, or choose **Cancel** to leave the saved text in place. Finish the open editor before switching Trades or leaving the page. A rejected save keeps the draft available.
