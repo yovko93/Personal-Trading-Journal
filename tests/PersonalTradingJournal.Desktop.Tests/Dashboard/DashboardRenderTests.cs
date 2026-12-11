@@ -37,12 +37,12 @@ public sealed partial class DashboardRenderTests
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             try
             {
-                foreach (string theme in new[] { "Light", "Dark" })
+                void VerifyTheme(string theme)
                 {
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                     VerifyDashboard(theme);
                 }
-                VerifyLiveRevealClocks();
+                Assert.Multiple(VerifyLiveRevealClocks, () => VerifyTheme("Light"), () => VerifyTheme("Dark"));
             }
             finally { SynchronizationContext.SetSynchronizationContext(previous); }
         }, timeout: TimeSpan.FromSeconds(65));
@@ -57,6 +57,7 @@ public sealed partial class DashboardRenderTests
             OpenBreakdownAsync = _ => Task.CompletedTask
         };
         var view = new DashboardView { DataContext = vm };
+        DashboardReveal.SetMotionEnabled(view, false); // Drive each capture to an exact frame.
         view.SetResourceReference(Control.BackgroundProperty, "PtjBackgroundBrush");
         var scroll = Assert.IsType<ScrollViewer>(view.Content);
         var skeleton = (FrameworkElement)view.FindName("LoadingSkeleton");
@@ -158,14 +159,15 @@ public sealed partial class DashboardRenderTests
         // A detached view has no active clock and must immediately show the final report.
         Assert.Equal(1d, DashboardReveal.GetProgress(view));
         Assert.Contains(Find<TextBlock>(netTile), text => text.Text == net.Value);
-        byte[][] finalPixels = graphs.Select(ReadPixels).ToArray();
+        var finalFrame = RenderDashboard(view, 96);
+        byte[][] finalPixels = graphs.Select(g => ReadPixels(finalFrame, Bounds(g, view))).ToArray();
         byte[][] previous = finalPixels;
         var observations = daily.Points!.Select(point => point.Value).ToArray();
         foreach (int percent in new[] { 0, 50, 100 })
         {
             double progress = percent / 100d;
             DashboardReveal.SetProgress(view, progress);
-            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             view.UpdateLayout();
             Assert.Equal(DashboardCurrencyPresentation.Money(net.PnlValue * percent / 100m, "USD"),
                 Assert.Single(Find<TextBlock>(netTile), text => AutomationProperties.GetName(text) == net.Value).Text);
@@ -173,7 +175,10 @@ public sealed partial class DashboardRenderTests
                 Assert.Single(Find<TextBlock>(worstTile), text => AutomationProperties.GetName(text) == worst.Value).Text);
             Assert.Equal(observations, daily.Points!.Select(point => point.Value));
             Assert.Equal(net.PnlValue, cumulative.Points![^1].Value);
-            byte[][] pixels = graphs.Select(ReadPixels).ToArray();
+            Assert.All(graphs, graph => Assert.Equal(progress, DashboardReveal.GetProgress(graph)));
+            var frame = RenderDashboard(view, 96);
+            SaveRender(view, theme, $"reveal-{percent:D3}", 96, frame);
+            byte[][] pixels = graphs.Select(g => ReadPixels(frame, Bounds(g, view))).ToArray();
             for (int i = 0; i < graphs.Length; i++)
             {
                 Assert.False(pixels[i].AsSpan().SequenceEqual(previous[i]),
@@ -182,24 +187,22 @@ public sealed partial class DashboardRenderTests
                     Assert.True(pixels[i].AsSpan().SequenceEqual(finalPixels[i]),
                         $"{graphs[i].GetType().Name} differs from its unanimated final frame.");
             }
-            SaveRender(view, theme, $"reveal-{percent:D3}", 96);
             previous = pixels;
         }
         view.ClearValue(DashboardReveal.ProgressProperty);
     }
 
-    private static byte[] ReadPixels(FrameworkElement element)
+    private static byte[] ReadPixels(BitmapSource frame, Rect bounds)
     {
-        // Sample each control in its own coordinates, including controls below the scroll viewport.
-        var bounds = new Rect(element.RenderSize);
-        var visual = new DrawingVisual();
-        using (var draw = visual.RenderOpen())
-            draw.DrawRectangle(new VisualBrush(element) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = bounds }, null, bounds);
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height),
-            96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        byte[] pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
-        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        // The animation frames use 96 DPI, so the control's on-screen DIPs match the bitmap pixels.
+        bounds.Intersect(new Rect(0, 0, frame.PixelWidth, frame.PixelHeight));
+        Assert.False(bounds.IsEmpty);
+        int x = (int)Math.Ceiling(bounds.Left), y = (int)Math.Ceiling(bounds.Top);
+        var crop = new Int32Rect(x, y, (int)Math.Floor(bounds.Right) - x, (int)Math.Floor(bounds.Bottom) - y);
+        Assert.True(crop.Width > 0 && crop.Height > 0);
+        int stride = crop.Width * 4;
+        var pixels = new byte[stride * crop.Height];
+        frame.CopyPixels(crop, pixels, stride, 0);
         return pixels;
     }
 
@@ -242,13 +245,19 @@ public sealed partial class DashboardRenderTests
         view.UpdateLayout();
     }
 
-    private static void SaveRender(DashboardView view, string theme, string state, int dpi)
+    private static RenderTargetBitmap RenderDashboard(DashboardView view, int dpi)
     {
-        string output = Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY") ?? AppContext.BaseDirectory;
-        string folder = Directory.CreateDirectory(Path.Combine(output, "dashboard-renders")).FullName;
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth * dpi / 96),
             (int)Math.Ceiling(view.ActualHeight * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
         bitmap.Render(view);
+        return bitmap;
+    }
+
+    private static void SaveRender(DashboardView view, string theme, string state, int dpi, BitmapSource? frame = null)
+    {
+        string output = Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY") ?? AppContext.BaseDirectory;
+        string folder = Directory.CreateDirectory(Path.Combine(output, "dashboard-renders")).FullName;
+        var bitmap = frame ?? RenderDashboard(view, dpi);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(folder, $"{theme}-{state}-{view.ActualWidth:0}dip-{dpi}dpi.png"));
