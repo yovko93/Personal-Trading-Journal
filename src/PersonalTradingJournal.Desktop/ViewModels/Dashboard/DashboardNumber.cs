@@ -23,8 +23,12 @@ public readonly record struct DashboardNumber(decimal? Target, string Format = "
         return value.ToString(Format, CultureInfo.CurrentCulture) + Suffix;
     }
 
-    internal static decimal Scale(decimal target, double progress) =>
-        progress <= 0 ? 0m : progress >= 1 || !double.IsFinite(progress) ? target : target * (decimal)progress;
+    internal static decimal Scale(decimal target, double progress)
+    {
+        if (progress <= 0) return 0m;
+        if (progress >= 1 || !double.IsFinite(progress)) return target;
+        return target * (decimal)progress;
+    }
 }
 
 public sealed record DashboardSetupCoverage(int Setups, int Closed, int Unassigned, string Currency) : IDashboardRevealText

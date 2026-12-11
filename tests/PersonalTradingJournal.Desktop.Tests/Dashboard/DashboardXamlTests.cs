@@ -189,8 +189,18 @@ public sealed class DashboardXamlTests
         Assert.Equal("{DynamicResource PtjDangerBrush}", (string?)ring.Attribute("LossBrush"));
         Assert.Equal("{DynamicResource PtjTextMutedBrush}", (string?)ring.Attribute("NeutralBrush"));
         }
-        foreach (string binding in new[] { "WinsText", "LossesText", "BreakEvensText", "HasBreakEvens", "ProfitText", "LossText" })
-            Assert.Contains("{Binding " + binding, xaml);
+        foreach (var (number, accessibleName) in new[]
+        {
+            ("Percentage", "{Binding Value}"), ("Wins", "{Binding WinsText}"),
+            ("Losses", "{Binding LossesText}"), ("BreakEvens", "{Binding BreakEvensText}"),
+            ("FactorNumber", "{Binding Value}"),
+            ("ProfitAmount, Prefix='Profit: '", "{Binding ProfitText, StringFormat=Profit: {0}}"),
+            ("LossAmount, Prefix='Loss: '", "{Binding LossText, StringFormat=Loss: {0}}")
+        })
+            Assert.Contains(view.Descendants(p + "TextBlock"), t =>
+                (string?)t.Attribute("Text") == $"{{dashboard:CountUp {number}}}" &&
+                (string?)t.Attribute("AutomationProperties.Name") == accessibleName);
+        Assert.Contains("{Binding HasBreakEvens", xaml);
         XElement recent = Assert.Single(view.Descendants(p + "ItemsControl"), c => (string?)c.Attribute("ItemsSource") == "{Binding RecentTrades}");
         XElement action = Assert.Single(recent.Descendants(p + "Button"));
         Assert.Contains("ViewTradeCommand", (string?)action.Attribute("Command"));
