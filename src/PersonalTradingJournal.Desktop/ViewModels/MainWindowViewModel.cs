@@ -7,6 +7,7 @@ using PersonalTradingJournal.Desktop.ViewModels.Accounts;
 using PersonalTradingJournal.Desktop.ViewModels.Common;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
+using PersonalTradingJournal.Desktop.ViewModels.Performance;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Instruments;
 using PersonalTradingJournal.Desktop.ViewModels.Import;
@@ -24,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly AccountsViewModel _accountsViewModel;
     private readonly DashboardViewModel _dashboardViewModel;
+    private readonly PerformanceViewModel? _performance;
     private readonly BreakdownViewModel? _breakdownViewModel;
     private readonly CalendarViewModel _calendarViewModel;
     private readonly JournalViewModel _journalViewModel;
@@ -75,7 +77,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PersonalTradingJournal.Desktop.ViewModels.PeriodReviews.PeriodReviewWorkspaces? periodReviews = null,
         BreakdownViewModel? breakdownViewModel = null,
         TradingPlanWorkspaceViewModel? tradingPlan = null,
-        PersonalTradingJournal.Desktop.ViewModels.Notebook.NotebookWorkspaceViewModel? notebook = null)
+        PersonalTradingJournal.Desktop.ViewModels.Notebook.NotebookWorkspaceViewModel? notebook = null,
+        PerformanceViewModel? performance = null)
     {
         ArgumentNullException.ThrowIfNull(dashboardViewModel);
         ArgumentNullException.ThrowIfNull(calendarViewModel);
@@ -91,6 +94,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _dashboardViewModel = dashboardViewModel;
         _breakdownViewModel = breakdownViewModel;
+        _performance = performance;
         _calendarViewModel = calendarViewModel;
         _journalViewModel = journalViewModel;
         _dailyReviewViewModel = dailyReviewViewModel;
@@ -170,11 +174,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _themeService.ThemeChanged += OnThemeChanged;
         _importViewModel.ImportCommitted += OnImportCommitted;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
+        _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = OpenReadOnlyTradeAsync;
         if (_breakdownViewModel is not null) _breakdownViewModel.OpenTradesAsync = OpenBreakdownTradesAsync;
         _tradesViewModel.ReturnToBreakdownAsync = ReturnToBreakdownAsync;
+        if (_performance is not null) _performance.OpenTradesAsync = OpenPerformanceTradesAsync;
+        _tradesViewModel.ReturnToPerformanceAsync = ReturnToPerformanceAsync;
         _calendarViewModel.TradeDataCommitted += OnCalendarTradeCommitted;
         _calendarViewModel.OpenJournalAsync = OpenCalendarJournalAsync;
         _journalViewModel.JournalDataCommitted += OnJournalDataCommitted;
@@ -292,6 +299,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _notebook?.Deactivate();
         _tradingPlan?.CompleteLeave();
         _tradesViewModel.DeactivateBrowse();
+        _performance?.Deactivate();
         _breakdownViewModel?.Deactivate();
         ActivePeriod?.Deactivate();
         if (CurrentDestination == NavigationDestination.Calendar) _calendarViewModel.CompleteDayDialogClose();
@@ -308,6 +316,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tradesViewModel.DisposeBrowse(); _tradesViewModel.ReturnToBreakdownAsync = null;
         if (_breakdownViewModel is not null) _breakdownViewModel.OpenTradesAsync = null;
         _breakdownViewModel?.Dispose();
+        _tradesViewModel.ReturnToPerformanceAsync = null;
+        _performance?.Dispose();
         foreach (var period in _periodReviews?.All ?? [])
         { period.Deactivate(); period.OpenTradeAsync = null; period.OpenJournalAsync = null; period.OpenSettings = null; period.OpenPreparationAsync = null; }
         _disposed = true;
@@ -315,6 +325,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.Dispose();
         _importViewModel.ImportCommitted -= OnImportCommitted;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
+        _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = null;
@@ -344,7 +355,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             long instrumentsVersion = _topstepChanges.InstrumentsVersion;
             if (tradesVersion != _observedTopstepTradesVersion)
             {
-                _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+                _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
                 _observedTopstepTradesVersion = tradesVersion;
                 tradesChanged = true;
             }
@@ -383,6 +394,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     private Task _tradeNavigationLoad = Task.CompletedTask;
+    private async Task OpenPerformanceTradesAsync(PerformanceTradeContext context)
+    {
+        if (_disposed || CurrentDestination != NavigationDestination.Performance) return;
+        Navigate(NavigationDestination.Trades, null, context);
+        if (!_disposed && CurrentDestination == NavigationDestination.Trades) await _tradeNavigationLoad;
+    }
+
+    private Task ReturnToPerformanceAsync()
+    {
+        if (_disposed || CurrentDestination != NavigationDestination.Trades) return Task.CompletedTask;
+        Navigate(NavigationDestination.Performance);
+        return CurrentDestination == NavigationDestination.Performance ? _performance?.LoadTask ?? Task.CompletedTask : Task.CompletedTask;
+    }
+
     private async Task OpenBreakdownTradesAsync(BreakdownTradeContext context)
     {
         if (_disposed || CurrentDestination != NavigationDestination.Breakdown) return;
@@ -462,16 +487,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
     internal void CancelPlanClose() { _tradingPlan?.ClearLeaveConsent(); _notebook?.ClearLeaveConsent(); }
 
-    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, BreakdownTradeContext? breakdownScope = null)
+    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null)
     {
         if (_planNavigation) return;
         if (CurrentDestination == NavigationDestination.Notebook && destination != CurrentDestination && _notebook?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, breakdownScope); return; }
+        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope); return; }
         if (destination != NavigationDestination.TradingPlan && destination != CurrentDestination && _tradingPlan?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, breakdownScope); return; }
-        NavigateCore(destination, expectedJournalId, breakdownScope);
+        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope); return; }
+        NavigateCore(destination, expectedJournalId, analyticsScope);
     }
-    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, BreakdownTradeContext? scope)
+    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope)
     {
         _planNavigation = true;
         try
@@ -482,7 +507,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally { CancelPlanClose(); _planNavigation = false; }
     }
-    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, BreakdownTradeContext? scope)
+    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope)
     {
         _planNavigation = true;
         try
@@ -532,7 +557,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _dailyReviewViewModel.LoadTask;
     }
 
-    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, BreakdownTradeContext? breakdownScope = null, bool retainReview = false, Func<bool>? commitGuard = null)
+    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null)
     {
         if (_disposed) return;
         if (destination == NavigationDestination.Notebook && destination == CurrentDestination) return;
@@ -566,11 +591,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         bool returningToBreakdown = destination == NavigationDestination.Breakdown && CurrentDestination == NavigationDestination.Trades && _tradesViewModel.HasBreakdownScope;
-        if (breakdownScope is not null && !_tradesViewModel.SetBreakdownScope(breakdownScope)) return;
+        if (analyticsScope is not null && !_tradesViewModel.SetAnalyticsScope(analyticsScope)) return;
         if (commitGuard?.Invoke() == false) return;
         if (CurrentDestination == NavigationDestination.Import) _importViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Trades) _tradesViewModel.DeactivateBrowse();
         if (CurrentDestination == NavigationDestination.Dashboard) _dashboardViewModel.Deactivate();
+        if (CurrentDestination == NavigationDestination.Performance) _performance?.Deactivate();
         if (CurrentDestination == NavigationDestination.Breakdown) _breakdownViewModel?.Deactivate();
         ActivePeriod?.Deactivate(retainReview);
         if (CurrentDestination == NavigationDestination.Calendar) _calendarViewModel.Deactivate();
@@ -585,6 +611,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             NavigationDestination.Dashboard => _dashboardViewModel,
             NavigationDestination.Notebook when _notebook is not null => _notebook,
+            NavigationDestination.Performance when _performance is not null => _performance,
             NavigationDestination.Breakdown when _breakdownViewModel is not null => _breakdownViewModel,
             NavigationDestination.Calendar => _calendarViewModel,
             NavigationDestination.Journal => _journalViewModel,
@@ -607,6 +634,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _calendarViewModel.ActivateAsync();
         if (destination == NavigationDestination.Notebook && _notebook is not null)
             _ = _notebook.ActivateAsync();
+        if (destination == NavigationDestination.Performance && _performance is not null)
+            _ = _performance.ActivateAsync();
         if (destination == NavigationDestination.Breakdown && _breakdownViewModel is not null)
         {
             _ = _breakdownViewModel.ActivateAsync();
@@ -702,7 +731,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnImportCommitted(object? sender, ImportCommittedEventArgs e)
     {
         OnTradeDataCommitted(sender, EventArgs.Empty);
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         if (e.CreatedInstrumentCount > 0)
         {
             _instrumentsViewModel.InvalidateLoadedDataAfterExternalImport();
@@ -717,9 +746,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _dispatcher.BeginInvoke(() => OnCalendarTradeCommitted(sender, e));
             return;
         }
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         _dashboardViewModel.OnDataCommitted();
         _breakdownViewModel?.OnDataCommitted();
+        _performance?.OnDataCommitted();
         _accountsViewModel.InvalidateBalances(CurrentDestination == NavigationDestination.Accounts);
         _journalViewModel.TradeContext.OnDataCommitted();
         // Calendar's dedicated editor refreshes the modal after its save/reload completes.
@@ -727,9 +757,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ActivePeriod?.OnDataCommitted();
     }
 
+    private void OnSetupCatalogCommitted(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
+        if (CurrentDestination == NavigationDestination.Trades)
+            _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
+    }
+
     private void OnAccountTradesDeleted(object? sender, EventArgs e)
     {
-        _tradesViewModel.InvalidateLoadedDataAfterExternalImport();
+        _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         OnTradeDataCommitted(sender, e);
     }
 
@@ -744,6 +782,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _accountsViewModel.InvalidateBalances(CurrentDestination == NavigationDestination.Accounts && sender != _accountsViewModel);
         _dashboardViewModel.OnDataCommitted();
         _breakdownViewModel?.OnDataCommitted();
+        _performance?.OnDataCommitted();
         _calendarViewModel.OnDataCommitted();
         _journalViewModel.TradeContext.OnDataCommitted();
         _dailyReviewViewModel?.OnDataCommitted();

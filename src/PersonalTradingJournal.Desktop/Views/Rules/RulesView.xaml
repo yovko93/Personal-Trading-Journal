@@ -83,33 +83,14 @@
     <ScrollViewer Grid.Row="1" x:Name="RulesScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" PreviewMouseWheel="OnMouseWheel" AutomationProperties.Name="Rule management content"
                   AllowDrop="True" DragOver="OnRuleDragOver" DragLeave="OnRuleDragLeave" Drop="OnRuleDrop">
         <StackPanel Margin="0,0,12,12">
-            <ItemsControl x:Name="RuleTitles" ItemsSource="{Binding Titles}" AlternationCount="2147483647">
-                <ItemsControl.Style>
-                    <Style TargetType="ItemsControl">
-                        <Style.Triggers>
-                            <Trigger Property="HasItems" Value="True">
-                                <Setter Property="Margin" Value="0,0,0,6" />
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </ItemsControl.Style>
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Margin" Value="0,8,0,0" />
-                        <Style.Triggers><Trigger Property="ItemsControl.AlternationIndex" Value="0"><Setter Property="Margin" Value="0" /></Trigger></Style.Triggers>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
-                <ItemsControl.ItemTemplate><DataTemplate>
-                    <TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}" TextAlignment="Center" Margin="0" />
-                </DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <WrapPanel>
-                <Button x:Name="CreateRule" Content="Create rule" Command="{Binding CreateCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Create Trading Rule" />
-                <Button x:Name="ModifyTitle" Content="Modify title" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="0,0,8,8" AutomationProperties.Name="Modify Rules page titles" />
-                <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Refresh Rules" />
+            <WrapPanel x:Name="RulePageActions" HorizontalAlignment="Right" FlowDirection="RightToLeft"
+                       KeyboardNavigation.TabNavigation="Local">
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Refresh Rules" />
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="1" x:Name="ModifyTitle" Content="Modify title" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="8,0,0,0" AutomationProperties.Name="Modify Rules page titles" />
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="0" x:Name="CreateRule" Content="Create rule" Command="{Binding CreateCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Create Trading Rule" />
                 <!-- Keep the action slot stable while a drop is being persisted. Hidden idle
                      content is not focusable/exposed, but cannot insert a new line mid-drop. -->
-                <Button Content="Cancel operation" Command="{Binding CancelOperationCommand}" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.Name="Cancel Rule loading or saving">
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="3" Content="Cancel operation" Command="{Binding CancelOperationCommand}" VerticalAlignment="Bottom" Margin="0" AutomationProperties.Name="Cancel Rule loading or saving">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
                         <Setter Property="Visibility" Value="Hidden" />
@@ -124,6 +105,26 @@
 
                 </Button>
             </WrapPanel>
+            <ItemsControl x:Name="RuleTitles" ItemsSource="{Binding Titles}" AlternationCount="2147483647">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter Property="Margin" Value="0,6,0,0" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Margin" Value="0,8,0,0" />
+                        <Style.Triggers><Trigger Property="ItemsControl.AlternationIndex" Value="0"><Setter Property="Margin" Value="0" /></Trigger></Style.Triggers>
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate><DataTemplate>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}" TextAlignment="Center" Margin="0" />
+                </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <Border x:Name="TitleEditor" Padding="12" Margin="0,8,0,12" BorderThickness="1" BorderBrush="{DynamicResource PtjBorderBrush}" Background="{DynamicResource PtjSurfaceBrush}" Visibility="{Binding IsTitleEditorOpen, Converter={StaticResource VisibleIf}}">
                 <StackPanel IsEnabled="{Binding CanEdit}">

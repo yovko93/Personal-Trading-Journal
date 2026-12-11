@@ -54,6 +54,12 @@ public sealed class MistakesWorkspaceViewTests
                         view.UpdateLayout();
                     }
                     Layout();
+                    var refresh = SetupExampleViewTests.Children(view).OfType<Button>().Single(b => Equals(b.Content, "Refresh") && ReferenceEquals(b.Command, vm.RefreshCommand));
+                    var primary = ((Grid)refresh.Parent).Children.OfType<Button>().Single(b => Equals(b.Content, "New Mistake"));
+                    Assert.Equal(refresh.TranslatePoint(new Point(), view).Y, primary.TranslatePoint(new Point(), view).Y, 2);
+                    Assert.InRange(refresh.TranslatePoint(new Point(), view).X - primary.TranslatePoint(new Point(primary.ActualWidth, 0), view).X, 7.5, 8.5);
+                    Assert.Equal(((Grid)refresh.Parent).ActualWidth, refresh.TranslatePoint(new Point(refresh.ActualWidth, 0), (Grid)refresh.Parent).X, 2);
+                    Assert.DoesNotContain(SetupExampleViewTests.Children(view).OfType<TextBlock>(), t => t.Text.StartsWith("Reusable process and execution mistakes", StringComparison.Ordinal));
                     var headers = (Grid)view.FindName("MistakeHeaders");
                     var scroll = (ScrollViewer)view.FindName("MistakeTableScroll");
                     Assert.Equal(new[] { "Name", "Description", "Actions" },

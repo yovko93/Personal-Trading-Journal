@@ -1,5 +1,8 @@
 namespace PersonalTradingJournal.Application.Trades;
 
+/// <summary>A supplied filter matches the exact Setup ID, including null for unassigned Trades.</summary>
+public sealed record TradeSetupFilter(Guid? SetupId);
+
 public sealed record TradeListQuery
 {
     public TradeListQuery(
@@ -11,7 +14,8 @@ public sealed record TradeListQuery
         TradeIdCohort? cohort = null,
         Guid? instrumentId = null,
         TradeClosurePeriod? closurePeriod = null,
-        TradeOutcomeFilter outcome = TradeOutcomeFilter.All)
+        TradeOutcomeFilter outcome = TradeOutcomeFilter.All,
+        TradeSetupFilter? setup = null)
     {
         if (pageNumber < 1)
         {
@@ -52,6 +56,10 @@ public sealed record TradeListQuery
             throw new ArgumentException("Select a valid Instrument ID or omit the Instrument filter.", nameof(instrumentId));
         if (!Enum.IsDefined(outcome)) throw new ArgumentOutOfRangeException(nameof(outcome));
 
+        if (setup?.SetupId == Guid.Empty)
+            throw new ArgumentException("Select a valid Setup ID.", nameof(setup));
+
+        Setup = setup;
         InstrumentId = instrumentId;
         ClosurePeriod = closurePeriod;
         Outcome = outcome;
@@ -63,6 +71,7 @@ public sealed record TradeListQuery
         SortDirection = sortDirection;
     }
 
+    public TradeSetupFilter? Setup { get; }
     public Guid? InstrumentId { get; }
     public TradeClosurePeriod? ClosurePeriod { get; }
     public TradeOutcomeFilter Outcome { get; }

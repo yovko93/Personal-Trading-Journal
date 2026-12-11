@@ -168,7 +168,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private bool _hasExit;
     private bool _hasReferenceDataLoadedSuccessfully;
     private bool _hasTradeListLoadedSuccessfully;
-    private long _externalImportVersion;
+    private long _externalChangeVersion;
     private bool _hasTradingMistakeOptionsLoadedSuccessfully;
     private Guid? _loadedTradeMistakesTradeId;
     private Guid? _loadedTradeScreenshotsTradeId;
@@ -2138,9 +2138,9 @@ public sealed partial class TradesViewModel : ObservableObject
         if (_browseActive && epoch == _browseEpoch) _ = await LoadTradeListAsync(forceRefresh: false, CancellationToken.None);
     }
 
-    public void InvalidateLoadedDataAfterExternalImport()
+    public void InvalidateLoadedDataAfterExternalChange()
     {
-        _externalImportVersion++;
+        _externalChangeVersion++;
         _hasReferenceDataLoadedSuccessfully = false;
         _hasTradeListLoadedSuccessfully = false;
     }
@@ -3053,6 +3053,9 @@ public sealed partial class TradesViewModel : ObservableObject
             TradeDataCommitted?.Invoke(this, EventArgs.Empty);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
             ShowTradingSetupSuccess();
+            if (!HasAnalyticsScope && FilterSetup != AllSetups)
+                await LoadTradeListAsync(true, CancellationToken.None);
+            if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
 
             _ = await ReloadTradeDetailAfterTradingSetupAsync(
                 detail.Id,
@@ -4047,7 +4050,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
             while (true)
             {
-                long version = _externalImportVersion;
+                long version = _externalChangeVersion;
                 IsLoading = true;
                 ErrorMessage = null;
 
@@ -4060,14 +4063,14 @@ public sealed partial class TradesViewModel : ObservableObject
                     IReadOnlyList<TradingSetupListItem> tradingSetups =
                         await _tradingSetupReader.GetAllAsync(cancellationToken);
 
-                    if (version != _externalImportVersion) continue;
+                    if (version != _externalChangeVersion) continue;
 
                     Guid? selectedAccountId = SelectedAccount?.Id;
                     Guid? selectedInstrumentId = SelectedInstrument?.Id;
                     Guid? selectedTradingSetupId = SelectedTradingSetup?.Id;
                     _allAccountOptions = referenceData.Accounts;
                     _allInstrumentOptions = referenceData.Instruments;
-                    RefreshFilterOptions(referenceData);
+                    RefreshFilterOptions(referenceData, tradingSetups);
                     AccountOptions = referenceData.Accounts.All(option => option.IsActive)
                         ? referenceData.Accounts : referenceData.Accounts.Where(option => option.IsActive).ToList();
                     InstrumentOptions = referenceData.Instruments.All(option => option.IsActive)
@@ -4095,7 +4098,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 {
                     throw;
                 }
-                catch (Exception) when (version != _externalImportVersion && !cancellationToken.IsCancellationRequested)
+                catch (Exception) when (version != _externalChangeVersion && !cancellationToken.IsCancellationRequested)
                 {
                     continue;
                 }
@@ -4231,7 +4234,7 @@ public sealed partial class TradesViewModel : ObservableObject
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _browseCancellation.Token);
         // Preserve ordinary post-commit reloads' non-cancellable contract. Scoped reads
         // additionally belong to the navigation session; epoch checks protect both paths.
-        if (HasBreakdownScope) cancellationToken = lifetime.Token;
+        if (HasAnalyticsScope) cancellationToken = lifetime.Token;
         try { await _tradeListLoadGate.WaitAsync(cancellationToken); }
         catch (OperationCanceledException) when (epoch != _browseEpoch || !_browseActive) { return false; }
 
@@ -4245,14 +4248,14 @@ public sealed partial class TradesViewModel : ObservableObject
 
             while (true)
             {
-                long version = _externalImportVersion;
+                long version = _externalChangeVersion;
                 IsTradeListLoading = true;
                 TradeListErrorMessage = null;
 
                 try
                 {
                     TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
-                    if (_breakdownScope is { } scope)
+                    if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
                     else if (HasClosurePeriod && AnchorDate == null)
                     {
@@ -4261,7 +4264,8 @@ public sealed partial class TradesViewModel : ObservableObject
                     }
                     else
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,
-                            FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod, outcome: FilterOutcome);
+                            FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod,
+                            outcome: FilterOutcome, setup: SelectedSetupFilter);
                     TradeListPage page = await _tradeListReader.GetPageAsync(
                         query,
                         cancellationToken);
@@ -4275,14 +4279,14 @@ public sealed partial class TradesViewModel : ObservableObject
                             query.SortColumn,
                             query.SortDirection,
                             query.TradingAccountId,
-                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome);
+                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome, query.Setup);
                         page = await _tradeListReader.GetPageAsync(
                             query,
                             cancellationToken);
                     }
 
                     if (!IsCurrent()) return false;
-                    if (version != _externalImportVersion) continue;
+                    if (version != _externalChangeVersion) continue;
 
                     CurrentPage = page.PageNumber;
                     CurrentSortColumn = query.SortColumn;
@@ -4298,7 +4302,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     if (!IsCurrent()) return false;
                     throw;
                 }
-                catch (Exception) when (version != _externalImportVersion && !cancellationToken.IsCancellationRequested)
+                catch (Exception) when (version != _externalChangeVersion && !cancellationToken.IsCancellationRequested)
                 {
                     continue;
                 }
@@ -4324,7 +4328,8 @@ public sealed partial class TradesViewModel : ObservableObject
         pageNumber ?? CurrentPage,
         PageSize,
         CurrentSortColumn,
-        CurrentSortDirection);
+        CurrentSortDirection,
+        setup: SelectedSetupFilter);
 
     private string GetSortIndicator(TradeListSortColumn column)
     {

@@ -1,3 +1,4 @@
+using PersonalTradingJournal.Desktop.ViewModels.Trades;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -145,6 +146,11 @@ public sealed class TradeWorkspaceViewTests
                     viewer => AutomationProperties.GetName(viewer) == "Trade execution columns");
                 AssertExecutionScrolling(page, pageScroll, executions, facts, width == 360);
 
+                var refresh = Descendants(page).OfType<Button>().Single(b => Equals(b.Content, "Refresh") && ReferenceEquals(b.Command, details.RefreshCommand));
+                var primary = ((Grid)refresh.Parent).Children.OfType<Button>().Single(b => Equals(b.Content, "Add Trade"));
+                Assert.Equal(refresh.TranslatePoint(new Point(), page).Y, primary.TranslatePoint(new Point(), page).Y, 2);
+                Assert.InRange(refresh.TranslatePoint(new Point(), page).X - primary.TranslatePoint(new Point(primary.ActualWidth, 0), page).X, 7.5, 8.5);
+                Assert.Equal(((Grid)refresh.Parent).ActualWidth, refresh.TranslatePoint(new Point(refresh.ActualWidth, 0), (Grid)refresh.Parent).X, 2);
                 var rowButtons = Descendants(page).OfType<Button>().ToArray();
                 var rowView = Assert.Single(rowButtons, b => ReferenceEquals(b.Command, details.ShowTradeDetailCommand));
                 var rowMenu = Assert.Single(rowButtons, b => ReferenceEquals(b.DataContext, rowView.DataContext) &&
@@ -160,6 +166,21 @@ public sealed class TradeWorkspaceViewTests
                 Assert.True(PersonalTradingJournal.Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(rowMenu));
                 Assert.NotNull(rowMenu.ContextMenu);
                 var listScroll = (ScrollViewer)page.FindName("TradeListScrollViewer");
+                var item = Assert.Single(details.RecentTrades);
+                TextBlock Price(string path) => Assert.Single(Descendants(listScroll).OfType<TextBlock>(),
+                    t => t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path?.Path == path);
+                var entry = Price(nameof(item.AverageEntryPrice));
+                var exit = Price(nameof(item.AverageExitPrice));
+                Assert.Equal(3, Grid.GetColumn(entry));
+                Assert.Equal(4, Grid.GetColumn(exit));
+                Assert.Equal(item.AverageEntryPrice.ToString("F2", entry.Language.GetSpecificCulture()), entry.Text);
+                Assert.Equal(item.AverageExitPrice!.Value.ToString("F2", exit.Language.GetSpecificCulture()), exit.Text);
+                exit.DataContext = item with { AverageExitPrice = null };
+                Assert.Equal("—", exit.Text);
+                exit.ClearValue(FrameworkElement.DataContextProperty);
+                listScroll.ScrollToHorizontalOffset(width == 360 ? header.ColumnDefinitions[3].Offset : 0);
+                page.UpdateLayout();
+                Render(listScroll, theme, width, dpi, "prices");
                 listScroll.ScrollToRightEnd();
                 pageScroll.ScrollToVerticalOffset(rowView.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset - 20);
                 page.UpdateLayout();
@@ -229,6 +250,20 @@ public sealed class TradeWorkspaceViewTests
                 Render(page, theme, width, dpi, "manual-screenshots");
 
                 var filters = (StackPanel)page.FindName("TradeFilters");
+                var setupPicker = (ComboBox)page.FindName("ListSetup");
+                Assert.Equal("All setups", ((TradeFilterOption)setupPicker.SelectedItem).Label);
+                setupPicker.SelectedIndex = 1;
+                page.UpdateLayout();
+                Assert.Equal("No setup assigned", details.FilterSetup.Label);
+                var selectedLabel = Assert.Single(Descendants(setupPicker).OfType<TextBlock>(),
+                    t => t.Text == "No setup assigned");
+                var measurement = new TextBlock { Text = selectedLabel.Text, FontFamily = selectedLabel.FontFamily,
+                    FontSize = selectedLabel.FontSize, FontWeight = selectedLabel.FontWeight };
+                measurement.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var presenter = Assert.Single(Descendants(setupPicker).OfType<ContentPresenter>(),
+                    p => Equals(p.Content, setupPicker.SelectionBoxItem));
+                Assert.True(presenter.ActualWidth + 0.5 >= measurement.DesiredSize.Width);
+                Assert.Equal(selectedLabel.Text, setupPicker.ToolTip);
                 var periodPicker = (ComboBox)page.FindName("ListPeriod");
                 periodPicker.SelectedIndex = 2;
                 details.AnchorDate = new DateTime(2026, 11, 1);

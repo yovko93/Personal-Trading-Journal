@@ -18,7 +18,7 @@ using PersonalTradingJournal.Infrastructure.Persistence.Mapping;
 
 namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Analytics;
 
-public sealed class BreakdownAnalyticsReaderTests
+public sealed partial class BreakdownAnalyticsReaderTests
 {
     private static readonly DateTimeOffset Audit = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Close = new(2026, 3, 8, 12, 0, 0, TimeSpan.Zero);

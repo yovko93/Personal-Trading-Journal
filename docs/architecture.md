@@ -1,5 +1,13 @@
 # Architecture
 
+## M23 Performance Overview
+
+[Performance](performance-analytics.md) compares closed Trades over time. The Application layer owns immutable requests, results and exact Trade membership. It shares Dashboard's New York midnight boundaries, fact validation, P&L accumulator and effective Net policy. The preset stays in the request so identical dates can imply different comparison windows. Calendar and the ordinary Trades date filter retain their 18:00 boundary.
+
+Infrastructure projects historical pricing and one browse record per Trade for both periods and scoped open positions in a single no-tracking SQLite statement. Reference lists supply picker labels independently. Calculations need no catalog join, execution replay, image data, new migration or durable cache.
+
+Desktop publishes one complete presentation per successful request. Only the current active owner can publish it. The shell routes data changes to Performance and cancels outstanding reads on leave. Performance and Breakdown share one exact-ID Trades scope and keep an independent ordinary list query. See [navigation and refresh](performance-analytics.md#navigation-and-refresh) for the return contract.
+
 ## Session-only section state and independent global reminders
 
 The retained Trading Plan workspace owns three expansion booleans and a separate `DailyTradingPrinciplesViewModel` (including its expansion choice and unsubmitted input). Defaults are expanded for each fresh application workspace. These UI choices are not Plan fields or persisted preferences. Component dependency properties bind two-way to the workspace and collapse only the existing body presenter, not its editing objects. Native Expander automation, Space and header-only Enter remain available. Raw-field and readiness validation expands the owning section synchronously before the existing one-shot `PageFocus` dispatcher request; no sleep, repeated focus attempt or save occurs on toggle.

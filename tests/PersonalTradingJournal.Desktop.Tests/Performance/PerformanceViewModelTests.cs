@@ -1,0 +1,259 @@
+using PersonalTradingJournal.Application.Accounts;
+using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Performance;
+using PersonalTradingJournal.Application.Instruments;
+using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Desktop.ViewModels.Performance;
+using PersonalTradingJournal.Domain.Accounts;
+using PersonalTradingJournal.Domain.Instruments;
+using PersonalTradingJournal.Domain.Trades;
+
+namespace PersonalTradingJournal.Desktop.Tests.Performance;
+
+public sealed class PerformanceViewModelTests
+{
+    [Fact]
+    public async Task DraftValidationRefreshAndFailureKeepOneAppliedSnapshot()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        await vm.ActivateAsync();
+        var original = Assert.IsType<PerformancePresentation>(vm.Applied);
+        Assert.Equal(new DateOnly(2026, 12, 11), original.Report.Query.Current.ClosedThroughNewYork);
+        Assert.False(vm.HasUnappliedChanges);
+        vm.Preset = PerformancePreset.Custom;
+        vm.StartText = "2026-02-31";
+        await vm.ApplyAsync();
+        Assert.Equal("2026-02-31", vm.StartText);
+        Assert.NotEmpty(vm.Validation);
+        Assert.Same(original, vm.Applied);
+        vm.StartText = "2026-12-12";
+        await vm.ApplyAsync();
+        Assert.Single(reader.Calls);
+        Assert.NotEmpty(vm.Validation);
+        vm.StartText = "2026-12-01";
+        vm.Account = vm.Accounts[1];
+        vm.Instrument = vm.Instruments[1];
+        vm.Currency = "EUR";
+        vm.Compare = false;
+        await vm.RefreshAsync();
+        Assert.Same(original.Report.Query, reader.Calls.Last());
+        Assert.True(vm.HasUnappliedChanges);
+        var refreshed = vm.Applied;
+        reader.Read = (_, _) => throw new IOException("Synthetic failure");
+        await vm.ApplyAsync();
+        Assert.Same(refreshed, vm.Applied);
+        Assert.Contains("last successful", vm.Error);
+        reader.Read = null;
+        await vm.ApplyAsync();
+        Assert.Equal("EUR", vm.Applied!.Report.Query.Currency);
+        Assert.Equal(reader.AccountId, vm.Applied.Report.Query.Current.TradingAccountId);
+        Assert.Equal(reader.InstrumentId, vm.Applied.Report.Query.Current.InstrumentId);
+        Assert.False(vm.Applied.Comparing);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Empty(vm.Error);
+    }
+
+    [Fact]
+    public async Task CommitDuringApplyReloadsSubmittedPeriodAndPreservesLaterDraft()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        await vm.ActivateAsync();
+        vm.Preset = PerformancePreset.Custom;
+        vm.StartText = "2026-10-01";
+        vm.EndText = "2026-10-31";
+        var started = new TaskCompletionSource<PerformanceQuery>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.Read = async (query, _) =>
+        {
+            started.SetResult(query);
+            await release.Task;
+            return reader.Sample(query);
+        };
+        var applying = vm.ApplyAsync();
+        try
+        {
+            var submitted = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.EndText = "2026-10-15";
+            reader.Read = null;
+            vm.OnDataCommitted();
+            await vm.LoadTask;
+            Assert.Same(submitted, reader.Calls.Last());
+            Assert.Same(submitted, vm.Applied!.Report.Query);
+            Assert.Equal("2026-10-15", vm.EndText);
+            Assert.True(vm.HasUnappliedChanges);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await applying;
+        }
+    }
+
+    [Fact]
+    public async Task ChangedOrDeletedEpisodeCannotBeReplacedByAnotherSelection()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        await vm.ActivateAsync();
+        var original = vm.SelectedEpisode!;
+        var changed = new PerformanceFixture();
+        reader.Read = (q, _) => Task.FromResult(changed.Sample(q));
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        Assert.Single(vm.Applied!.Episodes);
+        Assert.Null(vm.SelectedEpisode);
+        Assert.False(vm.ViewTradesCommand.CanExecute(original));
+        Assert.Contains("episode changed", vm.Status);
+
+        await vm.RefreshAsync();
+        Assert.Null(vm.SelectedEpisode);
+        Assert.False(vm.ViewTradesCommand.CanExecute(Assert.Single(vm.Applied.Episodes)));
+
+        vm.SelectedEpisode = vm.Applied.Episodes[0];
+        Assert.True(vm.ViewTradesCommand.CanExecute(vm.SelectedEpisode));
+        await vm.RefreshAsync();
+        Assert.Same(Assert.Single(vm.Applied.Episodes), vm.SelectedEpisode);
+    }
+
+    [Fact]
+    public async Task EmptyPreviousPartialDayAndStaleFailureStayExplicit()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        reader.Read = (q, _) => Task.FromResult(PerformanceCalculator.Calculate(q, []));
+        await vm.ActivateAsync();
+        Assert.Contains("No matching", vm.Status);
+        Assert.Contains("No previous", vm.Applied!.ComparisonNote);
+        Assert.False(vm.ViewTradesCommand.CanExecute(vm.Applied.Current));
+        reader.Read = (q, _) =>
+        {
+            var t = q.Current.ClosedFromUtc!.Value.AddHours(1);
+            return Task.FromResult(PerformanceCalculator.Calculate(q, [
+                new(Guid.NewGuid(), TradeStatus.Closed, t, t, q.Currency, null, 90, 2, 88),
+                new(Guid.NewGuid(), TradeStatus.Closed, t, t, q.Currency, null, null, null, null)]));
+        };
+        await vm.RefreshAsync();
+        var partial = vm.Applied;
+        Assert.Contains("1/2 evaluable", partial.Coverage);
+        Assert.Contains("1 incomplete", partial.ConsistencyNote);
+        Assert.Empty(partial.Drawdown.Current);
+        Assert.Empty(partial.Curve.Current);
+        Assert.True(vm.ViewTradesCommand.CanExecute(partial.Current));
+        reader.Read = (_, _) => throw new IOException("Synthetic failure");
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        Assert.Same(partial, vm.Applied);
+        Assert.NotEmpty(vm.Error);
+        Assert.False(vm.ViewTradesCommand.CanExecute(partial.Current));
+    }
+
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("cancel")]
+    [InlineData("leave")]
+    [InlineData("dispose")]
+    public async Task ObsoleteReadCannotPublishOrClearNewOwner(string action)
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.Read = async (q, token) =>
+        {
+            started.SetResult(token);
+            await release.Task;
+            return reader.Sample(q);
+        };
+        var first = vm.ActivateAsync();
+        var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        reader.Read = null;
+        if (action == "replace") { vm.Currency = "EUR"; await vm.ApplyAsync(); }
+        if (action == "cancel") vm.CancelCommand.Execute(null);
+        if (action == "leave") vm.Deactivate();
+        if (action == "dispose") vm.Dispose();
+        Assert.True(token.IsCancellationRequested);
+        release.SetResult();
+        await first;
+        Assert.False(vm.IsLoading);
+        if (action == "replace") Assert.Equal("EUR", vm.Applied!.Report.Query.Currency);
+        else Assert.Null(vm.Applied);
+        if (action == "leave") { await vm.ActivateAsync(); Assert.NotNull(vm.Applied); }
+    }
+
+    [Fact]
+    public async Task ExactTargetsAndCoverageRefreshIndependentlyOfDraft()
+    {
+        var reader = new PerformanceFixture();
+        using var vm = reader.Create();
+        PerformanceTradeContext? opened = null;
+        vm.OpenTradesAsync = context => { opened = context; return Task.CompletedTask; };
+        await vm.ActivateAsync();
+        var view = vm.Applied!;
+        Assert.Contains("Mixed", view.Coverage);
+        Assert.Equal(4, view.Cards.Count);
+        Assert.Equal(7, view.Rows.Count);
+        Assert.Equal(2, view.Curve.Current.Count);
+        Assert.Single(view.Curve.Previous);
+        Assert.Equal(3, view.Drawdown.Current.Count);
+        Assert.Equal(2, view.Drawdown.Current[1].Target.Cohort.TradeIds.Count);
+        Assert.Equal(3, vm.SelectedEpisode!.Cohort.TradeIds.Count);
+        Assert.All(view.Rows, r => Assert.Equal(ChangeDirection.Neutral, r.Direction));
+        vm.Currency = "CAD";
+        foreach (var target in new[] { view.Current, view.Previous!, view.Curve.Current[1].Target,
+            view.Drawdown.Current[1].Target, vm.SelectedEpisode! })
+        {
+            await vm.ViewTradesCommand.ExecuteAsync(target);
+            Assert.Same(target.Cohort, opened!.Cohort);
+            Assert.Contains("USD", opened.AppliedContext);
+        }
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        Assert.False(vm.ViewTradesCommand.CanExecute(view.Current));
+        Assert.Equal("CAD", vm.Currency);
+        Assert.Equal("USD", vm.Applied!.Report.Query.Currency);
+        Assert.NotSame(view, vm.Applied);
+        vm.Deactivate();
+        vm.OnDataCommitted();
+        Assert.Equal(2, reader.Calls.Count);
+        await vm.ActivateAsync();
+        Assert.Equal(3, reader.Calls.Count);
+    }
+}
+
+internal sealed class PerformanceFixture : TimeProvider, IPerformanceReader, ITradingAccountReader, IInstrumentReader
+{
+    public readonly Guid AccountId = Guid.NewGuid(), InstrumentId = Guid.NewGuid();
+    private readonly Guid[] _ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+    public Func<PerformanceQuery, CancellationToken, Task<PerformanceReport>>? Read;
+    public List<PerformanceQuery> Calls { get; } = [];
+    public PerformanceViewModel Create() => new(this, this, this, this);
+    public override DateTimeOffset GetUtcNow() => new(2026, 12, 12, 1, 0, 0, TimeSpan.Zero);
+
+    public PerformanceReport Sample(PerformanceQuery q)
+    {
+        var start = q.Current.ClosedFromUtc!.Value.AddHours(9);
+        TradeAnalyticsFact Close(int id, DateTimeOffset utc, decimal amount, decimal? cost = 0) =>
+            new(_ids[id], TradeStatus.Closed, utc.AddHours(-1), utc, q.Currency, null, amount, cost, amount - cost);
+        return PerformanceCalculator.Calculate(q, [
+            Close(0, start, 100), Close(1, start.AddDays(1), -105000.75m, null),
+            Close(2, start.AddDays(1), -50), Close(3, start.AddDays(1).AddMinutes(1), 105051.35m),
+            Close(4, q.Previous?.ClosedFromUtc?.AddHours(9) ?? start.AddMonths(-2), 1)]);
+    }
+
+    public Task<PerformanceReport> GetAsync(PerformanceQuery q, CancellationToken token)
+    {
+        Calls.Add(q);
+        return Read?.Invoke(q, token) ?? Task.FromResult(Sample(q));
+    }
+
+    Task<IReadOnlyList<AccountListItem>> ITradingAccountReader.GetAllAsync(CancellationToken token) =>
+        Task.FromResult<IReadOnlyList<AccountListItem>>([new(AccountId, "Long historical trading account in dollars",
+            TradingAccountType.Personal, null, null, "USD", 0m, false)]);
+    Task<IReadOnlyList<InstrumentListItem>> IInstrumentReader.GetAllAsync(CancellationToken token) =>
+        Task.FromResult<IReadOnlyList<InstrumentListItem>>([new(InstrumentId, "TEST", "Synthetic", AssetClass.Futures,
+            "CME", "USD", .25m, .5m, 2m, false)]);
+    public Task<TradingAccountDetails?> GetByIdAsync(Guid id, CancellationToken token) => throw new NotSupportedException();
+    Task<InstrumentDetails?> IInstrumentReader.GetByIdAsync(Guid id, CancellationToken token) => throw new NotSupportedException();
+}

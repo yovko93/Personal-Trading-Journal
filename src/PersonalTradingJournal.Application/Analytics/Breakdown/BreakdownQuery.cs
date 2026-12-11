@@ -27,15 +27,7 @@ public sealed record BreakdownQuery
             throw new ArgumentOutOfRangeException(nameof(mode), "Select Gross or Net preferred for Breakdown.");
         if (!Enum.IsDefined(grouping))
             throw new ArgumentOutOfRangeException(nameof(grouping), "Select a supported Breakdown grouping; Strategy is deferred.");
-        if (string.IsNullOrWhiteSpace(currency))
-            throw new ArgumentException("Select one historical pricing currency.", nameof(currency));
-
-        // Same normalization and maximum length as TradePricingSnapshot, not an ISO-only list.
-        string normalized = currency.Trim().ToUpperInvariant();
-        if (normalized.Length > 8)
-            throw new ArgumentOutOfRangeException(nameof(currency), "The currency cannot exceed 8 characters.");
-
-        Currency = normalized;
+        Currency = DashboardAnalyticsQuery.NormalizeHistoricalCurrency(currency);
         Mode = mode;
         Grouping = grouping;
     }

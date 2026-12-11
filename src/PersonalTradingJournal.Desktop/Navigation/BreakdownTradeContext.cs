@@ -5,7 +5,7 @@ namespace PersonalTradingJournal.Desktop.Navigation;
 
 /// <summary>Immutable click-time attribution and exact membership. The retained Breakdown VM owns return UI state.</summary>
 public sealed record BreakdownTradeContext(Guid NavigationId, BreakdownGroupSelection Selection,
-    string GroupLabel, string AppliedContext, string FinancialSource, TradeIdCohort Cohort)
+    string GroupLabel, string AppliedContext, string FinancialSource, TradeIdCohort Cohort) : IAnalyticsTradeContext
 {
     public int OriginalCount => Cohort.TradeIds.Count;
     public string GroupingLabel => Selection.Key.Grouping switch

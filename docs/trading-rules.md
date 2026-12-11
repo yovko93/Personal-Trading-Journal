@@ -26,7 +26,7 @@ Results are under `TestResults/RuleTitleWriteGuard/`. The original failure is re
 
 ## Title spacing
 
-Saved titles remain centered with eight DIP between consecutive titles. When at least one title is present, six DIP separate the last title from Create rule, Modify title and Refresh. With no titles the action row starts immediately. The compiled test measures the rendered positions in both themes and at 96 and 240 DPI. It passed in the focused run and the complete local gate (5,564 passed, 0 failed and the one existing Rules quarantine skip). [Verification and changed files](trades-workspace.md#filter-verification-and-changed-files).
+Create rule, Modify title, Refresh and the conditional Cancel operation share an upper-right toolbar. Saved titles are centered across the content width below the toolbar, with six DIP before a nonempty list and eight DIP between titles. Long titles and the toolbar can wrap independently. The feedback row collapses when empty. Rule-row and title-editor actions stay with their respective forms.
 
 ## Compact saved titles — 5 December 2026
 

@@ -2,13 +2,52 @@
 
 ## Filtering the Trade list
 
-Combine Account, Instrument, Period and Profit/Loss above the list. The Account and Instrument pickers include inactive entries, labeled **inactive**, for historical browsing. Manual entry retains its own eligibility rules. Each filter change returns to page one with the current sort. The SQLite reader applies all selections together before counting, sorting and paging, so the total and the page buttons describe the same rows.
+Combine Account, Instrument, Trading Setup, Period and Profit/Loss above the list. The Account and Instrument pickers include inactive entries, labeled **inactive**, for historical browsing. Manual entry retains its own eligibility rules. Each filter change returns to page one with the current sort. The SQLite reader applies all selections together before counting, sorting and paging, so the total and the page buttons describe the same rows.
+
+**All setups** includes every Trade. **No setup assigned** selects Trades with an empty Setup reference. Choosing a named Setup matches its saved ID, including legacy inactive Setups. When you return from Trading Setups, the filter includes newly created Setups and shows their current names. A renamed Setup keeps its selection. Deleting the selected Setup returns just this filter to **All setups**.
+
+**Add Trade** and **Refresh** appear in that order at the upper right. The **Entry** and **Exit** columns show the existing average entry and exit prices to two decimal places. A dash indicates an unavailable exit price. Select Entry to sort by average entry price. On narrower windows, scroll the table horizontally to reach the remaining columns.
 
 **All dates** includes open Trades unless a Profit/Loss filter is applied. Select **Day**, **Week** or **Month** and an anchor date to see Trades closed in the displayed inclusive range. Weeks run Monday through Sunday. As in Calendar, the New York trading date changes at 18:00, with daylight saving time taken into account at each endpoint.
 
 **Profit**, **Loss** and **Breakeven** use the sign of a closed Trade’s effective Net. Verified Net takes precedence, including zero. If costs are unknown, a known Gross is an estimate. A missing amount has no outcome. **Clear filters** restores the unrestricted list.
 
 Opening a Breakdown group temporarily pauses ordinary filters. Sorting and paging there apply to the original contributor IDs. Exit the scope to restore the previous ordinary filters, page and sort. Refresh and post-import reloads retain valid selections by ID.
+
+### Setup filter and workspace action verification
+
+The Release build completed with zero warnings and errors in 19.40 seconds. All 212 focused Desktop cases and 17 Infrastructure cases (13 SQLite paging and four period-review checks) passed. Coverage includes filtering before pagination, unassigned Trades, legacy inactive Setups, a renamed or deleted Setup, post-import refresh, Breakdown pause and restore, and the bound Entry and Exit values including an unavailable exit.
+
+Compiled Light and Dark layouts were checked for Trades at 960 DIP / 96 DPI and 360 DIP / 240 DPI, Rules at 1000 DIP / 96 DPI and 360 DIP / 240 DPI, and Mistakes and Setups at 1000 DIP / 96 DPI and 460 DIP / 240 DPI. Render inspection exposed clipping of the selected “No setup assigned” label. The corrected picker shows the full label at both sizes, with a regression measuring its available text width. Local artifacts are in `TestResults/WorkspaceSetupFilter/`. Physical input, screen-reader speech and hosted CI remain unverified for this change.
+
+The first completed gate had 5,569 passes, one failure and one Rules quarantine skip. The Daily Review period-patterns test also failed in isolation at the manual-correction append. Its automatic assessment used the system clock, which had advanced past the fixed manual correction time of December 8, 2026. The test now evaluates both automatic checks at the synthetic Trade close using the fixture clock. The store still rejects a correction timestamp earlier than its predecessor.
+
+The final complete local gate finished in **14m 28.03s**, exit **0**, with **5,570 passed, 0 failed and 1 skipped**. Passes by partition were 153 exclusive WPF, 581 Domain, 1,021 Application, 1,665 Infrastructure and 2,150 parallel Desktop. The only skip was the existing Rules quarantine, `RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose`. The gate summary and TRX files are under `TestResults/WorkspaceSetupFilter/final-gate/release-20261210-084959-4042221acb234765a0a44aeee69792a2/`.
+
+#### Changed files
+
+- `README.md`
+- `docs/desktop-ui.md`
+- `docs/trades-workspace.md`
+- `docs/trading-rules.md`
+- `docs/trading-setups.md`
+- `src/PersonalTradingJournal.Application/Trades/TradeListQuery.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.Breakdown.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.Filters.cs`
+- `src/PersonalTradingJournal.Desktop/ViewModels/Trades/TradesViewModel.cs`
+- `src/PersonalTradingJournal.Desktop/Views/Mistakes/TradingMistakesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Rules/RulesView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Setups/TradingSetupsView.xaml`
+- `src/PersonalTradingJournal.Desktop/Views/Trades/TradesView.xaml`
+- `src/PersonalTradingJournal.Infrastructure/Trades/TradeListReader.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Mistakes/MistakesWorkspaceViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Rules/RulesViewTests.Titles.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Setups/SetupExampleViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradeWorkspaceViewTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewModelPagingTests.cs`
+- `tests/PersonalTradingJournal.Desktop.Tests/Trades/TradesViewPagingXamlTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/DailyReview/PeriodReviewPatternsIntegrationTests.cs`
+- `tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Trades/TradeListPagingTests.cs`
 
 ### Filter verification and changed files
 

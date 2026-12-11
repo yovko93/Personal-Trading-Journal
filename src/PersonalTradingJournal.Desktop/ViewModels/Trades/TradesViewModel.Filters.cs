@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Application.Setups;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Trades;
 
@@ -11,6 +12,9 @@ public sealed partial class TradesViewModel
 {
     private static readonly TradeFilterOption AllAccounts = new(null, "All accounts");
     private static readonly TradeFilterOption AllInstruments = new(null, "All instruments");
+    private static readonly TradeFilterOption AllSetups = new(null, "All setups");
+    private static readonly TradeFilterOption NoSetup = new(null, "No setup assigned");
+    private TradeFilterOption _filterSetup = AllSetups;
     private TradeFilterOption _filterAccount = AllAccounts;
     private TradeFilterOption _filterInstrument = AllInstruments;
     private TradePeriodFilter _filterPeriod;
@@ -21,6 +25,7 @@ public sealed partial class TradesViewModel
 
     public IReadOnlyList<TradeFilterOption> FilterAccounts { get; private set; } = [AllAccounts];
     public IReadOnlyList<TradeFilterOption> FilterInstruments { get; private set; } = [AllInstruments];
+    public IReadOnlyList<TradeFilterOption> FilterSetups { get; private set; } = [AllSetups, NoSetup];
     public IReadOnlyList<TradeOutcomeFilter> Outcomes { get; } = Enum.GetValues<TradeOutcomeFilter>();
     public RelayCommand ClearFiltersCommand { get; }
     internal Task FilterLoad { get; private set; } = Task.CompletedTask;
@@ -36,6 +41,14 @@ public sealed partial class TradesViewModel
         get => _filterInstrument;
         set { if (!_updatingFilterOptions && value != null && SetProperty(ref _filterInstrument, value)) FiltersChanged(); }
     }
+
+    public TradeFilterOption FilterSetup
+    {
+        get => _filterSetup;
+        set { if (!_updatingFilterOptions && value != null && SetProperty(ref _filterSetup, value)) FiltersChanged(); }
+    }
+
+    private TradeSetupFilter? SelectedSetupFilter => FilterSetup == AllSetups ? null : new(FilterSetup.Id);
 
     public TradePeriodFilter FilterPeriod
     {
@@ -57,8 +70,8 @@ public sealed partial class TradesViewModel
 
     public bool HasClosurePeriod => FilterPeriod != TradePeriodFilter.AllDates;
     public bool HasListFilters => HasClosurePeriod || FilterOutcome != TradeOutcomeFilter.All ||
-        FilterAccount.Id.HasValue || FilterInstrument.Id.HasValue;
-    public bool ShowListFilters => !HasBreakdownScope;
+        FilterAccount.Id.HasValue || FilterInstrument.Id.HasValue || FilterSetup != AllSetups;
+    public bool ShowListFilters => !HasAnalyticsScope;
 
     private TradeClosurePeriod? ClosurePeriod => AnchorDate is { } anchor
         ? TradeClosurePeriod.For(FilterPeriod, DateOnly.FromDateTime(anchor)) : null;
@@ -77,6 +90,7 @@ public sealed partial class TradesViewModel
 
     private void ClearFilters()
     {
+        SetProperty(ref _filterSetup, AllSetups, nameof(FilterSetup));
         SetProperty(ref _filterAccount, AllAccounts, nameof(FilterAccount));
         SetProperty(ref _filterInstrument, AllInstruments, nameof(FilterInstrument));
         SetProperty(ref _filterPeriod, TradePeriodFilter.AllDates, nameof(FilterPeriod));
@@ -96,12 +110,13 @@ public sealed partial class TradesViewModel
         OnPropertyChanged(nameof(HasClosurePeriod));
         OnPropertyChanged(nameof(ClosureSummary));
         OnPropertyChanged(nameof(EmptyTradeListMessage));
-        if (reload && _browseActive && !HasBreakdownScope)
+        if (reload && _browseActive && !HasAnalyticsScope)
             FilterLoad = LoadTradeListAsync(true, CancellationToken.None);
     }
 
-    private void RefreshFilterOptions(ManualTradeReferenceData data)
+    private void RefreshFilterOptions(ManualTradeReferenceData data, IReadOnlyList<TradingSetupListItem> setups)
     {
+        var oldSetup = FilterSetup;
         var oldAccount = FilterAccount.Id;
         var oldInstrument = FilterInstrument.Id;
         _updatingFilterOptions = true;
@@ -111,6 +126,12 @@ public sealed partial class TradesViewModel
                 new TradeFilterOption(a.Id, a.IsActive ? a.Name : $"{a.Name} · inactive"))];
             FilterInstruments = [AllInstruments, .. data.Instruments.Select(i =>
                 new TradeFilterOption(i.Id, i.IsActive ? i.Symbol : $"{i.Symbol} · inactive"))];
+            FilterSetups = [AllSetups, NoSetup, .. setups.Select(s => new TradeFilterOption(s.Id, s.Name))];
+            _filterSetup = oldSetup.Id is { } setupId
+                ? FilterSetups.FirstOrDefault(x => x.Id == setupId) ?? AllSetups
+                : oldSetup;
+            OnPropertyChanged(nameof(FilterSetups));
+            OnPropertyChanged(nameof(FilterSetup));
             _filterAccount = FilterAccounts.FirstOrDefault(x => x.Id == oldAccount) ?? AllAccounts;
             _filterInstrument = FilterInstruments.FirstOrDefault(x => x.Id == oldInstrument) ?? AllInstruments;
             OnPropertyChanged(nameof(FilterAccounts));
@@ -120,7 +141,7 @@ public sealed partial class TradesViewModel
         }
         finally { _updatingFilterOptions = false; }
 
-        if (!HasBreakdownScope && (oldAccount != FilterAccount.Id || oldInstrument != FilterInstrument.Id))
+        if (!HasAnalyticsScope && (oldAccount != FilterAccount.Id || oldInstrument != FilterInstrument.Id || oldSetup.Id != FilterSetup.Id))
             FiltersChanged(reload: false);
     }
 }

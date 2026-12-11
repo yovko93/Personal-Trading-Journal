@@ -285,6 +285,16 @@ public sealed partial class TradeListPagingTests
         await using var db = await ReaderTestDatabase.CreateAsync();
         var (account, instrument) = await PersistReferencesAsync(db);
         var (otherAccount, otherInstrument) = await PersistReferencesAsync(db, "Other", "NQ", "2");
+        var setupId = Guid.NewGuid();
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+        {
+            context.TradingSetups.Add(new PersonalTradingJournal.Infrastructure.Persistence.Records.TradingSetupRecord
+            {
+                Id = setupId, Name = "Historical setup", IsActive = false,
+                CreatedAtUtc = CreatedAtUtc, UpdatedAtUtc = CreatedAtUtc,
+            });
+            await context.SaveChangesAsync();
+        }
         var period = TradeClosurePeriod.For(TradePeriodFilter.Week, new(2026, 9, 6))!;
         Assert.Equal(new DateOnly(2026, 8, 31), period.First);
         Assert.Equal(new DateOnly(2026, 9, 6), period.Last);
@@ -293,12 +303,12 @@ public sealed partial class TradeListPagingTests
         Assert.Equal(period.First, month.Last);
 
         async Task<Guid> Add(decimal gross, decimal? commission, int minute,
-            Guid? accountId = null, Guid? instrumentId = null)
+            Guid? accountId = null, Guid? instrumentId = null, bool assigned = true)
         {
             Guid id = Guid.NewGuid();
             var at = period.FromUtc.AddMinutes(minute);
             var trade = Trade.Rehydrate(id, accountId ?? account.Id, instrumentId ?? instrument.Id,
-                new TradePricingSnapshot(1m, "USD"), null,
+                new TradePricingSnapshot(1m, "USD"), assigned ? setupId : null,
                 [Execution(id, 1, at, ExecutionSide.Buy, 1m, 100m, commission),
                  Execution(id, 2, at.AddMinutes(1), ExecutionSide.Sell, 1m, 100m + gross)],
                 at, at.AddMinutes(1));
@@ -313,17 +323,19 @@ public sealed partial class TradeListPagingTests
         await Add(9, 0, -5);
         await Add(9, 0, 7, accountId: otherAccount.Id);
         await Add(9, 0, 8, instrumentId: otherInstrument.Id);
+        var unassigned = await Add(8, 0, 9, assigned: false);
         account.Deactivate(CreatedAtUtc.AddDays(1));
         instrument.Deactivate(CreatedAtUtc.AddDays(1));
         await db.ServiceProvider.GetRequiredService<ITradingAccountStore>().UpdateAsync(account);
         await db.ServiceProvider.GetRequiredService<IInstrumentStore>().UpdateAsync(instrument);
 
-        Task<TradeListPage> Read(TradeOutcomeFilter outcome, int page = 1, int size = 10) =>
+        Task<TradeListPage> Read(TradeOutcomeFilter outcome, int page = 1, int size = 10, bool assigned = true) =>
             GetReader(db).GetPageAsync(new(page, size, TradeListSortColumn.OpenedAtUtc,
                 TradeListSortDirection.Descending, account.Id, instrumentId: instrument.Id,
-                closurePeriod: period, outcome: outcome));
+                closurePeriod: period, outcome: outcome, setup: new(assigned ? setupId : null)));
         var first = await Read(TradeOutcomeFilter.Profit, 1, 1);
         var second = await Read(TradeOutcomeFilter.Profit, 2, 1);
+        Assert.Equal(unassigned, Assert.Single((await Read(TradeOutcomeFilter.Profit, assigned: false)).Items).Id);
         Assert.Equal(2, first.TotalCount);
         Assert.Equal(2, second.TotalCount);
         Assert.Equal(verified, Assert.Single(first.Items).Id);

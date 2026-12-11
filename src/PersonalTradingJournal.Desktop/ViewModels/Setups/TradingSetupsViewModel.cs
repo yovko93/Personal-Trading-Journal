@@ -263,6 +263,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
         {
             var images = NewUploads();
             await _createUseCase.ExecuteAsync(new CreateTradingSetupCommand(NameText, DescriptionText, images), token);
+            CatalogCommitted?.Invoke(this, EventArgs.Empty);
             SuccessMessage = "Trading setup created.";
             ResetDraft();
             IsCreateFormVisible = false;
@@ -282,6 +283,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
     private bool CanUseRowAction(Guid setupId) =>
         setupId != Guid.Empty && PendingExample is null && !IsBusy && !IsCreateFormVisible && !IsEditFormVisible;
 
+    public event EventHandler? CatalogCommitted;
     public event EventHandler<EventArgs>? DetailsOpened;
 
     private async Task ViewAsync(Guid setupId, CancellationToken token)
@@ -377,6 +379,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
             var imageEdits = GetImageEdits();
             UpdateTradingSetupResult result = await _updateUseCase.ExecuteAsync(
                 new UpdateTradingSetupCommand(SelectedTradingSetup.Id, EditNameText, EditDescriptionText, imageEdits), token);
+            if (result.WasChanged) CatalogCommitted?.Invoke(this, EventArgs.Empty);
             SelectedTradingSetup = result.TradingSetup;
             StagedExamples = [];
             ReplaceListItem(result.TradingSetup);
@@ -438,6 +441,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
                 return;
             }
 
+            CatalogCommitted?.Invoke(this, EventArgs.Empty);
             TradingSetups = TradingSetups.Where(item => item.Id != setupId).ToArray();
             if (SelectedTradingSetup?.Id == setupId)
             {

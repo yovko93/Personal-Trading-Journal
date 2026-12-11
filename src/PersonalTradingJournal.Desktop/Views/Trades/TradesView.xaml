@@ -71,15 +71,15 @@
         </ScrollViewer.Resources>
 
         <StackPanel>
-            <Border x:Name="BreakdownScopeBanner" Style="{StaticResource PtjCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasBreakdownScope, Converter={StaticResource CohortVisible}}">
+            <Border x:Name="BreakdownScopeBanner" Style="{StaticResource PtjCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasAnalyticsScope, Converter={StaticResource CohortVisible}}">
                 <StackPanel>
-                    <TextBlock Text="{Binding BreakdownScopeSummary}" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding AnalyticsScopeSummary}" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     <TextBlock Text="{Binding TradeListErrorMessage}" TextWrapping="Wrap" Margin="0,6,0,0"
                                Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding HasTradeListError, Converter={StaticResource CohortVisible}}"
                                AutomationProperties.LiveSetting="Assertive" interactions:LiveAnnouncement.Text="{Binding TradeListErrorMessage}" />
                     <WrapPanel Margin="0,8,0,0">
-                        <Button x:Name="BackToBreakdownButton" Content="Back to Breakdown" Command="{Binding BackToBreakdownCommand}" Style="{StaticResource BreakdownReturnAction}" Margin="0,0,8,8" AutomationProperties.HelpText="Return to the analysis and refresh its applied filters; keep your unapplied edits." />
-                        <Button Content="Exit Breakdown scope" Command="{Binding ExitBreakdownScopeCommand}" Style="{StaticResource BreakdownExitAction}" Margin="0,0,0,8" AutomationProperties.HelpText="Restore your previous ordinary Trades page and sorting." />
+                        <Button x:Name="BackToBreakdownButton" Content="{Binding ReturnLabel}" Command="{Binding BackToBreakdownCommand}" Style="{StaticResource BreakdownReturnAction}" Margin="0,0,8,8" AutomationProperties.HelpText="Return to the analysis and refresh its applied filters; keep your unapplied edits." />
+                        <Button Content="{Binding ExitLabel}" Command="{Binding ExitBreakdownScopeCommand}" Style="{StaticResource BreakdownExitAction}" Margin="0,0,0,8" AutomationProperties.HelpText="Restore your previous ordinary Trades page and sorting." />
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -93,16 +93,16 @@
                 <TextBlock VerticalAlignment="Center"
                            Style="{StaticResource PtjSecondaryTextStyle}"
                            TextWrapping="Wrap" Text="Record and manage trading activity." />
-                <Button x:Name="TradesRefreshButton" Grid.Column="1"
-                        Margin="12,0,0,0"
-                        Command="{Binding RefreshCommand}"
-                        Content="Refresh"
-                        Style="{StaticResource PtjButtonStyle}" />
-                <Button Grid.Column="2"
-                        Margin="8,0,0,0"
+                <Button Grid.Column="1"
+                        Margin="0"
                         Command="{Binding ShowManualEntryCommand}"
                         Content="Add Trade"
                         Style="{StaticResource PtjPrimaryButtonStyle}" />
+                <Button x:Name="TradesRefreshButton" Grid.Column="2"
+                        Margin="8,0,0,0"
+                        Command="{Binding RefreshCommand}"
+                        Content="Refresh"
+                        Style="{StaticResource PtjButtonStyle}" />
             </Grid>
 
             <StackPanel Margin="0,12,0,0">
@@ -1170,6 +1170,11 @@
                                 <ComboBox x:Name="ListInstrument" ItemsSource="{Binding FilterInstruments}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding FilterInstrument}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade instrument filter" />
                             </StackPanel>
+                            <StackPanel Width="196" Margin="0,0,10,8">
+                                <TextBlock Text="Trading Setup" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListSetup" ItemsSource="{Binding FilterSetups}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding FilterSetup}" ToolTip="{Binding FilterSetup.Label}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade setup filter" />
+                            </StackPanel>
                             <StackPanel Width="116" Margin="0,0,10,8">
                                 <TextBlock Text="Period" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
                                 <ComboBox x:Name="ListPeriod" SelectedValuePath="Tag" SelectedValue="{Binding FilterPeriod}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade period">
@@ -1267,14 +1272,15 @@
                                       VerticalScrollBarVisibility="Disabled"
                                        interactions:NestedTableWheelRouting.ForwardVerticalWheel="True"
                                       PanningMode="HorizontalOnly">
-                            <StackPanel MinWidth="898"
+                            <StackPanel MinWidth="919"
                                         Width="{Binding ViewportWidth, ElementName=TradeListScrollViewer}">
                         <Grid Margin="13,0,13,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="126" />
                                 <ColumnDefinition Width="1.1*" MinWidth="124" />
                                 <ColumnDefinition Width="94" />
-                                <ColumnDefinition Width="1.2*" MinWidth="155" />
+                                <ColumnDefinition Width="88" />
+                                <ColumnDefinition Width="88" />
                                 <ColumnDefinition Width="56" />
                                 <ColumnDefinition Width="180" />
                                 <ColumnDefinition Width="136" />
@@ -1371,20 +1377,22 @@
                                 </Button.Style>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                               Text="Average Prices" />
+                                               Text="Entry" />
                                     <TextBlock Margin="4,0,0,0"
                                                Style="{StaticResource PtjCaptionTextStyle}"
                                                Text="{Binding AverageEntryPriceSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="4"
+                            <TextBlock Grid.Column="4" Margin="8,0" VerticalAlignment="Center"
+                                       Style="{StaticResource PtjCaptionTextStyle}" ToolTip="Average exit price" Text="Exit" />
+                            <TextBlock Grid.Column="5"
                                        Margin="8,0"
                                        VerticalAlignment="Center"
                                        Style="{StaticResource PtjCaptionTextStyle}"
                                        AutomationProperties.Name="Size: peak position quantity"
                                        ToolTip="Maximum simultaneous position quantity during this Trade (contracts for futures)."
                                        Text="Size" />
-                            <Button Grid.Column="5"
+                            <Button Grid.Column="6"
                                     AutomationProperties.Name="Sort by Net P&amp;L"
                                     ToolTip="Sort by verified Net P&amp;L. Estimates remain with unknown Net values."
                                     Command="{Binding SortTradesCommand}"
@@ -1409,7 +1417,7 @@
                                                Text="{Binding NetPnLSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="6"
+                            <TextBlock Grid.Column="7"
                                        HorizontalAlignment="Center"
                                        Style="{StaticResource PtjCaptionTextStyle}"
                                        Text="Actions" />
@@ -1429,7 +1437,8 @@
                                                 <ColumnDefinition Width="126" />
                                                 <ColumnDefinition Width="1.1*" MinWidth="124" />
                                                 <ColumnDefinition Width="94" />
-                                                <ColumnDefinition Width="1.2*" MinWidth="155" />
+                                                <ColumnDefinition Width="88" />
+                                                <ColumnDefinition Width="88" />
                                                 <ColumnDefinition Width="56" />
                                                 <ColumnDefinition Width="180" />
                                                 <ColumnDefinition Width="136" />
@@ -1468,28 +1477,15 @@
                                                        MaxHeight="36"
                                                        TextTrimming="CharacterEllipsis" />
 
-                                            <StackPanel Grid.Column="3"
-                                                        Margin="8,0"
-                                                        VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                                               Text="Entry " />
-                                                    <TextBlock Style="{StaticResource PtjBodyTextStyle}"
-                                                               MaxWidth="115"
-                                                               TextWrapping="Wrap"
-                                                               Text="{Binding AverageEntryPrice, StringFormat={}{0:F2}}" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                                               Text="Exit " />
-                                                    <TextBlock Style="{StaticResource PtjBodyTextStyle}"
-                                                               MaxWidth="115"
-                                                               TextWrapping="Wrap"
-                                                               Text="{Binding AverageExitPrice, StringFormat={}{0:F2}, TargetNullValue=—}" />
-                                                </StackPanel>
-                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Margin="8,0" VerticalAlignment="Center"
+                                                       Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
+                                                       Text="{Binding AverageEntryPrice, StringFormat={}{0:F2}}" />
 
-                                            <TextBlock Grid.Column="4"
+                                            <TextBlock Grid.Column="4" Margin="8,0" VerticalAlignment="Center"
+                                                       Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
+                                                       Text="{Binding AverageExitPrice, StringFormat={}{0:F2}, TargetNullValue=—}" />
+
+                                            <TextBlock Grid.Column="5"
                                                        Margin="8,0"
                                                        VerticalAlignment="Center"
                                                        Style="{StaticResource PtjBodyTextStyle}"
@@ -1497,7 +1493,7 @@
                                                        AutomationProperties.Name="{Binding Size, StringFormat=Peak position quantity: {0:0.############################}}"
                                                        Text="{Binding Size, StringFormat={}{0:0.############################}}" />
 
-                                            <StackPanel Grid.Column="5"
+                                            <StackPanel Grid.Column="6"
                                                         Margin="8,0,0,0"
                                                         VerticalAlignment="Center">
                                                 <WrapPanel>
@@ -1606,7 +1602,7 @@
                                                 </TextBlock>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="6"
+                                            <StackPanel Grid.Column="7"
                                                         Margin="8,0,0,0"
                                                         VerticalAlignment="Center"
                                                         Orientation="Horizontal">

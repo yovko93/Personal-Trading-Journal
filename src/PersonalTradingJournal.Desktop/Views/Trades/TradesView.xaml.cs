@@ -20,7 +20,7 @@ public partial class TradesView : UserControl
         InitializeComponent();
         _focus = new(this);
         FocusManager.SetIsFocusScope(this, true);
-        Loaded += (_, _) => { Observe(); if (_observed?.HasBreakdownScope == true) _focus.Request(() => BackToBreakdownButton); };
+        Loaded += (_, _) => { Observe(); if (_observed?.HasAnalyticsScope == true) _focus.Request(() => BackToBreakdownButton); };
         Unloaded += (_, _) => { _focus.Invalidate(); Unobserve(); };
         DataContextChanged += (_, _) => { _focus.Invalidate(); Unobserve(); if (IsLoaded) Observe(); };
         AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAction));
@@ -92,7 +92,7 @@ public partial class TradesView : UserControl
     }
     private void OnAction(object sender, RoutedEventArgs e)
     {
-        if (_observed is not { HasBreakdownScope: true } vm || e.OriginalSource is not Button button) return;
+        if (_observed is not { HasAnalyticsScope: true } vm || e.OriginalSource is not Button button) return;
         if (ReferenceEquals(button.Command, vm.ShowTradeDetailCommand) && button.CommandParameter is TradeListItem trade)
         {
             _returnTradeId = trade.Id;
@@ -103,7 +103,7 @@ public partial class TradesView : UserControl
     }
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_observed?.HasBreakdownScope != true) return;
+        if (_observed?.HasAnalyticsScope != true) return;
         var focused = Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this);
         if (e.PropertyName == nameof(TradesViewModel.IsDeletingTrade) && _observed.IsDeletingTrade &&
             FocusManager.GetFocusedElement(this) is DependencyObject deletingInput && TradeDetailCard.IsAncestorOf(deletingInput))

@@ -1,6 +1,6 @@
 # Trading Setups
 
-Open **Analysis → Setups** to manage the patterns used to classify Trades. The table shows Name, Description and Actions. Scroll it horizontally on a narrow screen to reach Actions. **View** opens the chosen Setup and scrolls to the page top. The adjacent three-dot menu contains **Edit** and Delete.
+Open **Analysis → Setups** to manage the patterns used to classify Trades. The upper-right actions are **New Setup** followed by **Refresh**. The table shows Name, Description and Actions. Scroll it horizontally on a narrow screen to reach Actions. **View** opens the chosen Setup and scrolls to the page top. The adjacent three-dot menu contains **Edit** and Delete.
 
 ## Setup status retirement and Mistakes geometry — 5 December 2026
 

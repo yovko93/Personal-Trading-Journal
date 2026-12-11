@@ -9,6 +9,7 @@ internal sealed class PageFocus
 {
     private readonly FrameworkElement owner;
     private long _version;
+    private Action? _stopWaiting;
     public PageFocus(FrameworkElement owner)
     {
         this.owner = owner;
@@ -16,23 +17,46 @@ internal sealed class PageFocus
         owner.PreviewMouseDown += (_, _) => Invalidate();
         owner.PreviewMouseWheel += (_, _) => Invalidate();
     }
-    public void Invalidate() => _version++;
-    public void Request(Func<FrameworkElement?> target)
+    public void Invalidate()
     {
-        long version = ++_version;
+        _version++;
+        _stopWaiting?.Invoke();
+        _stopWaiting = null;
+    }
+
+    public void Request(Func<FrameworkElement?> target, bool waitForEnabled = false)
+    {
+        Invalidate();
+        long version = _version;
         object context = owner.DataContext;
         var input = Keyboard.FocusedElement;
         var logicalInput = FocusManager.GetFocusedElement(owner);
-        owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        void TryFocus()
         {
             if (version != _version || !owner.IsLoaded || !owner.IsVisible ||
                 !ReferenceEquals(context, owner.DataContext) || !UnchangedOrRemoved(input, Keyboard.FocusedElement) ||
                 !UnchangedOrRemoved(logicalInput, FocusManager.GetFocusedElement(owner))) return;
-            if (target() is not { IsVisible: true, IsEnabled: true, Focusable: true } element) return;
+            if (target() is not { IsVisible: true, Focusable: true } element) return;
+            if (!element.IsEnabled)
+            {
+                if (waitForEnabled)
+                {
+                    void EnabledChanged(object sender, DependencyPropertyChangedEventArgs args)
+                    {
+                        element.IsEnabledChanged -= EnabledChanged;
+                        _stopWaiting = null;
+                        owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, TryFocus);
+                    }
+                    element.IsEnabledChanged += EnabledChanged;
+                    _stopWaiting = () => element.IsEnabledChanged -= EnabledChanged;
+                }
+                return;
+            }
             element.BringIntoView();
             FocusManager.SetFocusedElement(owner, element);
             if (Window.GetWindow(owner)?.IsActive == true) element.Focus();
-        });
+        }
+        owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, TryFocus);
     }
     private static bool UnchangedOrRemoved(IInputElement? before, IInputElement? current) =>
         ReferenceEquals(before, current) || before is UIElement { IsVisible: false } hidden &&

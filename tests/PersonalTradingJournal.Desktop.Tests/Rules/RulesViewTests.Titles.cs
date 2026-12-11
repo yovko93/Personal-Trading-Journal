@@ -46,18 +46,22 @@ public sealed partial class RulesViewTests
                     var feedback = (Border)view.FindName("FeedbackBox");
                     var grid = (Grid)feedback.Parent;
                     var titleList = (ItemsControl)view.FindName("RuleTitles");
+                    var toolbar = (WrapPanel)view.FindName("RulePageActions");
+                    var content = (StackPanel)toolbar.Parent;
+                    var toolbarBounds = toolbar.TransformToAncestor(content).TransformBounds(new Rect(toolbar.RenderSize));
+                    Assert.Equal(content.ActualWidth, toolbarBounds.Right, 2);
                     Assert.False(f.Vm.HasMessage); Assert.Equal(Visibility.Collapsed, feedback.Visibility);
                     Assert.Equal(0, grid.RowDefinitions[0].ActualHeight);
-                    Assert.InRange(titleList.TranslatePoint(new Point(), view).Y, 0, 1);
+                    Assert.InRange(toolbar.TranslatePoint(new Point(), view).Y, 0, 1);
                     Render(view, theme, size.Width, size.Dpi, "feedback-hidden");
                     Await(f.Vm.RefreshCommand.ExecuteAsync(null)); view.UpdateLayout();
                     Assert.Equal(Visibility.Visible, feedback.Visibility);
                     Assert.True(grid.RowDefinitions[0].ActualHeight >= 86);
-                    Assert.Equal(grid.RowDefinitions[0].ActualHeight, titleList.TranslatePoint(new Point(), view).Y, 3);
+                    Assert.Equal(grid.RowDefinitions[0].ActualHeight, toolbar.TranslatePoint(new Point(), view).Y, 3);
                     Render(view, theme, size.Width, size.Dpi, "feedback-visible");
                     clock.Advance(5); Await(f.Vm.FeedbackExpiryTask); view.UpdateLayout();
                     Assert.Equal(0, grid.RowDefinitions[0].ActualHeight);
-                    Assert.InRange(titleList.TranslatePoint(new Point(), view).Y, 0, 1);
+                    Assert.InRange(toolbar.TranslatePoint(new Point(), view).Y, 0, 1);
                     // Refresh replaces the immutable title snapshot and its item containers.
                     titles = Descendants(titleList).OfType<TextBlock>().ToArray();
                     Assert.Equal(f.Vm.Titles.Select(t => t.Name), titles.Select(t => t.Text));
@@ -68,12 +72,15 @@ public sealed partial class RulesViewTests
                     Assert.Equal(0, titles[0].TranslatePoint(new Point(), titleList).Y, 3);
                     Assert.Equal(titleList.ActualHeight, titles[1].TranslatePoint(new Point(0, titles[1].ActualHeight), titleList).Y, 3);
                     var create = (Button)view.FindName("CreateRule");
-                    Assert.Equal(6 + titleList.TranslatePoint(new Point(0, titleList.ActualHeight), view).Y, create.TranslatePoint(new Point(), view).Y, 3);
+                    Assert.Equal(6 + toolbar.TranslatePoint(new Point(0, toolbar.ActualHeight), view).Y, titleList.TranslatePoint(new Point(), view).Y, 3);
                     var empty = new RulesView { DataContext = new RulesFixture(clock, new TitleMemoryStore()).Vm };
                     empty.Measure(new(size.Width, 800)); empty.Arrange(new(0, 0, size.Width, 800)); empty.UpdateLayout();
-                    Assert.Equal(0, ((Button)empty.FindName("CreateRule")).TranslatePoint(new Point(), empty).Y, 3);
+                    Assert.Equal(new Thickness(0), ((ItemsControl)empty.FindName("RuleTitles")).Margin);
                     var modify = (Button)view.FindName("ModifyTitle");
-                    Assert.True(modify.TranslatePoint(new Point(), view).X >= create.TranslatePoint(new Point(), view).X);
+                    Assert.True(modify.TranslatePoint(new Point(), view).Y < create.TranslatePoint(new Point(), view).Y ||
+                        modify.TranslatePoint(new Point(), view).X >= create.TranslatePoint(new Point(create.ActualWidth, 0), view).X);
+                    Assert.All(toolbar.Children.OfType<Button>(), b =>
+                        Assert.InRange(b.TranslatePoint(new Point(b.ActualWidth, 0), view).X, 0, size.Width));
                     f.Vm.ModifyTitleCommand.Execute(null); view.UpdateLayout();
                     var editor = (Border)view.FindName("TitleEditor");
                     var field = (TextBox)view.FindName("TitleNameField");
