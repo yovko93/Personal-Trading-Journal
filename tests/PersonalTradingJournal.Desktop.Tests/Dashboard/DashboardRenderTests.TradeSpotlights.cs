@@ -33,11 +33,11 @@ public sealed partial class DashboardRenderTests
 
     private static void CheckSpotlightValues(DashboardView view, DashboardCurrencyPresentation report, double progress)
     {
-        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "MESZ6", 5500.25m, 5506.50m, "PtjSuccessBrush");
-        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, "PtjDangerBrush");
+        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "EURUSD", 1.0831m, 1.0839m, "F4", "PtjSuccessBrush");
+        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, "F2", "PtjDangerBrush");
 
         void Check(string name, DashboardTradeHighlight expected, decimal pnl, string side, decimal size,
-            string instrument, decimal entry, decimal exit, string colorResource)
+            string instrument, decimal entry, decimal exit, string priceFormat, string colorResource)
         {
             var presenter = (ContentPresenter)view.FindName(name);
             var border = Assert.IsType<Border>(VisualTreeHelper.GetChild(presenter, 0));
@@ -50,8 +50,15 @@ public sealed partial class DashboardRenderTests
             Assert.Equal(side, Field(presenter, "TradeSide").Text);
             Assert.Equal(instrument, Field(presenter, "TradeInstrument").Text);
             Assert.Equal((size * (decimal)progress).ToString("0", CultureInfo.InvariantCulture), Field(presenter, "TradeSize").Text);
-            Assert.Equal("Entry " + (entry * (decimal)progress).ToString("F2", amount.Language.GetSpecificCulture()), Field(presenter, "TradeEntry").Text);
-            Assert.Equal("Exit " + (exit * (decimal)progress).ToString("F2", amount.Language.GetSpecificCulture()), Field(presenter, "TradeExit").Text);
+            var entryLabel = Field(presenter, "TradeEntry");
+            var exitLabel = Field(presenter, "TradeExit");
+            var culture = CultureInfo.CurrentCulture;
+            Assert.Equal("Entry " + (entry * (decimal)progress).ToString(priceFormat, culture), entryLabel.Text);
+            Assert.Equal("Exit " + (exit * (decimal)progress).ToString(priceFormat, culture), exitLabel.Text);
+            Assert.Equal("Entry " + entry.ToString(priceFormat, culture), AutomationProperties.GetName(entryLabel));
+            Assert.Equal("Exit " + exit.ToString(priceFormat, culture), AutomationProperties.GetName(exitLabel));
+            Assert.Contains(AutomationProperties.GetName(entryLabel), Assert.IsType<string>(border.ToolTip));
+            Assert.Contains(AutomationProperties.GetName(exitLabel), Assert.IsType<string>(border.ToolTip));
             Assert.Equal("Closed " + expected.ClosedAtText, Field(presenter, "TradeCloseTime").Text);
         }
     }

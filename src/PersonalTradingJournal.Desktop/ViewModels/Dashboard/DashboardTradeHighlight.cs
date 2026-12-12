@@ -10,6 +10,8 @@ public sealed class DashboardTradeHighlight
     internal DashboardTradeHighlight(string label, TradeAnalyticsFact? trade, MetricCoverage? coverage, string rankingCoverage)
     {
         Label = label;
+        EntryQuote = DashboardNumber.Price(trade?.AverageEntryPrice);
+        ExitQuote = DashboardNumber.Price(trade?.AverageExitPrice);
         if (trade is null)
         {
             Number = DashboardNumber.Money(null, "", "—");
@@ -27,16 +29,13 @@ public sealed class DashboardTradeHighlight
         Direction = trade.Direction?.ToString() ?? "—";
         Size = trade.Size;
         InstrumentSymbol = string.IsNullOrWhiteSpace(trade.InstrumentSymbol) ? "—" : trade.InstrumentSymbol;
-        EntryPrice = trade.AverageEntryPrice;
-        ExitPrice = trade.AverageExitPrice;
         ClosedAtText = trade.ClosedAtUtc is { } time
             ? TradingTimestampFormatter.FormatNewYork(time, TradingTimestampFormatter.DefaultClockFormat, CultureInfo.CurrentCulture) + " New York"
             : "—";
 
         var size = Size?.ToString("0.############################", CultureInfo.CurrentCulture) ?? "—";
         Description = $"{Label}. {Value}. {Basis}. {Direction}, size {size}, {InstrumentSymbol}. " +
-            $"Entry {EntryPrice?.ToString("F2", CultureInfo.CurrentCulture) ?? "—"}. " +
-            $"Exit {ExitPrice?.ToString("F2", CultureInfo.CurrentCulture) ?? "—"}. Closed {ClosedAtText}.";
+            $"{EntryText}. {ExitText}. Closed {ClosedAtText}.";
         if (pnl.IsEstimated) Description += " Commission or fees unknown.";
         if (rankingCoverage.Length > 0) Description += " " + rankingCoverage;
     }
@@ -52,7 +51,11 @@ public sealed class DashboardTradeHighlight
     public string Direction { get; } = "";
     public decimal? Size { get; }
     public string InstrumentSymbol { get; } = "";
-    public decimal? EntryPrice { get; }
-    public decimal? ExitPrice { get; }
+    public DashboardNumber EntryQuote { get; }
+    public DashboardNumber ExitQuote { get; }
+    public decimal? EntryPrice => EntryQuote.Target;
+    public decimal? ExitPrice => ExitQuote.Target;
+    public string EntryText => $"Entry {EntryQuote.TextAt(1)}";
+    public string ExitText => $"Exit {ExitQuote.TextAt(1)}";
     public string ClosedAtText { get; } = "";
 }

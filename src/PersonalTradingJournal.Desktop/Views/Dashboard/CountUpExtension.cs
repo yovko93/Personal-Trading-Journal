@@ -45,8 +45,7 @@ public sealed class CountUpExtension(string path) : MarkupExtension, IMultiValue
         if (PreservePrecision && progress < 1)
         {
             // An interpolated quantity keeps the precision of the original displayed size.
-            int places = target.Scale;
-            while (places > 0 && decimal.Round(target, places - 1) == target) places--;
+            int places = DashboardNumber.FractionalDigits(target);
             amount = places == 0 ? decimal.Truncate(amount) : decimal.Round(amount, places);
         }
         return amount.ToString(Format, culture);

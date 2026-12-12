@@ -64,6 +64,49 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
+    public void ManualRiskSurvivesCatalogRebindingButClearsWhenPricingCurrencyChanges()
+    {
+        var vm = CreateSaveFixture().ViewModel;
+        var usd = Assert.IsType<ManualTradeInstrumentOption>(vm.SelectedInstrument);
+        vm.InitialRiskText = "200";
+        vm.InitialStopPriceText = "23900";
+
+        vm.SelectedInstrument = null;
+        vm.SelectedInstrument = usd with { DisplayName = "Updated name" };
+        Assert.True(vm.TryBuildManualTradeCommand(out var sameCurrency));
+        Assert.Equal(200m, sameCurrency!.InitialRisk);
+        Assert.Equal("23900", vm.InitialStopPriceText);
+
+        vm.SelectedInstrument = null;
+        vm.SelectedInstrument = usd with { Id = Guid.NewGuid(), Currency = "EUR" };
+        Assert.True(vm.TryBuildManualTradeCommand(out var newCurrency));
+        Assert.Null(newCurrency!.InitialRisk);
+        Assert.Empty(vm.InitialRiskText);
+        Assert.Empty(vm.InitialStopPriceText);
+    }
+
+    [Fact]
+    public void RemovingExitKeepsTheInitialRiskValidationErrorUntilTheAmountIsCorrected()
+    {
+        var vm = CreateSaveFixture(hasExit: true).ViewModel;
+        vm.InitialRiskText = "0";
+        Assert.False(vm.TryBuildManualTradeCommand(out _));
+        Assert.True(vm.IsInitialRiskInvalid);
+        string? message = vm.ValidationErrorMessage;
+        Assert.False(string.IsNullOrEmpty(message));
+
+        vm.HasExit = false;
+        Assert.True(vm.IsInitialRiskInvalid);
+        Assert.Equal(message, vm.ValidationErrorMessage);
+
+        vm.InitialRiskText = "200";
+        Assert.False(vm.IsInitialRiskInvalid);
+        Assert.Null(vm.ValidationErrorMessage);
+        Assert.True(vm.TryBuildManualTradeCommand(out var corrected));
+        Assert.Equal(200m, corrected!.InitialRisk);
+    }
+
+    [Fact]
     public async Task ImportedTradeInitialRiskCanBeEditedAndClearedFromDetails()
     {
         var row = CreateTradeListItem();

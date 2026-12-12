@@ -13,6 +13,19 @@ public readonly record struct DashboardNumber(decimal? Target, string Format = "
     public static DashboardNumber Money(decimal? target, string currency, string unavailable = "N/A") =>
         new(target, "N2", currency.Length == 0 ? "" : " " + currency, unavailable);
 
+    public static DashboardNumber Price(decimal? target)
+    {
+        int places = Math.Max(2, FractionalDigits(target.GetValueOrDefault()));
+        return new(target, "F" + places.ToString(CultureInfo.InvariantCulture), Unavailable: "—");
+    }
+
+    internal static int FractionalDigits(decimal value)
+    {
+        int places = value.Scale;
+        while (places > 0 && decimal.Round(value, places - 1) == value) places--;
+        return places;
+    }
+
     public static DashboardNumber Count(int target, string suffix = "") => new(target, "0", suffix);
 
     public string TextAt(double progress)

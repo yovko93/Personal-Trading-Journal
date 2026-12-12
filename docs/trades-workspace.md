@@ -72,7 +72,7 @@ The following paths are relative to the repository root.
 
 Enter a positive amount in the Trade's pricing currency when adding a Trade manually. Use **Edit Initial Risk** in Trade Details for both manual and imported Trades. Save a blank field to clear the amount.
 
-**Calculate from initial stop** fills the risk amount from the distance between the entry and the initial stop, multiplied by the entry quantity and the instrument's point value. Use the original stop. For a Trade with multiple opening executions, enter the planned risk for the whole Trade. **Use Trading Plan Limit** fills the amount from a Ready Trading Plan for the New York entry date when its currency matches. Review the amount before saving.
+**Calculate from initial stop** fills the risk amount from the distance between the entry and the initial stop, multiplied by the entry quantity and the instrument's point value. Use the original stop. For a Trade with multiple opening executions, enter the planned risk for the whole Trade. **Use Trading Plan Limit** uses the latest revision that was Ready when the Trade opened on its New York entry date. It checks the account plan first, then the shared plan if the account had no eligible revision. The limit must match the Trade's pricing currency. Switching the manual entry form to an instrument in another currency clears the draft risk. Review the amount before saving.
 
 ## Imported descriptions and Trades presentation
 

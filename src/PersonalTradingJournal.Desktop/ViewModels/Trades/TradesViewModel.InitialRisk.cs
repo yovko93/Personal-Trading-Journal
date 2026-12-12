@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Application.TradingPlans;
 using PersonalTradingJournal.Domain.Trades;
@@ -210,15 +209,35 @@ public sealed partial class TradesViewModel
         }
     }
 
-    private (TradingPlanKey Key, string Currency)? GetTradingPlanRiskScope()
+    private (Guid AccountId, DateTimeOffset OpenedAtUtc, string Currency)? GetTradingPlanRiskScope()
     {
         if (IsInitialRiskEditorOpen && SelectedTradeDetail is { } detail)
-            return (new(detail.TradingAccountId, DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(detail.OpenedAtUtc).DateTime)), detail.Currency);
+            return (detail.TradingAccountId, detail.OpenedAtUtc, detail.Currency);
 
         if (IsManualEntryVisible && SelectedAccount is { } account && SelectedInstrument is { } instrument &&
             TryResolveEntryTimestamp(EntryExecutedAtNewYorkText, out var opened, out _))
-            return (new(account.Id, DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(opened).DateTime)), instrument.Currency);
+            return (account.Id, opened, instrument.Currency);
 
+        return null;
+    }
+
+    private static async Task<TradingPlanReadyRevision?> FindReadyAtEntryAsync(
+        ITradingPlanStore store, TradingPlanKey key, DateTimeOffset openedAtUtc, CancellationToken cancellationToken)
+    {
+        var plan = await store.LoadAsync(key, cancellationToken);
+        if (plan?.LatestReadyRevision is not { } latest || plan.CreatedAtUtc > openedAtUtc) return null;
+        if (latest.ReadyAtUtc <= openedAtUtc) return latest;
+
+        // Ready history is ordered by descending revision. Ready timestamps cannot move backwards.
+        int beforeRevision = latest.Id.Revision;
+        while (beforeRevision > 1)
+        {
+            var history = await store.ReadyHistoryAsync(plan.Id, beforeRevision, cancellationToken: cancellationToken);
+            if (history.Count == 0) break;
+            var eligible = history.FirstOrDefault(revision => revision.ReadyAtUtc <= openedAtUtc);
+            if (eligible is not null) return eligible;
+            beforeRevision = history[^1].Id.Revision;
+        }
         return null;
     }
 
@@ -239,22 +258,19 @@ public sealed partial class TradesViewModel
 
         try
         {
-            var plan = await _riskTradingPlanStore.LoadAsync(scope.Key, cancellationToken);
-            var ready = plan?.LatestReadyRevision;
-            if (ready is null)
-            {
-                plan = await _riskTradingPlanStore.LoadAsync(TradingPlanKey.AllAccounts(scope.Key.NewYorkDate), cancellationToken);
-                ready = plan?.LatestReadyRevision;
-            }
+            var date = ReviewPlanEvidence.EntryDate(scope.OpenedAtUtc);
+            var ready = await FindReadyAtEntryAsync(_riskTradingPlanStore, new(scope.AccountId, date), scope.OpenedAtUtc, cancellationToken)
+                ?? await FindReadyAtEntryAsync(_riskTradingPlanStore, TradingPlanKey.AllAccounts(date), scope.OpenedAtUtc, cancellationToken);
             if (!IsCurrent()) return;
 
-            if (ready?.Content.PlanCurrency == scope.Currency && ready.Content.RiskLimits.RiskPerTrade is > 0m and { } limit)
+            if (ready is not null && (ready.Content.PlanCurrency ?? ready.References.Account.Currency) == scope.Currency &&
+                ready.Content.RiskLimits.RiskPerTrade is > 0m and { } limit)
             {
                 InitialRiskText = limit.ToString("0.############################", CultureInfo.CurrentCulture);
             }
             else
             {
-                InitialRiskError = $"No Ready Trading Plan has a risk-per-trade limit in {scope.Currency} for this entry date.";
+                InitialRiskError = $"No Trading Plan ready at or before entry provides a risk-per-trade limit in {scope.Currency}.";
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

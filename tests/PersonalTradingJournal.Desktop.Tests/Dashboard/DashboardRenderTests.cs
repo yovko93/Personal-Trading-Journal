@@ -85,11 +85,11 @@ public sealed partial class DashboardRenderTests
             with
             {
                 TradingSetupId = i % 4 == 0 ? null : setup,
-                InstrumentSymbol = i == 8 ? "MNQZ6" : "MESZ6",
+                InstrumentSymbol = i == 8 ? "MNQZ6" : "EURUSD",
                 Direction = i == 8 ? TradeDirection.Short : TradeDirection.Long,
                 Size = i == 8 ? 2m : 4m,
-                AverageEntryPrice = i == 8 ? 18500.25m : 5500.25m,
-                AverageExitPrice = i == 8 ? 18522.75m : 5506.50m
+                AverageEntryPrice = i == 8 ? 18500.25m : 1.0831m,
+                AverageExitPrice = i == 8 ? 18522.75m : 1.0839m
             });
         pending.SetResult(DashboardMetricCalculator.Calculate(facts, [new(setup, "Opening range", true)]));
         Pump(initialLoad);

@@ -1,4 +1,3 @@
-using System.Globalization;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
@@ -15,7 +14,7 @@ public sealed class DashboardTradeHighlightTests
         var best = DashboardViewModelTests.Fact(202, 2) with
         {
             InstrumentSymbol = "MNQ", Direction = TradeDirection.Short, Size = 0.75m,
-            AverageEntryPrice = 20113.125m, AverageExitPrice = 20100.5m, ClosedAtUtc = clock
+            AverageEntryPrice = 1.083900m, AverageExitPrice = 1.0831m, ClosedAtUtc = clock
         };
         var worst = DashboardViewModelTests.Fact(-200, null) with
         {
@@ -46,7 +45,9 @@ public sealed class DashboardTradeHighlightTests
         Assert.Contains("01:20:33", selected.BestTrade.ClosedAtText);
         Assert.Contains("01:20:33", selected.WorstTrade.ClosedAtText);
         Assert.Contains(selected.TradeRankingCoverage, selected.BestTrade.Description);
-        Assert.Contains(best.AverageEntryPrice!.Value.ToString("F2", CultureInfo.CurrentCulture), selected.BestTrade.Description);
+        Assert.Equal($"Entry {1.0839m:F4}", selected.BestTrade.EntryText);
+        Assert.Equal($"Exit {1.0831m:F4}", selected.BestTrade.ExitText);
+        Assert.Contains($"{selected.BestTrade.EntryText}. {selected.BestTrade.ExitText}.", selected.BestTrade.Description);
         Assert.Contains(selected.BestTrade.ClosedAtText, selected.BestTrade.Description);
     }
 

@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -101,7 +100,7 @@ public static class DashboardReveal
     private static void Start(FrameworkElement host)
     {
         if (!GetMotionEnabled(host) || GetClock(host) is not null) return;
-        if (GetSource(host) is null or ICollection { Count: 0 }) return;
+        if (GetSource(host) is null) return;
         var animation = new DoubleAnimation(0, 1, Duration)
         {
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },

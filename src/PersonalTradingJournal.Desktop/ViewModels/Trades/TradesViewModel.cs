@@ -199,6 +199,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private ManualTradeAccountOption? _selectedAccount;
     private TradeDirection? _selectedDirection;
     private ManualTradeInstrumentOption? _selectedInstrument;
+    private string? _manualRiskCurrency;
     private TradingSetupListItem? _selectedTradingSetup;
     private IReadOnlyList<TradingSetupListItem> _tradeDetailTradingSetupOptions = [];
     private TradingSetupListItem? _selectedTradeDetailTradingSetup;
@@ -784,6 +785,13 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedInstrument, value))
             {
+                // A catalog refresh can briefly clear the WPF selection before restoring it.
+                if (IsManualEntryVisible && value is not null)
+                {
+                    if (_manualRiskCurrency is not null && _manualRiskCurrency != value.Currency)
+                        ResetInitialRiskInput(null);
+                    _manualRiskCurrency = value.Currency;
+                }
                 OnPropertyChanged(nameof(IsSelectedInstrumentFutures));
                 OnPropertyChanged(nameof(QuantityLabel));
                 OnPropertyChanged(nameof(QuantityHint));
@@ -897,7 +905,7 @@ public sealed partial class TradesViewModel : ObservableObject
             {
                 ClearOriginalExitTimestampSnapshot();
                 ResetExitFields();
-                if (_invalidManualTradeInput is >= ManualTradeInputField.ExitExecutedAtNewYork)
+                if (_invalidManualTradeInput is >= ManualTradeInputField.ExitExecutedAtNewYork and <= ManualTradeInputField.ExitFees)
                 {
                     SetInvalidManualTradeInput(null);
                     ValidationErrorMessage = null;
@@ -1729,6 +1737,7 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             if (SetProperty(ref _isManualEntryVisible, value))
             {
+                _manualRiskCurrency = value ? SelectedInstrument?.Currency : null;
                 ShowAddScreenshotCommand.NotifyCanExecuteChanged();
                 SaveScreenshotCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(IsTradeFormVisible));

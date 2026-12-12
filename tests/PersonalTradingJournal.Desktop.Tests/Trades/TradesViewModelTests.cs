@@ -3,6 +3,7 @@ using PersonalTradingJournal.Application.Mistakes;
 using PersonalTradingJournal.Application.Screenshots;
 using PersonalTradingJournal.Application.Setups;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Application.TradingPlans;
 using PersonalTradingJournal.Desktop.Screenshots;
 using PersonalTradingJournal.Desktop.Tests.Instruments;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
@@ -3229,7 +3230,8 @@ public sealed partial class TradesViewModelTests
         FakeDialogService? dialogService = null,
         UpdateTradeUseCase? updateTradeUseCase = null,
         IImportedTradeDescriptionStore? importedDescriptionStore = null,
-        ITradeInitialRiskStore? initialRiskStore = null)
+        ITradeInitialRiskStore? initialRiskStore = null,
+        ITradingPlanStore? riskTradingPlanStore = null)
     {
         reader ??= new FakeManualTradeReferenceDataReader();
         tradeListReader ??= new FakeTradeListReader();
@@ -3309,7 +3311,8 @@ public sealed partial class TradesViewModelTests
             dialogService,
             timeProvider,
             importedDescriptionStore,
-            initialRiskStore);
+            initialRiskStore,
+            riskTradingPlanStore);
     }
 
     private static ManualTradeSaveFixture CreateSaveFixture(

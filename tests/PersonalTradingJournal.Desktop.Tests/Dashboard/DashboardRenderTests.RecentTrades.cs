@@ -12,7 +12,7 @@ namespace PersonalTradingJournal.Desktop.Tests.Dashboard;
 
 public sealed partial class DashboardRenderTests
 {
-    private static FakeTradeListReader RecentTradesForReveal()
+    private static FakeTradeListReader RecentTradesForReveal(int reads = 1)
     {
         var opened = new DateTimeOffset(2026, 9, 10, 14, 15, 25, TimeSpan.Zero);
         var closed = new TradeListItem(Guid.NewGuid(), Guid.NewGuid(), "Account 42", Guid.NewGuid(), "MNQU6",
@@ -23,7 +23,8 @@ public sealed partial class DashboardRenderTests
         var estimated = closed with { Id = Guid.NewGuid(), AverageExitPrice = 200.50m,
             Size = 2m, TotalCosts = null, GrossPnL = 200m, NetPnL = null };
         var reader = new FakeTradeListReader();
-        reader.EnqueueResult([open, closed, estimated]);
+        TradeListItem[] rows = [open, closed, estimated];
+        for (int i = 0; i < reads; i++) reader.EnqueueResult(rows);
         return reader;
     }
 
@@ -31,7 +32,8 @@ public sealed partial class DashboardRenderTests
     {
         Arrange(view, 1280, 96);
         var recent = Assert.IsType<ItemsControl>(view.FindName("RecentTradeRows"));
-        Assert.Same(recent.ItemsSource, DashboardReveal.GetSource(recent));
+        var card = Assert.IsType<Border>(view.FindName("RecentTradesCard"));
+        Assert.Same(recent.ItemsSource, DashboardReveal.GetSource(card));
         recent.Language = XmlLanguage.GetLanguage("en-US");
         DashboardReveal.SetMotionEnabled(recent, false);
         try

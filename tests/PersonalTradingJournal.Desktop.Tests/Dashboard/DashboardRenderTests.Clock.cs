@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Markup;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using PersonalTradingJournal.Application.Analytics;
@@ -15,16 +17,21 @@ public sealed partial class DashboardRenderTests
 {
     private static void VerifyFirstLoadAndRefreshMotion()
     {
-        var snapshot = DashboardMetricCalculator.Calculate([DashboardViewModelTests.Fact(10m)]);
+        var snapshot = DashboardMetricCalculator.Calculate([
+            DashboardViewModelTests.Fact(10m), DashboardViewModelTests.Fact(20m) with { Currency = "EUR" }
+        ]);
         var pending = new TaskCompletionSource<DashboardAnalyticsSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = new FakeDashboardAnalyticsReader { Read = (_, _) => pending.Task };
-        var vm = new DashboardViewModel(reader, TimeProvider.System, new FakeTradeListReader(), new FakeTradingAccountReader());
+        var vm = new DashboardViewModel(reader, TimeProvider.System, RecentTradesForReveal(reads: 4), new FakeTradingAccountReader());
         var view = new DashboardView { DataContext = vm };
         var host = (FrameworkElement)view.FindName("DashboardRevealHost");
         var content = (FrameworkElement)view.FindName("DashboardContent");
         var skeleton = (FrameworkElement)view.FindName("LoadingSkeleton");
         var cards = (ItemsControl)view.FindName("DashboardMetricCards");
         var charts = (Panel)view.FindName("DashboardCharts");
+        var recentCard = (Border)view.FindName("RecentTradesCard");
+        var recentRows = (ItemsControl)view.FindName("RecentTradeRows");
+        recentRows.Language = XmlLanguage.GetLanguage("en-US");
         DashboardReveal.SetMotionEnabled(view, true);
         using var source = new HwndSource(new HwndSourceParameters("Dashboard loading")
         {
@@ -44,8 +51,11 @@ public sealed partial class DashboardRenderTests
         // the frame in which a second refresh interrupts the fading placeholder.
         void PauseAtPublication(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(vm.IsLoading) && !vm.IsLoading)
+            if (e.PropertyName == nameof(vm.HasSnapshot) && vm.HasSnapshot && !vm.IsLoading)
+            {
                 DashboardReveal.GetClock(host)?.Controller?.Pause();
+                DashboardReveal.GetClock(recentCard)?.Controller?.Pause();
+            }
         }
 
         vm.PropertyChanged += PauseAtPublication;
@@ -62,6 +72,28 @@ public sealed partial class DashboardRenderTests
         Assert.True(tile.RenderTransform.Value.OffsetY > 0);
         Assert.True(tile.Opacity > chart.Opacity);
 
+        var recentNet = Assert.Single(Find<TextBlock>(recentRows),
+            label => AutomationProperties.GetName(label) == "Net P&L -200.00 USD");
+        var rows = recentRows.ItemsSource;
+        var firstRecent = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(recentCard));
+        firstRecent.Controller!.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
+        Assert.InRange(recentCard.Opacity, .01, .99);
+        Assert.Equal("-100.00 USD", recentNet.Text);
+        firstRecent.Controller.SeekAlignedToLastTick(DashboardReveal.Duration, TimeSeekOrigin.BeginTime);
+        firstRecent.Controller.Resume();
+        Pump(WaitForRevealAsync(() => DashboardReveal.GetClock(recentCard) is null));
+
+        vm.SelectedCurrency = vm.Currencies.Single(currency => currency != vm.SelectedCurrency);
+        var currencyClock = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(host));
+        Assert.NotSame(first, currencyClock);
+        currencyClock.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
+        Assert.Equal(0d, chart.Opacity);
+        Assert.Same(rows, recentRows.ItemsSource);
+        Assert.Null(DashboardReveal.GetClock(recentCard));
+        Assert.Equal(1d, recentCard.Opacity);
+        Assert.Equal(0d, recentCard.RenderTransform.Value.OffsetY);
+        Assert.Equal("-200.00 USD", recentNet.Text);
+
         pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task refresh = vm.RefreshAsync();
         CheckPending();
@@ -69,7 +101,13 @@ public sealed partial class DashboardRenderTests
         Pump(refresh);
         Assert.Equal(Visibility.Visible, content.Visibility);
         var replay = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(host));
-        Assert.NotSame(first, replay);
+        Assert.NotSame(currencyClock, replay);
+        var recentReplay = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(recentCard));
+        Assert.NotSame(firstRecent, recentReplay);
+        recentReplay.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
+        Assert.Same(rows, recentRows.ItemsSource);
+        Assert.Equal(0d, recentCard.Opacity);
+        Assert.Equal("0.00 USD", recentNet.Text);
         replay.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
         Assert.Equal(0d, chart.Opacity);
 
@@ -83,7 +121,7 @@ public sealed partial class DashboardRenderTests
         Assert.Equal(1d, skeleton.Opacity);
         pending.SetResult(snapshot);
         Pump(refresh);
-        Pump(WaitForSkeletonToCollapseAsync(skeleton));
+        Pump(WaitForRevealAsync(() => skeleton.Visibility == Visibility.Collapsed));
         Assert.Equal(Visibility.Visible, content.Visibility);
         Assert.Equal(Visibility.Collapsed, skeleton.Visibility);
 
@@ -95,6 +133,10 @@ public sealed partial class DashboardRenderTests
         Pump(refresh);
         view.UpdateLayout();
         Assert.Null(DashboardReveal.GetClock(host));
+        Assert.Null(DashboardReveal.GetClock(recentCard));
+        Assert.Equal(1d, recentCard.Opacity);
+        Assert.Equal(0d, recentCard.RenderTransform.Value.OffsetY);
+        Assert.Equal("-200.00 USD", recentNet.Text);
         Assert.Equal(Visibility.Visible, content.Visibility);
         Assert.Equal(Visibility.Collapsed, skeleton.Visibility);
         var finalTile = Assert.IsType<ContentPresenter>(cards.ItemContainerGenerator.ContainerFromIndex(0));
@@ -106,10 +148,10 @@ public sealed partial class DashboardRenderTests
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
-    private static async Task WaitForSkeletonToCollapseAsync(FrameworkElement skeleton)
+    private static async Task WaitForRevealAsync(Func<bool> isComplete)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (skeleton.Visibility != Visibility.Collapsed)
+        while (!isComplete())
             await Task.Delay(20, timeout.Token);
     }
 

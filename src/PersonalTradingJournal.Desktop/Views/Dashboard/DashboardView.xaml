@@ -114,11 +114,11 @@
                                        Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
                         </WrapPanel>
                         <WrapPanel Margin="0,4,0,2">
-                            <TextBlock x:Name="TradeEntry" Text="{dashboard:CountUp EntryPrice, Format=F2, Prefix='Entry '}"
-                                       AutomationProperties.Name="{Binding EntryPrice, StringFormat=Entry {0:F2}}"
+                            <TextBlock x:Name="TradeEntry" Text="{dashboard:CountUp EntryQuote, Prefix='Entry '}"
+                                       AutomationProperties.Name="{Binding EntryText}"
                                        Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,0,12,0" />
-                            <TextBlock x:Name="TradeExit" Text="{dashboard:CountUp ExitPrice, Format=F2, Prefix='Exit '}"
-                                       AutomationProperties.Name="{Binding ExitPrice, StringFormat=Exit {0:F2}}"
+                            <TextBlock x:Name="TradeExit" Text="{dashboard:CountUp ExitQuote, Prefix='Exit '}"
+                                       AutomationProperties.Name="{Binding ExitText}"
                                        Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
                         </WrapPanel>
                         <TextBlock x:Name="TradeCloseTime" Text="{Binding ClosedAtText, StringFormat=Closed {0}}"
@@ -399,9 +399,22 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <!-- Independent of Selected analytics currency/period, including when the period is empty. -->
-                    <Border dashboard:DashboardReveal.Order="13" Style="{StaticResource PtjCardStyle}" Margin="0,8"
-                            Visibility="{Binding HasSnapshot, Converter={StaticResource BoolVisibility}}">
+                    <!-- Recent Trades spans currencies. A completed load reveals the card and rows together. -->
+                    <Border x:Name="RecentTradesCard" dashboard:DashboardReveal.Progress="1" dashboard:DashboardReveal.Order="13"
+                            Margin="0,8" Visibility="{Binding HasSnapshot, Converter={StaticResource BoolVisibility}}">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource PtjCardStyle}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasSnapshot}" Value="True" />
+                                            <Condition Binding="{Binding IsLoading}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="dashboard:DashboardReveal.Source" Value="{Binding RecentTrades}" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <StackPanel>
                             <TextBlock Text="Recent Trades" Style="{StaticResource PtjSectionTitleTextStyle}" />
                             <TextBlock Text="Latest 10 for selected account · all periods and currencies · includes open Trades"
@@ -425,7 +438,7 @@
                                         <TextBlock Grid.Column="5" Text="Net P&amp;L" Style="{StaticResource PtjCaptionTextStyle}" />
                                         <TextBlock Grid.Column="6" Text="Action" Style="{StaticResource PtjCaptionTextStyle}" />
                                     </Grid>
-                                    <ItemsControl x:Name="RecentTradeRows" ItemsSource="{Binding RecentTrades}" dashboard:DashboardReveal.Source="{Binding RecentTrades}">
+                                    <ItemsControl x:Name="RecentTradeRows" ItemsSource="{Binding RecentTrades}">
                                         <ItemsControl.ItemTemplate><DataTemplate>
                                             <Border Style="{StaticResource PtjTradeOutcomeRowStyle}" Margin="0,0,0,8" Padding="12"
                                                     BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1"
