@@ -54,6 +54,8 @@ The 9 November 2026 complete `pwsh -File scripts/Test-Release.ps1` run exited **
 
 ## Month grid and compact summaries (M13.2–M13.3)
 
+Calendar opens with four clocks above Monthly P/L. Bulgaria, New York, Tokyo and London each show the current local time on an analog dial and a 24-hour digital display. The clocks update together every second and use each zone’s daylight-saving rules. Browsing a different month keeps the clocks on the current time. Scroll the page vertically to move past the clocks, monthly summary and filters and see the lower weeks. On narrow windows, the month grid also scrolls horizontally to reach every weekday.
+
 Calendar is a navigation destination with a retained `CalendarViewModel`. Its initial month and Today marker use the current New York date. Previous, Next and Today navigate months; centered Monthly P/L sits above navigation. Month changes replace dates synchronously, cancel old reads and reject late responses. Loading, cancellation and recoverable errors keep the grid and recovery controls available.
 
 The reference-derived presentation is a spacious Monday–Sunday grid with subtle borders and compact financial content:
