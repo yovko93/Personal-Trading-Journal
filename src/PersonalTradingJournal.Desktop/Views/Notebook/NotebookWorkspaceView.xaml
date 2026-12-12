@@ -57,7 +57,6 @@
    <Setter Property="Width" Value="112"/><Setter Property="Height" Value="34"/>
    <Setter Property="HorizontalContentAlignment" Value="Left"/>
   </Style>
-  <Style x:Key="NotebookRefreshButton" TargetType="Button" BasedOn="{StaticResource NotebookActionButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8"/></Style>
   <Style x:Key="NotebookToolButton" TargetType="Button" BasedOn="{StaticResource PtjIconButtonStyle}">
    <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="1,0"/><Setter Property="FontSize" Value="15"/>
    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}"/>
@@ -176,7 +175,8 @@
        </StackPanel>
       </Expander>
       <DockPanel Margin="0,0,0,8">
-       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{StaticResource NotebookRefreshButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
+       <Button x:Name="NotebookRefresh" DockPanel.Dock="Right" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
+               Width="36" Height="36" Padding="8" ToolTipService.ShowOnDisabled="True" Command="{Binding RefreshCommand}" ToolTip="Refresh Notebook" AutomationProperties.Name="Refresh Notebook">
         <Path Width="18" Height="18" Stretch="Uniform" Data="{StaticResource PtjIconRefresh}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
        </Button>
        <TextBlock Text="WORKSPACE" Style="{StaticResource QuietText}" VerticalAlignment="Center"/>
@@ -473,7 +473,7 @@
         </Border>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Button Content="Refresh linked items" Command="{Binding RefreshLinkedItemsCommand}" HorizontalAlignment="Left" Margin="0,0,0,4" AutomationProperties.HelpText="Resolve current labels without saving or changing the note."/>
+      <Button Content="Refresh linked items" Command="{Binding RefreshLinkedItemsCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" Padding="10,6" MinHeight="34" HorizontalAlignment="Left" Margin="0,0,0,4" AutomationProperties.HelpText="Resolve current labels without saving or changing the note."/>
       <Expander x:Name="LinkedTargetPicker" Visibility="{Binding IsEditing, Converter={StaticResource VisibleWhenTrue}}" Header="Link item" IsExpanded="{Binding LinkPickerOpen, Mode=TwoWay}" Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.Name="Link an existing Trade or Trading Setup">
        <StackPanel Margin="0,6,0,0">
         <ComboBox SelectedValue="{Binding LinkTargetKind}" SelectedValuePath="Tag" AutomationProperties.Name="Linked target type" Margin="0,0,0,4">

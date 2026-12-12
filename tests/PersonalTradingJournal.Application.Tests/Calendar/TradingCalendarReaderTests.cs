@@ -145,6 +145,20 @@ public sealed class TradingCalendarReaderTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new TradingCalendarQuery(9999, 12));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(9999, 11)]
+    public async Task SupportedEndpointsHaveRepresentableMonthAndDayReadBounds(int year, int month)
+    {
+        var source = new StubReader();
+        var result = await new TradingCalendarReader(source).GetAsync(new(year, month));
+        var first = TradingCalendarDayQuery.ForTradingDate(result.GridStart);
+        var last = TradingCalendarDayQuery.ForTradingDate(result.GridEnd);
+        Assert.Equal(first.ClosedFromUtc, source.LastQuery!.ClosedFromUtc);
+        Assert.Equal(last.ClosedBeforeUtc, source.LastQuery.ClosedBeforeUtc);
+        if (year == 1) Assert.Equal(DateTimeOffset.MinValue, first.ClosedFromUtc);
+    }
+
     private static TradeAnalyticsFact Fact(DateTimeOffset closed, decimal? gross, decimal? costs = 0m,
         string currency = "USD") => new(Guid.NewGuid(), TradeStatus.Closed, closed.AddHours(-1), closed,
         currency, null, gross, costs, gross - costs);

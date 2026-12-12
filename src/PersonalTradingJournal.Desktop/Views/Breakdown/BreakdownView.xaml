@@ -173,7 +173,7 @@
                 </StackPanel>
                 <WrapPanel Margin="0,25,0,6">
                     <Button Content="Apply" Command="{Binding ApplyCommand}" Style="{StaticResource ApplyAction}" Margin="0,0,8,0" AutomationProperties.Name="Apply Breakdown filters" />
-                    <Button x:Name="RefreshButton" Content="Refresh" Style="{StaticResource InformationAction}" Command="{Binding RefreshCommand}" Margin="0,0,8,0" ToolTip="Reread the last submitted filters. Does not apply draft changes." AutomationProperties.HelpText="Reread the last submitted filters without applying draft changes." />
+                    <Button x:Name="RefreshButton" Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="13" MinHeight="32" Padding="12,5" Command="{Binding RefreshCommand}" Margin="0,0,8,0" ToolTip="Reread the last submitted filters. Does not apply draft changes." AutomationProperties.HelpText="Reread the last submitted filters without applying draft changes." />
                     <Button Content="Reset" Style="{StaticResource ResetAction}" Command="{Binding ResetCommand}" Margin="0,0,8,0" ToolTip="All history, All accounts, All instruments, Instrument grouping, Net preferred and default currency; load once." />
                     <Button x:Name="MoreFiltersButton" Content="More filters" Style="{StaticResource InformationAction}" Click="OnMoreFilters" AutomationProperties.Name="More Breakdown filters" AutomationProperties.HelpText="Show Currency and Calculation mode." />
                 </WrapPanel>

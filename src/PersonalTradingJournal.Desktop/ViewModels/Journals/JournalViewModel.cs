@@ -171,6 +171,9 @@ public sealed class JournalViewModel : ObservableObject
         || !string.Equals(_needsImprovement, _savedReview.NeedsImprovement, StringComparison.Ordinal)
         || !string.Equals(_nextTradingDay, _savedReview.NextTradingDay, StringComparison.Ordinal)
         || EditorAccount.Id != _loadedAccount.Id;
+    private bool IsEmptyNewDraft => _entry is null && Text.Length == 0 && WentWell.Length == 0
+        && NeedsImprovement.Length == 0 && NextTradingDay.Length == 0;
+    public string DraftCloseLabel => IsDirty && !IsEmptyNewDraft ? "Save draft & close" : "Close";
     public bool IsExisting => _entry is not null;
     public Guid? JournalId => _entry?.Id;
     public bool IsDraft => _entry?.IsDraft ?? true;
@@ -516,17 +519,15 @@ public sealed class JournalViewModel : ObservableObject
     private Task SaveDraftAndCloseAsync()
     {
         if (!CanSave()) return Task.CompletedTask;
-        if (IsCompleted && !IsDirty)
+        if (IsExisting && !IsDirty)
         {
             _isEditorOpen = false;
             _completionAttempted = false;
             NotifyState();
             return Task.CompletedTask;
         }
-        // Only a never-saved, exactly empty form closes without a write. Drafts preserve
-        // partial/nonmeaningful text too; this button never invokes discard protection.
-        if (_entry is null && Text.Length == 0 && WentWell.Length == 0
-            && NeedsImprovement.Length == 0 && NextTradingDay.Length == 0)
+        // Choosing an account alone does not create an empty Journal.
+        if (IsEmptyNewDraft)
         {
             PublishEntry(null, EditorAccount);
             _isEditorOpen = false;
@@ -737,6 +738,7 @@ public sealed class JournalViewModel : ObservableObject
     private void NotifyState()
     {
         OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(DraftCloseLabel));
         OnPropertyChanged(nameof(IsEditorOpen));
         OnPropertyChanged(nameof(ShowCompactReview));
         OnPropertyChanged(nameof(ShowEmptyReview));

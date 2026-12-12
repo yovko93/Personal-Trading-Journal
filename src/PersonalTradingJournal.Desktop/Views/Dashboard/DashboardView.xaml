@@ -182,7 +182,7 @@
                     <ComboBox ItemsSource="{Binding Currencies}" SelectedItem="{Binding SelectedCurrency}" Width="110"
                               AutomationProperties.Name="Dashboard currency" Style="{StaticResource PtjComboBoxStyle}" />
                 </StackPanel>
-                <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,16,8,8" Style="{StaticResource PtjButtonStyle}" />
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,16,8,8" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
                 <Button Content="Cancel loading" Command="{Binding CancelCommand}" Margin="0,16,0,8"  Style="{DynamicResource PtjCancelButtonStyle}" />
             </WrapPanel>
             <Button x:Name="DateRangeControl" Command="{Binding ToggleRangeCommand}" MaxWidth="360" HorizontalAlignment="Left"

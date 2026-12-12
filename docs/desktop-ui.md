@@ -49,7 +49,7 @@ All three-dot triggers use `PtjOverflowButtonStyle`. Light uses a soft gray-gree
 | Mistakes | List row and details |
 | Notebook | Global tag and note actions |
 
-The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. Notebook Refresh and the New note templates chevron retain their own styles.
+The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. The Notebook Refresh icon uses the same blue style as other Refresh buttons. The New note templates chevron retains its own style.
 
 ### Overflow verification
 

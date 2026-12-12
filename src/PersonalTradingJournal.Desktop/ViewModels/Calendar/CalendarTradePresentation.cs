@@ -4,7 +4,6 @@ using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Trades;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
-using PersonalTradingJournal.Desktop.Formatting;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
 
@@ -20,9 +19,9 @@ public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTrade
         : references.InstrumentIsActive is null ? "Unavailable Instrument"
         : ReferenceName(Trade.InstrumentSymbol, references.InstrumentIsActive, "Instrument");
     public string ClosingTime => Trade.ClosedAtUtc is { } closed
-        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString("HH:mm:ss.FFFFFFF", CultureInfo.CurrentCulture) : "—";
+        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString("HH:mm:ss.FFFFFFF", CalendarDateFormat.Current) : "—";
     public string ClosingTimeDescription => Trade.ClosedAtUtc is { } closed
-        ? TradingTimestampFormatter.FormatNewYork(closed, TradingTimestampFormatter.DefaultClockFormat, CultureInfo.CurrentCulture) + " New York"
+        ? CalendarDateFormat.FormatClosingTime(closed)
         : "Closing time unavailable";
     public string SetupText => classification?.SetupId is null ? "None assigned"
         : classification.SetupName ?? "Unavailable Setup";

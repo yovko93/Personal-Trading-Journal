@@ -35,6 +35,7 @@ public sealed partial class CalendarViewModel
 {
     private readonly IDailyJournalStatusReader? _journalStatusReader;
     private ReadCancellation? _journalCancellation;
+    private Task _visibleJournalLoad = Task.CompletedTask;
     private long _journalGeneration;
     private DateOnly? _journalGridStart, _journalGridEnd;
     private Guid? _journalAccountId;
@@ -82,8 +83,19 @@ public sealed partial class CalendarViewModel
 
     public void OnJournalCommitted()
     {
-        if (_isActive) _ = RefreshJournalStatusesAsync();
-        else CancelJournalStatuses();
+        PagePresentation = CalendarPagePresentation.Idle;
+        if (!_isActive)
+        {
+            CancelJournalStatuses();
+            return;
+        }
+        Task visible = RefreshJournalStatusesAsync(preserveMarkers: true);
+        if (_pendingMonth is { } target)
+        {
+            // A cancellation can keep the visible month, so reconcile both date ranges after a write.
+            LoadTask = LoadAsync(target, refreshAccounts: MonthData is null);
+            JournalLoadTask = Task.WhenAll(visible, LoadTask);
+        }
     }
 
     private void EnsureJournalGrid(TradingCalendarQuery query)
@@ -95,10 +107,13 @@ public sealed partial class CalendarViewModel
         _journalAccountId = SelectedAccount.Id;
     }
 
-    private Task RefreshJournalStatusesAsync(bool includeDay = true) => JournalLoadTask = includeDay
-        ? Task.WhenAll(LoadJournalStatusesAsync(), RefreshDayJournalsAsync()) : LoadJournalStatusesAsync();
+    private Task RefreshJournalStatusesAsync(bool includeDay = true, bool preserveMarkers = false)
+    {
+        _visibleJournalLoad = LoadJournalStatusesAsync(preserveMarkers);
+        return JournalLoadTask = includeDay ? Task.WhenAll(_visibleJournalLoad, RefreshDayJournalsAsync()) : _visibleJournalLoad;
+    }
 
-    private async Task LoadJournalStatusesAsync()
+    private async Task LoadJournalStatusesAsync(bool preserveMarkers)
     {
         if (_journalStatusReader is null || !_isActive) return;
         long generation = ++_journalGeneration;
@@ -107,8 +122,11 @@ public sealed partial class CalendarViewModel
         _journalCancellation = cancellation;
         var query = new TradingCalendarQuery(_month.Year, _month.Month, SelectedAccount.Id);
         Guid? accountId = SelectedAccount.Id;
-        _journalStatusesLoaded = false;
-        _journalStatuses = new Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>();
+        if (!preserveMarkers)
+        {
+            _journalStatusesLoaded = false;
+            _journalStatuses = new Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>();
+        }
         JournalErrorMessage = null;
         IsJournalLoading = true;
         PublishJournalStatuses();
@@ -118,15 +136,14 @@ public sealed partial class CalendarViewModel
             {
                 if (accountId is { } id && !(await _accountReader.GetAllAsync(cancellation.Token)).Any(a => a.Id == id))
                     return null;
-                return await _journalStatusReader.GetAsync(query.GridStart, query.GridEnd, accountId, cancellation.Token);
+                return await ReadJournalGridAsync(query, cancellation.Token);
             }, cancellation.Token);
             if (generation != _journalGeneration || cancellation.IsCancellationRequested || !_isActive ||
                 _month != query.MonthStart || SelectedAccount.Id != accountId) return;
-            if (statuses is null) JournalErrorMessage = UnavailableAccountMessage;
+            if (statuses is null) MarkJournalGridUnavailable(UnavailableAccountMessage);
             else
             {
-                _journalStatuses = statuses.GroupBy(status => status.TradingDate)
-                    .ToDictionary(group => group.Key, group => (IReadOnlyList<DailyJournalStatus>)group.ToArray());
+                _journalStatuses = statuses;
                 _journalStatusesLoaded = true;
                 PublishJournalStatuses();
             }
@@ -136,7 +153,7 @@ public sealed partial class CalendarViewModel
         {
             if (generation != _journalGeneration || !_isActive) return;
             _logger.LogError(exception, "Calendar Journal status load failed");
-            JournalErrorMessage = "Journal status could not be loaded. Select Refresh to retry.";
+            MarkJournalGridUnavailable("Journal status could not be loaded. Select Refresh to retry.");
         }
         finally
         {
@@ -149,15 +166,33 @@ public sealed partial class CalendarViewModel
         }
     }
 
-    private void CancelJournalStatuses()
+    private void MarkJournalGridUnavailable(string message)
+    {
+        if (_pendingMonth is null) PagePresentation = CalendarPagePresentation.Idle;
+        _journalStatusesLoaded = false;
+        _journalStatuses = new Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>();
+        JournalErrorMessage = message;
+        PublishJournalStatuses();
+    }
+
+    private async Task<Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>> ReadJournalGridAsync(
+        TradingCalendarQuery query, CancellationToken token)
+    {
+        var statuses = await _journalStatusReader!.GetAsync(query.GridStart, query.GridEnd, query.TradingAccountId, token);
+        return statuses.GroupBy(status => status.TradingDate)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<DailyJournalStatus>)group.ToArray());
+    }
+
+    private void CancelJournalStatuses(bool preserveMarkers = false)
     {
         _journalGeneration++;
         _journalCancellation?.Cancel();
         _journalCancellation = null;
+        IsJournalLoading = false;
+        if (preserveMarkers) return;
         _journalStatusesLoaded = false;
         _journalStatuses = new Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>();
         JournalErrorMessage = null;
-        IsJournalLoading = false;
         PublishJournalStatuses();
     }
 
@@ -170,6 +205,7 @@ public sealed partial class CalendarViewModel
 
     private void NotifyJournalDay()
     {
+        OnPropertyChanged(nameof(JournalFilterStatus));
         NotifyDayJournals();
         OpenInlineJournalCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedDayJournalStatus));

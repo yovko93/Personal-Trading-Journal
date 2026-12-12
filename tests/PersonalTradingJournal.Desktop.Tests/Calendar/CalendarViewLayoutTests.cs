@@ -13,8 +13,183 @@ using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 
 namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
-public sealed class CalendarViewLayoutTests
+public sealed partial class CalendarViewLayoutTests
 {
+    [Fact]
+    public async Task ShortCalendarScrollsFromClocksAndFiltersToTheFinalWeekAndBack()
+    {
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync();
+        await OnSta(() =>
+        {
+            var view = new CalendarView { DataContext = vm, Resources = SharedThemeResources("Dark") };
+            view.Measure(new Size(480, 360));
+            view.Arrange(new Rect(0, 0, 480, 360));
+            view.UpdateLayout();
+
+            var page = (ScrollViewer)view.FindName("CalendarPageScroller");
+            var clocks = (CalendarWorldClocks)view.FindName("WorldClocks");
+            var header = (FrameworkElement)view.FindName("MonthlyPnlHeader");
+            var account = (ComboBox)view.FindName("CalendarAccountSelector");
+            var currency = (ComboBox)view.FindName("CalendarCurrencySelector");
+            var lastWeek = Descendants(view).OfType<CalendarDayHost>()
+                .Where(cell => vm.Weeks[^1].Days.Contains((CalendarDayCell)cell.DataContext)).ToArray();
+            Assert.Equal(7, lastWeek.Length);
+            double Top(FrameworkElement element) => element.TranslatePoint(new Point(), page).Y;
+            double Bottom(FrameworkElement element) => element.TranslatePoint(new Point(0, element.ActualHeight), page).Y;
+
+            double initialTop = Top(clocks);
+            Assert.Equal(0, page.VerticalOffset);
+            Assert.InRange(initialTop, 0, page.ViewportHeight - clocks.ActualHeight);
+            Assert.True(Top(lastWeek[0]) >= page.ViewportHeight);
+
+            page.ScrollToBottom();
+            view.UpdateLayout();
+            Assert.Equal(page.ScrollableHeight, page.VerticalOffset);
+            Assert.All(new FrameworkElement[] { clocks, header, account, currency }, element => Assert.True(Bottom(element) <= 0));
+            Assert.All(lastWeek, day =>
+            {
+                Assert.True(Top(day) >= 0);
+                Assert.InRange(Bottom(day), day.ActualHeight, page.ViewportHeight);
+            });
+
+            page.ScrollToTop();
+            view.UpdateLayout();
+            Assert.Equal(0, page.VerticalOffset);
+            Assert.Equal(initialTop, Top(clocks), 1);
+            Assert.True(Top(lastWeek[0]) >= page.ViewportHeight);
+        });
+    }
+
+    [Fact]
+    public Task VisibleWorldClocksTickAndRefreshImmediatelyWhenShownAgain() => OnSta(() =>
+    {
+        var strip = new CalendarWorldClocks();
+        using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Calendar clocks")
+            { WindowStyle = 0, Width = 800, Height = 150 });
+        source.RootVisual = strip;
+        strip.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        var clock = strip.Clocks[0];
+        string initial = clock.TimeText;
+        var ticked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        clock.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(clock.TimeText) && clock.TimeText != initial) ticked.TrySetResult();
+        };
+        new UiCaseTrace("Calendar clock tick").Pump(() => ticked.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        strip.Visibility = Visibility.Hidden;
+        strip.UpdateClocks(DateTimeOffset.UnixEpoch);
+        strip.Visibility = Visibility.Visible;
+        Assert.NotEqual(1970, clock.LocalTime.Year);
+    });
+
+    [Theory]
+    [InlineData("Light", 1100, 4)]
+    [InlineData("Dark", 1100, 4)]
+    [InlineData("Light", 480, 2)]
+    [InlineData("Dark", 480, 2)]
+    public Task WorldClocksShowSynchronizedLocalTimesAboveTheCalendar(string theme, int width, int columns) => OnSta(() =>
+    {
+        var view = new CalendarView { Resources = SharedThemeResources(theme) };
+        view.SetResourceReference(Control.BackgroundProperty, "PtjBackgroundBrush");
+        view.Measure(new Size(width, 800));
+        view.Arrange(new Rect(0, 0, width, 800));
+        view.UpdateLayout();
+
+        var strip = Assert.IsType<CalendarWorldClocks>(view.FindName("WorldClocks"));
+        var header = Assert.IsType<StackPanel>(view.FindName("MonthlyPnlHeader"));
+        Assert.Equal(0, Grid.GetRow(strip));
+        Assert.True(strip.TranslatePoint(new Point(0, strip.ActualHeight), view).Y <= header.TranslatePoint(new Point(), view).Y);
+        Assert.Equal(new[] { "Bulgaria", "New York", "Tokyo", "London" }, strip.Clocks.Select(clock => clock.Name));
+
+        var faces = Descendants(strip).OfType<CalendarClockFace>().ToArray();
+        Assert.Equal(4, faces.Length);
+        var origins = faces.Select(face => face.TranslatePoint(new Point(), strip)).ToArray();
+        // Measure the original heading with the active system font so this comparison works across Windows DPI settings.
+        var originalHeading = new TextBlock { Text = "BULGARIA", FontFamily = strip.FontFamily, FontSize = 11, FontWeight = FontWeights.SemiBold };
+        originalHeading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double cardHeight = 2 * (8 + 1) + originalHeading.DesiredSize.Height + 3 + 96;
+        const double spacing = 10;
+        double cardWidth = (strip.ActualWidth - (columns - 1) * spacing) / columns;
+        var flags = new HashSet<ImageSource>();
+        var accents = new HashSet<Color>();
+        for (int i = 0; i < faces.Length; i++)
+        {
+            var card = (ContentPresenter)strip.ClockCards.ItemContainerGenerator.ContainerFromIndex(i);
+            Rect bounds = Bounds(card);
+            Assert.InRange(bounds.Width, cardWidth - 1, cardWidth + 1);
+            Assert.InRange(bounds.Height, cardHeight - 1, cardHeight + 1);
+            Assert.InRange(Math.Abs(bounds.X - i % columns * (cardWidth + spacing)), 0, 1);
+            Assert.InRange(Math.Abs(bounds.Y - i / columns * (bounds.Height + spacing)), 0, 1);
+            var contents = Descendants(card).OfType<FrameworkElement>().ToArray();
+            var flag = Assert.Single(contents.OfType<Image>(), item => item.Name == "CountryFlag");
+            var heading = Assert.Single(contents.OfType<TextBlock>(), item => item.Name == "ZoneHeading");
+            var time = Assert.Single(contents.OfType<TextBlock>(), item => item.Name == "DigitalTime");
+            Assert.NotNull(flag.Source);
+            Assert.Equal(Stretch.Uniform, flag.Stretch);
+            Assert.True(flags.Add(flag.Source));
+            Assert.True(accents.Add(Assert.IsType<SolidColorBrush>(faces[i].Accent).Color));
+            Rect overlap = Rect.Intersect(Bounds(flag), Bounds(heading));
+            Assert.True(overlap.Width > 0 && overlap.Height > 0, "The flag should overlap the zone heading.");
+            Assert.Equal(new Size(96, 96), faces[i].RenderSize);
+            Assert.True(Bounds(faces[i]).Contains(Bounds(time)), "The digital time should fit inside the analog face.");
+            Assert.InRange(origins[i].X, 0, strip.ActualWidth - faces[i].ActualWidth + 1);
+            if (i % columns > 0)
+            {
+                Assert.Equal(origins[i - 1].Y, origins[i].Y, 1);
+                Assert.True(origins[i].X >= origins[i - 1].X + faces[i - 1].ActualWidth);
+            }
+            if (i >= columns)
+            {
+                Assert.Equal(origins[i - columns].X, origins[i].X, 1);
+                Assert.True(origins[i].Y >= origins[i - columns].Y + faces[i - columns].ActualHeight);
+            }
+        }
+
+        // All four clocks observe the same instant, including when midnight falls on different days.
+        Check(new(2026, 1, 16, 22, 30, 45, TimeSpan.Zero),
+            new(2026, 1, 17, 0, 30, 45), new(2026, 1, 16, 17, 30, 45),
+            new(2026, 1, 17, 7, 30, 45), new(2026, 1, 16, 22, 30, 45));
+        // New York has entered daylight saving time while Bulgaria and London are still on standard time.
+        Check(new(2026, 3, 15, 1, 5, 7, TimeSpan.Zero),
+            new(2026, 3, 15, 3, 5, 7), new(2026, 3, 14, 21, 5, 7),
+            new(2026, 3, 15, 10, 5, 7), new(2026, 3, 15, 1, 5, 7));
+        Check(new(2026, 7, 15, 23, 11, 12, TimeSpan.Zero),
+            new(2026, 7, 16, 2, 11, 12), new(2026, 7, 15, 19, 11, 12),
+            new(2026, 7, 16, 8, 11, 12), new(2026, 7, 16, 0, 11, 12));
+
+        if (Environment.GetEnvironmentVariable("PTJ_CALENDAR_RENDER_DIRECTORY") is { Length: > 0 } output)
+        {
+            var bitmap = new RenderTargetBitmap(width, (int)Math.Ceiling(strip.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            Directory.CreateDirectory(output);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(output, $"calendar-clocks-{theme}-{width}.png"));
+            encoder.Save(file);
+        }
+
+        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(strip).TransformBounds(new Rect(element.RenderSize));
+
+        void Check(DateTimeOffset utc, params DateTime[] expected)
+        {
+            strip.UpdateClocks(utc);
+            view.UpdateLayout();
+            var labels = Descendants(strip).OfType<TextBlock>().ToArray();
+            for (int i = 0; i < faces.Length; i++)
+            {
+                var clock = strip.Clocks[i];
+                Assert.Equal(expected[i], clock.LocalTime);
+                Assert.Equal(expected[i], faces[i].LocalTime);
+                string digital = expected[i].ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(digital, clock.TimeText);
+                Assert.Contains(labels, label => ReferenceEquals(label.DataContext, clock) && label.Text == clock.Name.ToUpperInvariant());
+                Assert.Contains(labels, label => ReferenceEquals(label.DataContext, clock) && label.Text == digital);
+            }
+        }
+    });
+
     [Theory]
     [InlineData("Light", 1100, 96)]
     [InlineData("Dark", 1100, 96)]
@@ -42,6 +217,14 @@ public sealed class CalendarViewLayoutTests
             {
                 var day = (CalendarDayCell)cell.DataContext;
                 Color original = ((SolidColorBrush)cell.Background).Color;
+                var content = Assert.IsType<Grid>(cell.Child);
+                if (day.IsInDisplayedMonth) Assert.Equal(1d, content.Opacity);
+                else
+                {
+                    Assert.Equal(Brush("PtjCalendarAdjacentBrush"), original);
+                    Assert.InRange(content.Opacity, 0.25, 0.35);
+                }
+                double idleOpacity = content.Opacity;
                 Brush outline = cell.BorderBrush;
                 Thickness thickness = cell.BorderThickness;
                 Border marker = Assert.Single(Descendants(cell).OfType<Border>(), b => b.Name == "DateFocusMarker");
@@ -53,6 +236,7 @@ public sealed class CalendarViewLayoutTests
                 cell.SetValue(key, true);
                 view.UpdateLayout();
                 Assert.Equal(Brush(hoverKey), ((SolidColorBrush)cell.Background).Color);
+                Assert.Equal(1d, content.Opacity);
                 Assert.NotEqual(original, ((SolidColorBrush)cell.Background).Color);
                 Assert.Same(outline, cell.BorderBrush);
                 Assert.Equal(thickness, cell.BorderThickness);
@@ -109,6 +293,17 @@ public sealed class CalendarViewLayoutTests
                 if (day.IsToday) cell.SetValue(focusKey, false);
                 view.UpdateLayout();
                 Assert.Equal(original, ((SolidColorBrush)cell.Background).Color);
+                Assert.Equal(idleOpacity, content.Opacity);
+                if (!day.IsInDisplayedMonth)
+                {
+                    cell.SetValue(focusKey, true);
+                    view.UpdateLayout();
+                    Assert.Equal(1d, content.Opacity);
+                    Assert.Equal(Brush("PtjTextPrimaryBrush"), ((SolidColorBrush)marker.BorderBrush).Color);
+                    cell.SetValue(focusKey, false);
+                    view.UpdateLayout();
+                    Assert.Equal(idleOpacity, content.Opacity);
+                }
             }
             var scroller = (ScrollViewer)view.FindName("CalendarScroller");
             if (width < 840)
@@ -160,10 +355,17 @@ public sealed class CalendarViewLayoutTests
             view.UpdateLayout();
             Color Brush(string key) => ((SolidColorBrush)view.Resources[key]).Color;
             var header = (StackPanel)view.FindName("MonthlyPnlHeader");
-            Assert.Equal(0, Grid.GetRow(header));
+            Assert.Equal(1, Grid.GetRow(header));
             TextBlock title = Assert.Single(Descendants(header).OfType<TextBlock>(), t => t.Text == "Monthly P/L");
             Assert.Equal(TextAlignment.Center, title.TextAlignment);
-            Assert.Equal(width / 2d, title.TransformToAncestor(view).Transform(new Point(title.ActualWidth / 2, 0)).X, 1);
+            var page = (ScrollViewer)view.FindName("CalendarPageScroller");
+            var viewport = (ScrollContentPresenter)page.Template.FindName("PART_ScrollContentPresenter", page);
+            var clocks = (CalendarWorldClocks)view.FindName("WorldClocks");
+            var calendar = (ScrollViewer)view.FindName("CalendarScroller");
+            double contentWidth = viewport.ActualWidth - 16;
+            Assert.Equal(contentWidth, clocks.TranslatePoint(new Point(clocks.ActualWidth, 0), viewport).X, 1);
+            Assert.Equal(contentWidth, calendar.TranslatePoint(new Point(calendar.ActualWidth, 0), viewport).X, 1);
+            Assert.Equal(contentWidth / 2, title.TranslatePoint(new Point(title.ActualWidth / 2, 0), viewport).X, 1);
             foreach (TextBlock amount in Descendants(header).OfType<TextBlock>().Where(t => t.DataContext is CalendarMonthlyPnlSummary))
             {
                 var summary = (CalendarMonthlyPnlSummary)amount.DataContext;
@@ -360,6 +562,10 @@ public sealed class CalendarViewLayoutTests
             Assert.All(Descendants(view).OfType<ComboBox>(), c => Assert.True(c.Focusable));
             var page = (ScrollViewer)view.FindName("CalendarPageScroller");
             var horizontal = (ScrollViewer)view.FindName("CalendarScroller");
+            double horizontalOffset = width < 840 ? 100 : 0;
+            horizontal.ScrollToHorizontalOffset(horizontalOffset);
+            Layout();
+            Assert.Equal(horizontalOffset, horizontal.HorizontalOffset);
             double start = Math.Min(120, page.ScrollableHeight / 2);
             page.ScrollToVerticalOffset(start);
             Layout();
@@ -375,12 +581,13 @@ public sealed class CalendarViewLayoutTests
                 Layout();
                 Assert.True(args.Handled);
                 Assert.Equal(start + step, page.VerticalOffset);
-                Assert.Equal(0, horizontal.HorizontalOffset);
+                Assert.Equal(horizontalOffset, horizontal.HorizontalOffset);
                 page.ScrollToVerticalOffset(start);
                 Layout();
                 Wheel(surface, UIElement.PreviewMouseWheelEvent, 120);
                 Layout();
                 Assert.Equal(Math.Max(0, start - step), page.VerticalOffset);
+                Assert.Equal(horizontalOffset, horizontal.HorizontalOffset);
             }
             page.ScrollToTop();
             Layout();
@@ -388,19 +595,6 @@ public sealed class CalendarViewLayoutTests
             page.ScrollToBottom();
             Layout();
             Assert.False(Wheel(cell, UIElement.PreviewMouseWheelEvent, -120).Handled);
-            if (width < 840)
-            {
-                horizontal.ScrollToHorizontalOffset(100);
-                Layout();
-                Assert.Equal(100, horizontal.HorizontalOffset);
-                page.ScrollToVerticalOffset(start);
-                Layout();
-                Wheel(cell, UIElement.PreviewMouseWheelEvent, -120);
-                Layout();
-                Assert.Equal(100, horizontal.HorizontalOffset);
-            }
-            page.ScrollToBottom();
-            Layout();
             var bitmap = new RenderTargetBitmap(width * dpi / 96, 600 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
             bitmap.Render(view);
             if (Environment.GetEnvironmentVariable("PTJ_CALENDAR_RENDER_DIRECTORY") is { Length: > 0 } output)
@@ -428,7 +622,7 @@ public sealed class CalendarViewLayoutTests
     [InlineData("Dark", 480, 240)]
     public async Task FilterControlsUseSharedThemeKeyboardNamesBindingAndWrapAboveGrid(string theme, int width, int dpi)
     {
-        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: new FakeDailyJournalRepository());
         await OnSta(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
@@ -444,6 +638,15 @@ public sealed class CalendarViewLayoutTests
             var account = (ComboBox)view.FindName("CalendarAccountSelector");
             var currency = (ComboBox)view.FindName("CalendarCurrencySelector");
             var grid = (ScrollViewer)view.FindName("CalendarScroller");
+            var refresh = (Button)view.FindName("CalendarRefreshButton");
+            var today = Assert.Single(Descendants(view).OfType<Button>(), b => b.Command == vm.TodayCommand);
+            Assert.Same(vm.RefreshCommand, refresh.Command);
+            Assert.Same(view.Resources["PtjWorkspaceRefreshButtonStyle"], refresh.Style);
+            var todayRight = today.TranslatePoint(new Point(today.ActualWidth, 0), view);
+            var refreshLeft = refresh.TranslatePoint(new Point(), view);
+            Assert.Equal(todayRight.Y, refreshLeft.Y, 1);
+            Assert.Equal(8d, refreshLeft.X - todayRight.X, 1);
+            Assert.InRange(refreshLeft.X + refresh.ActualWidth, 1, width);
             Assert.Equal("Calendar account", AutomationProperties.GetName(account));
             Assert.Equal("Calendar currency", AutomationProperties.GetName(currency));
             Assert.Same(vm.SelectedAccount, account.SelectedItem);
@@ -475,6 +678,20 @@ public sealed class CalendarViewLayoutTests
             Assert.Equal("EUR", currency.SelectedItem);
             Assert.Single(vm.MonthData!.Currencies);
             Assert.All(vm.Weeks.SelectMany(w => w.Days).SelectMany(d => d.WeeklySummaries), s => Assert.Equal("EUR", s.Currency));
+            var filter = (CheckBox)view.FindName("JournalFilter");
+            var totals = vm.MonthlySummaries;
+            var feedback = (WrapPanel)view.FindName("CalendarFeedback");
+            Assert.Equal(Visibility.Collapsed, feedback.Visibility);
+            filter.IsChecked = true;
+            Layout();
+            Assert.True(vm.OnlyDaysWithoutCompletedJournal);
+            Assert.Equal(Visibility.Visible, feedback.Visibility);
+            var active = Assert.Single(Descendants(grid).OfType<CalendarDayHost>(), day => day.IsEnabled);
+            Assert.Equal(new DateOnly(2026, 9, 8), ((CalendarDayCell)active.DataContext).Date);
+            Assert.Same(totals, vm.MonthlySummaries);
+            filter.IsChecked = false;
+            Layout();
+            Assert.All(Descendants(grid).OfType<CalendarDayHost>(), day => Assert.True(day.IsEnabled));
             if (width < 840) Assert.True(grid.ScrollableWidth > 0);
             var bitmap = new RenderTargetBitmap(width * dpi / 96, 980 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
             bitmap.Render(view);
@@ -607,6 +824,10 @@ public sealed class CalendarViewLayoutTests
             void AssertDayChrome()
             {
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), t => t.Text == vm.SelectedDateLabel);
+                var scope = (TextBlock)panel.FindName("DayScopeLabel");
+                Assert.Contains(vm.SelectedAccount.Name, scope.Text);
+                Assert.Contains(vm.SelectedCurrency, scope.Text);
+                Assert.Contains("18:00 New York", scope.Text);
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Journal");
                 Assert.DoesNotContain(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Performance" || t.Text == vm.DayTradeCountText);
                 Assert.DoesNotContain(Descendants(panel).OfType<Button>(), button => Equals(button.Content, "Retry") ||
@@ -635,9 +856,7 @@ public sealed class CalendarViewLayoutTests
             }
 
             Border adjacent = Cell(8, 31);
-            var mouse = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            adjacent.Child.RaiseEvent(mouse); // Bubble from the cell body, not only the marker.
+            var mouse = CalendarDayModalTests.ClickDate(adjacent.Child); // Bubble from the cell body.
             Assert.True(mouse.Handled);
             FinishLoad();
             Layout();
@@ -649,27 +868,23 @@ public sealed class CalendarViewLayoutTests
             Assert.Empty(vm.DaySummaries);
             Assert.Empty(trades.Items);
             Assert.Empty(Descendants(panel).OfType<DayPerformanceChart>());
-            foreach (string message in new[] { "No closed Trades on this date.", "No closed Trades to chart." })
-            {
-                var text = Assert.Single(Descendants(panel).OfType<TextBlock>(), element => element.Text == message);
-                Assert.Equal(Visibility.Visible, text.Visibility);
-                Assert.True(text.ActualHeight > 0);
-            }
+            var emptyMessage = Assert.Single(Descendants(panel).OfType<TextBlock>(), element => element.Text.StartsWith("No closed Trades", StringComparison.Ordinal));
+            Assert.Equal("No closed Trades match this trading date, account and currency.", emptyMessage.Text);
+            Assert.Equal(Visibility.Visible, emptyMessage.Visibility);
+            Assert.True(emptyMessage.ActualHeight > 0);
+            Assert.Equal(Visibility.Collapsed, table.Visibility);
+            Assert.Equal(Visibility.Visible, ((Button)panel.FindName("DayJournalAction")).Visibility);
             SaveRender("empty");
 
             TextBlock weekLabel = Assert.Single(Descendants(saturday).OfType<TextBlock>(), t => t.Text == "Week 1");
-            var weeklyClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            weekLabel.RaiseEvent(weeklyClick);
+            var weeklyClick = CalendarDayModalTests.ClickDate(weekLabel);
             FinishLoad();
             Layout();
             Assert.True(weeklyClick.Handled);
             Assert.Equal(new DateOnly(2026, 9, 5), vm.SelectedDate);
             TextBlock dailyAmount = Assert.Single(Descendants(Cell(9, 4)).OfType<TextBlock>(),
                 t => t.DataContext is CalendarPnlSummary s && t.Text == s.AmountText);
-            var amountClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            dailyAmount.RaiseEvent(amountClick);
+            var amountClick = CalendarDayModalTests.ClickDate(dailyAmount);
             FinishLoad();
             Layout();
             Assert.True(amountClick.Handled);
@@ -722,7 +937,7 @@ public sealed class CalendarViewLayoutTests
             Assert.Equal(Brush("PtjSuccessSurfaceBrush"), ((SolidColorBrush)Cell(9, 1).Background).Color);
             Assert.Equal(Brush("PtjDangerSurfaceBrush"), ((SolidColorBrush)Cell(9, 2).Background).Color);
             Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(9, 3).Background).Color);
-            Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(8, 31).Background).Color);
+            Assert.Equal(Brush("PtjCalendarAdjacentBrush"), ((SolidColorBrush)Cell(8, 31).Background).Color);
             Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(9, 5).Background).Color);
             Assert.Equal(Brush("PtjBorderBrush"), ((SolidColorBrush)Cell(9, 9).BorderBrush).Color);
             Assert.Equal(1d, Cell(9, 9).Opacity);

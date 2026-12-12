@@ -52,6 +52,7 @@ public sealed partial class CalendarViewModel
     public IAsyncRelayCommand<CalendarJournalEntry> OpenDayJournalCommand { get; private set; } = null!;
     public IAsyncRelayCommand<CalendarJournalEntry> DeleteDayJournalCommand { get; private set; } = null!;
     public IAsyncRelayCommand RefreshDayJournalsCommand { get; private set; } = null!;
+    public bool IsDayJournalListEmpty => _dayJournalsLoaded && DayJournals.Count == 0 && DayJournalError is null;
     public string DayJournalStatusMessage => IsDayJournalLoading ? "Loading day Journals…"
         : DayJournalError ?? (_dayJournalsLoaded
             ? DayJournals.Count == 0 ? "No Journal for this date in the selected Account filter."
@@ -128,6 +129,7 @@ public sealed partial class CalendarViewModel
         OnPropertyChanged(nameof(IsDayJournalLoading));
         OnPropertyChanged(nameof(DayJournalError));
         OnPropertyChanged(nameof(DayJournalStatusMessage));
+        OnPropertyChanged(nameof(IsDayJournalListEmpty));
         AddDayJournalCommand?.NotifyCanExecuteChanged();
         OpenDayJournalCommand?.NotifyCanExecuteChanged();
         DeleteDayJournalCommand?.NotifyCanExecuteChanged();

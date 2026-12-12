@@ -8,7 +8,7 @@ public static class TradingTimestampFormatter
 {
     public const string DefaultClockFormat = "yyyy-MM-dd HH:mm:ss.FFFFFFF";
 
-    public static string Format(DateTimeOffset timestamp, string clockFormat, CultureInfo culture)
+    public static string Format(DateTimeOffset timestamp, string clockFormat, IFormatProvider culture)
     {
         int minutes = (int)(timestamp.Offset.Ticks / TimeSpan.TicksPerMinute);
         int magnitude = Math.Abs(minutes);
@@ -18,7 +18,7 @@ public static class TradingTimestampFormatter
         return timestamp.ToString(clockFormat, culture) + " " + offset;
     }
 
-    public static string FormatNewYork(DateTimeOffset timestamp, string clockFormat, CultureInfo culture) =>
+    public static string FormatNewYork(DateTimeOffset timestamp, string clockFormat, IFormatProvider culture) =>
         // Display bindings accept both canonical UTC and already-projected offsets (e.g. Import).
         // Normalize the instant, not its wall clock; the Application UTC-only contract stays strict.
         Format(TradingTimePolicy.ConvertUtcToTradingTime(timestamp.ToUniversalTime()), clockFormat, culture);

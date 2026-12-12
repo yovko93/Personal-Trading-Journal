@@ -97,6 +97,305 @@ public sealed class CalendarJournalTests
         Assert.Null(source.Calls.Last().Account);
     }
 
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("cancel")]
+    [InlineData("fail")]
+    public async Task MonthNavigationKeepsPublishedFinancialsAndMarkersUntilReady(string outcome)
+    {
+        var statuses = new StatusSource();
+        statuses.Set(null, Status(Saturday, true));
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        var originalGrid = vm.Weeks;
+        var originalTotals = vm.MonthlySummaries;
+        var originalData = vm.MonthData;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destination = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (_, _, _, _) => { started.SetResult(); return destination.Task; };
+        DateOnly october = new(2026, 10, 1);
+        vm.NavigateToMonth(october.AddDays(15));
+        Task load = vm.LoadTask;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        AssertOriginal();
+        if (outcome == "cancel") vm.CancelCommand.Execute(null);
+        if (outcome == "fail") destination.SetException(new IOException("Synthetic marker failure"));
+        else destination.SetResult([Status(october, false)]);
+        await load;
+        if (outcome != "complete") AssertOriginal();
+        if (outcome == "cancel")
+        {
+            Assert.Contains(vm.MonthLabel, vm.StatusMessage);
+            Assert.DoesNotContain("Refresh", vm.StatusMessage);
+            return;
+        }
+        if (outcome == "fail")
+        {
+            Assert.NotNull(vm.ErrorMessage);
+            statuses.Handler = null;
+            statuses.Set(null, Status(october, false));
+            await vm.RefreshAsync();
+        }
+        Assert.Equal(october, vm.SelectedMonth);
+        Assert.Equal(october, vm.MonthData!.MonthStart);
+        Assert.Equal(6m, Assert.Single(vm.MonthlySummaries).Amount);
+        Assert.Equal("Completed", Cell(vm, october).JournalStatusText);
+
+        void AssertOriginal()
+        {
+            Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+            Assert.Same(originalGrid, vm.Weeks);
+            Assert.Same(originalTotals, vm.MonthlySummaries);
+            Assert.Same(originalData, vm.MonthData);
+            Assert.Equal("Draft", Cell(vm, Saturday).JournalStatusText);
+            Assert.NotEmpty(Cell(vm, Saturday).DailySummaries);
+        }
+    }
+
+    [Theory]
+    [InlineData("previous")]
+    [InlineData("cancel")]
+    [InlineData("fail")]
+    public async Task ATradeCommitDuringNavigationUpdatesTheMonthLeftOnScreen(string outcome)
+    {
+        var reader = new MonthReader { Snapshot = (await CalendarSummaryFixture.CreateAsync()).MonthData! };
+        var statuses = new StatusSource();
+        var vm = new CalendarViewModel(reader, new Clock(), new FakeTradingCalendarDayReader(),
+            new AccountsSource(), journalStatusReader: statuses);
+        await vm.ActivateAsync();
+        decimal? EuroTotal() => vm.MonthlySummaries.Single(s => s.Summary.Currency == "EUR").Amount;
+        Assert.Equal(-20m, EuroTotal());
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destination = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        statuses.Handler = (_, _, _, _) =>
+        {
+            (Interlocked.Increment(ref reads) == 1 ? started : restarted).TrySetResult();
+            return destination.Task;
+        };
+        vm.NextCommand.Execute(null);
+        Task first = vm.LoadTask;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var close = new DateTimeOffset(2026, 9, 8, 16, 0, 0, TimeSpan.Zero);
+        reader.Snapshot = (await CalendarSummaryFixture.CreateAsync(additionalFact: new(Guid.NewGuid(),
+            PersonalTradingJournal.Domain.Trades.TradeStatus.Closed, close.AddHours(-1), close, "EUR", null, 150m, 0m, 150m))).MonthData!;
+        vm.OnDataCommitted();
+        Task second = vm.LoadTask;
+        await restarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        if (outcome == "fail") destination.SetException(new IOException("Destination marker read failed"));
+        else if (outcome == "cancel") vm.CancelCommand.Execute(null);
+        else vm.PreviousCommand.Execute(null);
+        try
+        {
+            await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+            Assert.Equal(130m, EuroTotal());
+        }
+        finally
+        {
+            destination.TrySetResult([]);
+            await Task.WhenAll(first, second);
+        }
+        Assert.Equal(130m, EuroTotal());
+        if (outcome == "fail")
+        {
+            Assert.NotNull(vm.ErrorMessage);
+            statuses.Handler = null;
+            await vm.RefreshAsync();
+            Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        }
+    }
+
+    [Fact]
+    public async Task PagePresentationWaitsForCurrentJournalMarkersAndRejectsLateOrFailedReads()
+    {
+        var statuses = new StatusSource();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (_, _, _, _) => { firstStarted.SetResult(); return first.Task; };
+        Task oldRefresh = vm.RefreshCommand.ExecuteAsync(null);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var nextStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var next = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (_, _, _, _) => { nextStarted.SetResult(); return next.Task; };
+        Task current = vm.RefreshCommand.ExecuteAsync(null);
+        await nextStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        first.SetException(new IOException("Stale journal read"));
+        await oldRefresh;
+        Assert.Equal(CalendarPagePresentation.Loading, vm.PagePresentation);
+        next.SetResult([Status(Saturday, true)]);
+        await current;
+        Assert.Equal("Draft", Cell(vm, Saturday).JournalStatusText);
+        Assert.Equal(CalendarPagePresentation.Ready, vm.PagePresentation);
+
+        statuses.Handler = (_, _, _, _) => Task.FromException<IReadOnlyList<DailyJournalStatus>>(new IOException("Journal read failed"));
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.JournalErrorMessage);
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReturningToVisibleMonthCompletesItsJournalRefresh(bool commitDuringNavigation)
+    {
+        var statuses = new StatusSource();
+        statuses.Set(null, Status(Saturday, true));
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        var visibleStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var targetStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var visible = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var target = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (from, _, _, _) =>
+        {
+            if (from <= Saturday) { visibleStarted.TrySetResult(); return visible.Task; }
+            targetStarted.TrySetResult();
+            return target.Task;
+        };
+        if (!commitDuringNavigation) vm.OnJournalCommitted();
+        vm.NavigateToMonth(new(2026, 10, 1));
+        Task october = vm.LoadTask;
+        await targetStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (commitDuringNavigation) vm.OnJournalCommitted();
+        await visibleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Task commit = vm.JournalLoadTask;
+        vm.PreviousCommand.Execute(null);
+        Assert.Equal("Draft", Cell(vm, Saturday).JournalStatusText);
+        try
+        {
+            visible.SetResult([Status(Saturday, false)]);
+            await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+            Assert.Equal("Completed", Cell(vm, Saturday).JournalStatusText);
+        }
+        finally
+        {
+            target.SetResult([]);
+            await Task.WhenAll(october, commit);
+        }
+    }
+
+    [Fact]
+    public async Task CurrencyChangeRetainsThePendingDestinationWithoutShowingOldAmounts()
+    {
+        var statuses = new StatusSource();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        statuses.Handler = (_, _, _, _) =>
+        {
+            (Interlocked.Increment(ref reads) == 1 ? first : second).TrySetResult();
+            return finish.Task;
+        };
+        vm.NavigateToMonth(new(2026, 10, 1));
+        Task beforeFilter = vm.LoadTask;
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        vm.SelectedCurrency = "EUR";
+        await second.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(vm.MonthData);
+        Assert.Empty(vm.MonthlySummaries);
+        finish.SetResult([]);
+        await Task.WhenAll(beforeFilter, vm.LoadTask);
+        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        Assert.Equal("EUR", vm.SelectedCurrency);
+        Assert.Empty(vm.MonthData!.Currencies);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FilterChangeRestoresTheRetainedMonthAfterCancelledOrFailedNavigation(bool changeAccount, bool fail)
+    {
+        var reader = new MonthReader { Snapshot = (await CalendarSummaryFixture.CreateAsync()).MonthData! };
+        var accounts = new AccountsSource();
+        var statuses = new StatusSource();
+        statuses.Set(null, Status(Saturday, true));
+        var vm = new CalendarViewModel(reader, new Clock(), new FakeTradingCalendarDayReader(), accounts, journalStatusReader: statuses);
+        await vm.ActivateAsync();
+        if (changeAccount)
+        {
+            vm.SelectedCurrency = "EUR";
+            await vm.LoadTask;
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destination = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        statuses.Handler = (from, _, account, _) =>
+        {
+            if (from <= Saturday)
+                return Task.FromResult<IReadOnlyList<DailyJournalStatus>>([Status(Saturday, account is null) with { TradingAccountId = account }]);
+            (Interlocked.Increment(ref reads) == 1 ? started : restarted).TrySetResult();
+            return destination.Task;
+        };
+        vm.NextCommand.Execute(null);
+        Task first = vm.LoadTask;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (changeAccount) vm.SelectedAccount = vm.Accounts.Single(a => a.Id == accounts.Historical.Id);
+        else vm.SelectedCurrency = "EUR";
+        Task second = vm.LoadTask;
+        await restarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(vm.MonthData);
+
+        try
+        {
+            if (fail) destination.SetException(new IOException("Destination unavailable"));
+            else vm.CancelCommand.Execute(null);
+            await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            destination.TrySetResult([]);
+            await Task.WhenAll(first, second);
+        }
+
+        Assert.False(vm.IsBusy);
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+        var lastQuery = Assert.IsType<TradingCalendarQuery>(reader.LastQuery);
+        Assert.Equal(vm.SelectedMonth, lastQuery.MonthStart);
+        Assert.Equal(changeAccount ? accounts.Historical.Id : (Guid?)null, lastQuery.TradingAccountId);
+        var summary = Assert.Single(vm.MonthlySummaries);
+        Assert.Equal("EUR", summary.Summary.Currency);
+        Assert.Equal(-20m, summary.Amount);
+        Assert.Equal(-20m, Assert.Single(Cell(vm, new(2026, 9, 8)).DailySummaries).Amount);
+        Assert.Equal(changeAccount ? "Completed" : "Draft", Cell(vm, Saturday).JournalStatusText);
+        if (fail)
+        {
+            Assert.NotNull(vm.ErrorMessage);
+            statuses.Handler = null;
+            await vm.RefreshAsync();
+            Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        }
+        else Assert.Contains(vm.MonthLabel, vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task OpeningARetainedDayAfterFailedNavigationKeepsThatDayOnTradeRefresh()
+    {
+        var statuses = new StatusSource();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        statuses.Handler = (_, _, _, _) => throw new IOException("Synthetic marker failure");
+        vm.NavigateToMonth(new(2026, 10, 1));
+        await vm.LoadTask;
+        Assert.NotNull(vm.ErrorMessage);
+        statuses.Handler = null;
+        await vm.SelectDayCommand.ExecuteAsync(Cell(vm, Saturday));
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+        Assert.Equal(Saturday, vm.SelectedDate);
+        Assert.Equal(Saturday, vm.DayDetails!.Date);
+    }
+
     [Fact]
     public async Task NavigationUsesCapturedDateAndExactScopeAndRejectsChangedSelections()
     {
@@ -270,6 +569,41 @@ public sealed class CalendarJournalTests
         Assert.Equal("Open Journal", vm.DayJournalActionText);
     }
 
+    [Fact]
+    public async Task JournalFilterUsesScopedTradesAndCompletedEntriesWithoutReloadingTheMonth()
+    {
+        var source = new StatusSource();
+        var mixed = Saturday.AddDays(-1);
+        source.Set(null, Status(Saturday, true), Status(mixed, true), Status(mixed, false));
+        var vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: source);
+        var snapshot = vm.MonthData;
+        var saturday = Cell(vm, Saturday);
+        var friday = Cell(vm, mixed);
+
+        vm.OnlyDaysWithoutCompletedJournal = true;
+        Assert.Single(source.Calls);
+        Assert.Same(snapshot, vm.MonthData);
+        Assert.True(saturday.IsVisibleInJournalFilter);
+        Assert.True(saturday.ShowsDailySummary);
+        Assert.False(saturday.ShowsWeeklySummary);
+        Assert.False(friday.IsVisibleInJournalFilter);
+        Assert.False(vm.SelectDayCommand.CanExecute(friday));
+        Assert.False(Cell(vm, Adjacent).IsVisibleInJournalFilter);
+        Assert.False(Cell(vm, new(2026, 9, 15)).IsVisibleInJournalFilter);
+        Assert.True(Cell(vm, new(2026, 9, 3)).IsVisibleInJournalFilter); // Verified zero still has a closed Trade.
+
+        vm.SelectedCurrency = "EUR";
+        await vm.LoadTask;
+        Assert.Equal("1 matching day", vm.JournalFilterStatus);
+        source.Set(null, Status(new(2026, 9, 8), false));
+        vm.OnJournalCommitted();
+        await vm.JournalLoadTask;
+        Assert.Equal("No matching days this month.", vm.JournalFilterStatus);
+        vm.OnlyDaysWithoutCompletedJournal = false;
+        Assert.True(friday.IsVisibleInJournalFilter);
+        Assert.True(saturday.ShowsWeeklySummary);
+    }
+
     private static CalendarDayCell Cell(CalendarViewModel vm, DateOnly date) => vm.Weeks.SelectMany(w => w.Days).Single(d => d.Date == date);
     private static DailyJournalStatus Status(DateOnly date, bool draft) => new(Guid.NewGuid(), date, draft, 1);
     private static CalendarViewModel Create(StatusSource source, AccountsSource? accounts = null) => new(
@@ -279,9 +613,13 @@ public sealed class CalendarJournalTests
     { public override DateTimeOffset GetUtcNow() => new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero); }
     private sealed class MonthReader : ITradingCalendarReader
     {
+        public TradingCalendarMonth? Snapshot { get; set; }
+        public TradingCalendarQuery? LastQuery { get; private set; }
         public Task<TradingCalendarMonth> GetAsync(TradingCalendarQuery query, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            LastQuery = query;
+            if (Snapshot is { } snapshot && snapshot.MonthStart == query.MonthStart) return Task.FromResult(snapshot);
             DateOnly[] dates = Enumerable.Range(0, query.GridEnd.DayNumber - query.GridStart.DayNumber + 1).Select(query.GridStart.AddDays).ToArray();
             return Task.FromResult(new TradingCalendarMonth(query.MonthStart, query.GridStart, query.GridEnd, dates, []));
         }

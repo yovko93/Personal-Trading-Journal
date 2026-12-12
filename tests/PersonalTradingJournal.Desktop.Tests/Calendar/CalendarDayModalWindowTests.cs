@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -15,6 +16,207 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
 public sealed partial class CalendarDayModalTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PointerOpensTheDateUnderItsPressWithoutScrollingTheCalendar(bool refresh)
+    {
+        var vm = await CalendarSummaryFixture.CreateAsync();
+        await OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Content = view, Width = 900, Height = 680, ShowInTaskbar = false };
+            try
+            {
+                owner.Show(); owner.Activate(); Pump();
+                if (refresh) new UiCaseTrace(nameof(PointerOpensTheDateUnderItsPressWithoutScrollingTheCalendar))
+                    .Pump(() => vm.RefreshCommand.ExecuteAsync(null));
+                Assert.True(view.CalendarRefreshButton.Focus());
+                Pump();
+
+                var page = view.CalendarPageScroller;
+                var date = new DateOnly(2026, 9, 22);
+                var cell = Descendants(view).OfType<CalendarDayHost>().Single(c => ((CalendarDayCell)c.DataContext).Date == date);
+                // Only the top of this row is visible. A focus-driven BringIntoView here would
+                // shift the grid between button-down and button-up at the same client coordinate.
+                double top = cell.TranslatePoint(new Point(), page).Y;
+                page.ScrollToVerticalOffset(page.VerticalOffset + top - page.ViewportHeight + 36);
+                Pump();
+                double offset = page.VerticalOffset;
+                var pointer = cell.TranslatePoint(new Point(cell.ActualWidth / 2, 18), page);
+                Assert.InRange(pointer.Y, page.ViewportHeight - 40, page.ViewportHeight - 1);
+                var pressed = Hit(pointer);
+                Assert.Same(cell.DataContext, pressed.DataContext);
+
+                RouteDayPointer(pressed, pressed: true);
+                Pump();
+                Assert.Equal(offset, page.VerticalOffset);
+                Assert.Same(cell.DataContext, Hit(pointer).DataContext);
+                Assert.Equal(date, ReleaseAt(Hit(pointer)));
+                Pump();
+                Assert.Equal(date, vm.SelectedDate);
+                Assert.Equal(offset, page.VerticalOffset);
+
+                // Releasing over another day cannot activate it, even in the same week.
+                RouteDayPointer(Hit(pointer), pressed: true);
+                var other = Hit(new Point(pointer.X + cell.ActualWidth, pointer.Y));
+                Assert.NotSame(cell.DataContext, other.DataContext);
+                Assert.Null(ReleaseAt(other));
+                Assert.Equal(date, vm.SelectedDate);
+
+                FrameworkElement Hit(Point point) => Assert.IsAssignableFrom<FrameworkElement>(page.InputHitTest(point));
+
+                DateOnly? ReleaseAt(UIElement target)
+                {
+                    DateOnly? opened = null;
+                    var close = dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                    {
+                        if (view.DayDialog is not { } dialog) return;
+                        opened = vm.SelectedDate;
+                        dialog.Close();
+                    }));
+                    try { RouteDayPointer(target, pressed: false); }
+                    finally { close.Abort(); }
+                    return opened;
+                }
+            }
+            finally { owner.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task MonthPickerAndDateArrowsNavigateWithoutOpeningDayDetails()
+    {
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: new ModalJournalStatuses([]));
+        await OnSta(() =>
+        {
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Width = 900, Height = 680, Content = view, ShowInTaskbar = false };
+            var trace = new UiCaseTrace("Calendar month picker and day navigation");
+            try
+            {
+                owner.Show();
+                owner.Activate();
+                owner.UpdateLayout();
+                var pickerButton = (Button)view.FindName("MonthPickerButton");
+                var popup = (Popup)view.FindName("MonthPickerPopup");
+                var pickerMonth = (ComboBox)view.FindName("PickerMonth");
+                var pickerYear = (TextBox)view.FindName("PickerYear");
+                var originalCulture = CultureInfo.CurrentCulture;
+                try
+                {
+                    foreach (var region in new[] { "ar-SA", "th-TH" })
+                    {
+                        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(region);
+                        Click(pickerButton);
+                        Assert.Equal("2026", pickerYear.Text);
+                        Assert.Equal($"{pickerMonth.SelectedItem} 2026", vm.MonthLabel);
+                        pickerYear.Text = "";
+                        Click((Button)view.FindName("GoToMonthButton"));
+                        var bounds = (TextBlock)view.FindName("PickerError");
+                        Assert.Equal(Visibility.Visible, bounds.Visibility);
+                        Assert.Contains("0001", bounds.Text);
+                        Assert.Contains("9999", bounds.Text);
+                        Press(pickerYear, Key.Escape);
+                    }
+                }
+                finally { CultureInfo.CurrentCulture = originalCulture; }
+
+                Click(pickerButton);
+                Assert.True(popup.IsOpen);
+                Assert.Equal(8, pickerMonth.SelectedIndex);
+                Assert.Equal("2026", pickerYear.Text);
+
+                pickerYear.Text = "abcd";
+                Click((Button)view.FindName("GoToMonthButton"));
+                Assert.True(popup.IsOpen);
+                var error = (TextBlock)view.FindName("PickerError");
+                Assert.Equal(Visibility.Visible, error.Visibility);
+                pickerYear.Text = "9999";
+                pickerMonth.SelectedIndex = 11;
+                Click((Button)view.FindName("GoToMonthButton"));
+                Assert.True(popup.IsOpen);
+                Assert.Contains(CalendarViewModel.MaximumMonth.ToString("MMMM yyyy"), error.Text);
+                Press(pickerYear, Key.Escape);
+                Assert.False(popup.IsOpen);
+                Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+
+                Click(pickerButton);
+                pickerMonth.SelectedIndex = 0;
+                pickerYear.Text = "2024";
+                Press(pickerYear, Key.Enter);
+                trace.Pump(() => vm.LoadTask);
+                Assert.False(popup.IsOpen);
+                Assert.Equal(new DateOnly(2024, 1, 1), vm.SelectedMonth);
+
+                var january = Cell(new(2024, 1, 31));
+                Assert.True(january.Focus());
+                CheckMove(january, Key.Right, new(2024, 2, 1));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Down, new(2024, 2, 8));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Left, new(2024, 2, 7));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Up, new(2024, 1, 31));
+
+                vm.OnlyDaysWithoutCompletedJournal = true;
+                vm.NavigateToMonth(new DateOnly(2026, 9, 1));
+                trace.Pump(() => vm.LoadTask);
+                var september = Cell(new(2026, 9, 9));
+                Assert.True(september.Focus());
+                CheckMove(september, Key.Right, new(2026, 9, 30)); // The intervening days have no trades.
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Right, new(2026, 10, 4));
+                Press((CalendarDayHost)Keyboard.FocusedElement!, Key.Right);
+                trace.Pump(() => vm.LoadTask);
+                Assert.Equal(new DateOnly(2026, 11, 1), vm.SelectedMonth);
+                Assert.Same(pickerButton, Keyboard.FocusedElement);
+
+                vm.NavigateToMonth(new DateOnly(2026, 10, 1));
+                trace.Pump(() => vm.LoadTask);
+                var october = Cell(new(2026, 10, 4));
+                Assert.True(october.Focus());
+                var account = (ComboBox)view.FindName("CalendarAccountSelector");
+                void FocusFilter(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.SelectedMonth)) account.Focus();
+                }
+                vm.PropertyChanged += FocusFilter;
+                try
+                {
+                    Press(october, Key.Right);
+                    trace.Pump(() => vm.LoadTask);
+                    Assert.Equal(new DateOnly(2026, 11, 1), vm.SelectedMonth);
+                    Assert.True(account.IsKeyboardFocusWithin);
+                }
+                finally { vm.PropertyChanged -= FocusFilter; }
+
+                CalendarDayHost Cell(DateOnly date) => Descendants(view).OfType<CalendarDayHost>()
+                    .Single(day => ((CalendarDayCell)day.DataContext).Date == date);
+
+                void CheckMove(CalendarDayHost source, Key key, DateOnly expected)
+                {
+                    Press(source, key);
+                    trace.Pump(() => vm.LoadTask);
+                    Assert.Equal(new DateOnly(expected.Year, expected.Month, 1), vm.SelectedMonth);
+                    var cell = Assert.IsType<CalendarDayHost>(Keyboard.FocusedElement);
+                    Assert.Equal(expected, ((CalendarDayCell)cell.DataContext).Date);
+                    Assert.Null(vm.SelectedDate);
+                    Assert.Null(view.DayDialog);
+                }
+
+                void Press(UIElement source, Key key)
+                {
+                    var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source)!, 0, key)
+                        { RoutedEvent = Keyboard.KeyDownEvent };
+                    source.RaiseEvent(args);
+                    Assert.True(args.Handled);
+                }
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData("Light", 1280, 240, false)]
     [InlineData("Dark", 1280, 240, false)]
@@ -267,6 +469,57 @@ public sealed partial class CalendarDayModalTests
                 Assert.Single(reader.Calls);
             }
             finally { Step("owner cleanup", () => { editor.CancelTradeEditCommand.Execute(null); owner.Close(); }); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompletingJournalRestoresFocusToNextMatchingDayOrFilter(bool lastMatch)
+    {
+        var date = new DateOnly(2026, 9, 8);
+        var repository = new FakeDailyJournalRepository();
+        var vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: repository, journalRepository: repository);
+        if (lastMatch)
+        {
+            vm.SelectedCurrency = "EUR"; // Only September 8 has EUR trades.
+            await vm.LoadTask;
+        }
+        vm.OnlyDaysWithoutCompletedJournal = true;
+        await OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Content = view, Width = 900, Height = 680, ShowInTaskbar = false };
+            Exception? failure = null;
+            try
+            {
+                owner.Show(); owner.Activate(); Pump(); owner.UpdateLayout();
+                var cells = Descendants(view).OfType<CalendarDayHost>().ToDictionary(c => ((CalendarDayCell)c.DataContext).Date);
+                Assert.True(cells[date].Focus());
+                dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try
+                    {
+                        await vm.DayLoadTask;
+                        await vm.AddDayJournalCommand.ExecuteAsync(null);
+                        var journal = vm.InlineJournal!;
+                        journal.Text = "Completed daily review";
+                        await journal.CompleteReviewCommand.ExecuteAsync(null);
+                        await vm.JournalLoadTask;
+                        Assert.False(cells[date].IsEnabled);
+                    }
+                    catch (Exception error) { failure = error; }
+                    finally { view.DayDialog?.Close(); }
+                }));
+                cells[date].RaiseEvent(new RoutedEventArgs(CalendarDayHost.InvokedEvent));
+                if (failure is not null) throw failure;
+                UIElement expected = lastMatch ? (CheckBox)view.FindName("JournalFilter") : cells[date.AddDays(1)];
+                Assert.Same(expected, FocusManager.GetFocusedElement(owner));
+                Assert.Equal(date, vm.SelectedDate);
+            }
+            finally { owner.Close(); }
         });
     }
 

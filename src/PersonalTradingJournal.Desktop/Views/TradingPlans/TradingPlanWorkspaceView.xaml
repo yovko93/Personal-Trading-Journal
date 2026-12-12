@@ -183,7 +183,8 @@
      <Border Style="{StaticResource Section}"><local:ScenariosSection x:Name="Scenarios" IsSectionExpanded="{Binding DataContext.ScenariosExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" /></Border>
      <Border Style="{StaticResource Section}"><local:RiskReadinessSection x:Name="Risk" IsSectionExpanded="{Binding DataContext.RiskExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" /></Border>
      <WrapPanel DataContext="{Binding Editor}">
-      <Button Content="Refresh references and save Draft" Command="{Binding RefreshReferencesCommand}" Style="{StaticResource Action}" />
+      <Button Content="Refresh references and save Draft" Command="{Binding RefreshReferencesCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
+              FontSize="13" MinHeight="32" Padding="10,4" Margin="0,4,8,4" />
       <TextBlock Text="Review changed sources, then refresh references. Monetary values are never converted." Style="{StaticResource Body}" VerticalAlignment="Center" />
      </WrapPanel>
     </StackPanel>

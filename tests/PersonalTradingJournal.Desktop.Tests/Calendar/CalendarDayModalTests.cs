@@ -411,6 +411,23 @@ public sealed partial class CalendarDayModalTests
         });
     }
 
+    internal static MouseButtonEventArgs ClickDate(UIElement target)
+    {
+        RouteDayPointer(target, pressed: true);
+        return RouteDayPointer(target, pressed: false);
+    }
+
+    private static MouseButtonEventArgs RouteDayPointer(UIElement target, bool pressed)
+    {
+        var args = RaisePointerButton(target, pressed ? Mouse.PreviewMouseDownEvent : Mouse.PreviewMouseUpEvent);
+        if (!args.Handled)
+        {
+            args.RoutedEvent = pressed ? Mouse.MouseDownEvent : Mouse.MouseUpEvent;
+            target.RaiseEvent(args);
+        }
+        return args;
+    }
+
     private static MouseButtonEventArgs Press(UIElement target) => RaisePointerButton(target, Mouse.PreviewMouseDownEvent);
     private static MouseButtonEventArgs Release(UIElement target) => RaisePointerButton(target, Mouse.PreviewMouseUpEvent);
     private static MouseButtonEventArgs RaisePointerButton(UIElement target, RoutedEvent routedEvent)
@@ -496,7 +513,13 @@ public sealed partial class CalendarDayModalTests
                         Assert.Contains("No Journal", vm.DayJournalStatusMessage);
                         Assert.Equal("Add Journal", AutomationProperties.GetName(journal));
                         Assert.Equal(empty ? 0 : 2, Descendants(content).OfType<DayPerformanceChart>().Count());
-                        if (empty) Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "No closed Trades to chart." && t.IsVisible);
+                        if (empty)
+                        {
+                            Assert.True(((TextBlock)content.FindName("DayEmptyMessage")).IsVisible);
+                            Assert.False(((ScrollViewer)content.FindName("DayTradesScroller")).IsVisible);
+                            Assert.False(((TextBlock)content.FindName("DayJournalStatus")).IsVisible);
+                            Assert.True(journal.IsVisible);
+                        }
                         else
                         {
                             Button[] buttons = Descendants(content).OfType<Button>().Where(b => Equals(b.Content, "View")).ToArray();
@@ -521,7 +544,7 @@ public sealed partial class CalendarDayModalTests
                     }
                     catch (Exception exception) { failure = exception; view.DayDialog?.Close(); }
                 }));
-                saturday.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+                ClickDate(saturday);
                 Pump();
                 if (failure is not null) throw failure;
                 Assert.Null(view.DayDialog);
@@ -559,7 +582,7 @@ public sealed partial class CalendarDayModalTests
                     catch (Exception exception) { failure = exception; view.DayDialog?.Close(); }
                 }));
                 var cell = Assert.Single(Descendants(view).OfType<CalendarDayHost>(), c => ((CalendarDayCell)c.DataContext).Date == new DateOnly(2026, 9, 5));
-                cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+                ClickDate(cell);
                 if (failure is not null) throw failure;
                 Assert.Equal(new DateOnly(2026, 9, 5), vm.SelectedDate);
                 Assert.True(reader.Calls.Single().Token.IsCancellationRequested);
@@ -611,7 +634,7 @@ public sealed partial class CalendarDayModalTests
                     catch (Exception exception) { failure = exception; view.DayDialog?.Close(); }
                 }));
                 CalendarDayHost cell = Assert.Single(Descendants(view).OfType<CalendarDayHost>(), c => ((CalendarDayCell)c.DataContext).Date == new DateOnly(2026, 9, 5));
-                cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+                ClickDate(cell);
                 Pump();
                 if (failure is not null) throw failure;
                 Assert.Null(view.DayDialog);

@@ -68,6 +68,14 @@
             <StackPanel>
                 <TextBlock Text="{Binding SelectedDateLabel}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="DayScopeLabel" Margin="0,2,0,8" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextSecondaryBrush}">
+                    <TextBlock.Text>
+                        <MultiBinding StringFormat="{}{0} · {1} · Trading day starts at 18:00 New York time on the previous date.">
+                            <Binding Path="SelectedAccount.Name" />
+                            <Binding Path="SelectedCurrency" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
                 <WrapPanel x:Name="DayReadFeedback" Margin="0,8">
                     <WrapPanel.Style>
                         <Style TargetType="WrapPanel">
@@ -89,7 +97,8 @@
                     <TextBlock Text="{Binding DayErrorMessage}" MaxWidth="400" TextWrapping="Wrap" VerticalAlignment="Center"
                                Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Assertive" />
                 </WrapPanel>
-                <ItemsControl ItemsSource="{Binding DaySummaries}" ItemTemplate="{StaticResource CalendarPnlTemplate}" Margin="0,0,0,12">
+                <ItemsControl ItemsSource="{Binding DaySummaries}" ItemTemplate="{StaticResource CalendarPnlTemplate}" Margin="0,0,0,12"
+                              Visibility="{Binding HasItems, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolVisibility}}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemContainerStyle>
                         <Style TargetType="ContentPresenter">
@@ -98,10 +107,11 @@
                         </Style>
                     </ItemsControl.ItemContainerStyle>
                 </ItemsControl>
-                <TextBlock Text="No closed Trades on this date." Margin="0,4" TextWrapping="Wrap"
+                <TextBlock x:Name="DayEmptyMessage" Text="No closed Trades match this trading date, account and currency." Margin="0,4" TextWrapping="Wrap"
                            Foreground="{DynamicResource PtjTextSecondaryBrush}"
                            Visibility="{Binding IsSelectedDayEmpty, Converter={StaticResource BoolVisibility}}" />
-                <ItemsControl ItemsSource="{Binding DayPerformance}" Margin="0,8,0,16">
+                <ItemsControl ItemsSource="{Binding DayPerformance}" Margin="0,8,0,16"
+                              Visibility="{Binding HasItems, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolVisibility}}">
                     <ItemsControl.ItemTemplate><DataTemplate>
                         <StackPanel>
                             <TextBlock Text="{Binding Currency}" FontWeight="SemiBold" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
@@ -111,20 +121,32 @@
                         </StackPanel>
                     </DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="No closed Trades to chart." Foreground="{DynamicResource PtjTextSecondaryBrush}"
-                           Visibility="{Binding IsSelectedDayEmpty, Converter={StaticResource BoolVisibility}}" />
                 <StackPanel Margin="0,12,0,20" HorizontalAlignment="Center">
                     <TextBlock Text="Day Journal" TextAlignment="Center" Style="{DynamicResource PtjSectionTitleTextStyle}" />
-                    <TextBlock Text="{Binding DayJournalStatusMessage}"
+                    <TextBlock x:Name="DayJournalStatus" Text="{Binding DayJournalStatusMessage}"
                                TextWrapping="Wrap" TextAlignment="Center" Margin="0,8"
-                               Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                               Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsSelectedDayEmpty}" Value="True" />
+                                            <Condition Binding="{Binding IsDayJournalListEmpty}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <WrapPanel HorizontalAlignment="Center">
                         <Button x:Name="DayJournalAction" Content="Add Journal" Margin="0,0,8,4"
                                 Command="{Binding AddDayJournalCommand}" AutomationProperties.Name="Add Journal"
                                 AutomationProperties.HelpText="Create a Journal for this New York date. Choose its Account inside the form; an occupied scope cannot be overwritten."
                                 Style="{DynamicResource PtjPrimaryButtonStyle}" />
                         <Button Content="Refresh Journals" Command="{Binding RefreshDayJournalsCommand}" Margin="0,0,0,4"
-                                Style="{DynamicResource PtjJournalActionButtonStyle}" AutomationProperties.Name="Refresh day Journals" />
+                                Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" AutomationProperties.Name="Refresh day Journals" />
                     </WrapPanel>
                 </StackPanel>
                 <ItemsControl x:Name="DayJournalEntries" ItemsSource="{Binding DayJournals}" Margin="0,0,0,12"
@@ -173,6 +195,7 @@
                     <ContentControl x:Name="DayJournalEditor" Content="{Binding DetachedInlineJournal}" Style="{StaticResource DayJournalDetailHost}" />
                 </StackPanel>
                 <ScrollViewer x:Name="DayTradesScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                              Visibility="{Binding HasItems, ElementName=DayTradesList, Converter={StaticResource BoolVisibility}}"
                               interactions:NestedTableWheelRouting.ForwardVerticalWheel="True">
                     <!-- Finite shared width prevents wrapped rows sizing independently; the minimum fits the capped Account and all column minima. -->
                     <StackPanel x:Name="DayTradesTable" MinWidth="1048" Grid.IsSharedSizeScope="True"

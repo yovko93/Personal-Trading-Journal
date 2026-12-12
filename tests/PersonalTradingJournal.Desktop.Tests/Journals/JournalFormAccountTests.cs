@@ -99,7 +99,10 @@ public sealed class JournalFormAccountTests
             var vm = calendar.InlineJournal!;
             Assert.Equal(calendarAccount ? account : (Guid?)null, vm.EditorAccount.Id);
             Guid? target = calendarAccount ? null : account;
-            vm.EditorAccount = vm.Accounts.Single(a => a.Id == target); SetFields(vm);
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
+            Assert.Equal("Close", vm.DraftCloseLabel); // An account alone creates no empty draft.
+            SetFields(vm);
+            Assert.Equal("Save draft & close", vm.DraftCloseLabel);
             var details = calendar.DayDetails;
             await vm.SaveCommand.ExecuteAsync(null); await calendar.JournalLoadTask;
             Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen); Assert.True(vm.IsCompleted);
@@ -121,8 +124,10 @@ public sealed class JournalFormAccountTests
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
             Assert.True(vm.IsDirty);
+            Assert.Equal("Save draft & close", vm.DraftCloseLabel);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
             Assert.False(vm.IsDirty);
+            Assert.Equal("Close", vm.DraftCloseLabel);
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.True(vm.IsCompleted); Assert.False(vm.IsEditorOpen);
             Assert.Single(await db.Repository.GetHistoryAsync(entry.Id));

@@ -85,7 +85,7 @@
         <StackPanel Margin="0,0,12,12">
             <WrapPanel x:Name="RulePageActions" HorizontalAlignment="Right" FlowDirection="RightToLeft"
                        KeyboardNavigation.TabNavigation="Local">
-                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Refresh Rules" />
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Refresh Rules" />
                 <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="1" x:Name="ModifyTitle" Content="Modify title" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="8,0,0,0" AutomationProperties.Name="Modify Rules page titles" />
                 <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="0" x:Name="CreateRule" Content="Create rule" Command="{Binding CreateCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Create Trading Rule" />
                 <!-- Keep the action slot stable while a drop is being persisted. Hidden idle

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using System.Windows.Automation;
@@ -40,12 +41,49 @@ public sealed class CalendarDayPerformanceChartTests
             Assert.DoesNotContain(labels, text => text.Contains("UTC", StringComparison.Ordinal) || text.Contains("-04:00", StringComparison.Ordinal) || text.Contains("-05:00", StringComparison.Ordinal));
             var target = Assert.Single(Targets(chart));
             Assert.Equal(instant, ((CalendarDayPerformancePoint)target.Tag).ClosedAtUtc);
-            Assert.Contains($"{expected}.1234567 {offset} New York", AutomationProperties.GetName(target));
+            Assert.Contains($"2026-{month:00}-05 {expected}.1234567 {offset} New York", AutomationProperties.GetName(target));
             Assert.Equal(point.Description, ((ToolTip)Assert.Single(Regions(chart)).ToolTip).Content);
             Assert.Equal(100m, point.Value);
             Assert.Equal(2, point.TradeCount);
             Render(chart, $"{theme}-clock-{month}-{utcHour}", 960, dpi);
         });
+    }
+
+    [Theory]
+    [InlineData("th-TH", 2026, 9, "2026-09-24 21:34:56.1234567 UTC-4")]
+    [InlineData("ar-SA", 2026, 1, "2026-01-24 20:34:56.1234567 UTC-5")]
+    [InlineData("ar-SA", 1890, 1, "1890-01-24 20:34:56.1234567 UTC-5")]
+    public async Task ChartTooltipAndAccessibleNameUseGregorianNewYorkDate(string region, int year, int month, string expected)
+    {
+        await CalendarDayModalTests.OnSta(() =>
+        {
+            var previousCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(region);
+                var instant = new DateTimeOffset(year, month, 25, 1, 34, 56, TimeSpan.Zero).AddTicks(1234567);
+                var trade = CalendarDayDetailsTests.Row(new DateOnly(year, month, 24), 10m, 10m) with { ClosedAtUtc = instant };
+                var chart = Chart("Dark", 700, Assert.Single(CalendarDayPerformance.From([trade])));
+                Draw(chart);
+
+                var tooltip = (ToolTip)Assert.Single(Regions(chart)).ToolTip;
+                string description = AutomationProperties.GetName(Assert.Single(Targets(chart)));
+                var row = new CalendarTradePresentation(trade);
+                Assert.Equal(expected + " New York", row.ClosingTimeDescription);
+                Assert.StartsWith(row.ClosingTimeDescription, description);
+                Assert.StartsWith(row.ClosingTimeDescription, row.AccessibleName);
+                Assert.Equal(description, tooltip.Content);
+            }
+            finally { CultureInfo.CurrentCulture = previousCulture; }
+        });
+    }
+
+    [Fact]
+    public void PointTooltipIncludesPreviousCivilDateForEveningSession()
+    {
+        var instant = new DateTimeOffset(2026, 9, 6, 0, 15, 0, TimeSpan.Zero).AddTicks(1234567);
+        var point = new CalendarDayPerformancePoint(instant, 10m, false, 1, "USD");
+        Assert.Contains("2026-09-05 20:15:00.1234567 UTC-4 New York", point.Description);
     }
 
     [Theory]
