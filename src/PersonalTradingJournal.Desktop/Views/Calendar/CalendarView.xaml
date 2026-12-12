@@ -144,10 +144,12 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel x:Name="MonthlyPnlHeader" Margin="0,0,0,12" HorizontalAlignment="Stretch">
+        <calendar:CalendarWorldClocks x:Name="WorldClocks" Margin="0,0,0,12" />
+        <StackPanel x:Name="MonthlyPnlHeader" Grid.Row="1" Margin="0,0,0,12" HorizontalAlignment="Stretch">
             <TextBlock Text="Monthly P/L" TextAlignment="Center" FontWeight="SemiBold"
                        Foreground="{DynamicResource PtjTextPrimaryBrush}" />
             <ItemsControl ItemsSource="{Binding MonthlySummaries}" HorizontalAlignment="Stretch">
@@ -165,7 +167,7 @@
             <TextBlock Text="{Binding MonthlyStatusText}" TextAlignment="Center"
                        Foreground="{DynamicResource PtjTextSecondaryBrush}" />
         </StackPanel>
-        <Grid Grid.Row="1" Margin="0,0,0,12">
+        <Grid Grid.Row="2" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -187,7 +189,7 @@
                     ToolTip="Current New York month" Style="{DynamicResource PtjButtonStyle}" />
         </Grid>
 
-        <WrapPanel Grid.Row="2" Margin="0,0,0,4">
+        <WrapPanel Grid.Row="3" Margin="0,0,0,4">
             <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
                 <Label Content="Account" Target="{Binding ElementName=CalendarAccountSelector}"
                        VerticalAlignment="Center" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
@@ -206,7 +208,7 @@
             </StackPanel>
         </WrapPanel>
 
-        <WrapPanel Grid.Row="3" MinHeight="24" Margin="0,0,0,8">
+        <WrapPanel Grid.Row="4" MinHeight="24" Margin="0,0,0,8">
             <TextBlock Text="{Binding StatusMessage}" Style="{DynamicResource PtjCaptionTextStyle}"
                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             <Button Content="Cancel" Margin="12,0,0,0" Command="{Binding CancelCommand}"
@@ -227,7 +229,7 @@
                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </WrapPanel>
 
-        <ScrollViewer x:Name="CalendarPageScroller" Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="CalendarPageScroller" Grid.Row="5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
         <ScrollViewer x:Name="CalendarScroller"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
@@ -336,6 +338,6 @@
         </ScrollViewer>
         </StackPanel>
         </ScrollViewer>
-        <Border x:Name="ModalShade" Background="Black" Opacity="0.35" Visibility="Collapsed" IsHitTestVisible="False" />
+        <Border x:Name="ModalShade" Grid.RowSpan="6" Background="Black" Opacity="0.35" Visibility="Collapsed" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

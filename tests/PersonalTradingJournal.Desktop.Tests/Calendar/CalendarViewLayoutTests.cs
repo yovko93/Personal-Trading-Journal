@@ -15,6 +15,95 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
 public sealed class CalendarViewLayoutTests
 {
+    [Fact]
+    public Task VisibleWorldClocksTickAndRefreshImmediatelyWhenShownAgain() => OnSta(() =>
+    {
+        var strip = new CalendarWorldClocks();
+        using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Calendar clocks")
+            { WindowStyle = 0, Width = 800, Height = 150 });
+        source.RootVisual = strip;
+        strip.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        var clock = strip.Clocks[0];
+        string initial = clock.TimeText;
+        var ticked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        clock.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(clock.TimeText) && clock.TimeText != initial) ticked.TrySetResult();
+        };
+        new UiCaseTrace("Calendar clock tick").Pump(() => ticked.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        strip.Visibility = Visibility.Hidden;
+        strip.UpdateClocks(DateTimeOffset.UnixEpoch);
+        strip.Visibility = Visibility.Visible;
+        Assert.NotEqual(1970, clock.LocalTime.Year);
+    });
+
+    [Theory]
+    [InlineData("Light", 1100, 4)]
+    [InlineData("Dark", 480, 2)]
+    public Task WorldClocksShowSynchronizedLocalTimesAboveTheCalendar(string theme, int width, int columns) => OnSta(() =>
+    {
+        var view = new CalendarView { Resources = SharedThemeResources(theme) };
+        view.Measure(new Size(width, 800));
+        view.Arrange(new Rect(0, 0, width, 800));
+        view.UpdateLayout();
+
+        var strip = Assert.IsType<CalendarWorldClocks>(view.FindName("WorldClocks"));
+        var header = Assert.IsType<StackPanel>(view.FindName("MonthlyPnlHeader"));
+        Assert.Equal(0, Grid.GetRow(strip));
+        Assert.True(strip.TranslatePoint(new Point(0, strip.ActualHeight), view).Y <= header.TranslatePoint(new Point(), view).Y);
+        Assert.Equal(new[] { "Bulgaria", "New York", "Tokyo", "London" }, strip.Clocks.Select(clock => clock.Name));
+
+        var faces = Descendants(strip).OfType<CalendarClockFace>().ToArray();
+        Assert.Equal(4, faces.Length);
+        var origins = faces.Select(face => face.TranslatePoint(new Point(), strip)).ToArray();
+        for (int i = 0; i < faces.Length; i++)
+        {
+            Assert.True(faces[i].ActualWidth > 0 && faces[i].ActualHeight > 0);
+            Assert.InRange(origins[i].X, 0, strip.ActualWidth - faces[i].ActualWidth + 1);
+            if (i % columns > 0)
+            {
+                Assert.Equal(origins[i - 1].Y, origins[i].Y, 1);
+                Assert.True(origins[i].X >= origins[i - 1].X + faces[i - 1].ActualWidth);
+            }
+            if (i >= columns)
+            {
+                Assert.Equal(origins[i - columns].X, origins[i].X, 1);
+                Assert.True(origins[i].Y >= origins[i - columns].Y + faces[i - columns].ActualHeight);
+            }
+        }
+
+        // All four clocks observe the same instant, including when midnight falls on different days.
+        Check(new(2026, 1, 16, 22, 30, 45, TimeSpan.Zero),
+            new(2026, 1, 17, 0, 30, 45), new(2026, 1, 16, 17, 30, 45),
+            new(2026, 1, 17, 7, 30, 45), new(2026, 1, 16, 22, 30, 45));
+        // New York has entered daylight saving time while Bulgaria and London are still on standard time.
+        Check(new(2026, 3, 15, 1, 5, 7, TimeSpan.Zero),
+            new(2026, 3, 15, 3, 5, 7), new(2026, 3, 14, 21, 5, 7),
+            new(2026, 3, 15, 10, 5, 7), new(2026, 3, 15, 1, 5, 7));
+        Check(new(2026, 7, 15, 23, 11, 12, TimeSpan.Zero),
+            new(2026, 7, 16, 2, 11, 12), new(2026, 7, 15, 19, 11, 12),
+            new(2026, 7, 16, 8, 11, 12), new(2026, 7, 16, 0, 11, 12));
+
+        void Check(DateTimeOffset utc, params DateTime[] expected)
+        {
+            strip.UpdateClocks(utc);
+            view.UpdateLayout();
+            var labels = Descendants(strip).OfType<TextBlock>().ToArray();
+            for (int i = 0; i < faces.Length; i++)
+            {
+                var clock = strip.Clocks[i];
+                Assert.Equal(expected[i], clock.LocalTime);
+                Assert.Equal(expected[i], faces[i].LocalTime);
+                string digital = expected[i].ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(digital, clock.TimeText);
+                Assert.Contains(labels, label => ReferenceEquals(label.DataContext, clock) && label.Text == clock.Name.ToUpperInvariant());
+                Assert.Contains(labels, label => ReferenceEquals(label.DataContext, clock) && label.Text == digital);
+            }
+        }
+    });
+
     [Theory]
     [InlineData("Light", 1100, 96)]
     [InlineData("Dark", 1100, 96)]
@@ -160,7 +249,7 @@ public sealed class CalendarViewLayoutTests
             view.UpdateLayout();
             Color Brush(string key) => ((SolidColorBrush)view.Resources[key]).Color;
             var header = (StackPanel)view.FindName("MonthlyPnlHeader");
-            Assert.Equal(0, Grid.GetRow(header));
+            Assert.Equal(1, Grid.GetRow(header));
             TextBlock title = Assert.Single(Descendants(header).OfType<TextBlock>(), t => t.Text == "Monthly P/L");
             Assert.Equal(TextAlignment.Center, title.TextAlignment);
             Assert.Equal(width / 2d, title.TransformToAncestor(view).Transform(new Point(title.ActualWidth / 2, 0)).X, 1);
