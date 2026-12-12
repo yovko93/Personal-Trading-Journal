@@ -30,7 +30,7 @@ public sealed class DashboardTradeHighlight
         Size = trade.Size;
         InstrumentSymbol = string.IsNullOrWhiteSpace(trade.InstrumentSymbol) ? "—" : trade.InstrumentSymbol;
         ClosedAtText = trade.ClosedAtUtc is { } time
-            ? TradingTimestampFormatter.FormatNewYork(time, TradingTimestampFormatter.DefaultClockFormat, CultureInfo.CurrentCulture) + " New York"
+            ? TradingTimestampFormatter.FormatNewYork(time, "yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) + " New York"
             : "—";
 
         var size = Size?.ToString("0.############################", CultureInfo.CurrentCulture) ?? "—";

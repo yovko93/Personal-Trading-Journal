@@ -33,11 +33,11 @@ public sealed partial class DashboardRenderTests
 
     private static void CheckSpotlightValues(DashboardView view, DashboardCurrencyPresentation report, double progress)
     {
-        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "EURUSD", 1.0831m, 1.0839m, "F4", "PtjSuccessBrush");
-        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, "F2", "PtjDangerBrush");
+        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "EURUSD", 1.0831m, 1.0839m, "2026-09-10 08:00 UTC-4 New York", "PtjSuccessBrush");
+        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, "2026-09-09 08:00 UTC-4 New York", "PtjDangerBrush");
 
         void Check(string name, DashboardTradeHighlight expected, decimal pnl, string side, decimal size,
-            string instrument, decimal entry, decimal exit, string priceFormat, string colorResource)
+            string instrument, decimal entry, decimal exit, string closedAt, string colorResource)
         {
             var presenter = (ContentPresenter)view.FindName(name);
             var border = Assert.IsType<Border>(VisualTreeHelper.GetChild(presenter, 0));
@@ -52,14 +52,14 @@ public sealed partial class DashboardRenderTests
             Assert.Equal((size * (decimal)progress).ToString("0", CultureInfo.InvariantCulture), Field(presenter, "TradeSize").Text);
             var entryLabel = Field(presenter, "TradeEntry");
             var exitLabel = Field(presenter, "TradeExit");
-            var culture = CultureInfo.CurrentCulture;
-            Assert.Equal("Entry " + (entry * (decimal)progress).ToString(priceFormat, culture), entryLabel.Text);
-            Assert.Equal("Exit " + (exit * (decimal)progress).ToString(priceFormat, culture), exitLabel.Text);
-            Assert.Equal("Entry " + entry.ToString(priceFormat, culture), AutomationProperties.GetName(entryLabel));
-            Assert.Equal("Exit " + exit.ToString(priceFormat, culture), AutomationProperties.GetName(exitLabel));
-            Assert.Contains(AutomationProperties.GetName(entryLabel), Assert.IsType<string>(border.ToolTip));
-            Assert.Contains(AutomationProperties.GetName(exitLabel), Assert.IsType<string>(border.ToolTip));
-            Assert.Equal("Closed " + expected.ClosedAtText, Field(presenter, "TradeCloseTime").Text);
+            Assert.Equal($"Entry {entry * (decimal)progress:F2}", entryLabel.Text);
+            Assert.Equal($"Exit {exit * (decimal)progress:F2}", exitLabel.Text);
+            Assert.Equal($"Entry {entry:F2}", AutomationProperties.GetName(entryLabel));
+            Assert.Equal($"Exit {exit:F2}", AutomationProperties.GetName(exitLabel));
+            Assert.Equal("Closed " + closedAt, Field(presenter, "TradeCloseTime").Text);
+            string details = $"Entry {entry:F2}. Exit {exit:F2}. Closed {closedAt}.";
+            Assert.Contains(details, Assert.IsType<string>(border.ToolTip));
+            Assert.Contains(details, AutomationProperties.GetName(border));
         }
     }
 

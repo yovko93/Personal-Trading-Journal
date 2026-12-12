@@ -8,18 +8,18 @@ namespace PersonalTradingJournal.Desktop.Tests.Dashboard;
 public sealed class DashboardTradeHighlightTests
 {
     [Fact]
-    public void HighlightsExposeSignedEconomicsExactTradeDetailsAndRepeatedNewYorkHour()
+    public void HighlightsExposeSignedEconomicsTwoDecimalPricesAndDistinctNewYorkCloseMinutes()
     {
         var clock = new DateTimeOffset(2026, 11, 1, 5, 20, 33, 615, TimeSpan.Zero);
         var best = DashboardViewModelTests.Fact(202, 2) with
         {
             InstrumentSymbol = "MNQ", Direction = TradeDirection.Short, Size = 0.75m,
-            AverageEntryPrice = 1.083900m, AverageExitPrice = 1.0831m, ClosedAtUtc = clock
+            AverageEntryPrice = 1.0899m, AverageExitPrice = 1.0831m, ClosedAtUtc = clock
         };
         var worst = DashboardViewModelTests.Fact(-200, null) with
         {
             InstrumentSymbol = "MES", Direction = TradeDirection.Long, Size = 2,
-            AverageEntryPrice = 5000.25m, AverageExitPrice = 4990.25m, ClosedAtUtc = clock.AddHours(1)
+            AverageEntryPrice = 5000m, AverageExitPrice = 4990.256m, ClosedAtUtc = clock.AddHours(1)
         };
         var selected = new DashboardCurrencyPresentation(Assert.Single(DashboardMetricCalculator.Calculate(
             [best, worst, DashboardViewModelTests.Fact(null, null)]).Currencies));
@@ -40,15 +40,16 @@ public sealed class DashboardTradeHighlightTests
         Assert.Equal(-200, selected.WorstTrade.PnlValue);
         Assert.Equal(DashboardCurrencyPresentation.Money(100, "USD"), selected.BestTrade.Number.TextAt(.5));
         Assert.Equal(DashboardCurrencyPresentation.Money(-200, "USD"), selected.WorstTrade.Value);
-        Assert.EndsWith("UTC-4 New York", selected.BestTrade.ClosedAtText);
-        Assert.EndsWith("UTC-5 New York", selected.WorstTrade.ClosedAtText);
-        Assert.Contains("01:20:33", selected.BestTrade.ClosedAtText);
-        Assert.Contains("01:20:33", selected.WorstTrade.ClosedAtText);
+        Assert.Equal("2026-11-01 01:20 UTC-4 New York", selected.BestTrade.ClosedAtText);
+        Assert.Equal("2026-11-01 01:20 UTC-5 New York", selected.WorstTrade.ClosedAtText);
         Assert.Contains(selected.TradeRankingCoverage, selected.BestTrade.Description);
-        Assert.Equal($"Entry {1.0839m:F4}", selected.BestTrade.EntryText);
-        Assert.Equal($"Exit {1.0831m:F4}", selected.BestTrade.ExitText);
-        Assert.Contains($"{selected.BestTrade.EntryText}. {selected.BestTrade.ExitText}.", selected.BestTrade.Description);
-        Assert.Contains(selected.BestTrade.ClosedAtText, selected.BestTrade.Description);
+        foreach (var (card, entry, exit) in new[] {
+            (selected.BestTrade, 1.09m, 1.08m), (selected.WorstTrade, 5000.00m, 4990.26m) })
+        {
+            Assert.Equal($"Entry {entry:F2}", card.EntryText);
+            Assert.Equal($"Exit {exit:F2}", card.ExitText);
+            Assert.Contains($"{card.EntryText}. {card.ExitText}. Closed {card.ClosedAtText}.", card.Description);
+        }
     }
 
     [Fact]

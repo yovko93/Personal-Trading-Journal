@@ -13,11 +13,7 @@ public readonly record struct DashboardNumber(decimal? Target, string Format = "
     public static DashboardNumber Money(decimal? target, string currency, string unavailable = "N/A") =>
         new(target, "N2", currency.Length == 0 ? "" : " " + currency, unavailable);
 
-    public static DashboardNumber Price(decimal? target)
-    {
-        int places = Math.Max(2, FractionalDigits(target.GetValueOrDefault()));
-        return new(target, "F" + places.ToString(CultureInfo.InvariantCulture), Unavailable: "—");
-    }
+    public static DashboardNumber Price(decimal? target) => new(target, "F2", Unavailable: "—");
 
     internal static int FractionalDigits(decimal value)
     {
