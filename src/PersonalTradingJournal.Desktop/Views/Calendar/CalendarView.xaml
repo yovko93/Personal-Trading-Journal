@@ -194,22 +194,24 @@
                             dashboard:DashboardReveal.Order="4" Style="{StaticResource CalendarDataVisibility}">
                     <TextBlock Text="Monthly P/L" TextAlignment="Center" FontWeight="SemiBold"
                                Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-                    <ItemsControl ItemsSource="{Binding MonthlySummaries}" HorizontalAlignment="Stretch">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding AmountText}" Margin="8,2,8,0"
-                                           Style="{StaticResource CalendarAmountStyle}" ToolTip="{Binding Description}"
-                                           AutomationProperties.Name="{Binding Description}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{Binding MonthlyStatusText}" TextAlignment="Center"
-                               Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                    <Grid MinHeight="28">
+                        <ItemsControl ItemsSource="{Binding MonthlySummaries}" HorizontalAlignment="Stretch">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding AmountText}" Margin="8,2,8,0"
+                                               Style="{StaticResource CalendarAmountStyle}" ToolTip="{Binding Description}"
+                                               AutomationProperties.Name="{Binding Description}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding MonthlyStatusText}" TextAlignment="Center" VerticalAlignment="Center"
+                                   IsHitTestVisible="False" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                    </Grid>
                 </StackPanel>
-                <Grid Grid.Row="2" Margin="0,0,0,12" dashboard:DashboardReveal.Order="5">
+                <Grid Grid.Row="2" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -273,7 +275,7 @@
                             Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
                 </Grid>
 
-                <WrapPanel Grid.Row="3" Margin="0,0,0,4" dashboard:DashboardReveal.Order="6">
+                <WrapPanel Grid.Row="3" Margin="0,0,0,4">
                     <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
                         <Label Content="Account" Target="{Binding ElementName=CalendarAccountSelector}"
                                VerticalAlignment="Center" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
@@ -297,7 +299,7 @@
                               ToolTip="Show days with closed trades and no completed journal for the selected account. Monthly P/L includes the entire month." />
                 </WrapPanel>
 
-                <WrapPanel x:Name="CalendarFeedback" Grid.Row="4" Margin="0,0,0,8" dashboard:DashboardReveal.Order="6">
+                <WrapPanel x:Name="CalendarFeedback" Grid.Row="4" Margin="0,0,0,8">
                     <WrapPanel.Style>
                         <Style TargetType="WrapPanel">
                             <Style.Triggers>

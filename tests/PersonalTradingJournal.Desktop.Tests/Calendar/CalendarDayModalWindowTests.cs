@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -35,6 +36,26 @@ public sealed partial class CalendarDayModalTests
                 var popup = (Popup)view.FindName("MonthPickerPopup");
                 var pickerMonth = (ComboBox)view.FindName("PickerMonth");
                 var pickerYear = (TextBox)view.FindName("PickerYear");
+                var originalCulture = CultureInfo.CurrentCulture;
+                try
+                {
+                    foreach (var region in new[] { "ar-SA", "th-TH" })
+                    {
+                        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(region);
+                        Click(pickerButton);
+                        Assert.Equal("2026", pickerYear.Text);
+                        Assert.Equal($"{pickerMonth.SelectedItem} 2026", vm.MonthLabel);
+                        pickerYear.Text = "";
+                        Click((Button)view.FindName("GoToMonthButton"));
+                        var bounds = (TextBlock)view.FindName("PickerError");
+                        Assert.Equal(Visibility.Visible, bounds.Visibility);
+                        Assert.Contains("0001", bounds.Text);
+                        Assert.Contains("9999", bounds.Text);
+                        Press(pickerYear, Key.Escape);
+                    }
+                }
+                finally { CultureInfo.CurrentCulture = originalCulture; }
+
                 Click(pickerButton);
                 Assert.True(popup.IsOpen);
                 Assert.Equal(8, pickerMonth.SelectedIndex);
@@ -378,6 +399,57 @@ public sealed partial class CalendarDayModalTests
                 Assert.Single(reader.Calls);
             }
             finally { Step("owner cleanup", () => { editor.CancelTradeEditCommand.Execute(null); owner.Close(); }); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompletingJournalRestoresFocusToNextMatchingDayOrFilter(bool lastMatch)
+    {
+        var date = new DateOnly(2026, 9, 8);
+        var repository = new FakeDailyJournalRepository();
+        var vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: repository, journalRepository: repository);
+        if (lastMatch)
+        {
+            vm.SelectedCurrency = "EUR"; // Only September 8 has EUR trades.
+            await vm.LoadTask;
+        }
+        vm.OnlyDaysWithoutCompletedJournal = true;
+        await OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Content = view, Width = 900, Height = 680, ShowInTaskbar = false };
+            Exception? failure = null;
+            try
+            {
+                owner.Show(); owner.Activate(); Pump(); owner.UpdateLayout();
+                var cells = Descendants(view).OfType<CalendarDayHost>().ToDictionary(c => ((CalendarDayCell)c.DataContext).Date);
+                Assert.True(cells[date].Focus());
+                dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try
+                    {
+                        await vm.DayLoadTask;
+                        await vm.AddDayJournalCommand.ExecuteAsync(null);
+                        var journal = vm.InlineJournal!;
+                        journal.Text = "Completed daily review";
+                        await journal.CompleteReviewCommand.ExecuteAsync(null);
+                        await vm.JournalLoadTask;
+                        Assert.False(cells[date].IsEnabled);
+                    }
+                    catch (Exception error) { failure = error; }
+                    finally { view.DayDialog?.Close(); }
+                }));
+                cells[date].RaiseEvent(new RoutedEventArgs(CalendarDayHost.InvokedEvent));
+                if (failure is not null) throw failure;
+                UIElement expected = lastMatch ? (CheckBox)view.FindName("JournalFilter") : cells[date.AddDays(1)];
+                Assert.Same(expected, FocusManager.GetFocusedElement(owner));
+                Assert.Equal(date, vm.SelectedDate);
+            }
+            finally { owner.Close(); }
         });
     }
 

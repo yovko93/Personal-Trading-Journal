@@ -58,7 +58,7 @@ public sealed partial class CalendarDayCell(DateOnly date, bool isInDisplayedMon
     // Saturday displays its weekly outcome; its daily metrics remain available for day details.
     public PnLOutcome DailyOutcome => IsInDisplayedMonth && !IsSaturday && DailySummaries.Count == 1
         ? DailySummaries[0].Outcome : PnLOutcome.None;
-    public string WeeklyDescription => !IsSaturday ? "" : $"{WeekLabel}, Monday {Date.AddDays(-5):yyyy-MM-dd} through Sunday {Date.AddDays(1):yyyy-MM-dd}. " +
+    public string WeeklyDescription => !IsSaturday ? "" : FormattableString.Invariant($"{WeekLabel}, Monday {Date.AddDays(-5):yyyy-MM-dd} through Sunday {Date.AddDays(1):yyyy-MM-dd}. ") +
         (WeeklySummaries.Count > 0 ? string.Join(" ", WeeklySummaries.Select(s => s.Description))
             : IsDataLoaded ? "No closed Trades." : "Summary not loaded.");
     public string DayNumber => Date.Day.ToString(CultureInfo.CurrentCulture);
@@ -70,10 +70,10 @@ public sealed partial class CalendarDayCell(DateOnly date, bool isInDisplayedMon
         : "This date is outside the current journal filter.";
     // Hover is deliberately concise, while accessibility retains provenance and coverage.
     // Saturday's marker describes Saturday, not the weekly total displayed beneath it.
-    public string DateTooltip => Date.ToString("dddd, MMMM d, yyyy", CultureInfo.CurrentCulture) + Environment.NewLine +
+    public string DateTooltip => Date.ToString("dddd, MMMM d, yyyy", CalendarDateFormat.Current) + Environment.NewLine +
         (HasDailyTrades ? string.Join(Environment.NewLine, DailySummaries.Select(s => $"P/L: {s.AmountText}; {s.TradeCountText}"))
             : IsBusy ? "Loading daily results…" : IsDataLoaded ? "0 Trades" : "Daily results not loaded.");
-    public string AccessibleName => $"{Date.ToString("dddd, MMMM d, yyyy", CultureInfo.CurrentCulture)}" +
+    public string AccessibleName => $"{Date.ToString("dddd, MMMM d, yyyy", CalendarDateFormat.Current)}" +
         (IsToday ? ", today" : "") + (IsInDisplayedMonth ? "" : ", adjacent month") +
         (IsSelected ? ", selected" : "") +
         ". " + (ShowsWeeklySummary ? WeeklyDescription
@@ -109,6 +109,7 @@ public sealed partial class CalendarViewModel : ObservableObject
     internal static readonly DateOnly MaximumMonth = new(9999, 11, 1);
     private DateOnly _month;
     private DateOnly? _pendingMonth, _failedMonth;
+    private bool _visibleFinancialsInvalidated;
     private DateOnly NavigationMonth => _pendingMonth ?? _month;
     private IReadOnlyList<CalendarWeekRow> _weeks = [];
     private TradingCalendarMonth? _monthData;
@@ -193,7 +194,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             FiltersChanged();
         }
     }
-    public string MonthLabel => _month.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+    public string MonthLabel => _month.ToString("MMMM yyyy", CalendarDateFormat.Current);
     public IReadOnlyList<CalendarWeekRow> Weeks { get => _weeks; private set => SetProperty(ref _weeks, value); }
     public TradingCalendarMonth? MonthData => _monthData;
     public IReadOnlyList<CalendarMonthlyPnlSummary> MonthlySummaries => _monthlySummaries;
@@ -249,7 +250,7 @@ public sealed partial class CalendarViewModel : ObservableObject
     public IRelayCommand AssessDayRulesCommand { get; }
     public DateOnly? SelectedDate => _selectedDate;
     public bool HasSelectedDate => SelectedDate.HasValue;
-    public string SelectedDateLabel => SelectedDate?.ToString("dddd, MMMM d, yyyy", CultureInfo.CurrentCulture) ?? "";
+    public string SelectedDateLabel => SelectedDate?.ToString("dddd, MMMM d, yyyy", CalendarDateFormat.Current) ?? "";
     public TradingCalendarDayDetails? DayDetails { get => _dayDetails; private set => SetProperty(ref _dayDetails, value); }
     public IReadOnlyList<CalendarDayPerformance> DayPerformance { get => _dayPerformance; private set => SetProperty(ref _dayPerformance, value); }
     public IReadOnlyList<CalendarTradePresentation> DayTrades { get => _dayTrades; private set => SetProperty(ref _dayTrades, value); }
@@ -281,7 +282,9 @@ public sealed partial class CalendarViewModel : ObservableObject
     private Task RefreshAsync(bool presentPage) => LoadTask = RefreshAllAsync(presentPage);
     public void OnDataCommitted()
     {
-        if (_isActive) _ = RefreshAsync(presentPage: false);
+        if (!_isActive) return;
+        if (_pendingMonth.HasValue || _failedMonth.HasValue) _visibleFinancialsInvalidated = true;
+        _ = RefreshAsync(presentPage: false);
     }
 
     private Task RefreshAllAsync(bool presentPage)
@@ -364,7 +367,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             if (first == _month && MonthData is not null && _pendingMonth.HasValue)
             {
                 Cancel();
-                LoadTask = _visibleJournalLoad;
+                LoadTask = Task.WhenAll(_visibleJournalLoad, ReconcileVisibleFinancialsAsync());
                 return;
             }
             // Month navigation loads only the destination. Keep the published month intact until it is ready.
@@ -430,7 +433,13 @@ public sealed partial class CalendarViewModel : ObservableObject
         OnPropertyChanged(nameof(JournalFilterStatus));
     }
 
-    private async Task LoadAsync(DateOnly? navigationMonth = null, bool refreshAccounts = true, bool presentPage = false)
+    // A trade commit reloads the destination first. If navigation ends on the old month,
+    // reconcile its financials while retaining the date grid, journal markers and any retry target.
+    private Task ReconcileVisibleFinancialsAsync() => _visibleFinancialsInvalidated
+        ? LoadAsync(reconcileVisible: true) : Task.CompletedTask;
+
+    private async Task LoadAsync(DateOnly? navigationMonth = null, bool refreshAccounts = true, bool presentPage = false,
+        bool reconcileVisible = false)
     {
         long generation = ++_generation;
         PagePresentation = presentPage && _isActive ? CalendarPagePresentation.Loading : CalendarPagePresentation.Idle;
@@ -438,26 +447,27 @@ public sealed partial class CalendarViewModel : ObservableObject
         using var cancellation = new ReadCancellation();
         _loadCancellation = cancellation;
         SetPendingMonth(navigationMonth);
-        _failedMonth = null;
+        if (!reconcileVisible) _failedMonth = null;
         DateOnly requestedMonth = navigationMonth ?? _month;
         CalendarAccountOption requestedAccount = SelectedAccount;
         string requestedCurrency = SelectedCurrency;
         _loadNotice = null;
         var query = new TradingCalendarQuery(requestedMonth.Year, requestedMonth.Month, requestedAccount.Id);
         IsLoading = true;
-        if (!navigationMonth.HasValue)
+        if (!navigationMonth.HasValue && !reconcileVisible)
         {
             ClearMonthData();
             SetGrid(query);
         }
-        ErrorMessage = null;
+        if (!reconcileVisible) ErrorMessage = null;
         OnPropertyChanged(nameof(StatusMessage));
         try
         {
             // SQLite's async provider can perform synchronous work; keep it off the dispatcher.
             var loaded = await Task.Run(async () =>
             {
-                var accounts = refreshAccounts ? await _accountReader.GetAllAsync(cancellation.Token) : null;
+                var accounts = refreshAccounts || requestedAccount.Id.HasValue
+                    ? await _accountReader.GetAllAsync(cancellation.Token) : null;
                 TradingCalendarMonth? month = requestedAccount.Id is { } id && accounts is not null && !accounts.Any(a => a.Id == id)
                     ? null : await _reader.GetAsync(query, cancellation.Token);
                 var markers = navigationMonth.HasValue && month is not null && _journalStatusReader is not null
@@ -465,10 +475,11 @@ public sealed partial class CalendarViewModel : ObservableObject
                 return (accounts, month, markers);
             }, cancellation.Token);
             if (generation != _generation || cancellation.IsCancellationRequested || !_isActive) return;
-            if (loaded.accounts is not null) PublishAccounts(loaded.accounts, requestedAccount);
+            if (loaded.accounts is not null && (refreshAccounts || loaded.month is null))
+                PublishAccounts(loaded.accounts, requestedAccount);
             if (loaded.month is not { } source)
             {
-                if (navigationMonth.HasValue)
+                if (navigationMonth.HasValue || reconcileVisible)
                 {
                     ClearMonthData();
                     CancelJournalStatuses();
@@ -484,6 +495,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             var summaries = TradingCalendarMonthlyPnl.From(result).Select(s => new CalendarMonthlyPnlSummary(s)).ToArray();
             _monthData = result;
             _monthlySummaries = summaries;
+            _visibleFinancialsInvalidated = false;
             if (navigationMonth.HasValue)
             {
                 // In-flight marker refreshes belong to the still-visible month until this commit.
@@ -510,9 +522,10 @@ public sealed partial class CalendarViewModel : ObservableObject
             if (generation != _generation || !_isActive) return;
             _logger.LogError(exception, "Calendar month load failed");
             PagePresentation = CalendarPagePresentation.Idle;
-            _failedMonth = navigationMonth;
-            ErrorMessage = navigationMonth is { } target
-                ? $"{target.ToString("MMMM yyyy", CultureInfo.CurrentCulture)} could not be loaded. Select Refresh to retry."
+            if (reconcileVisible) ClearMonthData();
+            else _failedMonth = navigationMonth;
+            ErrorMessage = _failedMonth is { } target
+                ? $"{target.ToString("MMMM yyyy", CalendarDateFormat.Current)} could not be loaded. Select Refresh to retry."
                 : "Calendar could not be loaded. Select Refresh to retry.";
         }
         finally
@@ -527,6 +540,8 @@ public sealed partial class CalendarViewModel : ObservableObject
                 OnPropertyChanged(nameof(StatusMessage));
             }
         }
+        if (generation == _generation && navigationMonth.HasValue && _failedMonth.HasValue)
+            await ReconcileVisibleFinancialsAsync();
     }
 
     private void Cancel()
@@ -545,10 +560,14 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private void CancelRefresh()
     {
+        bool cancellingNavigation = _pendingMonth.HasValue;
         CancelDayJournals();
         Cancel();
         CancelDay();
-        _loadNotice = "Calendar refresh cancelled. Select Refresh to retry.";
+        if (cancellingNavigation) LoadTask = Task.WhenAll(_visibleJournalLoad, ReconcileVisibleFinancialsAsync());
+        _loadNotice = cancellingNavigation
+            ? $"Month change cancelled. Showing {MonthLabel}. Choose the destination month again to retry."
+            : "Calendar refresh cancelled. Select Refresh to retry.";
         OnPropertyChanged(nameof(StatusMessage));
     }
 

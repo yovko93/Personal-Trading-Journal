@@ -96,6 +96,7 @@ public sealed partial class CalendarViewLayoutTests
 
                 first.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
                 Assert.Equal(0d, day.Opacity);
+                AssertControlsStayOpaque();
                 Assert.Contains(Descendants(monthly).OfType<TextBlock>(), label => label.Text == monthAmount);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.AmountText);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.TradeCountText);
@@ -116,6 +117,7 @@ public sealed partial class CalendarViewLayoutTests
                 view.UpdateLayout();
                 double offset = page.VerticalOffset;
                 Assert.True(offset > 0);
+                double toolbarTop = view.MonthPickerButton.TranslatePoint(new Point(), host).Y;
                 gate = reader.Hold();
                 Task refresh = vm.RefreshCommand.ExecuteAsync(null);
                 dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -124,13 +126,18 @@ public sealed partial class CalendarViewLayoutTests
                 Assert.True(day.IsVisible);
                 Assert.False(day.IsHitTestVisible);
                 Assert.Null(DashboardReveal.GetClock(host));
+                AssertControlsStayOpaque();
+                Assert.Equal(toolbarTop, view.MonthPickerButton.TranslatePoint(new Point(), host).Y, 1);
                 Assert.Equal(offset, page.VerticalOffset);
                 gate.SetResult();
                 trace.Pump(() => refresh);
                 var replay = Assert.IsType<AnimationClock>(DashboardReveal.GetClock(host));
                 Assert.NotSame(first, replay);
+                Assert.Equal(toolbarTop, view.MonthPickerButton.TranslatePoint(new Point(), host).Y, 1);
                 Assert.Equal(offset, page.VerticalOffset);
-                replay.Controller!.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
+                replay.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
+                AssertControlsStayOpaque();
+                replay.Controller.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.AmountText);
 
                 // Direct month navigation interrupts an unfinished presentation without starting another.
@@ -149,6 +156,18 @@ public sealed partial class CalendarViewLayoutTests
                 progress.RemoveValueChanged(host, Freeze);
                 source.RootVisual = null;
                 dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+
+            void AssertControlsStayOpaque()
+            {
+                foreach (FrameworkElement control in new FrameworkElement[] { view.CalendarRefreshButton, view.JournalFilter, view.CalendarFeedback })
+                {
+                    for (DependencyObject? node = control; node is UIElement element; node = VisualTreeHelper.GetParent(node))
+                    {
+                        Assert.Equal(1d, element.Opacity);
+                        if (element == host) break;
+                    }
+                }
             }
 
             void SaveFrame(string stage)

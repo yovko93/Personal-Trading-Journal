@@ -26,7 +26,7 @@ public partial class CalendarView : UserControl
         if (DataContext is not CalendarViewModel vm) return;
         var month = vm.SelectedMonth;
         PickerMonth.ItemsSource = Enumerable.Range(1, 12)
-            .Select(number => new DateOnly(month.Year, number, 1).ToString("MMMM", CultureInfo.CurrentCulture)).ToArray();
+            .Select(CalendarDateFormat.Current.GetMonthName).ToArray();
         PickerMonth.SelectedIndex = month.Month - 1;
         PickerYear.Text = month.Year.ToString(CultureInfo.InvariantCulture);
         PickerError.Visibility = Visibility.Collapsed;
@@ -69,7 +69,7 @@ public partial class CalendarView : UserControl
             ? new DateOnly(year, month, 1) : null;
         if (choice is not { } selected || selected < first || selected > last)
         {
-            PickerError.Text = $"Choose a month from {first:MMMM yyyy} to {last:MMMM yyyy}.";
+            PickerError.Text = string.Create(CalendarDateFormat.Current, $"Choose a month from {first:MMMM yyyy} to {last:MMMM yyyy}.");
             PickerError.Visibility = Visibility.Visible;
             PickerYear.Focus();
             PickerYear.SelectAll();
@@ -176,9 +176,33 @@ public partial class CalendarView : UserControl
                 _dayDialog = null;
                 ModalShade.Visibility = Visibility.Collapsed;
                 if (vm.IsDayLoading) vm.CancelDayCommand.Execute(null);
-                // Preserve month/filter/date state. The same-grid container survives refresh.
-                if (IsVisible && vm.SelectedDate is { } date) FindDateCell(CalendarScroller, date)?.Focus();
+                if (IsVisible && vm.SelectedDate is { } date) _ = RestoreDayFocusAsync(owner, vm, date);
             }
+        }
+    }
+
+    private async Task RestoreDayFocusAsync(Window owner, CalendarViewModel vm, DateOnly date)
+    {
+        // A save can finish before its updated grid markers arrive. Keep focus on a stable control
+        // during that read and respect any new focus or navigation chosen in the meantime.
+        if (vm.OnlyDaysWithoutCompletedJournal && vm.IsJournalLoading)
+        {
+            SetFocus(JournalFilter);
+            await vm.JournalLoadTask;
+            if (!IsVisible || !ReferenceEquals(DataContext, vm) || vm.SelectedDate != date || _dayDialog is not null ||
+                !vm.OnlyDaysWithoutCompletedJournal || vm.IsJournalLoading ||
+                !ReferenceEquals(FocusManager.GetFocusedElement(owner), JournalFilter)) return;
+        }
+
+        var eligible = vm.Weeks.SelectMany(week => week.Days).Where(day => day.IsVisibleInJournalFilter);
+        var target = eligible.FirstOrDefault(day => day.Date >= date) ?? eligible.LastOrDefault();
+        var cell = target is null ? null : FindDateCell(CalendarScroller, target.Date);
+        SetFocus(cell is { IsEnabled: true } ? cell : JournalFilter);
+
+        void SetFocus(UIElement element)
+        {
+            if (owner.IsActive) element.Focus();
+            else FocusManager.SetFocusedElement(owner, element);
         }
     }
 

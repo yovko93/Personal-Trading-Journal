@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Domain.Accounts;
 
 namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
@@ -53,6 +55,38 @@ public sealed class CalendarViewModelTests
         Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         Assert.Equal(vm.SelectedMonth.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture), vm.MonthLabel);
         Assert.Equal(1, accounts.CallCount);
+    }
+
+    [Fact]
+    public async Task MonthNavigationChecksTheSelectedAccountAndKeepsUnavailableDistinctFromEmpty()
+    {
+        var account = new AccountListItem(Guid.NewGuid(), "Historical", TradingAccountType.Personal, null, null, "USD", 0m, false);
+        var accounts = new FakeTradingAccountReader();
+        var clock = new FixedClock(new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero));
+        var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), accounts);
+        accounts.EnqueueResult([account]);
+        await vm.ActivateAsync();
+        accounts.EnqueueResult([account]);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);
+        await vm.LoadTask;
+
+        var options = vm.Accounts;
+        accounts.EnqueueResult([account]);
+        vm.NextCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        Assert.True(vm.IsMonthEmpty);
+        Assert.Same(options, vm.Accounts);
+
+        accounts.EnqueueResult([]);
+        vm.NextCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        Assert.Equal(account.Id, vm.SelectedAccount.Id);
+        Assert.Contains("(unavailable)", vm.SelectedAccount.Name);
+        Assert.Contains("no longer available", vm.ErrorMessage);
+        Assert.Null(vm.MonthData);
+        Assert.False(vm.IsMonthEmpty);
     }
 
     [Fact]
