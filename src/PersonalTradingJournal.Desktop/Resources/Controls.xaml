@@ -1217,18 +1217,7 @@
     <Style x:Key="PtjJournalCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjCloseButtonStyle}"></Style>
     <!-- Workspace actions use the shared blue/amber/sky palette and opaque, accessible action template. -->
     <Style x:Key="PtjWorkspaceRefreshButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
-        <Setter Property="Margin" Value="0,0,8,8" />
-        <Setter Property="Background" Value="{DynamicResource PtjJournalActionBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PtjOnJournalActionBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PtjOnJournalActionBrush}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalActionHoverBrush}" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjJournalActionPressedBrush}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="FontSize" Value="14" />
     </Style>
     <Style x:Key="PtjWorkspaceArchiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}">
         <Setter Property="Margin" Value="0,0,8,8" />

@@ -50,7 +50,7 @@
                         Orientation="Horizontal">
                 <Button Command="{Binding RefreshCommand}"
                         Content="Refresh"
-                        Style="{StaticResource PtjButtonStyle}" />
+                        Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
                 <Button Margin="8,0,0,0"
                         Command="{Binding ShowCreateFormCommand}"
                         Content="Add Instrument"

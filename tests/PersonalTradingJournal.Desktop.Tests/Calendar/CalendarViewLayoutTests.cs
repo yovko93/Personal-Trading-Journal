@@ -176,6 +176,14 @@ public sealed class CalendarViewLayoutTests
             {
                 var day = (CalendarDayCell)cell.DataContext;
                 Color original = ((SolidColorBrush)cell.Background).Color;
+                var content = Assert.IsType<Grid>(cell.Child);
+                if (day.IsInDisplayedMonth) Assert.Equal(1d, content.Opacity);
+                else
+                {
+                    Assert.Equal(Brush("PtjCalendarAdjacentBrush"), original);
+                    Assert.InRange(content.Opacity, 0.25, 0.35);
+                }
+                double idleOpacity = content.Opacity;
                 Brush outline = cell.BorderBrush;
                 Thickness thickness = cell.BorderThickness;
                 Border marker = Assert.Single(Descendants(cell).OfType<Border>(), b => b.Name == "DateFocusMarker");
@@ -187,6 +195,7 @@ public sealed class CalendarViewLayoutTests
                 cell.SetValue(key, true);
                 view.UpdateLayout();
                 Assert.Equal(Brush(hoverKey), ((SolidColorBrush)cell.Background).Color);
+                Assert.Equal(1d, content.Opacity);
                 Assert.NotEqual(original, ((SolidColorBrush)cell.Background).Color);
                 Assert.Same(outline, cell.BorderBrush);
                 Assert.Equal(thickness, cell.BorderThickness);
@@ -243,6 +252,17 @@ public sealed class CalendarViewLayoutTests
                 if (day.IsToday) cell.SetValue(focusKey, false);
                 view.UpdateLayout();
                 Assert.Equal(original, ((SolidColorBrush)cell.Background).Color);
+                Assert.Equal(idleOpacity, content.Opacity);
+                if (!day.IsInDisplayedMonth)
+                {
+                    cell.SetValue(focusKey, true);
+                    view.UpdateLayout();
+                    Assert.Equal(1d, content.Opacity);
+                    Assert.Equal(Brush("PtjTextPrimaryBrush"), ((SolidColorBrush)marker.BorderBrush).Color);
+                    cell.SetValue(focusKey, false);
+                    view.UpdateLayout();
+                    Assert.Equal(idleOpacity, content.Opacity);
+                }
             }
             var scroller = (ScrollViewer)view.FindName("CalendarScroller");
             if (width < 840)
@@ -577,6 +597,15 @@ public sealed class CalendarViewLayoutTests
             var account = (ComboBox)view.FindName("CalendarAccountSelector");
             var currency = (ComboBox)view.FindName("CalendarCurrencySelector");
             var grid = (ScrollViewer)view.FindName("CalendarScroller");
+            var refresh = (Button)view.FindName("CalendarRefreshButton");
+            var today = Assert.Single(Descendants(view).OfType<Button>(), b => b.Command == vm.TodayCommand);
+            Assert.Same(vm.RefreshCommand, refresh.Command);
+            Assert.Same(view.Resources["PtjWorkspaceRefreshButtonStyle"], refresh.Style);
+            var todayRight = today.TranslatePoint(new Point(today.ActualWidth, 0), view);
+            var refreshLeft = refresh.TranslatePoint(new Point(), view);
+            Assert.Equal(todayRight.Y, refreshLeft.Y, 1);
+            Assert.Equal(8d, refreshLeft.X - todayRight.X, 1);
+            Assert.InRange(refreshLeft.X + refresh.ActualWidth, 1, width);
             Assert.Equal("Calendar account", AutomationProperties.GetName(account));
             Assert.Equal("Calendar currency", AutomationProperties.GetName(currency));
             Assert.Same(vm.SelectedAccount, account.SelectedItem);
@@ -610,9 +639,12 @@ public sealed class CalendarViewLayoutTests
             Assert.All(vm.Weeks.SelectMany(w => w.Days).SelectMany(d => d.WeeklySummaries), s => Assert.Equal("EUR", s.Currency));
             var filter = (CheckBox)view.FindName("JournalFilter");
             var totals = vm.MonthlySummaries;
+            var feedback = (WrapPanel)view.FindName("CalendarFeedback");
+            Assert.Equal(Visibility.Collapsed, feedback.Visibility);
             filter.IsChecked = true;
             Layout();
             Assert.True(vm.OnlyDaysWithoutCompletedJournal);
+            Assert.Equal(Visibility.Visible, feedback.Visibility);
             var active = Assert.Single(Descendants(grid).OfType<CalendarDayHost>(), day => day.IsEnabled);
             Assert.Equal(new DateOnly(2026, 9, 8), ((CalendarDayCell)active.DataContext).Date);
             Assert.Same(totals, vm.MonthlySummaries);

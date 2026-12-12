@@ -52,6 +52,18 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="CalendarDayContentStyle" TargetType="Grid">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsInDisplayedMonth}" Value="False" />
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type calendar:CalendarDayHost}}}" Value="False" />
+                        <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type calendar:CalendarDayHost}}}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Opacity" Value="0.30" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="CalendarDateFocusStyle" TargetType="Border">
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
@@ -185,6 +197,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Content="‹" Command="{Binding PreviousCommand}"
                             AutomationProperties.Name="Previous calendar month"
@@ -230,9 +243,15 @@
                     <Button Grid.Column="2" Content="›" Command="{Binding NextCommand}"
                             AutomationProperties.Name="Next calendar month"
                             ToolTip="Next month" Style="{DynamicResource PtjIconButtonStyle}" />
+                    <Button Grid.Column="3" Content="Cancel" HorizontalAlignment="Right" Margin="0,0,8,0"
+                            Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"
+                            AutomationProperties.Name="Cancel Calendar refresh" Style="{DynamicResource PtjCancelButtonStyle}" />
                     <Button Grid.Column="4" Content="Today" Command="{Binding TodayCommand}"
                             AutomationProperties.Name="Go to current New York month"
                             ToolTip="Current New York month" Style="{DynamicResource PtjButtonStyle}" />
+                    <Button x:Name="CalendarRefreshButton" Grid.Column="5" Content="Refresh" Margin="8,0,0,0"
+                            Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh Calendar month and selected day"
+                            Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
                 </Grid>
 
                 <WrapPanel Grid.Row="3" Margin="0,0,0,4">
@@ -259,7 +278,23 @@
                               ToolTip="Show days with closed trades and no completed journal for the selected account. Monthly P/L includes the entire month." />
                 </WrapPanel>
 
-                <WrapPanel Grid.Row="4" MinHeight="24" Margin="0,0,0,8">
+                <WrapPanel x:Name="CalendarFeedback" Grid.Row="4" Margin="0,0,0,8">
+                    <WrapPanel.Style>
+                        <Style TargetType="WrapPanel">
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding JournalFilterStatus}" Value="" />
+                                        <Condition Binding="{Binding StatusMessage}" Value="{x:Null}" />
+                                        <Condition Binding="{Binding ErrorMessage}" Value="{x:Null}" />
+                                        <Condition Binding="{Binding JournalErrorMessage}" Value="{x:Null}" />
+                                        <Condition Binding="{Binding IsMonthEmpty}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </WrapPanel.Style>
                     <TextBlock Text="{Binding JournalFilterStatus}" VerticalAlignment="Center" Style="{DynamicResource PtjCaptionTextStyle}"
                                AutomationProperties.LiveSetting="Polite" />
                     <TextBlock Text="{Binding StatusMessage}" Style="{DynamicResource PtjCaptionTextStyle}"
@@ -270,23 +305,6 @@
                     <TextBlock Text="{Binding JournalErrorMessage}" Margin="12,0,0,0" MaxWidth="400"
                                VerticalAlignment="Center" Foreground="{DynamicResource PtjWarningBrush}"
                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="12,0,0,0"
-                            AutomationProperties.Name="Refresh Calendar month and selected day"
-                            Style="{DynamicResource PtjSecondaryButtonStyle}" />
-                    <!-- Keep the toolbar and grid in place while a month request can be cancelled. -->
-                    <Border Margin="8,0,0,0">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsBusy}" Value="False">
-                                        <Setter Property="Visibility" Value="Hidden" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <Button Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel Calendar refresh"
-                                Style="{DynamicResource PtjCancelButtonStyle}" />
-                    </Border>
                     <TextBlock Text="No closed Trades in this month for the selected filters." Margin="12,0,0,0"
                                Visibility="{Binding IsMonthEmpty, Converter={StaticResource BoolVisibility}}"
                                Foreground="{DynamicResource PtjTextSecondaryBrush}" TextWrapping="Wrap" MaxWidth="400"
@@ -332,7 +350,7 @@
                                                         AutomationProperties.Name="{Binding AccessibleName}"
                                                         AutomationProperties.ItemStatus="{Binding AccessibleStatus}"
                                                         AutomationProperties.HelpText="{Binding SelectionHelpText}">
-                                                    <Grid>
+                                                    <Grid Style="{StaticResource CalendarDayContentStyle}">
                                                         <Grid.RowDefinitions>
                                                             <RowDefinition Height="Auto" />
                                                             <RowDefinition Height="*" />

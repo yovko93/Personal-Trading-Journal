@@ -121,7 +121,9 @@ public sealed partial class NotebookHeaderViewTests
                 }
                 Assert.Equal(writes, data.Writes);
                 vm.Panel = 0; Layout(); UiKeyboardProbe.Ready(refresh);
-                Assert.Equal(Visibility.Visible, ((FrameworkElement)refresh.Template.FindName("ActionFocus", refresh)).Visibility);
+                MovePointer(outside);
+                Color(refresh, "PtjJournalActionBrush");
+                Assert.Equal(Visibility.Visible, ((FrameworkElement)refresh.Template.FindName("FocusIndicator", refresh)).Visibility);
                 Save(view, "workspace-refresh-focus", width, 900);
                 int queries = data.Queries.Count; var previousRefresh = vm.RefreshCommand.ExecutionTask;
                 // A native Refresh click also dismisses the note popup when both are visible.
@@ -130,9 +132,12 @@ public sealed partial class NotebookHeaderViewTests
                 Assert.NotNull(vm.RefreshCommand.ExecutionTask); Assert.NotSame(previousRefresh, vm.RefreshCommand.ExecutionTask); Pump(vm.RefreshCommand.ExecutionTask); Layout();
                 Assert.Equal(queries + 1, data.Queries.Count); Assert.False(note.ContextMenu.IsOpen);
                 MovePointer(refresh);
-                Color(refresh, "PtjPlanReadyHoverBrush");
+                Color(refresh, "PtjJournalActionHoverBrush");
                 queries = data.Queries.Count;
-                Pump(UiKeyboardProbe.SpaceCommand(refresh)); Layout(); Assert.Equal(queries + 1, data.Queries.Count);
+                previousRefresh = vm.RefreshCommand.ExecutionTask;
+                UiKeyboardProbe.Space(refresh, () => Color(refresh, "PtjJournalActionPressedBrush"));
+                Pump(UiKeyboardProbe.RequireNewExecution(previousRefresh, vm.RefreshCommand.ExecutionTask));
+                Layout(); Assert.Equal(queries + 1, data.Queries.Count);
                 vm.Panel = 2; Layout(); MouseClick(note);
                 var duplicate = (MenuItem)view.FindName("DuplicateNoteButton");
                 int count = data.Notes.Count; MouseClick(duplicate); Pump(vm.DuplicateCommand.ExecutionTask!); Layout();

@@ -120,7 +120,8 @@
      <Button Content="‹" ToolTip="Previous period" AutomationProperties.Name="Previous period" Command="{Binding PreviousPeriodCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
      <Button Content="›" ToolTip="Next period" AutomationProperties.Name="Next period" Command="{Binding NextPeriodCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
      <Button Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
-     <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,0,8" />
+     <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
+             Padding="10,6" MinHeight="32" MinWidth="32" VerticalAlignment="Bottom" Margin="0,2,0,8" />
    </WrapPanel>
    <TextBlock Text="{Binding ScopePaging}" Style="{StaticResource Message}" />
    <WrapPanel><Button Content="Previous saved scopes" Command="{Binding PreviousScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,8,6" />

@@ -16,7 +16,7 @@
                 <Button Grid.Column="1" Margin="0" Command="{Binding ShowCreateCommand}"
                         Content="New Mistake" Style="{StaticResource PtjPrimaryButtonStyle}" />
                 <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
-                        Content="Refresh" Style="{StaticResource PtjButtonStyle}" />
+                        Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
             </Grid>
 
             <Border Margin="0,16,0,0">

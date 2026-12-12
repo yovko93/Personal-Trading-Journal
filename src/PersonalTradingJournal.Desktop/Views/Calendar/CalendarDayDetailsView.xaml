@@ -146,7 +146,7 @@
                                 AutomationProperties.HelpText="Create a Journal for this New York date. Choose its Account inside the form; an occupied scope cannot be overwritten."
                                 Style="{DynamicResource PtjPrimaryButtonStyle}" />
                         <Button Content="Refresh Journals" Command="{Binding RefreshDayJournalsCommand}" Margin="0,0,0,4"
-                                Style="{DynamicResource PtjJournalActionButtonStyle}" AutomationProperties.Name="Refresh day Journals" />
+                                Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" AutomationProperties.Name="Refresh day Journals" />
                     </WrapPanel>
                 </StackPanel>
                 <ItemsControl x:Name="DayJournalEntries" ItemsSource="{Binding DayJournals}" Margin="0,0,0,12"

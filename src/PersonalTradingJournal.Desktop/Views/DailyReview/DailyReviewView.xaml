@@ -138,7 +138,7 @@
                               SelectedItem="{Binding SelectedAccount}" ToolTip="{Binding SelectedAccount.Label}" AutomationProperties.Name="Daily Review Account scope" /></StackPanel>
                 <WrapPanel VerticalAlignment="Bottom" Margin="0,0,0,8">
                     <Button Style="{DynamicResource PtjButtonStyle}" Content="Today" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
-                    <Button Style="{DynamicResource PtjButtonStyle}" Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
+                    <Button Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
                 </WrapPanel>
                 <Button x:Name="CancelLoading" Content="Cancel loading" Command="{Binding CancelLoadCommand}" VerticalAlignment="Bottom" Margin="0,0,0,8" >
                 <Button.Style>

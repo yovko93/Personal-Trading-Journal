@@ -63,7 +63,7 @@
                 <TextBlock x:Name="ContextCount" Text="{Binding CountText}" VerticalAlignment="Center" Margin="0,0,16,4"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
                 <Button x:Name="RefreshContext" Content="Refresh Trades" Command="{Binding RefreshCommand}" Margin="0,0,8,4"
-                        Style="{DynamicResource JournalButton}" AutomationProperties.Name="Refresh Journal Trade context"
+                        Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" AutomationProperties.Name="Refresh Journal Trade context"
                         ToolTip="Reload closed Trades only. Unsaved journal text is not changed." />
                 <Button x:Name="CancelContext" Content="Cancel loading" Command="{Binding CancelCommand}" Margin="0,0,0,4"
                         Visibility="{Binding IsLoading, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Cancel Trade context loading" >

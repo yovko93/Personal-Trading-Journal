@@ -250,8 +250,11 @@ public sealed class EntityActionResourceTests
             {
                 string label = ((string?)element.Attribute("Content") ?? (string?)element.Attribute("Header") ?? "").TrimStart('_');
                 var role = Regex.Match(label, @"^(Close|View|Edit|Remove|Cancel)(?: |$)");
-                if (!role.Success) continue;
-                string expected = $"Ptj{role.Groups[1].Value}{element.Name.LocalName}Style";
+                // An icon-only Refresh button still exposes its role through its command.
+                bool refresh = element.Name.LocalName == "Button" && (label.StartsWith("Refresh", StringComparison.Ordinal) ||
+                    ((string?)element.Attribute("Command"))?.StartsWith("{Binding Refresh", StringComparison.Ordinal) == true);
+                if (!role.Success && !refresh) continue;
+                string expected = refresh ? "PtjWorkspaceRefreshButtonStyle" : $"Ptj{role.Groups[1].Value}{element.Name.LocalName}Style";
                 string style = (string?)element.Attribute("Style") ??
                     (string?)element.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".Style"))?
                         .Elements().Single().Attribute("BasedOn") ?? "";
