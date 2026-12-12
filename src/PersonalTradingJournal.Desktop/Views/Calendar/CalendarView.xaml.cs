@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Input;
@@ -8,11 +9,74 @@ namespace PersonalTradingJournal.Desktop.Views.Calendar;
 public partial class CalendarView : UserControl
 {
     private CalendarDayDialogWindow? _dayDialog;
+    private bool _changingMonthWithArrow;
     internal CalendarDayDialogWindow? DayDialog => _dayDialog;
     public CalendarView()
     {
         InitializeComponent();
-        Unloaded += (_, _) => _dayDialog?.Close();
+        Unloaded += (_, _) =>
+        {
+            MonthPickerPopup.IsOpen = false;
+            _dayDialog?.Close();
+        };
+    }
+
+    private void OnOpenMonthPicker(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not CalendarViewModel vm) return;
+        var month = vm.SelectedMonth;
+        PickerMonth.ItemsSource = Enumerable.Range(1, 12)
+            .Select(number => new DateOnly(month.Year, number, 1).ToString("MMMM", CultureInfo.CurrentCulture)).ToArray();
+        PickerMonth.SelectedIndex = month.Month - 1;
+        PickerYear.Text = month.Year.ToString(CultureInfo.InvariantCulture);
+        PickerError.Visibility = Visibility.Collapsed;
+        MonthPickerPopup.IsOpen = true;
+    }
+
+    private void OnMonthPickerOpened(object sender, EventArgs e) => PickerMonth.Focus();
+
+    private void OnCancelMonthPicker(object sender, RoutedEventArgs e) => CloseMonthPicker();
+
+    private void CloseMonthPicker()
+    {
+        MonthPickerPopup.IsOpen = false;
+        MonthPickerButton.Focus();
+    }
+
+    private void OnMonthPickerKeyDown(object sender, KeyEventArgs e)
+    {
+        if (PickerMonth.IsDropDownOpen) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CloseMonthPicker();
+        }
+        else if (e.Key == Key.Enter && e.OriginalSource is TextBox)
+        {
+            e.Handled = true;
+            OnApplyMonthPicker(sender, e);
+        }
+    }
+
+    private void OnApplyMonthPicker(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not CalendarViewModel vm) return;
+        int month = PickerMonth.SelectedIndex + 1;
+        var first = CalendarViewModel.MinimumMonth;
+        var last = CalendarViewModel.MaximumMonth;
+        DateOnly? choice = int.TryParse(PickerYear.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int year)
+            && year >= first.Year && year <= last.Year && month is >= 1 and <= 12
+            ? new DateOnly(year, month, 1) : null;
+        if (choice is not { } selected || selected < first || selected > last)
+        {
+            PickerError.Text = $"Choose a month from {first:MMMM yyyy} to {last:MMMM yyyy}.";
+            PickerError.Visibility = Visibility.Visible;
+            PickerYear.Focus();
+            PickerYear.SelectAll();
+            return;
+        }
+        CloseMonthPicker();
+        vm.NavigateToMonth(selected);
     }
 
     private void OnDayInvoked(object sender, RoutedEventArgs e)
@@ -25,11 +89,61 @@ public partial class CalendarView : UserControl
         if (sender is Border cell) { cell.Focus(); SelectDay(cell); e.Handled = true; }
     }
 
-    private void OnDayKeyDown(object sender, KeyEventArgs e)
+    private async void OnDayKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Enter or Key.Space) || sender is not Border cell) return;
-        SelectDay(cell);
+        if (sender is not CalendarDayHost { DataContext: CalendarDayCell day } cell ||
+            DataContext is not CalendarViewModel vm || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key is Key.Enter or Key.Space)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && !_changingMonthWithArrow) SelectDay(cell);
+            return;
+        }
+
+        int step = e.Key switch { Key.Left => -1, Key.Right => 1, Key.Up => -7, Key.Down => 7, _ => 0 };
+        if (step == 0) return;
         e.Handled = true;
+        if (_changingMonthWithArrow) return;
+
+        bool crossedMonth = false;
+        try
+        {
+            for (int n = day.Date.DayNumber + step; n >= 0 && n <= DateOnly.MaxValue.DayNumber; n += step)
+            {
+                var date = DateOnly.FromDayNumber(n);
+                var month = new DateOnly(date.Year, date.Month, 1);
+                if (month != vm.SelectedMonth)
+                {
+                    if (crossedMonth || month < CalendarViewModel.MinimumMonth || month > CalendarViewModel.MaximumMonth) break;
+                    crossedMonth = _changingMonthWithArrow = true;
+                    vm.NavigateToMonth(month);
+                    Task load = vm.LoadTask;
+                    await load;
+                    if (!IsLoaded || !ReferenceEquals(DataContext, vm) || vm.SelectedMonth != month ||
+                        !ReferenceEquals(load, vm.LoadTask) || Window.GetWindow(this) is { IsActive: false }) return;
+                    // Replacing the dates can clear keyboard focus. A user who moved it
+                    // to another control while loading keeps that focus.
+                    if (!CanRestoreFocus()) return;
+                    CalendarScroller.UpdateLayout();
+                }
+
+                if (FindDateCell(CalendarScroller, date) is { DataContext: CalendarDayCell { IsVisibleInJournalFilter: true } } target)
+                {
+                    target.Focus();
+                    target.BringIntoView();
+                    return;
+                }
+            }
+
+            // The original cell is gone if the new month has no matching date along this path.
+            if (crossedMonth && CanRestoreFocus()) MonthPickerButton.Focus();
+        }
+        finally
+        {
+            if (crossedMonth) _changingMonthWithArrow = false;
+        }
+
+        bool CanRestoreFocus() => Keyboard.FocusedElement is not { } focused || focused == cell || focused == Window.GetWindow(this);
     }
 
     private void SelectDay(Border cell)
@@ -63,16 +177,17 @@ public partial class CalendarView : UserControl
                 ModalShade.Visibility = Visibility.Collapsed;
                 if (vm.IsDayLoading) vm.CancelDayCommand.Execute(null);
                 // Preserve month/filter/date state. The same-grid container survives refresh.
-                if (IsVisible) FindSelectedCell(this)?.Focus();
+                if (IsVisible && vm.SelectedDate is { } date) FindDateCell(CalendarScroller, date)?.Focus();
             }
         }
     }
 
-    private static CalendarDayHost? FindSelectedCell(DependencyObject parent)
+    private static CalendarDayHost? FindDateCell(DependencyObject parent, DateOnly date)
     {
-        if (parent is CalendarDayHost { DataContext: CalendarDayCell { IsSelected: true } } cell) return cell;
+        if (parent is CalendarDayHost cell)
+            return cell.DataContext is CalendarDayCell day && day.Date == date ? cell : null;
         for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
-            if (FindSelectedCell(System.Windows.Media.VisualTreeHelper.GetChild(parent, i)) is { } selected) return selected;
+            if (FindDateCell(System.Windows.Media.VisualTreeHelper.GetChild(parent, i), date) is { } match) return match;
         return null;
     }
 }

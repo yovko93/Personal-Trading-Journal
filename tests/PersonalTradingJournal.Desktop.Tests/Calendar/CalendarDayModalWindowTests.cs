@@ -15,6 +15,117 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
 public sealed partial class CalendarDayModalTests
 {
+    [Fact]
+    public async Task MonthPickerAndDateArrowsNavigateWithoutOpeningDayDetails()
+    {
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: new ModalJournalStatuses([]));
+        await OnSta(() =>
+        {
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Width = 900, Height = 680, Content = view, ShowInTaskbar = false };
+            var trace = new UiCaseTrace("Calendar month picker and day navigation");
+            try
+            {
+                owner.Show();
+                owner.Activate();
+                owner.UpdateLayout();
+                var pickerButton = (Button)view.FindName("MonthPickerButton");
+                var popup = (Popup)view.FindName("MonthPickerPopup");
+                var pickerMonth = (ComboBox)view.FindName("PickerMonth");
+                var pickerYear = (TextBox)view.FindName("PickerYear");
+                Click(pickerButton);
+                Assert.True(popup.IsOpen);
+                Assert.Equal(8, pickerMonth.SelectedIndex);
+                Assert.Equal("2026", pickerYear.Text);
+
+                pickerYear.Text = "abcd";
+                Click((Button)view.FindName("GoToMonthButton"));
+                Assert.True(popup.IsOpen);
+                var error = (TextBlock)view.FindName("PickerError");
+                Assert.Equal(Visibility.Visible, error.Visibility);
+                pickerYear.Text = "9999";
+                pickerMonth.SelectedIndex = 11;
+                Click((Button)view.FindName("GoToMonthButton"));
+                Assert.True(popup.IsOpen);
+                Assert.Contains(CalendarViewModel.MaximumMonth.ToString("MMMM yyyy"), error.Text);
+                Press(pickerYear, Key.Escape);
+                Assert.False(popup.IsOpen);
+                Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+
+                Click(pickerButton);
+                pickerMonth.SelectedIndex = 0;
+                pickerYear.Text = "2024";
+                Press(pickerYear, Key.Enter);
+                trace.Pump(() => vm.LoadTask);
+                Assert.False(popup.IsOpen);
+                Assert.Equal(new DateOnly(2024, 1, 1), vm.SelectedMonth);
+
+                var january = Cell(new(2024, 1, 31));
+                Assert.True(january.Focus());
+                CheckMove(january, Key.Right, new(2024, 2, 1));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Down, new(2024, 2, 8));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Left, new(2024, 2, 7));
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Up, new(2024, 1, 31));
+
+                vm.OnlyDaysWithoutCompletedJournal = true;
+                vm.NavigateToMonth(new DateOnly(2026, 9, 1));
+                trace.Pump(() => vm.LoadTask);
+                var september = Cell(new(2026, 9, 9));
+                Assert.True(september.Focus());
+                CheckMove(september, Key.Right, new(2026, 9, 30)); // The intervening days have no trades.
+                CheckMove((CalendarDayHost)Keyboard.FocusedElement!, Key.Right, new(2026, 10, 4));
+                Press((CalendarDayHost)Keyboard.FocusedElement!, Key.Right);
+                trace.Pump(() => vm.LoadTask);
+                Assert.Equal(new DateOnly(2026, 11, 1), vm.SelectedMonth);
+                Assert.Same(pickerButton, Keyboard.FocusedElement);
+
+                vm.NavigateToMonth(new DateOnly(2026, 10, 1));
+                trace.Pump(() => vm.LoadTask);
+                var october = Cell(new(2026, 10, 4));
+                Assert.True(october.Focus());
+                var account = (ComboBox)view.FindName("CalendarAccountSelector");
+                void FocusFilter(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.SelectedMonth)) account.Focus();
+                }
+                vm.PropertyChanged += FocusFilter;
+                try
+                {
+                    Press(october, Key.Right);
+                    trace.Pump(() => vm.LoadTask);
+                    Assert.Equal(new DateOnly(2026, 11, 1), vm.SelectedMonth);
+                    Assert.True(account.IsKeyboardFocusWithin);
+                }
+                finally { vm.PropertyChanged -= FocusFilter; }
+
+                CalendarDayHost Cell(DateOnly date) => Descendants(view).OfType<CalendarDayHost>()
+                    .Single(day => ((CalendarDayCell)day.DataContext).Date == date);
+
+                void CheckMove(CalendarDayHost source, Key key, DateOnly expected)
+                {
+                    Press(source, key);
+                    trace.Pump(() => vm.LoadTask);
+                    Assert.Equal(new DateOnly(expected.Year, expected.Month, 1), vm.SelectedMonth);
+                    var cell = Assert.IsType<CalendarDayHost>(Keyboard.FocusedElement);
+                    Assert.Equal(expected, ((CalendarDayCell)cell.DataContext).Date);
+                    Assert.Null(vm.SelectedDate);
+                    Assert.Null(view.DayDialog);
+                }
+
+                void Press(UIElement source, Key key)
+                {
+                    var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source)!, 0, key)
+                        { RoutedEvent = Keyboard.KeyDownEvent };
+                    source.RaiseEvent(args);
+                    Assert.True(args.Handled);
+                }
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData("Light", 1280, 240, false)]
     [InlineData("Dark", 1280, 240, false)]

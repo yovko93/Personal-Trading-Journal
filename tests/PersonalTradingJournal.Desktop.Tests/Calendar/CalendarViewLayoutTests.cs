@@ -299,7 +299,12 @@ public sealed class CalendarViewLayoutTests
             Assert.Equal(TextAlignment.Center, title.TextAlignment);
             var page = (ScrollViewer)view.FindName("CalendarPageScroller");
             var viewport = (ScrollContentPresenter)page.Template.FindName("PART_ScrollContentPresenter", page);
-            Assert.Equal(viewport.ActualWidth / 2, title.TranslatePoint(new Point(title.ActualWidth / 2, 0), viewport).X, 1);
+            var clocks = (CalendarWorldClocks)view.FindName("WorldClocks");
+            var calendar = (ScrollViewer)view.FindName("CalendarScroller");
+            double contentWidth = viewport.ActualWidth - 16;
+            Assert.Equal(contentWidth, clocks.TranslatePoint(new Point(clocks.ActualWidth, 0), viewport).X, 1);
+            Assert.Equal(contentWidth, calendar.TranslatePoint(new Point(calendar.ActualWidth, 0), viewport).X, 1);
+            Assert.Equal(contentWidth / 2, title.TranslatePoint(new Point(title.ActualWidth / 2, 0), viewport).X, 1);
             foreach (TextBlock amount in Descendants(header).OfType<TextBlock>().Where(t => t.DataContext is CalendarMonthlyPnlSummary))
             {
                 var summary = (CalendarMonthlyPnlSummary)amount.DataContext;
@@ -556,7 +561,7 @@ public sealed class CalendarViewLayoutTests
     [InlineData("Dark", 480, 240)]
     public async Task FilterControlsUseSharedThemeKeyboardNamesBindingAndWrapAboveGrid(string theme, int width, int dpi)
     {
-        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: new FakeDailyJournalRepository());
         await OnSta(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
@@ -603,6 +608,17 @@ public sealed class CalendarViewLayoutTests
             Assert.Equal("EUR", currency.SelectedItem);
             Assert.Single(vm.MonthData!.Currencies);
             Assert.All(vm.Weeks.SelectMany(w => w.Days).SelectMany(d => d.WeeklySummaries), s => Assert.Equal("EUR", s.Currency));
+            var filter = (CheckBox)view.FindName("JournalFilter");
+            var totals = vm.MonthlySummaries;
+            filter.IsChecked = true;
+            Layout();
+            Assert.True(vm.OnlyDaysWithoutCompletedJournal);
+            var active = Assert.Single(Descendants(grid).OfType<CalendarDayHost>(), day => day.IsEnabled);
+            Assert.Equal(new DateOnly(2026, 9, 8), ((CalendarDayCell)active.DataContext).Date);
+            Assert.Same(totals, vm.MonthlySummaries);
+            filter.IsChecked = false;
+            Layout();
+            Assert.All(Descendants(grid).OfType<CalendarDayHost>(), day => Assert.True(day.IsEnabled));
             if (width < 840) Assert.True(grid.ScrollableWidth > 0);
             var bitmap = new RenderTargetBitmap(width * dpi / 96, 980 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
             bitmap.Render(view);
@@ -735,6 +751,10 @@ public sealed class CalendarViewLayoutTests
             void AssertDayChrome()
             {
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), t => t.Text == vm.SelectedDateLabel);
+                var scope = (TextBlock)panel.FindName("DayScopeLabel");
+                Assert.Contains(vm.SelectedAccount.Name, scope.Text);
+                Assert.Contains(vm.SelectedCurrency, scope.Text);
+                Assert.Contains("18:00 New York", scope.Text);
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Journal");
                 Assert.DoesNotContain(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Performance" || t.Text == vm.DayTradeCountText);
                 Assert.DoesNotContain(Descendants(panel).OfType<Button>(), button => Equals(button.Content, "Retry") ||
@@ -777,12 +797,12 @@ public sealed class CalendarViewLayoutTests
             Assert.Empty(vm.DaySummaries);
             Assert.Empty(trades.Items);
             Assert.Empty(Descendants(panel).OfType<DayPerformanceChart>());
-            foreach (string message in new[] { "No closed Trades on this date.", "No closed Trades to chart." })
-            {
-                var text = Assert.Single(Descendants(panel).OfType<TextBlock>(), element => element.Text == message);
-                Assert.Equal(Visibility.Visible, text.Visibility);
-                Assert.True(text.ActualHeight > 0);
-            }
+            var emptyMessage = Assert.Single(Descendants(panel).OfType<TextBlock>(), element => element.Text.StartsWith("No closed Trades", StringComparison.Ordinal));
+            Assert.Equal("No closed Trades match this trading date, account and currency.", emptyMessage.Text);
+            Assert.Equal(Visibility.Visible, emptyMessage.Visibility);
+            Assert.True(emptyMessage.ActualHeight > 0);
+            Assert.Equal(Visibility.Collapsed, table.Visibility);
+            Assert.Equal(Visibility.Visible, ((Button)panel.FindName("DayJournalAction")).Visibility);
             SaveRender("empty");
 
             TextBlock weekLabel = Assert.Single(Descendants(saturday).OfType<TextBlock>(), t => t.Text == "Week 1");
@@ -850,7 +870,7 @@ public sealed class CalendarViewLayoutTests
             Assert.Equal(Brush("PtjSuccessSurfaceBrush"), ((SolidColorBrush)Cell(9, 1).Background).Color);
             Assert.Equal(Brush("PtjDangerSurfaceBrush"), ((SolidColorBrush)Cell(9, 2).Background).Color);
             Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(9, 3).Background).Color);
-            Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(8, 31).Background).Color);
+            Assert.Equal(Brush("PtjCalendarAdjacentBrush"), ((SolidColorBrush)Cell(8, 31).Background).Color);
             Assert.Equal(Brush("PtjSurfaceBrush"), ((SolidColorBrush)Cell(9, 5).Background).Color);
             Assert.Equal(Brush("PtjBorderBrush"), ((SolidColorBrush)Cell(9, 9).BorderBrush).Color);
             Assert.Equal(1d, Cell(9, 9).Opacity);

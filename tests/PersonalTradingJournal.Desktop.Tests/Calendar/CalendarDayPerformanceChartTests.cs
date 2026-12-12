@@ -40,12 +40,20 @@ public sealed class CalendarDayPerformanceChartTests
             Assert.DoesNotContain(labels, text => text.Contains("UTC", StringComparison.Ordinal) || text.Contains("-04:00", StringComparison.Ordinal) || text.Contains("-05:00", StringComparison.Ordinal));
             var target = Assert.Single(Targets(chart));
             Assert.Equal(instant, ((CalendarDayPerformancePoint)target.Tag).ClosedAtUtc);
-            Assert.Contains($"{expected}.1234567 {offset} New York", AutomationProperties.GetName(target));
+            Assert.Contains($"2026-{month:00}-05 {expected}.1234567 {offset} New York", AutomationProperties.GetName(target));
             Assert.Equal(point.Description, ((ToolTip)Assert.Single(Regions(chart)).ToolTip).Content);
             Assert.Equal(100m, point.Value);
             Assert.Equal(2, point.TradeCount);
             Render(chart, $"{theme}-clock-{month}-{utcHour}", 960, dpi);
         });
+    }
+
+    [Fact]
+    public void PointTooltipIncludesPreviousCivilDateForEveningSession()
+    {
+        var instant = new DateTimeOffset(2026, 9, 6, 0, 15, 0, TimeSpan.Zero).AddTicks(1234567);
+        var point = new CalendarDayPerformancePoint(instant, 10m, false, 1, "USD");
+        Assert.Contains("2026-09-05 20:15:00.1234567 UTC-4 New York", point.Description);
     }
 
     [Theory]

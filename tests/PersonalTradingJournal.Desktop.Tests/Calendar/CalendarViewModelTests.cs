@@ -40,15 +40,19 @@ public sealed class CalendarViewModelTests
     {
         // UTC has reached October, but New York is still in September.
         var clock = new FixedClock(new(2026, 10, 1, 1, 0, 0, TimeSpan.Zero));
-        var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
+        var accounts = new FakeTradingAccountReader();
+        var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), accounts);
         Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 30);
         await vm.ActivateAsync();
         vm.PreviousCommand.Execute(null);
+        await vm.LoadTask;
         Assert.Equal(new DateOnly(2026, 8, 1), vm.SelectedMonth);
         vm.TodayCommand.Execute(null);
+        await vm.LoadTask;
         Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         Assert.Equal(vm.SelectedMonth.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture), vm.MonthLabel);
+        Assert.Equal(1, accounts.CallCount);
     }
 
     [Fact]
@@ -76,15 +80,21 @@ public sealed class CalendarViewModelTests
         vm.NextCommand.Execute(null);
         Task october = vm.LoadTask;
         await reader.Seen(new(2026, 10, 1));
-        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
-        Assert.Equal(new DateOnly(2026, 9, 28), vm.Weeks[0].Days[0].Date);
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+        Assert.Equal(new DateOnly(2026, 8, 31), vm.Weeks[0].Days[0].Date);
         Assert.Null(vm.MonthData);
+        vm.NextCommand.Execute(null); // The next click advances from the pending October request.
+        Task november = vm.LoadTask;
+        await reader.Seen(new(2026, 11, 1));
+        reader.Complete(new(2026, 11, 1));
+        await november;
         reader.Complete(new(2026, 10, 1));
         await october;
-        Assert.Equal(new DateOnly(2026, 10, 1), vm.MonthData!.MonthStart);
+        Assert.Equal(new DateOnly(2026, 11, 1), vm.SelectedMonth);
+        Assert.Equal(vm.SelectedMonth, vm.MonthData!.MonthStart);
         reader.Complete(new(2026, 9, 1));
         await september;
-        Assert.Equal(new DateOnly(2026, 10, 1), vm.MonthData!.MonthStart);
+        Assert.Equal(new DateOnly(2026, 11, 1), vm.MonthData!.MonthStart);
         Assert.False(vm.IsLoading);
     }
 
@@ -107,7 +117,7 @@ public sealed class CalendarViewModelTests
         reader.Fail(new(2026, 10, 1));
         await vm.LoadTask;
         Assert.NotNull(vm.ErrorMessage);
-        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         Assert.NotEmpty(vm.Weeks);
 
         var recovered = new CalendarViewModel(new ImmediateReader(), new FixedClock(new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)), new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
@@ -197,9 +207,10 @@ public sealed class CalendarViewModelTests
         public Task<TradingCalendarMonth> GetAsync(TradingCalendarQuery query, CancellationToken cancellationToken = default)
         {
             _queries[query.MonthStart] = query;
+            var result = _results.GetOrAdd(query.MonthStart, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
             _started.GetOrAdd(query.MonthStart, _ => NewSignal()).TrySetResult();
             // A store may finish after cancellation: the ViewModel generation guard must still reject it.
-            return _results.GetOrAdd(query.MonthStart, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            return result.Task;
         }
         public void Complete(DateOnly month) => _results[month].TrySetResult(Empty(_queries[month]));
         public void Fail(DateOnly month) => _results[month].TrySetException(new IOException("Synthetic failure"));

@@ -13,7 +13,11 @@
             <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
             <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Cursor" Value="Hand" />
             <Style.Triggers>
+                <DataTrigger Binding="{Binding IsInDisplayedMonth}" Value="False">
+                    <Setter Property="Background" Value="{DynamicResource PtjCalendarAdjacentBrush}" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding DailyOutcome}" Value="{x:Static converters:PnLOutcome.Positive}">
                     <Setter Property="Background" Value="{DynamicResource PtjSuccessSurfaceBrush}" />
                 </DataTrigger>
@@ -41,6 +45,11 @@
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Background" Value="{DynamicResource PtjCalendarDangerHoverBrush}" />
                 </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsVisibleInJournalFilter}" Value="False">
+                    <Setter Property="IsEnabled" Value="False" />
+                    <Setter Property="Background" Value="{DynamicResource PtjCalendarAdjacentBrush}" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="CalendarDateFocusStyle" TargetType="Border">
@@ -132,7 +141,7 @@
         <Style x:Key="CalendarSaturdayAreaStyle" TargetType="Border">
             <Setter Property="Visibility" Value="Visible" />
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsSaturday}" Value="False">
+                <DataTrigger Binding="{Binding ShowsWeeklySummary}" Value="False">
                     <Setter Property="Visibility" Value="Collapsed" />
                 </DataTrigger>
             </Style.Triggers>
@@ -140,7 +149,7 @@
     </UserControl.Resources>
     <Grid>
         <ScrollViewer x:Name="CalendarPageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid>
+            <Grid Margin="0,0,16,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -180,9 +189,44 @@
                     <Button Grid.Column="0" Content="‹" Command="{Binding PreviousCommand}"
                             AutomationProperties.Name="Previous calendar month"
                             ToolTip="Previous month" Style="{DynamicResource PtjIconButtonStyle}" />
-                    <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center"
-                               Text="{Binding MonthLabel}" Style="{DynamicResource PtjSectionTitleTextStyle}"
-                               AutomationProperties.Name="{Binding MonthLabel, StringFormat=Calendar month {0}}" />
+                    <Button x:Name="MonthPickerButton" Grid.Column="1" Margin="6,0" Padding="8,4"
+                            Click="OnOpenMonthPicker" Style="{DynamicResource PtjSecondaryButtonStyle}"
+                            AutomationProperties.Name="{Binding MonthLabel, StringFormat=Choose month and year. Current month {0}}"
+                            ToolTip="Choose month and year">
+                        <TextBlock Text="{Binding MonthLabel}" Style="{DynamicResource PtjSectionTitleTextStyle}" />
+                    </Button>
+                    <Popup x:Name="MonthPickerPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=MonthPickerButton}"
+                           StaysOpen="False" AllowsTransparency="True" Opened="OnMonthPickerOpened">
+                        <Border Background="{DynamicResource PtjSurfaceBrush}" BorderBrush="{DynamicResource PtjBorderBrush}"
+                                Padding="12" BorderThickness="1" CornerRadius="6">
+                            <StackPanel KeyboardNavigation.TabNavigation="Cycle" KeyDown="OnMonthPickerKeyDown">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="138" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="76" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <Label Content="Month" Target="{Binding ElementName=PickerMonth}" Padding="0,0,0,4"
+                                               Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                                        <ComboBox x:Name="PickerMonth" Style="{DynamicResource PtjComboBoxStyle}" AutomationProperties.Name="Month" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Content="Year" Target="{Binding ElementName=PickerYear}" Padding="0,0,0,4"
+                                               Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                                        <TextBox x:Name="PickerYear" MaxLength="4" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Year" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="PickerError" Visibility="Collapsed" Margin="0,6,0,0" MaxWidth="222" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Polite" />
+                                <StackPanel Margin="0,10,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="Cancel" Click="OnCancelMonthPicker" Style="{DynamicResource PtjSecondaryButtonStyle}" />
+                                    <Button x:Name="GoToMonthButton" Content="Go" Margin="8,0,0,0" Click="OnApplyMonthPicker"
+                                            Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="Go to chosen month" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                     <Button Grid.Column="2" Content="›" Command="{Binding NextCommand}"
                             AutomationProperties.Name="Next calendar month"
                             ToolTip="Next month" Style="{DynamicResource PtjIconButtonStyle}" />
@@ -208,14 +252,18 @@
                                   Style="{DynamicResource PtjComboBoxStyle}"
                                   AutomationProperties.Name="Calendar currency" />
                     </StackPanel>
+                    <CheckBox x:Name="JournalFilter" Margin="12,0,0,8" VerticalAlignment="Center"
+                              Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                              Content="Trading days without a completed journal"
+                              IsChecked="{Binding OnlyDaysWithoutCompletedJournal}"
+                              ToolTip="Show days with closed trades and no completed journal for the selected account. Monthly P/L includes the entire month." />
                 </WrapPanel>
 
                 <WrapPanel Grid.Row="4" MinHeight="24" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding JournalFilterStatus}" VerticalAlignment="Center" Style="{DynamicResource PtjCaptionTextStyle}"
+                               AutomationProperties.LiveSetting="Polite" />
                     <TextBlock Text="{Binding StatusMessage}" Style="{DynamicResource PtjCaptionTextStyle}"
                                VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                    <Button Content="Cancel" Margin="12,0,0,0" Command="{Binding CancelCommand}"
-                            Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"
-                            AutomationProperties.Name="Cancel Calendar refresh"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <TextBlock Text="{Binding ErrorMessage}" Margin="12,0,0,0" MaxWidth="400"
                                VerticalAlignment="Center" Foreground="{DynamicResource PtjWarningBrush}"
                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
@@ -225,6 +273,20 @@
                     <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="12,0,0,0"
                             AutomationProperties.Name="Refresh Calendar month and selected day"
                             Style="{DynamicResource PtjSecondaryButtonStyle}" />
+                    <!-- Keep the toolbar and grid in place while a month request can be cancelled. -->
+                    <Border Margin="8,0,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsBusy}" Value="False">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Button Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel Calendar refresh"
+                                Style="{DynamicResource PtjCancelButtonStyle}" />
+                    </Border>
                     <TextBlock Text="No closed Trades in this month for the selected filters." Margin="12,0,0,0"
                                Visibility="{Binding IsMonthEmpty, Converter={StaticResource BoolVisibility}}"
                                Foreground="{DynamicResource PtjTextSecondaryBrush}" TextWrapping="Wrap" MaxWidth="400"
@@ -263,7 +325,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <calendar:CalendarDayHost MinHeight="152" Padding="8" Focusable="True"
-                                                        Cursor="Hand" MouseLeftButtonUp="OnDayClick" KeyDown="OnDayKeyDown"
+                                                        MouseLeftButtonUp="OnDayClick" KeyDown="OnDayKeyDown"
                                                         Invoked="OnDayInvoked"
                                                         KeyboardNavigation.IsTabStop="True"
                                                         Style="{StaticResource CalendarDayStyle}"
@@ -322,7 +384,7 @@
                                                             </StackPanel>
                                                         </Border>
                                                         <TextBlock x:Name="DayJournalIndicator" Grid.Row="2" Text="{Binding JournalIndicatorText}"
-                                                                   Visibility="{Binding HasJournal, Converter={StaticResource BoolVisibility}}"
+                                                                   Visibility="{Binding ShowsJournalIndicator, Converter={StaticResource BoolVisibility}}"
                                                                    Margin="0,4,0,0" FontSize="11" TextAlignment="Center"
                                                                    Foreground="{DynamicResource PtjTextSecondaryBrush}"
                                                                    AutomationProperties.Name="{Binding JournalAccessibleDescription}" />

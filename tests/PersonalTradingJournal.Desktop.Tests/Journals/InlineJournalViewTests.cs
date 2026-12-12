@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
@@ -29,7 +30,12 @@ public sealed class InlineJournalViewTests
         foreach (var _ in cases)
         {
             var repo = new FakeDailyJournalRepository();
-            var vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: repo, journalRepository: repo,
+            var dayReader = new FakeTradingCalendarDayReader
+            {
+                Handler = (query, token) => Task.FromResult(TradingCalendarDayDetails.Create(query.Date,
+                    [CalendarDayDetailsTests.Row(query.Date, 10m, 9m)], token)),
+            };
+            var vm = await CalendarSummaryFixture.CreateAsync(dayReader, journalStatusReader: repo, journalRepository: repo,
                 journalDialogs: new FakeDialogService { ConfirmationResult = true });
             var date = vm.Weeks[0].Days[5].Date;
             Guid p21 = Guid.NewGuid(), other = Guid.NewGuid();
@@ -42,7 +48,7 @@ public sealed class InlineJournalViewTests
             await vm.AddDayJournalCommand.ExecuteAsync(null);
             vm.InlineJournal!.Text = "Exact local text\n" + new string('x', 200);
             models.Add(vm);
-            var review = await CalendarSummaryFixture.CreateAsync(journalStatusReader: repo, journalRepository: repo,
+            var review = await CalendarSummaryFixture.CreateAsync(dayReader, journalStatusReader: repo, journalRepository: repo,
                 journalDialogs: new FakeDialogService());
             await review.SelectDayCommand.ExecuteAsync(review.Weeks[0].Days[5]);
             await review.OpenDayJournalCommand.ExecuteAsync(review.DayJournals.Single(r => r.AccountId is null));
@@ -112,7 +118,16 @@ public sealed class InlineJournalViewTests
                 var save = (Button)inline.FindName("SaveInlineJournal");
                 var cancel = (Button)inline.FindName("CancelInlineJournal");
                 Assert.Equal("Save Journal as Completed", System.Windows.Automation.AutomationProperties.GetName(save));
-                Assert.Contains("save as draft and close", System.Windows.Automation.AutomationProperties.GetName(cancel));
+                Assert.Equal("Save draft & close", cancel.Content);
+                Assert.Equal(cancel.Content, System.Windows.Automation.AutomationProperties.GetName(cancel));
+                string editedText = vm.InlineJournal.Text;
+                vm.InlineJournal.Text = "";
+                Flush();
+                Assert.Equal("Close", cancel.Content);
+                Assert.Equal(cancel.Content, System.Windows.Automation.AutomationProperties.GetName(cancel));
+                vm.InlineJournal.Text = editedText;
+                Flush();
+                Assert.Equal("Save draft & close", cancel.Content);
                 JournalButtonAssertions.States(save, "Save");
                 JournalButtonAssertions.SemanticStates(cancel, "Cancel");
                 foreach (var cta in Descendants(inline).OfType<Button>().Where(b => b.Content?.ToString() is "Add Journal" or "Continue Journal"))

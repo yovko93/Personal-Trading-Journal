@@ -496,7 +496,13 @@ public sealed partial class CalendarDayModalTests
                         Assert.Contains("No Journal", vm.DayJournalStatusMessage);
                         Assert.Equal("Add Journal", AutomationProperties.GetName(journal));
                         Assert.Equal(empty ? 0 : 2, Descendants(content).OfType<DayPerformanceChart>().Count());
-                        if (empty) Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "No closed Trades to chart." && t.IsVisible);
+                        if (empty)
+                        {
+                            Assert.True(((TextBlock)content.FindName("DayEmptyMessage")).IsVisible);
+                            Assert.False(((ScrollViewer)content.FindName("DayTradesScroller")).IsVisible);
+                            Assert.False(((TextBlock)content.FindName("DayJournalStatus")).IsVisible);
+                            Assert.True(journal.IsVisible);
+                        }
                         else
                         {
                             Button[] buttons = Descendants(content).OfType<Button>().Where(b => Equals(b.Content, "View")).ToArray();
