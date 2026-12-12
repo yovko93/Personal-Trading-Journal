@@ -1,11 +1,15 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using PersonalTradingJournal.Desktop.Formatting;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
 
 internal static class CalendarDateFormat
 {
     private static readonly ConditionalWeakTable<CultureInfo, DateTimeFormatInfo> GregorianFormats = new();
+
+    internal static string FormatClosingTime(DateTimeOffset closedAtUtc) =>
+        TradingTimestampFormatter.FormatNewYork(closedAtUtc, TradingTimestampFormatter.DefaultClockFormat, Current) + " New York";
 
     // Grid dates and the numeric year input are Gregorian; keep the regional month and weekday names.
     internal static DateTimeFormatInfo Current

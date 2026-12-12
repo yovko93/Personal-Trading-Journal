@@ -367,7 +367,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             if (first == _month && MonthData is not null && _pendingMonth.HasValue)
             {
                 Cancel();
-                LoadTask = Task.WhenAll(_visibleJournalLoad, ReconcileVisibleFinancialsAsync());
+                LoadTask = ReconcileVisibleMonthAsync();
                 return;
             }
             // Month navigation loads only the destination. Keep the published month intact until it is ready.
@@ -433,10 +433,18 @@ public sealed partial class CalendarViewModel : ObservableObject
         OnPropertyChanged(nameof(JournalFilterStatus));
     }
 
-    // A trade commit reloads the destination first. If navigation ends on the old month,
-    // reconcile its financials while retaining the date grid, journal markers and any retry target.
-    private Task ReconcileVisibleFinancialsAsync() => _visibleFinancialsInvalidated
-        ? LoadAsync(reconcileVisible: true) : Task.CompletedTask;
+    private Task ReconcileVisibleMonthAsync()
+    {
+        // A filter change clears the visible financials, and an account change also clears its journal markers.
+        Task markers = Task.CompletedTask;
+        if (IsJournalLoading) markers = _visibleJournalLoad;
+        else if (MonthData is null && !_journalStatusesLoaded)
+            markers = RefreshJournalStatusesAsync(includeDay: false);
+
+        Task financials = MonthData is null || _visibleFinancialsInvalidated
+            ? LoadAsync(reconcileVisible: true) : Task.CompletedTask;
+        return Task.WhenAll(financials, markers);
+    }
 
     private async Task LoadAsync(DateOnly? navigationMonth = null, bool refreshAccounts = true, bool presentPage = false,
         bool reconcileVisible = false)
@@ -541,7 +549,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             }
         }
         if (generation == _generation && navigationMonth.HasValue && _failedMonth.HasValue)
-            await ReconcileVisibleFinancialsAsync();
+            await ReconcileVisibleMonthAsync();
     }
 
     private void Cancel()
@@ -564,7 +572,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         CancelDayJournals();
         Cancel();
         CancelDay();
-        if (cancellingNavigation) LoadTask = Task.WhenAll(_visibleJournalLoad, ReconcileVisibleFinancialsAsync());
+        if (cancellingNavigation) LoadTask = ReconcileVisibleMonthAsync();
         _loadNotice = cancellingNavigation
             ? $"Month change cancelled. Showing {MonthLabel}. Choose the destination month again to retry."
             : "Calendar refresh cancelled. Select Refresh to retry.";

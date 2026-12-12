@@ -307,6 +307,77 @@ public sealed class CalendarJournalTests
         Assert.Empty(vm.MonthData!.Currencies);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FilterChangeRestoresTheRetainedMonthAfterCancelledOrFailedNavigation(bool changeAccount, bool fail)
+    {
+        var reader = new MonthReader { Snapshot = (await CalendarSummaryFixture.CreateAsync()).MonthData! };
+        var accounts = new AccountsSource();
+        var statuses = new StatusSource();
+        statuses.Set(null, Status(Saturday, true));
+        var vm = new CalendarViewModel(reader, new Clock(), new FakeTradingCalendarDayReader(), accounts, journalStatusReader: statuses);
+        await vm.ActivateAsync();
+        if (changeAccount)
+        {
+            vm.SelectedCurrency = "EUR";
+            await vm.LoadTask;
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destination = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        statuses.Handler = (from, _, account, _) =>
+        {
+            if (from <= Saturday)
+                return Task.FromResult<IReadOnlyList<DailyJournalStatus>>([Status(Saturday, account is null) with { TradingAccountId = account }]);
+            (Interlocked.Increment(ref reads) == 1 ? started : restarted).TrySetResult();
+            return destination.Task;
+        };
+        vm.NextCommand.Execute(null);
+        Task first = vm.LoadTask;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (changeAccount) vm.SelectedAccount = vm.Accounts.Single(a => a.Id == accounts.Historical.Id);
+        else vm.SelectedCurrency = "EUR";
+        Task second = vm.LoadTask;
+        await restarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(vm.MonthData);
+
+        try
+        {
+            if (fail) destination.SetException(new IOException("Destination unavailable"));
+            else vm.CancelCommand.Execute(null);
+            await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            destination.TrySetResult([]);
+            await Task.WhenAll(first, second);
+        }
+
+        Assert.False(vm.IsBusy);
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+        var lastQuery = Assert.IsType<TradingCalendarQuery>(reader.LastQuery);
+        Assert.Equal(vm.SelectedMonth, lastQuery.MonthStart);
+        Assert.Equal(changeAccount ? accounts.Historical.Id : (Guid?)null, lastQuery.TradingAccountId);
+        var summary = Assert.Single(vm.MonthlySummaries);
+        Assert.Equal("EUR", summary.Summary.Currency);
+        Assert.Equal(-20m, summary.Amount);
+        Assert.Equal(-20m, Assert.Single(Cell(vm, new(2026, 9, 8)).DailySummaries).Amount);
+        Assert.Equal(changeAccount ? "Completed" : "Draft", Cell(vm, Saturday).JournalStatusText);
+        if (fail)
+        {
+            Assert.NotNull(vm.ErrorMessage);
+            statuses.Handler = null;
+            await vm.RefreshAsync();
+            Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        }
+        else Assert.Contains(vm.MonthLabel, vm.StatusMessage);
+    }
+
     [Fact]
     public async Task OpeningARetainedDayAfterFailedNavigationKeepsThatDayOnTradeRefresh()
     {
@@ -543,9 +614,11 @@ public sealed class CalendarJournalTests
     private sealed class MonthReader : ITradingCalendarReader
     {
         public TradingCalendarMonth? Snapshot { get; set; }
+        public TradingCalendarQuery? LastQuery { get; private set; }
         public Task<TradingCalendarMonth> GetAsync(TradingCalendarQuery query, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            LastQuery = query;
             if (Snapshot is { } snapshot && snapshot.MonthStart == query.MonthStart) return Task.FromResult(snapshot);
             DateOnly[] dates = Enumerable.Range(0, query.GridEnd.DayNumber - query.GridStart.DayNumber + 1).Select(query.GridStart.AddDays).ToArray();
             return Task.FromResult(new TradingCalendarMonth(query.MonthStart, query.GridStart, query.GridEnd, dates, []));
