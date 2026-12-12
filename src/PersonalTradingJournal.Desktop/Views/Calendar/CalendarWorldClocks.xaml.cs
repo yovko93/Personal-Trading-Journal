@@ -62,13 +62,14 @@ internal sealed class CalendarWorldClock(string name, string zoneId) : Observabl
     private DateTime _localTime;
 
     public string Name { get; } = name;
+    public string ZoneId { get; } = zoneId;
     public string Heading { get; } = name.ToUpperInvariant();
     public DateTime LocalTime => _localTime;
     public string TimeText => LocalTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
     internal void Update(DateTimeOffset utc)
     {
-        var local = TradingTimePolicy.ConvertUtcToLocal(utc, zoneId).DateTime;
+        var local = TradingTimePolicy.ConvertUtcToLocal(utc, ZoneId).DateTime;
         if (SetProperty(ref _localTime, local, nameof(LocalTime)))
             OnPropertyChanged(nameof(TimeText));
     }

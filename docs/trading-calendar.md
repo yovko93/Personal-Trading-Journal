@@ -54,7 +54,7 @@ The 9 November 2026 complete `pwsh -File scripts/Test-Release.ps1` run exited **
 
 ## Month grid and compact summaries (M13.2–M13.3)
 
-Calendar opens with four clocks above Monthly P/L. Bulgaria, New York, Tokyo and London each show the current local time on an analog dial and a 24-hour digital display. The clocks update together every second and use each zone’s daylight-saving rules. Browsing a different month keeps the clocks on the current time. Scroll the page vertically to move past the clocks, monthly summary and filters and see the lower weeks. On narrow windows, the month grid also scrolls horizontally to reach every weekday.
+Calendar opens with four clocks above Monthly P/L. A national flag sits behind each zone name. The dark dials use mint for Bulgaria, blue for New York, rose for Tokyo and gold for London, with a 24-hour digital time inside each dial. The clocks update together every second and use each zone’s daylight-saving rules. Browsing a different month keeps the clocks on the current time. Scroll the page vertically to move past the clocks, monthly summary and filters and see the lower weeks. On narrow windows, the month grid also scrolls horizontally to reach every weekday.
 
 On first opening Calendar and on **Refresh**, placeholders mark the positions of the clocks, monthly summary and dates while data loads. The four clocks appear first, followed by the summary, navigation, filters and trading days, using Dashboard’s 1.2-second reveal. Times, P&L and trade counts display their actual values from the first visible frame. Month navigation and filter changes skip the animation. With Windows animation effects turned off, the loaded page appears immediately.
 

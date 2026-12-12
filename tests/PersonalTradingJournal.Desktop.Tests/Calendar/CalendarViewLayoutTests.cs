@@ -86,10 +86,13 @@ public sealed partial class CalendarViewLayoutTests
 
     [Theory]
     [InlineData("Light", 1100, 4)]
+    [InlineData("Dark", 1100, 4)]
+    [InlineData("Light", 480, 2)]
     [InlineData("Dark", 480, 2)]
     public Task WorldClocksShowSynchronizedLocalTimesAboveTheCalendar(string theme, int width, int columns) => OnSta(() =>
     {
         var view = new CalendarView { Resources = SharedThemeResources(theme) };
+        view.SetResourceReference(Control.BackgroundProperty, "PtjBackgroundBrush");
         view.Measure(new Size(width, 800));
         view.Arrange(new Rect(0, 0, width, 800));
         view.UpdateLayout();
@@ -103,9 +106,34 @@ public sealed partial class CalendarViewLayoutTests
         var faces = Descendants(strip).OfType<CalendarClockFace>().ToArray();
         Assert.Equal(4, faces.Length);
         var origins = faces.Select(face => face.TranslatePoint(new Point(), strip)).ToArray();
+        // Measure the original heading with the active system font so this comparison works across Windows DPI settings.
+        var originalHeading = new TextBlock { Text = "BULGARIA", FontFamily = strip.FontFamily, FontSize = 11, FontWeight = FontWeights.SemiBold };
+        originalHeading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double cardHeight = 2 * (8 + 1) + originalHeading.DesiredSize.Height + 3 + 96;
+        const double spacing = 10;
+        double cardWidth = (strip.ActualWidth - (columns - 1) * spacing) / columns;
+        var flags = new HashSet<ImageSource>();
+        var accents = new HashSet<Color>();
         for (int i = 0; i < faces.Length; i++)
         {
-            Assert.True(faces[i].ActualWidth > 0 && faces[i].ActualHeight > 0);
+            var card = (ContentPresenter)strip.ClockCards.ItemContainerGenerator.ContainerFromIndex(i);
+            Rect bounds = Bounds(card);
+            Assert.InRange(bounds.Width, cardWidth - 1, cardWidth + 1);
+            Assert.InRange(bounds.Height, cardHeight - 1, cardHeight + 1);
+            Assert.InRange(Math.Abs(bounds.X - i % columns * (cardWidth + spacing)), 0, 1);
+            Assert.InRange(Math.Abs(bounds.Y - i / columns * (bounds.Height + spacing)), 0, 1);
+            var contents = Descendants(card).OfType<FrameworkElement>().ToArray();
+            var flag = Assert.Single(contents.OfType<Image>(), item => item.Name == "CountryFlag");
+            var heading = Assert.Single(contents.OfType<TextBlock>(), item => item.Name == "ZoneHeading");
+            var time = Assert.Single(contents.OfType<TextBlock>(), item => item.Name == "DigitalTime");
+            Assert.NotNull(flag.Source);
+            Assert.Equal(Stretch.Uniform, flag.Stretch);
+            Assert.True(flags.Add(flag.Source));
+            Assert.True(accents.Add(Assert.IsType<SolidColorBrush>(faces[i].Accent).Color));
+            Rect overlap = Rect.Intersect(Bounds(flag), Bounds(heading));
+            Assert.True(overlap.Width > 0 && overlap.Height > 0, "The flag should overlap the zone heading.");
+            Assert.Equal(new Size(96, 96), faces[i].RenderSize);
+            Assert.True(Bounds(faces[i]).Contains(Bounds(time)), "The digital time should fit inside the analog face.");
             Assert.InRange(origins[i].X, 0, strip.ActualWidth - faces[i].ActualWidth + 1);
             if (i % columns > 0)
             {
@@ -130,6 +158,19 @@ public sealed partial class CalendarViewLayoutTests
         Check(new(2026, 7, 15, 23, 11, 12, TimeSpan.Zero),
             new(2026, 7, 16, 2, 11, 12), new(2026, 7, 15, 19, 11, 12),
             new(2026, 7, 16, 8, 11, 12), new(2026, 7, 16, 0, 11, 12));
+
+        if (Environment.GetEnvironmentVariable("PTJ_CALENDAR_RENDER_DIRECTORY") is { Length: > 0 } output)
+        {
+            var bitmap = new RenderTargetBitmap(width, (int)Math.Ceiling(strip.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            Directory.CreateDirectory(output);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(output, $"calendar-clocks-{theme}-{width}.png"));
+            encoder.Save(file);
+        }
+
+        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(strip).TransformBounds(new Rect(element.RenderSize));
 
         void Check(DateTimeOffset utc, params DateTime[] expected)
         {

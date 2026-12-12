@@ -1,0 +1,78 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DrawingImage x:Key="ClockFlagBG">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="White" Geometry="M0,0 H50 V30 H0 Z" />
+                <GeometryDrawing Brush="#00966E" Geometry="M0,10 H50 V20 H0 Z" />
+                <GeometryDrawing Brush="#D62612" Geometry="M0,20 H50 V30 H0 Z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- The canton alternates rows of six and five stars. Row translations are in flag units. -->
+    <DrawingCollection x:Key="ClockFlagStar">
+        <GeometryDrawing Brush="White"
+                     Geometry="M0,-4 L0.9,-1.24 3.8,-1.24 1.45,0.47 2.35,3.24 0,1.53 -2.35,3.24 -1.45,0.47 -3.8,-1.24 -0.9,-1.24 Z" />
+    </DrawingCollection>
+    <DrawingCollection x:Key="ClockFlagFiveStars">
+        <DrawingGroup Children="{StaticResource ClockFlagStar}" />
+        <DrawingGroup Transform="1,0,0,1,16.47,0" Children="{StaticResource ClockFlagStar}" />
+        <DrawingGroup Transform="1,0,0,1,32.93,0" Children="{StaticResource ClockFlagStar}" />
+        <DrawingGroup Transform="1,0,0,1,49.40,0" Children="{StaticResource ClockFlagStar}" />
+        <DrawingGroup Transform="1,0,0,1,65.87,0" Children="{StaticResource ClockFlagStar}" />
+    </DrawingCollection>
+    <DrawingCollection x:Key="ClockFlagSixStars">
+        <DrawingGroup Children="{StaticResource ClockFlagFiveStars}" />
+        <DrawingGroup Transform="1,0,0,1,82.33,0" Children="{StaticResource ClockFlagStar}" />
+    </DrawingCollection>
+    <DrawingImage x:Key="ClockFlagUS">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#B31942" Geometry="M0,0 H247 V130 H0 Z" />
+                <GeometryDrawing Brush="White" Geometry="M0,10 H247 V20 H0 Z M0,30 H247 V40 H0 Z
+                    M0,50 H247 V60 H0 Z M0,70 H247 V80 H0 Z M0,90 H247 V100 H0 Z M0,110 H247 V120 H0 Z" />
+                <GeometryDrawing Brush="#0A3161" Geometry="M0,0 H98.8 V70 H0 Z" />
+                <DrawingGroup Transform="1,0,0,1,8.23,7" Children="{StaticResource ClockFlagSixStars}" />
+                <DrawingGroup Transform="1,0,0,1,16.47,14" Children="{StaticResource ClockFlagFiveStars}" />
+                <DrawingGroup Transform="1,0,0,1,8.23,21" Children="{StaticResource ClockFlagSixStars}" />
+                <DrawingGroup Transform="1,0,0,1,16.47,28" Children="{StaticResource ClockFlagFiveStars}" />
+                <DrawingGroup Transform="1,0,0,1,8.23,35" Children="{StaticResource ClockFlagSixStars}" />
+                <DrawingGroup Transform="1,0,0,1,16.47,42" Children="{StaticResource ClockFlagFiveStars}" />
+                <DrawingGroup Transform="1,0,0,1,8.23,49" Children="{StaticResource ClockFlagSixStars}" />
+                <DrawingGroup Transform="1,0,0,1,16.47,56" Children="{StaticResource ClockFlagFiveStars}" />
+                <DrawingGroup Transform="1,0,0,1,8.23,63" Children="{StaticResource ClockFlagSixStars}" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <DrawingImage x:Key="ClockFlagJP">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="White" Geometry="M0,0 H45 V30 H0 Z" />
+                <GeometryDrawing Brush="#BC002D">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="22.5,15" RadiusX="9" RadiusY="9" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <DrawingImage x:Key="ClockFlagGB">
+        <DrawingImage.Drawing>
+            <DrawingGroup ClipGeometry="M0,0 H60 V30 H0 Z">
+                <GeometryDrawing Brush="#012169" Geometry="M0,0 H60 V30 H0 Z" />
+                <GeometryDrawing Geometry="M0,0 L60,30 M0,30 L60,0">
+                    <GeometryDrawing.Pen><Pen Brush="White" Thickness="6" /></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- The red diagonals are offset towards the bottom at the hoist. -->
+                <GeometryDrawing Brush="#C8102E" Geometry="M0,0 L30,15 V17.236 L0,2.236 Z
+                    M60,0 L30,15 V12.764 L60,-2.236 Z M0,30 L30,15 V17.236 L0,32.236 Z
+                    M60,30 L30,15 V12.764 L60,27.764 Z" />
+                <GeometryDrawing Brush="White" Geometry="F1 M0,10 H60 V20 H0 Z M25,0 H35 V30 H25 Z" />
+                <GeometryDrawing Brush="#C8102E" Geometry="F1 M0,12 H60 V18 H0 Z M27,0 H33 V30 H27 Z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>
