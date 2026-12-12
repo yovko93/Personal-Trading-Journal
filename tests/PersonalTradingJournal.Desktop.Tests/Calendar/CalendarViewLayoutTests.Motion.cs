@@ -96,6 +96,7 @@ public sealed partial class CalendarViewLayoutTests
 
                 first.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
                 Assert.Equal(0d, day.Opacity);
+                double dayTop = day.TranslatePoint(new Point(), host).Y;
                 AssertControlsStayOpaque();
                 Assert.Contains(Descendants(monthly).OfType<TextBlock>(), label => label.Text == monthAmount);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.AmountText);
@@ -106,9 +107,12 @@ public sealed partial class CalendarViewLayoutTests
                 Assert.True(firstClock.RenderTransform.Value.OffsetY > 0);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.AmountText);
                 Assert.Contains(Descendants(firstClock).OfType<TextBlock>(), label => label.Text == clocks.Clocks[0].TimeText);
+                SaveFrame("revealing");
+                // The date fades in while its pointer target stays at the same layout coordinate.
+                first.Controller.SeekAlignedToLastTick(DashboardReveal.Duration * .8, TimeSeekOrigin.BeginTime);
+                Assert.Equal(dayTop, day.TranslatePoint(new Point(), host).Y, 2);
                 if (!string.IsNullOrEmpty(renderDirectory))
                 {
-                    SaveFrame("revealing");
                     first.Controller.SeekAlignedToLastTick(DashboardReveal.Duration, TimeSeekOrigin.BeginTime);
                     SaveFrame("ready");
                 }
@@ -137,7 +141,9 @@ public sealed partial class CalendarViewLayoutTests
                 Assert.Equal(offset, page.VerticalOffset);
                 replay.Controller!.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
                 AssertControlsStayOpaque();
-                replay.Controller.SeekAlignedToLastTick(DashboardReveal.Duration / 2, TimeSeekOrigin.BeginTime);
+                double refreshDayTop = day.TranslatePoint(new Point(), host).Y;
+                replay.Controller.SeekAlignedToLastTick(DashboardReveal.Duration * .8, TimeSeekOrigin.BeginTime);
+                Assert.Equal(refreshDayTop, day.TranslatePoint(new Point(), host).Y, 2);
                 Assert.Contains(Descendants(day).OfType<TextBlock>(), label => label.Text == trade.AmountText);
 
                 // Direct month navigation interrupts an unfinished presentation without starting another.

@@ -856,9 +856,7 @@ public sealed partial class CalendarViewLayoutTests
             }
 
             Border adjacent = Cell(8, 31);
-            var mouse = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            adjacent.Child.RaiseEvent(mouse); // Bubble from the cell body, not only the marker.
+            var mouse = CalendarDayModalTests.ClickDate(adjacent.Child); // Bubble from the cell body.
             Assert.True(mouse.Handled);
             FinishLoad();
             Layout();
@@ -879,18 +877,14 @@ public sealed partial class CalendarViewLayoutTests
             SaveRender("empty");
 
             TextBlock weekLabel = Assert.Single(Descendants(saturday).OfType<TextBlock>(), t => t.Text == "Week 1");
-            var weeklyClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            weekLabel.RaiseEvent(weeklyClick);
+            var weeklyClick = CalendarDayModalTests.ClickDate(weekLabel);
             FinishLoad();
             Layout();
             Assert.True(weeklyClick.Handled);
             Assert.Equal(new DateOnly(2026, 9, 5), vm.SelectedDate);
             TextBlock dailyAmount = Assert.Single(Descendants(Cell(9, 4)).OfType<TextBlock>(),
                 t => t.DataContext is CalendarPnlSummary s && t.Text == s.AmountText);
-            var amountClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent };
-            dailyAmount.RaiseEvent(amountClick);
+            var amountClick = CalendarDayModalTests.ClickDate(dailyAmount);
             FinishLoad();
             Layout();
             Assert.True(amountClick.Handled);

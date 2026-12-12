@@ -16,6 +16,76 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
 public sealed partial class CalendarDayModalTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PointerOpensTheDateUnderItsPressWithoutScrollingTheCalendar(bool refresh)
+    {
+        var vm = await CalendarSummaryFixture.CreateAsync();
+        await OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            var view = new CalendarView { DataContext = vm, Resources = CalendarViewLayoutTests.SharedThemeResources("Dark") };
+            var owner = new Window { Content = view, Width = 900, Height = 680, ShowInTaskbar = false };
+            try
+            {
+                owner.Show(); owner.Activate(); Pump();
+                if (refresh) new UiCaseTrace(nameof(PointerOpensTheDateUnderItsPressWithoutScrollingTheCalendar))
+                    .Pump(() => vm.RefreshCommand.ExecuteAsync(null));
+                Assert.True(view.CalendarRefreshButton.Focus());
+                Pump();
+
+                var page = view.CalendarPageScroller;
+                var date = new DateOnly(2026, 9, 22);
+                var cell = Descendants(view).OfType<CalendarDayHost>().Single(c => ((CalendarDayCell)c.DataContext).Date == date);
+                // Only the top of this row is visible. A focus-driven BringIntoView here would
+                // shift the grid between button-down and button-up at the same client coordinate.
+                double top = cell.TranslatePoint(new Point(), page).Y;
+                page.ScrollToVerticalOffset(page.VerticalOffset + top - page.ViewportHeight + 36);
+                Pump();
+                double offset = page.VerticalOffset;
+                var pointer = cell.TranslatePoint(new Point(cell.ActualWidth / 2, 18), page);
+                Assert.InRange(pointer.Y, page.ViewportHeight - 40, page.ViewportHeight - 1);
+                var pressed = Hit(pointer);
+                Assert.Same(cell.DataContext, pressed.DataContext);
+
+                RouteDayPointer(pressed, pressed: true);
+                Pump();
+                Assert.Equal(offset, page.VerticalOffset);
+                Assert.Same(cell.DataContext, Hit(pointer).DataContext);
+                Assert.Equal(date, ReleaseAt(Hit(pointer)));
+                Pump();
+                Assert.Equal(date, vm.SelectedDate);
+                Assert.Equal(offset, page.VerticalOffset);
+
+                // Releasing over another day cannot activate it, even in the same week.
+                RouteDayPointer(Hit(pointer), pressed: true);
+                var other = Hit(new Point(pointer.X + cell.ActualWidth, pointer.Y));
+                Assert.NotSame(cell.DataContext, other.DataContext);
+                Assert.Null(ReleaseAt(other));
+                Assert.Equal(date, vm.SelectedDate);
+
+                FrameworkElement Hit(Point point) => Assert.IsAssignableFrom<FrameworkElement>(page.InputHitTest(point));
+
+                DateOnly? ReleaseAt(UIElement target)
+                {
+                    DateOnly? opened = null;
+                    var close = dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                    {
+                        if (view.DayDialog is not { } dialog) return;
+                        opened = vm.SelectedDate;
+                        dialog.Close();
+                    }));
+                    try { RouteDayPointer(target, pressed: false); }
+                    finally { close.Abort(); }
+                    return opened;
+                }
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     [Fact]
     public async Task MonthPickerAndDateArrowsNavigateWithoutOpeningDayDetails()
     {

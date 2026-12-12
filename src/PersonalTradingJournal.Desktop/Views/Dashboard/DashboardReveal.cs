@@ -11,13 +11,16 @@ public static class DashboardReveal
 
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.RegisterAttached(
         "Progress", typeof(double), typeof(DashboardReveal),
-        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.Inherits, OnProgressChanged),
+        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.Inherits, OnRevealFrameChanged),
         value => value is double progress && progress is >= 0 and <= 1);
 
     // Only the card containers opt into opacity and translation. Their contents inherit
     // the same clock for count-ups, chart geometry and the outcome rings.
     public static readonly DependencyProperty OrderProperty = DependencyProperty.RegisterAttached(
         "Order", typeof(int), typeof(DashboardReveal), new PropertyMetadata(-1, OnOrderChanged));
+
+    public static readonly DependencyProperty SlideDistanceProperty = DependencyProperty.RegisterAttached(
+        "SlideDistance", typeof(double), typeof(DashboardReveal), new PropertyMetadata(8d, OnRevealFrameChanged));
 
     public static readonly DependencyProperty SourceProperty = DependencyProperty.RegisterAttached(
         "Source", typeof(object), typeof(DashboardReveal), new PropertyMetadata(null, OnSourceChanged));
@@ -33,6 +36,8 @@ public static class DashboardReveal
     public static void SetProgress(DependencyObject target, double value) => target.SetValue(ProgressProperty, value);
     public static int GetOrder(DependencyObject target) => (int)target.GetValue(OrderProperty);
     public static void SetOrder(DependencyObject target, int value) => target.SetValue(OrderProperty, value);
+    public static double GetSlideDistance(DependencyObject target) => (double)target.GetValue(SlideDistanceProperty);
+    public static void SetSlideDistance(DependencyObject target, double value) => target.SetValue(SlideDistanceProperty, value);
     public static object? GetSource(DependencyObject target) => target.GetValue(SourceProperty);
     public static void SetSource(DependencyObject target, object? value) => target.SetValue(SourceProperty, value);
     public static bool GetMotionEnabled(DependencyObject target) => (bool)target.GetValue(MotionEnabledProperty);
@@ -53,11 +58,11 @@ public static class DashboardReveal
         RevealCard(card, (int)e.NewValue, GetProgress(card));
     }
 
-    private static void OnProgressChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    private static void OnRevealFrameChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
         if (sender is not FrameworkElement card) return;
         int order = GetOrder(card);
-        if (order >= 0) RevealCard(card, order, (double)e.NewValue);
+        if (order >= 0) RevealCard(card, order, GetProgress(card));
     }
 
     private static void RevealCard(FrameworkElement card, int order, double progress)
@@ -68,7 +73,7 @@ public static class DashboardReveal
         double phase = Math.Clamp((progress - start) / fadeSpan, 0, 1);
         double remaining = (1 - phase) * (1 - phase);
         card.Opacity = 1 - remaining;
-        if (card.RenderTransform is TranslateTransform slide) slide.Y = 8 * remaining;
+        if (card.RenderTransform is TranslateTransform slide) slide.Y = GetSlideDistance(card) * remaining;
     }
 
     private static void OnSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)

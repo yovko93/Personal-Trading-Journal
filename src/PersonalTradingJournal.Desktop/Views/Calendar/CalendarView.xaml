@@ -375,8 +375,10 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <calendar:CalendarDayHost MinHeight="152" Padding="8" Focusable="True" dashboard:DashboardReveal.Order="{Binding RevealOrder}"
-                                                        MouseLeftButtonUp="OnDayClick" KeyDown="OnDayKeyDown"
+                                                <calendar:CalendarDayHost MinHeight="152" Padding="8" Focusable="True"
+                                                        dashboard:DashboardReveal.SlideDistance="0" dashboard:DashboardReveal.Order="{Binding RevealOrder}"
+                                                        MouseLeftButtonDown="OnDayMouseDown" MouseLeftButtonUp="OnDayClick"
+                                                        MouseLeave="OnDayMouseLeave" KeyDown="OnDayKeyDown"
                                                         Invoked="OnDayInvoked"
                                                         KeyboardNavigation.IsTabStop="True"
                                                         Style="{StaticResource CalendarDayStyle}"

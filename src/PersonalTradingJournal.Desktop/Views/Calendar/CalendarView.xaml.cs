@@ -10,12 +10,14 @@ public partial class CalendarView : UserControl
 {
     private CalendarDayDialogWindow? _dayDialog;
     private bool _changingMonthWithArrow;
+    private CalendarDayCell? _pressedDay;
     internal CalendarDayDialogWindow? DayDialog => _dayDialog;
     public CalendarView()
     {
         InitializeComponent();
         Unloaded += (_, _) =>
         {
+            _pressedDay = null;
             MonthPickerPopup.IsOpen = false;
             _dayDialog?.Close();
         };
@@ -84,9 +86,39 @@ public partial class CalendarView : UserControl
         if (sender is Border cell) { cell.Focus(); SelectDay(cell); e.Handled = true; }
     }
 
+    private void OnDayMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // A ScrollViewer that receives this press takes focus and scrolls the page before release.
+        _pressedDay = ((CalendarDayHost)sender).DataContext as CalendarDayCell;
+        e.Handled = true;
+    }
+
+    private void OnDayMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (ReferenceEquals(((CalendarDayHost)sender).DataContext, _pressedDay)) _pressedDay = null;
+    }
+
     private void OnDayClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is Border cell) { cell.Focus(); SelectDay(cell); e.Handled = true; }
+        var pressed = _pressedDay;
+        _pressedDay = null;
+        e.Handled = true;
+        if (pressed is null || sender is not CalendarDayHost cell || !ReferenceEquals(cell.DataContext, pressed)) return;
+
+        // A partially visible date is already reachable by mouse. Keep its position when it
+        // receives focus and when the owned dialog returns focus to it.
+        cell.RequestBringIntoView += KeepPointerTargetInPlace;
+        try
+        {
+            cell.Focus();
+            SelectDay(cell);
+        }
+        finally { cell.RequestBringIntoView -= KeepPointerTargetInPlace; }
+
+        static void KeepPointerTargetInPlace(object sender, RequestBringIntoViewEventArgs args)
+        {
+            if (ReferenceEquals(args.TargetObject, sender)) args.Handled = true;
+        }
     }
 
     private async void OnDayKeyDown(object sender, KeyEventArgs e)
