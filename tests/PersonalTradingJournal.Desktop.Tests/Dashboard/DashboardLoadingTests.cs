@@ -50,9 +50,9 @@ public sealed class DashboardLoadingTests
         Task load = vm.RefreshAsync();
         Assert.True(vm.IsLoading);
         Assert.True(vm.HasSnapshot);
-        Assert.False(vm.ShowLoadingSkeleton);
+        Assert.True(vm.ShowLoadingSkeleton);
         Assert.Same(previous, vm.Selected);
-        Assert.Contains("previous results", vm.StatusMessage);
+        Assert.Contains("Refreshing", vm.StatusMessage);
 
         refresh.SetException(new InvalidOperationException("test failure"));
         await load;

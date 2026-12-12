@@ -175,7 +175,7 @@ public sealed class DashboardViewModel : ObservableObject
     }
 
     public bool HasSnapshot => _snapshot is not null;
-    public bool ShowLoadingSkeleton => IsLoading && !HasSnapshot;
+    public bool ShowLoadingSkeleton => IsLoading;
     public IReadOnlyList<TradeListItem> RecentTrades { get => _recentTrades; private set { SetProperty(ref _recentTrades, value); OnPropertyChanged(nameof(HasNoRecentTrades)); } }
     public bool HasNoRecentTrades => !IsLoading && _snapshot is not null && ErrorMessage is null && RecentTrades.Count == 0;
     public Func<BreakdownQuery, Task>? OpenBreakdownAsync { get; set; }
@@ -228,7 +228,7 @@ public sealed class DashboardViewModel : ObservableObject
             if (_appliedQuery != query || _snapshot is { Currencies.Count: 0 })
                 ClearResults();
             StatusMessage = HasSnapshot
-                ? "Refreshing Dashboard… Showing the previous results for these filters."
+                ? "Refreshing Dashboard…"
                 : "Loading Dashboard…";
             DashboardAccountOption requestedAccount = SelectedAccount;
             // SQLite's async provider and aggregation can do substantial synchronous work.
@@ -294,7 +294,6 @@ public sealed class DashboardViewModel : ObservableObject
         RecentTrades = [];
         Currencies = [];
         OnPropertyChanged(nameof(HasSnapshot));
-        OnPropertyChanged(nameof(ShowLoadingSkeleton));
     }
 
     private void Present()

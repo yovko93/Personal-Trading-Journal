@@ -70,6 +70,23 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate x:Key="RecentTradePlaceholder">
+            <Border BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource PtjCornerRadiusMd}"
+                    Margin="0,0,0,8" Padding="12">
+                <Grid Height="36">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="2*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource PlaceholderLine}" MaxWidth="76" Margin="0,0,12,0" />
+                    <Border Grid.Column="1" Style="{StaticResource PlaceholderLine}" MaxWidth="112" Margin="0,0,12,0" />
+                    <Border Grid.Column="2" Style="{StaticResource PlaceholderLine}" MaxWidth="90" Margin="0,0,12,0" />
+                    <Border Grid.Column="3" Style="{StaticResource PlaceholderLine}" MaxWidth="68" />
+                </Grid>
+            </Border>
+        </DataTemplate>
     </StackPanel.Resources>
     <dashboard:DashboardCardPanel x:Name="PlaceholderCards" MinimumCardHeight="152" Margin="0,10,0,0">
         <ContentPresenter ContentTemplate="{StaticResource MetricPlaceholder}" />
@@ -89,4 +106,38 @@
         <ContentPresenter ContentTemplate="{StaticResource ChartPlaceholder}" />
         <ContentPresenter ContentTemplate="{StaticResource ChartPlaceholder}" />
     </dashboard:DashboardCardPanel>
+    <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
+        <StackPanel HorizontalAlignment="Left">
+            <Border Style="{StaticResource PlaceholderLine}" Width="110" Height="14" HorizontalAlignment="Left" />
+            <Border Style="{StaticResource PlaceholderLine}" Width="172" Margin="0,10,0,12" />
+            <Border Style="{StaticResource PlaceholderLine}" Width="134" Height="28" HorizontalAlignment="Left" />
+        </StackPanel>
+    </Border>
+    <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
+        <StackPanel>
+            <Border Style="{StaticResource PlaceholderLine}" Width="100" Height="14" HorizontalAlignment="Left" />
+            <Border Style="{StaticResource PlaceholderLine}" Width="198" Margin="0,10,0,18" HorizontalAlignment="Left" />
+            <ItemsControl ItemsSource="{Binding RecentTrades}" ItemTemplate="{StaticResource RecentTradePlaceholder}">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <StackPanel>
+                                                <ContentPresenter ContentTemplate="{StaticResource RecentTradePlaceholder}" />
+                                                <ContentPresenter ContentTemplate="{StaticResource RecentTradePlaceholder}" />
+                                                <ContentPresenter ContentTemplate="{StaticResource RecentTradePlaceholder}" />
+                                            </StackPanel>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
 </StackPanel>
