@@ -14,6 +14,8 @@ using PersonalTradingJournal.Domain.TradingPlans;
 
 namespace PersonalTradingJournal.Desktop.Tests.TradingPlans;
 
+[Collection(ExclusiveWpfCollection.Name)]
+[Trait(ExclusiveWpfCollection.Trait, ExclusiveWpfCollection.Value)]
 public sealed class ScenariosViewTests
 {
     private const string Host = "PTJ_PLAN_SCENARIOS_VIEW_HOST";
@@ -108,6 +110,7 @@ public sealed class ScenariosViewTests
             window.Show();
             try
             {
+                ValidationFocusOwner.Ready(window, combined);
                 focusVm.Scenarios[0].Response.Text = new('x', 4001);
                 Assert.Equal(PersonalTradingJournal.Application.TradingPlans.TradingPlanWriteStatus.Invalid, focusVm.SaveAsync().GetAwaiter().GetResult());
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

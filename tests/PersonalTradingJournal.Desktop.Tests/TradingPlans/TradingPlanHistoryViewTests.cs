@@ -18,6 +18,8 @@ using PersonalTradingJournal.Domain.TradingPlans;
 
 namespace PersonalTradingJournal.Desktop.Tests.TradingPlans;
 
+[Collection(ExclusiveWpfCollection.Name)]
+[Trait(ExclusiveWpfCollection.Trait, ExclusiveWpfCollection.Value)]
 public sealed class TradingPlanHistoryViewTests
 {
     private const string Host = "PTJ_PLAN_HISTORY_HOST";
