@@ -83,6 +83,7 @@ public sealed partial class CalendarViewModel
 
     public void OnJournalCommitted()
     {
+        PagePresentation = CalendarPagePresentation.Idle;
         if (!_isActive)
         {
             CancelJournalStatuses();
@@ -167,6 +168,7 @@ public sealed partial class CalendarViewModel
 
     private void MarkJournalGridUnavailable(string message)
     {
+        if (_pendingMonth is null) PagePresentation = CalendarPagePresentation.Idle;
         _journalStatusesLoaded = false;
         _journalStatuses = new Dictionary<DateOnly, IReadOnlyList<DailyJournalStatus>>();
         JournalErrorMessage = message;

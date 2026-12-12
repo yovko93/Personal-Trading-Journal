@@ -13,7 +13,7 @@ using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 
 namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 
-public sealed class CalendarViewLayoutTests
+public sealed partial class CalendarViewLayoutTests
 {
     [Fact]
     public async Task ShortCalendarScrollsFromClocksAndFiltersToTheFinalWeekAndBack()

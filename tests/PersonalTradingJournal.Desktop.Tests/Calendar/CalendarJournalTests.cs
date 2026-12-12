@@ -146,6 +146,36 @@ public sealed class CalendarJournalTests
         }
     }
 
+    [Fact]
+    public async Task PagePresentationWaitsForCurrentJournalMarkersAndRejectsLateOrFailedReads()
+    {
+        var statuses = new StatusSource();
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: statuses);
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (_, _, _, _) => { firstStarted.SetResult(); return first.Task; };
+        Task oldRefresh = vm.RefreshCommand.ExecuteAsync(null);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var nextStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var next = new TaskCompletionSource<IReadOnlyList<DailyJournalStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        statuses.Handler = (_, _, _, _) => { nextStarted.SetResult(); return next.Task; };
+        Task current = vm.RefreshCommand.ExecuteAsync(null);
+        await nextStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        first.SetException(new IOException("Stale journal read"));
+        await oldRefresh;
+        Assert.Equal(CalendarPagePresentation.Loading, vm.PagePresentation);
+        next.SetResult([Status(Saturday, true)]);
+        await current;
+        Assert.Equal("Draft", Cell(vm, Saturday).JournalStatusText);
+        Assert.Equal(CalendarPagePresentation.Ready, vm.PagePresentation);
+
+        statuses.Handler = (_, _, _, _) => Task.FromException<IReadOnlyList<DailyJournalStatus>>(new IOException("Journal read failed"));
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.JournalErrorMessage);
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

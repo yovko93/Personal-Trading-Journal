@@ -4,7 +4,13 @@
              xmlns:calendar="clr-namespace:PersonalTradingJournal.Desktop.Views.Calendar"
              xmlns:dashboard="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
              Focusable="False">
-    <ItemsControl x:Name="ClockCards" AutomationProperties.Name="World clocks" Focusable="False">
+    <ItemsControl x:Name="ClockCards" AutomationProperties.Name="World clocks" Focusable="False" AlternationCount="4">
+        <ItemsControl.ItemContainerStyle>
+            <Style TargetType="ContentPresenter">
+                <Setter Property="dashboard:DashboardReveal.Order"
+                        Value="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource Self}}" />
+            </Style>
+        </ItemsControl.ItemContainerStyle>
         <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
                 <dashboard:DashboardCardPanel MinimumCardWidth="156" MinimumCardHeight="0" MaximumColumns="4" Spacing="10" />

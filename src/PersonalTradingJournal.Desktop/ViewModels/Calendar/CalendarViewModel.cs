@@ -36,14 +36,17 @@ public sealed partial class CalendarDayCell(DateOnly date, bool isInDisplayedMon
     public string AccessibleStatus => (IsSelected ? "Selected. " : "") + (IsBusy ? "Loading summary." : IsDataLoaded ? "Summary loaded." : "Summary not loaded.") +
         (JournalAccessibleDescription.Length == 0 ? "" : " " + JournalAccessibleDescription);
     public string WeekLabel { get; private set; } = "";
+    public int RevealOrder { get; private set; }
 
-    internal void Update(bool today, bool loaded, bool busy, string weekLabel,
+    internal void Update(bool today, bool loaded, bool busy, int gridIndex,
         IReadOnlyList<CalendarPnlSummary> daily, IReadOnlyList<CalendarPnlSummary> weekly)
     {
         IsToday = today;
         IsDataLoaded = loaded;
         IsBusy = busy;
-        WeekLabel = weekLabel;
+        int row = gridIndex / 7;
+        WeekLabel = $"Week {row + 1}";
+        RevealOrder = 8 + row + gridIndex % 7;
         DailySummaries = daily;
         WeeklySummaries = weekly;
         // Keep cell/container identity (and keyboard focus) when refreshing the same grid.
@@ -79,6 +82,8 @@ public sealed partial class CalendarDayCell(DateOnly date, bool isInDisplayedMon
         (JournalAccessibleDescription.Length == 0 ? "" : " " + JournalAccessibleDescription);
 }
 
+public enum CalendarPagePresentation { Idle, Loading, Ready }
+
 public sealed record CalendarWeekRow(IReadOnlyList<CalendarDayCell> Days);
 public sealed record CalendarAccountOption(Guid? Id, string Name);
 
@@ -98,7 +103,8 @@ public sealed partial class CalendarViewModel : ObservableObject
     private readonly ILogger<CalendarViewModel> _logger;
     private ReadCancellation? _loadCancellation;
     private long _generation;
-    private bool _isActive, _isLoading;
+    private bool _isActive, _isLoading, _hasPresentedPage;
+    private CalendarPagePresentation _pagePresentation;
     internal static readonly DateOnly MinimumMonth = DateOnly.MinValue;
     internal static readonly DateOnly MaximumMonth = new(9999, 11, 1);
     private DateOnly _month;
@@ -219,6 +225,11 @@ public sealed partial class CalendarViewModel : ObservableObject
         }
     }
     public string? ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
+    public CalendarPagePresentation PagePresentation
+    {
+        get => _pagePresentation;
+        private set => SetProperty(ref _pagePresentation, value);
+    }
     public bool IsBusy => IsLoading || IsDayLoading || IsJournalLoading;
     public string AccessibleStatus => IsBusy ? "Loading Calendar data." : "Calendar ready.";
     public bool IsMonthEmpty => (!IsLoading || _pendingMonth.HasValue) && MonthData is { } month && !month.Currencies
@@ -260,21 +271,43 @@ public sealed partial class CalendarViewModel : ObservableObject
     public string DayTradeCountText => DayDetails is { } details ? $"{details.ClosedTradeCount} closed {(details.ClosedTradeCount == 1 ? "Trade" : "Trades")}" : "";
     public bool IsSelectedDayEmpty => !IsDayLoading && DayDetails?.ClosedTradeCount == 0;
 
-    public Task ActivateAsync() { _isActive = true; return RefreshAsync(); }
+    public Task ActivateAsync()
+    {
+        _isActive = true;
+        return RefreshAsync(presentPage: !_hasPresentedPage);
+    }
     public void Deactivate() { _isActive = false; ReleaseInlineJournal(); Cancel(); CancelDay(); CancelDayJournals(); }
-    public Task RefreshAsync() => LoadTask = RefreshAllAsync();
+    public Task RefreshAsync() => RefreshAsync(presentPage: true);
+    private Task RefreshAsync(bool presentPage) => LoadTask = RefreshAllAsync(presentPage);
     public void OnDataCommitted()
     {
-        if (_isActive) _ = RefreshAsync();
+        if (_isActive) _ = RefreshAsync(presentPage: false);
     }
 
-    private Task RefreshAllAsync()
+    private Task RefreshAllAsync(bool presentPage)
     {
         if (HasInlineWork) { _inlineRefreshPending = true; return Task.CompletedTask; }
-        if ((_pendingMonth ?? _failedMonth) is { } target) return LoadAsync(target);
-        Task month = LoadAsync();
-        Task journals = RefreshJournalStatusesAsync(includeDay: false);
-        return SelectedDate.HasValue ? Task.WhenAll(month, journals, RefreshDayAsync()) : Task.WhenAll(month, journals);
+        DateOnly? target = _pendingMonth ?? _failedMonth;
+        Task month = LoadAsync(target, presentPage: presentPage);
+        long generation = _generation;
+        // A navigation retry already reads the destination's journal markers in LoadAsync.
+        Task page = target.HasValue ? month : Task.WhenAll(month, RefreshJournalStatusesAsync(includeDay: false));
+        if (presentPage) page = CompletePagePresentationAsync(page, generation);
+        return !target.HasValue && SelectedDate.HasValue ? Task.WhenAll(page, RefreshDayAsync()) : page;
+    }
+
+    private async Task CompletePagePresentationAsync(Task page, long generation)
+    {
+        try { await page; }
+        finally
+        {
+            if (_isActive && _generation == generation && PagePresentation == CalendarPagePresentation.Loading)
+            {
+                bool ready = page.IsCompletedSuccessfully && MonthData is not null && ErrorMessage is null && JournalErrorMessage is null;
+                if (ready) _hasPresentedPage = true;
+                PagePresentation = ready ? CalendarPagePresentation.Ready : CalendarPagePresentation.Idle;
+            }
+        }
     }
 
     private void FiltersChanged()
@@ -285,7 +318,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         ClearDayResults();
         ClearMonthData();
         SetGrid(new TradingCalendarQuery(_month.Year, _month.Month, SelectedAccount.Id));
-        if (_isActive) _ = RefreshAsync();
+        if (_isActive) _ = RefreshAsync(presentPage: false);
     }
 
     private void PublishAccounts(IReadOnlyList<AccountListItem> accounts, CalendarAccountOption requested)
@@ -383,7 +416,7 @@ public sealed partial class CalendarViewModel : ObservableObject
                     ? previous : new(date, inMonth, date == today, date.DayOfWeek == DayOfWeek.Saturday);
                 cell.SetJournalFilter(OnlyDaysWithoutCompletedJournal);
                 cell.IsSelected = date == SelectedDate;
-                cell.Update(date == today, data is not null, IsLoading && !_pendingMonth.HasValue, $"Week {offset / 7 + 1}",
+                cell.Update(date == today, data is not null, IsLoading && !_pendingMonth.HasValue, offset,
                     daily?[date].Select(d => d.Summary).OrderBy(s => s.Currency, StringComparer.Ordinal).ToArray() ?? [],
                     cell.IsSaturday ? weekly?[date.AddDays(-5)].Select(w => w.Summary)
                         .OrderBy(s => s.Currency, StringComparer.Ordinal).ToArray() ?? [] : []);
@@ -397,9 +430,10 @@ public sealed partial class CalendarViewModel : ObservableObject
         OnPropertyChanged(nameof(JournalFilterStatus));
     }
 
-    private async Task LoadAsync(DateOnly? navigationMonth = null, bool refreshAccounts = true)
+    private async Task LoadAsync(DateOnly? navigationMonth = null, bool refreshAccounts = true, bool presentPage = false)
     {
         long generation = ++_generation;
+        PagePresentation = presentPage && _isActive ? CalendarPagePresentation.Loading : CalendarPagePresentation.Idle;
         _loadCancellation?.Cancel();
         using var cancellation = new ReadCancellation();
         _loadCancellation = cancellation;
@@ -441,6 +475,7 @@ public sealed partial class CalendarViewModel : ObservableObject
                     SetGrid(new TradingCalendarQuery(_month.Year, _month.Month));
                 }
                 ErrorMessage = UnavailableAccountMessage;
+                PagePresentation = CalendarPagePresentation.Idle;
                 return;
             }
             TradingCalendarMonth result = requestedCurrency == AllCurrencies ? source
@@ -474,6 +509,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         {
             if (generation != _generation || !_isActive) return;
             _logger.LogError(exception, "Calendar month load failed");
+            PagePresentation = CalendarPagePresentation.Idle;
             _failedMonth = navigationMonth;
             ErrorMessage = navigationMonth is { } target
                 ? $"{target.ToString("MMMM yyyy", CultureInfo.CurrentCulture)} could not be loaded. Select Refresh to retry."
@@ -495,6 +531,7 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private void Cancel()
     {
+        PagePresentation = CalendarPagePresentation.Idle;
         if (!_pendingMonth.HasValue || !_isActive) CancelJournalStatuses();
         SetPendingMonth(null);
         _failedMonth = null;
@@ -527,6 +564,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         if (HasInlineWork || _pendingMonth.HasValue || day is not { IsVisibleInJournalFilter: true } || !_isActive ||
             !Weeks.SelectMany(w => w.Days).Contains(day)) return Task.CompletedTask;
         if (day.Date != SelectedDate && !TryCloseInlineJournal()) return Task.CompletedTask;
+        PagePresentation = CalendarPagePresentation.Idle;
         if (_failedMonth.HasValue)
         {
             _failedMonth = null;

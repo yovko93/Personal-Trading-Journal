@@ -74,10 +74,12 @@ public sealed class CalendarViewModelTests
         Task september = vm.ActivateAsync();
         await reader.Seen(new(2026, 9, 1));
         Assert.True(vm.IsLoading);
+        Assert.Equal(CalendarPagePresentation.Loading, vm.PagePresentation);
         Assert.Equal(5, vm.Weeks.Count);
         Assert.Null(vm.MonthData);
 
         vm.NextCommand.Execute(null);
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
         Task october = vm.LoadTask;
         await reader.Seen(new(2026, 10, 1));
         Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
@@ -94,6 +96,7 @@ public sealed class CalendarViewModelTests
         Assert.Equal(vm.SelectedMonth, vm.MonthData!.MonthStart);
         reader.Complete(new(2026, 9, 1));
         await september;
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
         Assert.Equal(new DateOnly(2026, 11, 1), vm.MonthData!.MonthStart);
         Assert.False(vm.IsLoading);
     }
@@ -111,6 +114,10 @@ public sealed class CalendarViewModelTests
         reader.Complete(new(2026, 9, 1));
         await first;
         Assert.Null(vm.MonthData);
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
+        vm.Deactivate();
+        await vm.ActivateAsync();
+        Assert.Equal(CalendarPagePresentation.Ready, vm.PagePresentation);
 
         vm.NextCommand.Execute(null);
         await reader.Seen(new(2026, 10, 1));
@@ -119,12 +126,41 @@ public sealed class CalendarViewModelTests
         Assert.NotNull(vm.ErrorMessage);
         Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         Assert.NotEmpty(vm.Weeks);
+        Assert.Equal(CalendarPagePresentation.Idle, vm.PagePresentation);
 
         var recovered = new CalendarViewModel(new ImmediateReader(), new FixedClock(new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)), new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
         await recovered.ActivateAsync();
         Assert.Empty(recovered.MonthData!.Currencies);
         Assert.Null(recovered.ErrorMessage);
         Assert.Equal(5, recovered.Weeks.Count);
+    }
+
+    [Fact]
+    public async Task OnlyFirstSuccessfulActivationAndManualRefreshPresentThePage()
+    {
+        CalendarViewModel vm = await CalendarSummaryFixture.CreateAsync(journalStatusReader: new FakeDailyJournalRepository());
+        Assert.Equal(CalendarPagePresentation.Ready, vm.PagePresentation);
+        var changes = new ConcurrentQueue<CalendarPagePresentation>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.PagePresentation)) changes.Enqueue(vm.PagePresentation);
+        };
+
+        vm.OnlyDaysWithoutCompletedJournal = true;
+        await vm.SelectDayCommand.ExecuteAsync(CalendarDayDetailsTests.Cell(vm, new(2026, 9, 8)));
+        vm.SelectedCurrency = "EUR";
+        await vm.LoadTask;
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        vm.OnJournalCommitted();
+        await vm.JournalLoadTask;
+        vm.Deactivate();
+        await vm.ActivateAsync();
+        Assert.Equal(new[] { CalendarPagePresentation.Idle }, changes.ToArray());
+
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { CalendarPagePresentation.Idle, CalendarPagePresentation.Loading, CalendarPagePresentation.Ready },
+            changes.ToArray());
     }
 
     // Keep cancellation in flight while the obsolete load completes and releases

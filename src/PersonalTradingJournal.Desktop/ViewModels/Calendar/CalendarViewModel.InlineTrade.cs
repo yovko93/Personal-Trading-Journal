@@ -44,7 +44,7 @@ public sealed partial class CalendarViewModel
     {
         if (!_inlineRefreshPending || HasInlineWork || !_isActive) return;
         _inlineRefreshPending = false;
-        _ = RefreshAsync();
+        _ = RefreshAsync(presentPage: false);
     }
 
     private async Task ReloadExpandedTradeAsync(long generation)

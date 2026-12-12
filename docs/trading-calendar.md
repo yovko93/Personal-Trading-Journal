@@ -56,6 +56,8 @@ The 9 November 2026 complete `pwsh -File scripts/Test-Release.ps1` run exited **
 
 Calendar opens with four clocks above Monthly P/L. Bulgaria, New York, Tokyo and London each show the current local time on an analog dial and a 24-hour digital display. The clocks update together every second and use each zone’s daylight-saving rules. Browsing a different month keeps the clocks on the current time. Scroll the page vertically to move past the clocks, monthly summary and filters and see the lower weeks. On narrow windows, the month grid also scrolls horizontally to reach every weekday.
 
+On first opening Calendar and on **Refresh**, placeholders mark the positions of the clocks, monthly summary and dates while data loads. The four clocks appear first, followed by the summary, navigation, filters and trading days, using Dashboard’s 1.2-second reveal. Times, P&L and trade counts display their actual values from the first visible frame. Month navigation and filter changes skip the animation. With Windows animation effects turned off, the loaded page appears immediately.
+
 Calendar is a navigation destination with a retained `CalendarViewModel`. Its initial month and Today marker use the current New York date. Previous, Next and Today navigate months; centered Monthly P/L sits above navigation. Select the month name to jump to a month and year. While that month loads, the last displayed grid, totals and journal markers stay together. The newest successful request replaces them together. Refresh sits beside Today. It reloads Calendar data and retries the requested month after a read failure.
 
 The reference-derived presentation is a spacious Monday–Sunday grid with subtle borders and compact financial content:

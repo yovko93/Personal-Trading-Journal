@@ -4,11 +4,20 @@
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:calendar="clr-namespace:PersonalTradingJournal.Desktop.Views.Calendar"
+             xmlns:dashboard="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
+             dashboard:DashboardReveal.MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
              AutomationProperties.Name="Trading Calendar"
              AutomationProperties.ItemStatus="{Binding AccessibleStatus}"
              xmlns:controls="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+        <Style x:Key="CalendarDataVisibility" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding PagePresentation}" Value="Loading">
+                    <Setter Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="CalendarDayStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
@@ -161,7 +170,16 @@
     </UserControl.Resources>
     <Grid>
         <ScrollViewer x:Name="CalendarPageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="0,0,16,0">
+            <Grid x:Name="CalendarRevealHost" Margin="0,0,16,0">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding PagePresentation}" Value="Ready">
+                                <Setter Property="dashboard:DashboardReveal.Source" Value="{Binding}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -171,8 +189,9 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <calendar:CalendarWorldClocks x:Name="WorldClocks" Margin="0,0,0,12" />
-                <StackPanel x:Name="MonthlyPnlHeader" Grid.Row="1" Margin="0,0,0,12" HorizontalAlignment="Stretch">
+                <calendar:CalendarWorldClocks x:Name="WorldClocks" Margin="0,0,0,12" Style="{StaticResource CalendarDataVisibility}" />
+                <StackPanel x:Name="MonthlyPnlHeader" Grid.Row="1" Margin="0,0,0,12" HorizontalAlignment="Stretch"
+                            dashboard:DashboardReveal.Order="4" Style="{StaticResource CalendarDataVisibility}">
                     <TextBlock Text="Monthly P/L" TextAlignment="Center" FontWeight="SemiBold"
                                Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <ItemsControl ItemsSource="{Binding MonthlySummaries}" HorizontalAlignment="Stretch">
@@ -190,7 +209,7 @@
                     <TextBlock Text="{Binding MonthlyStatusText}" TextAlignment="Center"
                                Foreground="{DynamicResource PtjTextSecondaryBrush}" />
                 </StackPanel>
-                <Grid Grid.Row="2" Margin="0,0,0,12">
+                <Grid Grid.Row="2" Margin="0,0,0,12" dashboard:DashboardReveal.Order="5">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -254,7 +273,7 @@
                             Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
                 </Grid>
 
-                <WrapPanel Grid.Row="3" Margin="0,0,0,4">
+                <WrapPanel Grid.Row="3" Margin="0,0,0,4" dashboard:DashboardReveal.Order="6">
                     <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
                         <Label Content="Account" Target="{Binding ElementName=CalendarAccountSelector}"
                                VerticalAlignment="Center" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
@@ -278,7 +297,7 @@
                               ToolTip="Show days with closed trades and no completed journal for the selected account. Monthly P/L includes the entire month." />
                 </WrapPanel>
 
-                <WrapPanel x:Name="CalendarFeedback" Grid.Row="4" Margin="0,0,0,8">
+                <WrapPanel x:Name="CalendarFeedback" Grid.Row="4" Margin="0,0,0,8" dashboard:DashboardReveal.Order="6">
                     <WrapPanel.Style>
                         <Style TargetType="WrapPanel">
                             <Style.Triggers>
@@ -316,11 +335,23 @@
                               interactions:NestedTableWheelRouting.ForwardVerticalWheel="True"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                     <Grid MinWidth="840" Width="{Binding ViewportWidth, ElementName=CalendarScroller}">
+                        <!-- Keep an already focused date in the keyboard focus scope during Refresh. -->
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PagePresentation}" Value="Loading">
+                                        <Setter Property="Opacity" Value="0" />
+                                        <Setter Property="IsHitTestVisible" Value="False" />
+                                        <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <controls:UniformGrid Columns="7" Margin="0,0,0,4">
+                        <controls:UniformGrid x:Name="WeekdayHeadings" Columns="7" Margin="0,0,0,4" dashboard:DashboardReveal.Order="7">
                             <controls:UniformGrid.Resources>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource PtjTextMutedBrush}" />
@@ -333,7 +364,7 @@
                             <TextBlock Text="Thursday" /><TextBlock Text="Friday" /><TextBlock Text="Saturday" />
                             <TextBlock Text="Sunday" />
                         </controls:UniformGrid>
-                        <ItemsControl Grid.Row="1" ItemsSource="{Binding Weeks}">
+                        <ItemsControl x:Name="WeekRows" Grid.Row="1" ItemsSource="{Binding Weeks}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <ItemsControl ItemsSource="{Binding Days}">
@@ -342,7 +373,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <calendar:CalendarDayHost MinHeight="152" Padding="8" Focusable="True"
+                                                <calendar:CalendarDayHost MinHeight="152" Padding="8" Focusable="True" dashboard:DashboardReveal.Order="{Binding RevealOrder}"
                                                         MouseLeftButtonUp="OnDayClick" KeyDown="OnDayKeyDown"
                                                         Invoked="OnDayInvoked"
                                                         KeyboardNavigation.IsTabStop="True"
@@ -416,6 +447,7 @@
                         </ItemsControl>
                     </Grid>
                 </ScrollViewer>
+                <calendar:CalendarSkeleton x:Name="CalendarLoadingSkeleton" Grid.RowSpan="6" Presentation="{Binding PagePresentation}" />
             </Grid>
         </ScrollViewer>
         <Border x:Name="ModalShade" Background="Black" Opacity="0.35" Visibility="Collapsed" IsHitTestVisible="False" />

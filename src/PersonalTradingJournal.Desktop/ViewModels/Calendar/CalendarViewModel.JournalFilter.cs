@@ -25,6 +25,7 @@ public sealed partial class CalendarViewModel
         set
         {
             if (!SetProperty(ref _onlyDaysWithoutCompletedJournal, value)) return;
+            PagePresentation = CalendarPagePresentation.Idle;
             foreach (var week in Weeks)
                 foreach (var day in week.Days) day.SetJournalFilter(value);
             SelectDayCommand.NotifyCanExecuteChanged();
