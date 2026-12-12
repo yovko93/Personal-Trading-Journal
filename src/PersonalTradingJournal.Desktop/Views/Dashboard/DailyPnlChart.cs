@@ -35,8 +35,8 @@ public sealed class DailyPnlChart : UserControl
         new PropertyMetadata(null, (owner, _) =>
         {
             var chart = (DailyPnlChart)owner;
-            chart._scroll.ScrollToHorizontalOffset(0);
             chart.Rebuild();
+            chart._scroll.ScrollToRightEnd();
         }));
     public static readonly DependencyProperty PositiveBrushProperty = BrushProperty(nameof(PositiveBrush));
     public static readonly DependencyProperty NegativeBrushProperty = BrushProperty(nameof(NegativeBrush));
@@ -169,7 +169,9 @@ public sealed class DailyPnlChart : UserControl
             }
             else
             {
-                AddText(_plot, "Daily P&L values unavailable.", 8, PlotTop, "Unavailable daily chart");
+                var notice = AddText(_plot, "Daily P&L values unavailable.", 0, PlotTop, "Unavailable daily chart");
+                notice.Margin = new Thickness(8, 0, 0, 0);
+                notice.SetBinding(Canvas.LeftProperty, new Binding(nameof(ScrollViewer.HorizontalOffset)) { Source = _scroll });
                 for (int i = 0; i < points.Count; i++)
                 {
                     double x = dates.Center(i);

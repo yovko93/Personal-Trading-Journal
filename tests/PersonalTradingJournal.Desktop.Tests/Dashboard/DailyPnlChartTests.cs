@@ -289,33 +289,38 @@ public sealed class DailyPnlChartTests
             UIElement plot = Assert.IsAssignableFrom<UIElement>(VisualTreeHelper.GetParent(
                 Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "DateAxis")));
             var horizontalBar = Assert.Single(Descendants(chart).OfType<ScrollBar>(), bar => bar.Orientation == Orientation.Horizontal);
-            foreach (UIElement surface in new UIElement[] { Targets(chart)[0], axis, plot, horizontalBar })
+            inner.ScrollToRightEnd();
+            inner.UpdateLayout();
+            double rightOffset = inner.HorizontalOffset;
+            Assert.True(rightOffset > 0);
+            var latestTarget = Targets(chart)[^1];
+            foreach (UIElement surface in new UIElement[] { latestTarget, axis, plot, horizontalBar })
             {
                 outer.ScrollToVerticalOffset(start);
                 outer.UpdateLayout();
                 RaiseWheel(surface, UIElement.PreviewMouseWheelEvent, -120);
                 outer.UpdateLayout();
                 Assert.Equal(start + nativeDistance, outer.VerticalOffset);
-                Assert.Equal(0, inner.HorizontalOffset);
+                Assert.Equal(rightOffset, inner.HorizontalOffset);
             }
 
             outer.ScrollToVerticalOffset(start);
             outer.UpdateLayout();
-            RaiseWheel(Targets(chart)[0], UIElement.PreviewMouseWheelEvent, 120);
+            RaiseWheel(latestTarget, UIElement.PreviewMouseWheelEvent, 120);
             outer.UpdateLayout();
             Assert.True(outer.VerticalOffset < start);
 
             outer.ScrollToVerticalOffset(0);
             outer.UpdateLayout();
-            RaiseWheel(Targets(chart)[0], UIElement.PreviewMouseWheelEvent, 120);
+            RaiseWheel(latestTarget, UIElement.PreviewMouseWheelEvent, 120);
             outer.UpdateLayout();
             Assert.Equal(0, outer.VerticalOffset);
-            Assert.Equal(0, inner.HorizontalOffset);
+            Assert.Equal(rightOffset, inner.HorizontalOffset);
 
             Assert.True(horizontalBar.Maximum > 0);
-            inner.ScrollToHorizontalOffset(Math.Min(180, horizontalBar.Maximum));
+            inner.ScrollToHorizontalOffset(rightOffset / 2);
             inner.UpdateLayout();
-            Assert.True(inner.HorizontalOffset > 0);
+            Assert.Equal(rightOffset / 2, inner.HorizontalOffset, 6);
         });
     }
 

@@ -57,8 +57,8 @@ public sealed class PnlChart : UserControl
     {
         var chart = (PnlChart)owner;
         chart.ClearActivePoint();
-        chart._scroll.ScrollToHorizontalOffset(0);
         chart.Rebuild();
+        chart._scroll.ScrollToRightEnd();
     }
 
     static PnlChart() => DashboardReveal.ProgressProperty.OverrideMetadata(typeof(PnlChart),
@@ -82,6 +82,10 @@ public sealed class PnlChart : UserControl
         MouseLeave += (_, _) => { _hoveredTarget = null; UpdateActivePoint(); };
         SizeChanged += (_, _) => Rebuild();
         _scroll.SizeChanged += (_, _) => Rebuild();
+        _scroll.ScrollChanged += (_, _) =>
+        {
+            if (_series.Clip is not null) RevealSeries(DashboardReveal.GetProgress(this));
+        };
     }
 
     private void Rebuild()
@@ -173,7 +177,11 @@ public sealed class PnlChart : UserControl
                 AddPointTarget(row, x, y, plotBottom, dates.SlotWidth, false);
             }
             if (points.All(row => row.Value is null))
-                AddText(_plot, "Cumulative P&L values unavailable.", 8, PlotTop, "Unavailable cumulative chart");
+            {
+                var notice = AddText(_plot, "Cumulative P&L values unavailable.", 0, PlotTop, "Unavailable cumulative chart");
+                notice.Margin = new Thickness(8, 0, 0, 0);
+                notice.SetBinding(Canvas.LeftProperty, new Binding(nameof(ScrollViewer.HorizontalOffset)) { Source = _scroll });
+            }
             AddHoverRegions(plotWidth, plotBottom);
             _activeGuide = new Line { Y1 = PlotTop, Y2 = plotBottom, Stroke = NeutralBrush,
                 StrokeThickness = 1, Opacity = .7, StrokeDashArray = new DoubleCollection { 3, 3 },
@@ -200,7 +208,8 @@ public sealed class PnlChart : UserControl
         }
 
         if (!double.IsFinite(_series.Width) || !double.IsFinite(_series.Height)) return;
-        _revealedArea.Rect = new Rect(0, 0, _series.Width * progress, _series.Height);
+        double visibleWidth = Math.Min(_series.Width, _scroll.ViewportWidth);
+        _revealedArea.Rect = new Rect(_scroll.HorizontalOffset, 0, visibleWidth * progress, _series.Height);
         _series.Clip = _revealedArea;
     }
 
