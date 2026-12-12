@@ -223,10 +223,36 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public IRelayCommand CancelCommand { get; }
     private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
 
-    public Task ActivateAsync()
+    public Task ActivateAsync() => ActivateAsync(null);
+
+    public Task ActivateAsync(BreakdownQuery? dashboardScope)
     {
         if (_disposed) return Task.CompletedTask;
         _active = true;
+        if (dashboardScope is not null)
+        {
+            _started = true;
+            var filter = dashboardScope.TradeFilter;
+            SelectedAccount = Accounts.FirstOrDefault(account => account.Id == filter.TradingAccountId)
+                ?? new(filter.TradingAccountId, $"Account {filter.TradingAccountId}");
+            SelectedInstrument = Instruments[0]; // Dashboard covers all instruments.
+            StartDateText = filter.ClosedFromNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+            EndDateText = filter.ClosedThroughNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+            Period = filter.ClosedFromNewYork is null ? DashboardPeriod.All : DashboardPeriod.Custom;
+            Currency = dashboardScope.Currency;
+            Mode = dashboardScope.Mode;
+            Grouping = dashboardScope.Grouping;
+            if (_result is not null && _result.Query != dashboardScope)
+            {
+                _result = null;
+                _presentation = null;
+                _groupRows = [];
+                _selectedGroupKey = null;
+                RebuildChart();
+                NotifyResult();
+            }
+            return LoadTask = LoadAsync(dashboardScope);
+        }
         if (_started) return IsLoading ? LoadTask : Task.CompletedTask;
         _started = true;
         if (!TryQuery(out var query, out _, out _)) return ApplyAsync();

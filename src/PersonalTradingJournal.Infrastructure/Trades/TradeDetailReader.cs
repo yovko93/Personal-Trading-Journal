@@ -110,6 +110,6 @@ public sealed class TradeDetailReader : ITradeDetailReader
             trade.Pricing.PointValue,
             trade.Pricing.Currency,
             executions,
-            trade.Description) { IsImported = candidate.IsImported };
+            trade.Description) { IsImported = candidate.IsImported, InitialRisk = trade.InitialRisk };
     }
 }

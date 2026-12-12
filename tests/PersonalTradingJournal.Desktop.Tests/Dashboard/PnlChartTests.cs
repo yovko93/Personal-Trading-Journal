@@ -4,10 +4,12 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.IO.Path;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
@@ -105,8 +107,8 @@ public sealed class PnlChartTests
                 Assert.Equal(((ToolTip)target.ToolTip).Content, AutomationProperties.GetName(target));
                 Assert.Equal(100, ToolTipService.GetInitialShowDelay(target));
             });
-            Assert.Empty(Descendants(targets[4]).OfType<Ellipse>());
-            Assert.Equal(Color(chart.NeutralBrush), Color(Assert.Single(Descendants(targets[3]).OfType<Ellipse>()).Fill));
+            Assert.Empty(MarkersAt(chart, targets[4]));
+            Assert.Equal(Color(chart.NeutralBrush), Color(Assert.Single(MarkersAt(chart, targets[3])).Fill));
 
             chart.Points = [Row(0), Row(0, 2)];
             Draw(chart, dpi);
@@ -126,6 +128,139 @@ public sealed class PnlChartTests
     }
 
     [Fact]
+    public async Task RevealClipsOnlyTheSeriesAndKeepsDenseTargetsAndGapsIntact()
+    {
+        await OnSta(() =>
+        {
+            var points = Enumerable.Range(1, 26).Select(day =>
+                Row(day % 5 == 0 ? null : day % 2 == 0 ? -day : day, day)).ToArray();
+            PnlChart chart = Chart("Dark", points);
+            var host = new Grid { Width = 360, Height = 260 };
+            chart.Width = 360;
+            host.Children.Add(chart);
+            DashboardReveal.SetProgress(host, 0);
+            Draw(host, 240);
+
+            var segments = Segments(chart);
+            Canvas series = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(segments[0]));
+            Assert.Equal(0d, Assert.IsType<RectangleGeometry>(series.Clip).Rect.Width);
+            var targets = Targets(chart);
+            Assert.Equal(points.Length + 1, targets.Length);
+            Assert.All(targets, t => Assert.NotSame(series, VisualTreeHelper.GetParent(t)));
+            Assert.Empty(MarkersAt(chart, targets[5]));
+            Assert.Equal(1d, DashboardReveal.GetProgress(targets[5]));
+            Assert.Contains("Unavailable", AutomationProperties.GetName(targets[5]));
+            Assert.Contains("-2.00 USD", AutomationProperties.GetName(targets[2]));
+            var zero = Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline");
+            Assert.NotSame(series, VisualTreeHelper.GetParent(zero));
+
+            var scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
+            scroll.ScrollToRightEnd();
+            SettleLayout(chart);
+            Assert.True(scroll.HorizontalOffset > 0);
+            DashboardReveal.SetProgress(host, .5);
+            var clip = Assert.IsType<RectangleGeometry>(series.Clip);
+            Assert.Equal(scroll.HorizontalOffset, clip.Rect.X, 8);
+            Assert.Equal(scroll.ViewportWidth / 2, clip.Rect.Width, 8);
+            scroll.ScrollToHorizontalOffset(30);
+            SettleLayout(chart);
+            Assert.Equal(30d, clip.Rect.X, 8);
+            Assert.Equal(scroll.ViewportWidth / 2, clip.Rect.Width, 8);
+            Assert.Equal(segments, Segments(chart));
+            Assert.Equal(targets, Targets(chart));
+
+            chart.Width = host.Width = 850;
+            Draw(host, 240);
+            SettleLayout(chart);
+            Assert.True(series.Width > 500);
+            Assert.Equal(0d, scroll.ScrollableWidth);
+            clip = Assert.IsType<RectangleGeometry>(series.Clip);
+            Assert.Equal(0d, clip.Rect.X);
+            Assert.Equal(series.Width / 2, clip.Rect.Width, 8);
+            DashboardReveal.SetProgress(host, 1);
+            Assert.Null(series.Clip);
+            Assert.Equal(points.Count(row => row.Value.HasValue) + 1, series.Children.OfType<Ellipse>().Count());
+            Assert.Equal(points.Select(row => row.Value), Targets(chart).Skip(1).Select(t => ((DashboardChartRow)t.Tag).Value));
+        });
+    }
+
+    [Theory]
+    [InlineData(typeof(DailyPnlChart))]
+    [InlineData(typeof(PnlChart))]
+    public async Task PublishedSeriesOpensAtLatestDateAndKeepsManualScrollAcrossRedrawAndResize(Type chartType)
+    {
+        await OnSta(() =>
+        {
+            bool daily = chartType == typeof(DailyPnlChart);
+            UserControl chart = daily ? new DailyPnlChart() : new PnlChart();
+            var pointsProperty = daily ? DailyPnlChart.PointsProperty : PnlChart.PointsProperty;
+            var brushProperty = daily ? DailyPnlChart.PositiveBrushProperty : PnlChart.PositiveBrushProperty;
+            var dates = Enumerable.Range(0, 60).Select(i => new DashboardChartRow(
+                new DateOnly(2026, 1, 1).AddDays(i), i, false, "USD", "Complete", 1)).ToArray();
+            var rows = dates.Take(40).ToArray();
+            chart.Width = 360;
+            chart.Height = 260;
+            chart.SetValue(pointsProperty, rows);
+            using var source = new HwndSource(new HwndSourceParameters("Dashboard chart viewport")
+            {
+                WindowStyle = 0, Width = 520, Height = 300
+            });
+            var host = new Grid();
+            host.Children.Add(chart);
+            source.RootVisual = host;
+            SettleLayout(host);
+            var scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
+
+            void CheckLatest(DashboardChartRow expected)
+            {
+                Assert.True(scroll.ScrollableWidth > 100);
+                Assert.Equal(scroll.ScrollableWidth, scroll.HorizontalOffset, 6);
+                var latest = Assert.Single(Descendants(chart).OfType<Border>(), b => ReferenceEquals(b.Tag, expected));
+                double center = latest.TranslatePoint(new Point(latest.ActualWidth / 2, 0), scroll).X;
+                Assert.InRange(center, 0, scroll.ViewportWidth);
+            }
+
+            CheckLatest(rows[^1]);
+            scroll.ScrollToHorizontalOffset(64);
+            SettleLayout(host);
+            Assert.Equal(64d, scroll.HorizontalOffset);
+            chart.SetValue(brushProperty, Brushes.Gold);
+            SettleLayout(host);
+            Assert.Equal(64d, scroll.HorizontalOffset);
+            chart.Width = 310;
+            SettleLayout(host);
+            Assert.Equal(64d, scroll.HorizontalOffset);
+
+            // A refresh republishes a collection even when its rows and date range are identical.
+            chart.SetValue(pointsProperty, rows.ToArray());
+            SettleLayout(host);
+            CheckLatest(rows[^1]);
+            double oldEnd = scroll.ScrollableWidth;
+            scroll.ScrollToHorizontalOffset(64);
+            SettleLayout(host);
+            chart.SetValue(pointsProperty, dates);
+            SettleLayout(host);
+            Assert.True(scroll.ScrollableWidth > oldEnd);
+            CheckLatest(dates[^1]);
+
+            var unavailable = dates.Select(row => row with { Value = null }).ToArray();
+            chart.SetValue(pointsProperty, unavailable);
+            SettleLayout(host);
+            CheckLatest(unavailable[^1]);
+            var notice = Assert.Single(Descendants(chart).OfType<TextBlock>(), label => label.Text.EndsWith("values unavailable."));
+            double noticeLeft = notice.TranslatePoint(new Point(), scroll).X;
+            Assert.InRange(noticeLeft, 0, scroll.ViewportWidth - notice.ActualWidth);
+        });
+    }
+
+    private static void SettleLayout(FrameworkElement root)
+    {
+        root.UpdateLayout();
+        root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        root.UpdateLayout();
+    }
+
+    [Fact]
     public async Task ManyDatesRemainReadableAndFilteringReplacesFocusValuesAndOrigin()
     {
         await OnSta(() =>
@@ -136,15 +271,18 @@ public sealed class PnlChartTests
             chart.Width = 360;
             Draw(chart, 240);
             var dates = Descendants(chart).OfType<TextBlock>().Where(t => (string?)t.Tag == "DateTick").ToArray();
-            Assert.Equal(points.Length + 1, dates.Length);
+            Assert.InRange(dates.Length, 2, points.Length);
+            Assert.EndsWith("\nStart", dates[0].Text);
+            Assert.Equal(points[^1].Date.ToString("yyyy-MM-dd"), dates[^1].Text);
+            Assert.Equal(points.Select(row => row.Date), Targets(chart).Skip(1).Select(target => ((DashboardChartRow)target.Tag).Date));
             for (int i = 1; i < dates.Length; i++)
                 Assert.True(dates[i - 1].TranslatePoint(new Point(dates[i - 1].ActualWidth, 0), chart).X < dates[i].TranslatePoint(new Point(), chart).X);
             ScrollViewer scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
             Assert.True(scroll.ScrollableWidth > 0);
             Assert.All(dates, date => Assert.True(date.TranslatePoint(new Point(0, date.ActualHeight), scroll).Y <= scroll.ViewportHeight));
-            Border oldTarget = Targets(chart)[1];
+            Border oldTarget = Targets(chart)[^1];
             var oldTip = (ToolTip)oldTarget.ToolTip;
-            Assert.Contains("+0.123456789 USD", (string)oldTip.Content);
+            Assert.Contains("+39.123456789 USD", (string)oldTip.Content);
             Assert.Contains("estimated", AutomationProperties.GetHelpText(oldTarget), StringComparison.OrdinalIgnoreCase);
             oldTarget.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, oldTarget)
                 { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
@@ -193,8 +331,8 @@ public sealed class PnlChartTests
             loss.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseEnterEvent });
             AssertGuideAt(guide, loss, chart);
-            Assert.Equal(10, Assert.Single(Descendants(loss).OfType<Ellipse>()).Width);
-            Assert.Equal(6, Assert.Single(Descendants(targets[1]).OfType<Ellipse>()).Width);
+            Assert.Equal(10, Assert.Single(MarkersAt(chart, loss)).Width);
+            Assert.Equal(6, Assert.Single(MarkersAt(chart, targets[1])).Width);
             Assert.Contains("-30.00 USD", (string)((ToolTip)loss.ToolTip).Content);
             Assert.Equal(6, Segments(chart).Length); // Highlighting does not redraw the signed line.
 
@@ -202,8 +340,8 @@ public sealed class PnlChartTests
             next.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseEnterEvent });
             AssertGuideAt(guide, next, chart);
-            Assert.Equal(6, Assert.Single(Descendants(loss).OfType<Ellipse>()).Width);
-            Assert.Equal(10, Assert.Single(Descendants(next).OfType<Ellipse>()).Width);
+            Assert.Equal(6, Assert.Single(MarkersAt(chart, loss)).Width);
+            Assert.Equal(10, Assert.Single(MarkersAt(chart, next)).Width);
             next.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
                 { RoutedEvent = UIElement.MouseLeaveEvent });
             Assert.Equal(Visibility.Collapsed, guide.Visibility);
@@ -302,11 +440,11 @@ public sealed class PnlChartTests
     {
         await OnSta(() =>
         {
-            PnlChart chart = Chart("Dark", Enumerable.Range(1, 8).Select(i => Row(i % 2 == 0 ? -i : i, i)).ToArray());
+            PnlChart chart = Chart("Dark", Enumerable.Range(1, 26).Select(i => Row(i % 2 == 0 ? -i : i, i)).ToArray());
             chart.Width = 360;
             Draw(chart, 240);
             ScrollViewer scroll = Assert.Single(Descendants(chart).OfType<ScrollViewer>());
-            scroll.ScrollToHorizontalOffset(300);
+            scroll.ScrollToHorizontalOffset(64);
             scroll.UpdateLayout();
             Border point = Targets(chart)[5];
             Border region = RegionFor(chart, point);
@@ -365,7 +503,7 @@ public sealed class PnlChartTests
     {
         await OnSta(() =>
         {
-            PnlChart chart = Chart("Light", [Row(10), Row(-5, 2), Row(0, 3), Row(4, 4)]);
+            PnlChart chart = Chart("Light", Enumerable.Range(1, 26).Select(i => Row(i, i)).ToArray());
             chart.Width = 360;
             var content = new StackPanel();
             content.Children.Add(new Border { Height = 250 });
@@ -385,7 +523,11 @@ public sealed class PnlChartTests
             var axis = (UIElement)VisualTreeHelper.GetParent(Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "ValueAxis"));
             var plot = (UIElement)VisualTreeHelper.GetParent(Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "DateAxis"));
             var scrollbar = Assert.Single(Descendants(chart).OfType<ScrollBar>(), bar => bar.Orientation == Orientation.Horizontal);
-            foreach (UIElement surface in new UIElement[] { Targets(chart)[1], HoverRegions(chart)[1], axis, plot, scrollbar })
+            inner.ScrollToRightEnd();
+            SettleLayout(chart);
+            double rightOffset = inner.HorizontalOffset;
+            Assert.True(rightOffset > 0);
+            foreach (UIElement surface in new UIElement[] { Targets(chart)[^1], HoverRegions(chart)[^1], axis, plot, scrollbar })
             {
                 outer.ScrollToVerticalOffset(200);
                 outer.UpdateLayout();
@@ -394,11 +536,11 @@ public sealed class PnlChartTests
                 if (!wheel.Handled) { wheel.RoutedEvent = UIElement.MouseWheelEvent; surface.RaiseEvent(wheel); }
                 outer.UpdateLayout();
                 Assert.Equal(nativeEnd, outer.VerticalOffset);
-                Assert.Equal(0, inner.HorizontalOffset);
+                Assert.Equal(rightOffset, inner.HorizontalOffset);
             }
-            inner.ScrollToHorizontalOffset(100);
+            inner.ScrollToHorizontalOffset(rightOffset / 2);
             inner.UpdateLayout();
-            Assert.True(inner.HorizontalOffset > 0);
+            Assert.Equal(rightOffset / 2, inner.HorizontalOffset, 6);
         });
     }
 
@@ -438,6 +580,12 @@ public sealed class PnlChartTests
         return chart;
     }
     private static Border[] Targets(PnlChart chart) => Descendants(chart).OfType<Border>().Where(t => t.Tag is DashboardChartRow).ToArray();
+    private static IEnumerable<Ellipse> MarkersAt(PnlChart chart, Border target)
+    {
+        double center = Canvas.GetLeft(target) + target.Width / 2;
+        return Descendants(chart).OfType<Ellipse>().Where(marker =>
+            Math.Abs(Canvas.GetLeft(marker) + marker.Width / 2 - center) < .001);
+    }
     private static Border[] HoverRegions(PnlChart chart) => Descendants(chart).OfType<Border>()
         .Where(region => region.Tag as string == "CumulativeHoverRegion").ToArray();
     private static Border RegionFor(PnlChart chart, Border target) =>

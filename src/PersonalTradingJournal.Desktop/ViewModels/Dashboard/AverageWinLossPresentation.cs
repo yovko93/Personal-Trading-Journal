@@ -26,9 +26,12 @@ public sealed record AverageWinLossPresentation(PnlMetrics? Metrics, string Curr
             return (win / scale) / (win / scale + loss / scale);
         }
     }
-    public string WinText => Win is { } value ? DashboardCurrencyPresentation.Money(value, Currency) : "N/A";
-    public string LossText => LossMagnitude is { } value ? DashboardCurrencyPresentation.Money(-value, Currency) : "N/A";
-    public string RatioText => Ratio is { } ratio ? $"{ratio:N2}" : "N/A";
+    public DashboardNumber WinAmount => DashboardNumber.Money(Win, Currency);
+    public DashboardNumber LossAmount => DashboardNumber.Money(-LossMagnitude, Currency);
+    public DashboardNumber RatioNumber => new(Ratio);
+    public string WinText => WinAmount.TextAt(1);
+    public string LossText => LossAmount.TextAt(1);
+    public string RatioText => RatioNumber.TextAt(1);
     public string Description => $"Average Win {WinText}; Average Loss {LossText}. Win/loss ratio {RatioText}. " +
         (HasComparison ? "Average win divided by positive average loss magnitude; comparison bar uses these averages, not total P&L."
             : "Ratio/comparison requires both known averages and a positive loss denominator within decimal range.") +

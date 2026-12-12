@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using PersonalTradingJournal.Domain.Trades;
+using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Infrastructure.Persistence;
 
 namespace PersonalTradingJournal.Infrastructure.Trades;
 
-/// <summary>Shared batched peak exposure read for browse and Calendar rows.</summary>
+/// <summary>Batched peak exposure for the requested Trade IDs.</summary>
 internal static class TradePositionSizeReader
 {
     public static async Task<Dictionary<Guid, decimal>> GetAsync(JournalDbContext context,
@@ -20,16 +20,7 @@ internal static class TradePositionSizeReader
         foreach (var group in executions.GroupBy(execution => execution.TradeId))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            decimal position = 0m;
-            decimal peak = 0m;
-            foreach (var execution in group)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                position = checked(position + (execution.Side == ExecutionSide.Buy
-                    ? execution.Quantity : -execution.Quantity));
-                peak = Math.Max(peak, Math.Abs(position));
-            }
-            sizes.Add(group.Key, peak);
+            sizes.Add(group.Key, TradePositionSize.Calculate(group.Select(execution => (execution.Side, execution.Quantity)), cancellationToken));
         }
         return sizes;
     }

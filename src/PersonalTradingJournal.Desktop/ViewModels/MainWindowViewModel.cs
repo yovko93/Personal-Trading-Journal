@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Imports.Topstep;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.Theming;
 using PersonalTradingJournal.Desktop.ViewModels.Accounts;
@@ -178,7 +179,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = OpenReadOnlyTradeAsync;
-        if (_breakdownViewModel is not null) _breakdownViewModel.OpenTradesAsync = OpenBreakdownTradesAsync;
+        if (_breakdownViewModel is not null)
+        {
+            _breakdownViewModel.OpenTradesAsync = OpenBreakdownTradesAsync;
+            _dashboardViewModel.OpenBreakdownAsync = OpenDashboardBreakdownAsync;
+        }
         _tradesViewModel.ReturnToBreakdownAsync = ReturnToBreakdownAsync;
         if (_performance is not null) _performance.OpenTradesAsync = OpenPerformanceTradesAsync;
         _tradesViewModel.ReturnToPerformanceAsync = ReturnToPerformanceAsync;
@@ -329,6 +334,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = null;
+        _dashboardViewModel.OpenBreakdownAsync = null;
         _calendarViewModel.TradeDataCommitted -= OnCalendarTradeCommitted;
         _calendarViewModel.OpenJournalAsync = null;
         _journalViewModel.JournalDataCommitted -= OnJournalDataCommitted;
@@ -406,6 +412,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_disposed || CurrentDestination != NavigationDestination.Trades) return Task.CompletedTask;
         Navigate(NavigationDestination.Performance);
         return CurrentDestination == NavigationDestination.Performance ? _performance?.LoadTask ?? Task.CompletedTask : Task.CompletedTask;
+    }
+
+    private async Task OpenDashboardBreakdownAsync(BreakdownQuery scope)
+    {
+        if (_disposed || _planNavigation || CurrentDestination != NavigationDestination.Dashboard || _breakdownViewModel is null) return;
+        Navigate(NavigationDestination.Breakdown, null, dashboardScope: scope);
+        if (_planNavigation) await PlanNavigationTask;
+        if (CurrentDestination == NavigationDestination.Breakdown) await _breakdownViewModel.LoadTask;
     }
 
     private async Task OpenBreakdownTradesAsync(BreakdownTradeContext context)
@@ -487,33 +501,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
     internal void CancelPlanClose() { _tradingPlan?.ClearLeaveConsent(); _notebook?.ClearLeaveConsent(); }
 
-    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null)
+    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, BreakdownQuery? dashboardScope = null)
     {
         if (_planNavigation) return;
         if (CurrentDestination == NavigationDestination.Notebook && destination != CurrentDestination && _notebook?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope); return; }
+        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope, dashboardScope); return; }
         if (destination != NavigationDestination.TradingPlan && destination != CurrentDestination && _tradingPlan?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope); return; }
-        NavigateCore(destination, expectedJournalId, analyticsScope);
+        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope, dashboardScope); return; }
+        NavigateCore(destination, expectedJournalId, analyticsScope, dashboardScope: dashboardScope);
     }
-    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope)
+    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? dashboardScope)
     {
         _planNavigation = true;
         try
         {
             if (!await PreparePlanCloseAsync() || _disposed) return;
-            NavigateCore(destination, journal, scope);
+            NavigateCore(destination, journal, scope, dashboardScope: dashboardScope);
             if (CurrentDestination == destination) { _notebook!.CompleteLeave(); _tradingPlan?.CompleteLeave(); }
         }
         finally { CancelPlanClose(); _planNavigation = false; }
     }
-    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope)
+    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? dashboardScope)
     {
         _planNavigation = true;
         try
         {
             if (!await _tradingPlan!.PrepareLeaveAsync() || _disposed) return;
-            NavigateCore(destination, journal, scope);
+            NavigateCore(destination, journal, scope, dashboardScope: dashboardScope);
             if (CurrentDestination == destination) _tradingPlan.CompleteLeave();
             else _tradingPlan.ClearLeaveConsent();
         }
@@ -557,7 +571,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _dailyReviewViewModel.LoadTask;
     }
 
-    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null)
+    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? dashboardScope = null)
     {
         if (_disposed) return;
         if (destination == NavigationDestination.Notebook && destination == CurrentDestination) return;
@@ -638,7 +652,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _performance.ActivateAsync();
         if (destination == NavigationDestination.Breakdown && _breakdownViewModel is not null)
         {
-            _ = _breakdownViewModel.ActivateAsync();
+            _ = _breakdownViewModel.ActivateAsync(dashboardScope);
             if (returningToBreakdown) _ = _breakdownViewModel.RefreshAppliedAsync();
         }
         if (ActivePeriod is { } period) { if (retainReview) period.ResumeFromPreparation(); else _ = period.ActivateAsync(); }

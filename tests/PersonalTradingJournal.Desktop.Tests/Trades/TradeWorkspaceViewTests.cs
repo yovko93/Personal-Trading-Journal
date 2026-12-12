@@ -131,6 +131,18 @@ public sealed class TradeWorkspaceViewTests
                 details.CancelDescriptionEditorCommand.Execute(null);
                 page.UpdateLayout();
                 Assert.Equal(Visibility.Collapsed, descriptionEditor.Visibility);
+                var riskEditor = Assert.Single(Descendants(page).OfType<TradeInitialRiskEditor>());
+                var editRisk = Assert.Single(Descendants(riskEditor).OfType<Button>(), b =>
+                    ReferenceEquals(b.Command, details.OpenInitialRiskEditorCommand));
+                Assert.True(editRisk.IsEnabled);
+                editRisk.Command.Execute(null);
+                page.UpdateLayout();
+                var riskInput = Assert.Single(Descendants(riskEditor).OfType<TextBox>(), input =>
+                    AutomationProperties.GetName(input).StartsWith("Initial Risk", StringComparison.Ordinal));
+                Assert.Equal("200", riskInput.Text);
+                Assert.Contains(details.SelectedTradeDetail!.Currency, AutomationProperties.GetName(riskInput));
+                details.CancelInitialRiskEditorCommand.Execute(null);
+                page.UpdateLayout();
                 var setupStatus = (TextBlock)page.FindName("SetupSuccessStatus");
                 Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(setupStatus));
                 Assert.Equal(Visibility.Collapsed, setupStatus.Visibility);

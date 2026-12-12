@@ -4,51 +4,75 @@
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters"
              xmlns:dashboard="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
+             dashboard:DashboardReveal.MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
              Loaded="OnLoaded" Unloaded="OnUnloaded">
     <UserControl.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="DashboardCalendarResources.xaml" /></ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+        <Style x:Key="DashboardFeedbackStyle" TargetType="TextBlock" BasedOn="{StaticResource PtjSecondaryTextStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <dashboard:DashboardPlotHeightConverter x:Key="DashboardPlotHeight" />
         <converters:PnLOutcomeConverter x:Key="PnlOutcome" />
         <converters:UtcToTradingTimeConverter x:Key="TradingTime" />
+        <Style x:Key="CardGraphicPresenter" TargetType="ContentControl">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Style.Triggers>
+                <Trigger Property="Content" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="WinRateTemplate">
-            <StackPanel>
-            <Grid Width="142" Height="142">
-                <dashboard:OutcomeRing Value="{Binding}" WinBrush="{DynamicResource PtjSuccessBrush}"
-                    LossBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                    Focusable="True" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
-                <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="SemiBold"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
-                    Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+            <Grid ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <TextBlock Text="{dashboard:CountUp Percentage}" AutomationProperties.Name="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <dashboard:OutcomeRing Grid.Column="1" Height="56" MaxWidth="56" Value="{Binding}"
+                        WinBrush="{DynamicResource PtjSuccessBrush}" LossBrush="{DynamicResource PtjDangerBrush}"
+                        NeutralBrush="{DynamicResource PtjTextMutedBrush}" Focusable="True"
+                        ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
+                </Grid>
+                <WrapPanel Grid.Row="1" Margin="0,6,0,0">
+                    <TextBlock Text="{dashboard:CountUp Wins}" AutomationProperties.Name="{Binding WinsText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
+                               Foreground="{DynamicResource PtjSuccessBrush}" />
+                    <TextBlock Text="{dashboard:CountUp Losses}" AutomationProperties.Name="{Binding LossesText}" Margin="0,0,10,0" Style="{StaticResource PtjCaptionTextStyle}"
+                               Foreground="{DynamicResource PtjDangerBrush}" />
+                    <TextBlock Text="{dashboard:CountUp BreakEvens}" AutomationProperties.Name="{Binding BreakEvensText}" Style="{StaticResource PtjCaptionTextStyle}"
+                               Visibility="{Binding HasBreakEvens, Converter={StaticResource BoolVisibility}}" />
+                </WrapPanel>
             </Grid>
-            <StackPanel MinHeight="64" ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
-                <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="{DynamicResource PtjSuccessBrush}" Margin="0,0,8,0" /><TextBlock Text="{Binding WinsText}" Style="{StaticResource PtjBodyTextStyle}" /></StackPanel>
-                <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="{DynamicResource PtjDangerBrush}" Margin="0,0,8,0" /><TextBlock Text="{Binding LossesText}" Style="{StaticResource PtjBodyTextStyle}" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Visibility="{Binding HasBreakEvens, Converter={StaticResource BoolVisibility}}"><Ellipse Width="8" Height="8" Fill="{DynamicResource PtjTextMutedBrush}" Margin="0,0,8,0" /><TextBlock Text="{Binding BreakEvensText}" Style="{StaticResource PtjBodyTextStyle}" /></StackPanel>
-            </StackPanel>
-            </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="ProfitFactorTemplate">
-            <StackPanel>
-                <Grid Width="142" Height="142">
-                    <dashboard:OutcomeRing Value="{Binding}" WinBrush="{DynamicResource PtjSuccessBrush}"
-                        LossBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                        Focusable="True" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
-                    <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="SemiBold"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
-                        Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+            <Grid ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <TextBlock Text="{dashboard:CountUp FactorNumber}" AutomationProperties.Name="{Binding Value}" Style="{StaticResource PtjMetricValueTextStyle}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <dashboard:OutcomeRing Grid.Column="1" Height="56" MaxWidth="56" Value="{Binding}"
+                        WinBrush="{DynamicResource PtjSuccessBrush}" LossBrush="{DynamicResource PtjDangerBrush}"
+                        NeutralBrush="{DynamicResource PtjTextMutedBrush}" Focusable="True"
+                        ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
                 </Grid>
-                <StackPanel MinHeight="64" ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PtjSuccessBrush}" HorizontalAlignment="Left" />
-                        <TextBlock Grid.Column="1" Text="{Binding ProfitText, StringFormat=Profit: {0}}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
-                    </Grid>
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PtjDangerBrush}" HorizontalAlignment="Left" />
-                        <TextBlock Grid.Column="1" Text="{Binding LossText, StringFormat=Loss: {0}}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
-                    </Grid>
+                <StackPanel Grid.Row="1" Margin="0,6,0,0">
+                    <TextBlock Text="{dashboard:CountUp ProfitAmount, Prefix='Profit: '}"
+                               AutomationProperties.Name="{Binding ProfitText, StringFormat=Profit: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
+                               TextWrapping="Wrap" Foreground="{DynamicResource PtjSuccessBrush}" />
+                    <TextBlock Text="{dashboard:CountUp LossAmount, Prefix='Loss: '}"
+                               AutomationProperties.Name="{Binding LossText, StringFormat=Loss: {0}}" Style="{StaticResource PtjCaptionTextStyle}"
+                               TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" />
                 </StackPanel>
-            </StackPanel>
+            </Grid>
         </DataTemplate>
         <Style x:Key="DashboardCardValueStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource PtjTextPrimaryBrush}" />
@@ -61,6 +85,50 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <DataTemplate x:Key="TradeSpotlightTemplate">
+            <Border Style="{StaticResource PtjCardStyle}" Focusable="True"
+                    ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" />
+                        <ColumnDefinition Width="7*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource PtjSecondaryTextStyle}"
+                                   FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TradeResult" Text="{dashboard:CountUp Number}"
+                                   AutomationProperties.Name="{Binding Value}" Style="{StaticResource DashboardCardValueStyle}"
+                                   FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock x:Name="TradeBasis" Text="{Binding Basis}" Style="{StaticResource PtjCaptionTextStyle}"
+                                   TextWrapping="Wrap" Visibility="{Binding HasTrade, Converter={StaticResource BoolVisibility}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center"
+                                Visibility="{Binding HasTrade, Converter={StaticResource BoolVisibility}}">
+                        <WrapPanel>
+                            <TextBlock x:Name="TradeSide" Text="{Binding Direction}" FontWeight="SemiBold"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" Margin="0,0,4,0" />
+                            <TextBlock x:Name="TradeSize" Text="{dashboard:CountUp Size, Format='0.############################', PreservePrecision=True}"
+                                       AutomationProperties.Name="{Binding Size, StringFormat=Size {0:0.############################}}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,0,6,0" />
+                            <TextBlock x:Name="TradeInstrument" Text="{Binding InstrumentSymbol}" FontWeight="SemiBold"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,2">
+                            <TextBlock x:Name="TradeEntry" Text="{dashboard:CountUp EntryQuote, Prefix='Entry '}"
+                                       AutomationProperties.Name="{Binding EntryText}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                            <TextBlock x:Name="TradeExit" Text="{dashboard:CountUp ExitQuote, Prefix='Exit '}"
+                                       AutomationProperties.Name="{Binding ExitText}"
+                                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
+                        </WrapPanel>
+                        <TextBlock x:Name="TradeCloseTime" Text="{Binding ClosedAtText, StringFormat=Closed {0}}"
+                                   Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock x:Name="TradeEmptyReason" Grid.Column="1" VerticalAlignment="Center" Text="{Binding EmptyReason}"
+                               Style="{StaticResource DashboardFeedbackStyle}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
         <DataTemplate x:Key="AverageWinLossTemplate">
             <Grid ToolTip="{Binding Description}" AutomationProperties.HelpText="{Binding Description}">
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -74,15 +142,15 @@
                     </Grid>
                     <Grid Grid.Row="1" Margin="0,10,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding WinText}" Foreground="{DynamicResource PtjSuccessBrush}" FontWeight="SemiBold"
+                        <TextBlock Text="{dashboard:CountUp WinAmount}" Foreground="{DynamicResource PtjSuccessBrush}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" AutomationProperties.Name="{Binding WinText, StringFormat=Average Win: {0}}" />
-                        <TextBlock Grid.Column="1" Text="{Binding LossText}" Foreground="{DynamicResource PtjDangerBrush}" FontWeight="SemiBold"
+                        <TextBlock Grid.Column="1" Text="{dashboard:CountUp LossAmount}" Foreground="{DynamicResource PtjDangerBrush}" FontWeight="SemiBold"
                                    TextAlignment="Right" TextWrapping="Wrap"
                                    AutomationProperties.Name="{Binding LossText, StringFormat=Average Loss: {0}}" />
                     </Grid>
                 </Grid>
-                <TextBlock Grid.Row="1" Text="{Binding RatioText}" FontSize="24" FontWeight="SemiBold"
-                           TextAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                <TextBlock Grid.Row="1" Text="{dashboard:CountUp RatioNumber}" FontSize="24" FontWeight="SemiBold"
+                           TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}"
                            AutomationProperties.Name="{Binding RatioText, StringFormat=Win / Loss ratio: {0}}" />
             </Grid>
         </DataTemplate>
@@ -90,7 +158,7 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   HorizontalContentAlignment="Stretch">
-        <StackPanel>
+        <StackPanel Margin="0,0,16,0">
             <StackPanel HorizontalAlignment="Left" Margin="0,0,0,8">
                 <TextBlock Text="Account" Style="{StaticResource PtjCaptionTextStyle}" />
                 <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name" Width="220"
@@ -163,232 +231,287 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource PtjWarningBrush}" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
-            <ProgressBar IsIndeterminate="True" Height="4" Margin="0,8"
-                         Visibility="{Binding IsLoading, Converter={StaticResource BoolVisibility}}" />
-            <TextBlock Text="No closed Trades in this account/date scope. Choose another account or range."
-                       Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,16"
-                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisibility}}" />
-            <StackPanel DataContext="{Binding Selected}">
-                <StackPanel.Style>
-                    <Style TargetType="StackPanel">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </StackPanel.Style>
+            <!-- Reserve one line so the placeholder and the arriving cards stay aligned. -->
+            <TextBlock Text="{Binding StatusMessage, TargetNullValue=' '}" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding StatusMessage}" />
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource DashboardFeedbackStyle}"
+                       Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Assertive"
+                       interactions:LiveAnnouncement.Text="{Binding ErrorMessage}" />
+            <Grid x:Name="DashboardRevealHost" dashboard:DashboardReveal.Source="{Binding Selected}">
+                <StackPanel x:Name="DashboardContent">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLoading}" Value="True">
+                                    <Setter Property="Visibility" Value="Hidden" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock dashboard:DashboardReveal.Order="0" Text="No closed Trades in this account/date scope. Choose another account or range."
+                               Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" Margin="0,16"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisibility}}" />
+                    <StackPanel x:Name="AnalyticsContent" DataContext="{Binding Selected}">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
 
-                <ItemsControl ItemsSource="{Binding Cards}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border MinHeight="280" Margin="0,10,10,0"
-                                    ToolTip="{Binding Explanation}" Focusable="True"
-                                    AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Explanation}">
-                                <Border.Style><Style TargetType="Border" BasedOn="{StaticResource PtjCardStyle}">
-                                    <Setter Property="Width" Value="230" />
-                                    <Style.Triggers><DataTrigger Binding="{Binding Label}" Value="Avg Win / Avg Loss">
-                                        <Setter Property="Width" Value="280" />
-                                    </DataTrigger></Style.Triggers>
-                                </Style></Border.Style>
-                                <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                    <TextBlock Text="{Binding Label}" Style="{StaticResource PtjSecondaryTextStyle}" />
-                                    <StackPanel Grid.Row="1">
-                                    <StackPanel.Style><Style TargetType="StackPanel">
-                                        <Style.Triggers><DataTrigger Binding="{Binding Label}" Value="Avg Win / Avg Loss">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger></Style.Triggers>
-                                    </Style></StackPanel.Style>
-                                    <TextBlock Text="{Binding Date}" Style="{StaticResource PtjCaptionTextStyle}" />
-                                    <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"
-                                               Margin="0,6" Focusable="True"
-                                               ToolTip="{Binding Explanation}" AutomationProperties.HelpText="{Binding Explanation}">
-                                        <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DashboardCardValueStyle}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding Ring}" Value="{x:Null}" />
-                                                <Condition Binding="{Binding Factor}" Value="{x:Null}" />
-                                                <Condition Binding="{Binding Averages}" Value="{x:Null}" />
-                                            </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </MultiDataTrigger></Style.Triggers>
-                                        </Style></TextBlock.Style>
-                                    </TextBlock>
-                                    <ContentControl Content="{Binding Ring}" ContentTemplate="{StaticResource WinRateTemplate}">
-                                        <ContentControl.Style><Style TargetType="ContentControl">
-                                            <Style.Triggers><DataTrigger Binding="{Binding Ring}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger></Style.Triggers>
-                                        </Style></ContentControl.Style>
-                                    </ContentControl>
-                                    <ContentControl Content="{Binding Factor}" ContentTemplate="{StaticResource ProfitFactorTemplate}">
-                                        <ContentControl.Style><Style TargetType="ContentControl">
-                                            <Style.Triggers><DataTrigger Binding="{Binding Factor}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger></Style.Triggers>
-                                        </Style></ContentControl.Style>
-                                    </ContentControl>
-                                    </StackPanel>
-                                    <ContentControl Grid.Row="1" Content="{Binding Averages}" ContentTemplate="{StaticResource AverageWinLossTemplate}">
-                                        <ContentControl.Style><Style TargetType="ContentControl">
-                                            <Style.Triggers><DataTrigger Binding="{Binding Averages}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger></Style.Triggers>
-                                        </Style></ContentControl.Style>
-                                    </ContentControl>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="Cumulative Realized P&amp;L" Style="{StaticResource PtjSectionTitleTextStyle}" VerticalAlignment="Center" />
-                            <Button Content="?" Margin="8,0,0,0" Width="22" Height="22" MinHeight="22" Padding="0" Focusable="True"
-                                    FontSize="12" Style="{StaticResource PtjIconButtonStyle}"
-                                    AutomationProperties.Name="About Cumulative Realized P&amp;L"
-                                    AutomationProperties.HelpText="Accumulates realized P&amp;L from closed Trades in the selected period, starting at zero. This is not an account balance."
-                                    GotKeyboardFocus="OnChartHelpGotKeyboardFocus" LostKeyboardFocus="OnChartHelpLostKeyboardFocus">
-                                <Button.ToolTip>
-                                    <ToolTip Content="Accumulates realized P&amp;L from closed Trades in the selected period, starting at zero. This is not an account balance." />
-                                </Button.ToolTip>
-                            </Button>
-                        </StackPanel>
-                        <dashboard:PnlChart Points="{Binding CumulativePnl}" StartDate="{Binding PeriodStart}" Height="260"
-                                            Foreground="{DynamicResource PtjTextSecondaryBrush}"
-                                            PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                                            AutomationProperties.Name="Cumulative realized P&amp;L chart. Tab through the period start and New York closure dates for exact amounts. Unavailable values are gaps."
-                                            AutomationProperties.HelpText="{Binding CoverageNote}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="Daily P&amp;L" Style="{StaticResource PtjSectionTitleTextStyle}" VerticalAlignment="Center" />
-                            <Button Content="?" Margin="8,0,0,0" Width="22" Height="22" MinHeight="22" Padding="0" Focusable="True"
-                                    FontSize="12" Style="{StaticResource PtjIconButtonStyle}"
-                                    AutomationProperties.Name="About Daily P&amp;L"
-                                    AutomationProperties.HelpText="The overall net profit and loss realized per each trading day."
-                                    GotKeyboardFocus="OnChartHelpGotKeyboardFocus" LostKeyboardFocus="OnChartHelpLostKeyboardFocus">
-                                <Button.ToolTip>
-                                    <ToolTip Content="The overall net profit and loss realized per each trading day." />
-                                </Button.ToolTip>
-                            </Button>
-                        </StackPanel>
-                        <dashboard:DailyPnlChart Points="{Binding DailyPnl}" Height="260"
-                                                 Foreground="{DynamicResource PtjTextSecondaryBrush}"
-                                                 PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                                                 AutomationProperties.Name="Daily P&amp;L chart. Effective Net by New York closure date; empty dates omitted and unavailable values shown as gaps. Tab through days for exact dates, Trade counts and values."
-                                                 AutomationProperties.HelpText="{Binding CoverageNote}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
-                    <StackPanel>
-                        <TextBlock Text="Trading Setups" Style="{StaticResource PtjSectionTitleTextStyle}" />
-                        <TextBlock Text="No closed Trades to summarize in this scope." Style="{StaticResource PtjSecondaryTextStyle}"
-                                   Visibility="{Binding HasNoSetups, Converter={StaticResource BoolVisibility}}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding Setups}">
+                        <ItemsControl x:Name="DashboardMetricCards" ItemsSource="{Binding Cards}" AlternationCount="8" Margin="0,10,0,0">
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="dashboard:DashboardReveal.Order"
+                                            Value="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource Self}}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><dashboard:DashboardCardPanel MinimumCardHeight="152" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Margin="0,8">
-                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Style="{StaticResource PtjSecondaryTextStyle}" />
-                                    </StackPanel>
+                                    <Border Style="{StaticResource PtjCardStyle}" ToolTip="{Binding Explanation}" Focusable="True"
+                                            AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Explanation}">
+                                        <Grid>
+                                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource PtjSecondaryTextStyle}"
+                                                       FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding Ring}" Value="{x:Null}" />
+                                                                    <Condition Binding="{Binding Factor}" Value="{x:Null}" />
+                                                                    <Condition Binding="{Binding Averages}" Value="{x:Null}" />
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Text="{dashboard:CountUp Number}" AutomationProperties.Name="{Binding Value}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                           Style="{StaticResource DashboardCardValueStyle}" Focusable="True"
+                                                           ToolTip="{Binding Explanation}" AutomationProperties.HelpText="{Binding Explanation}" />
+                                                <TextBlock Text="{Binding Date}" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PtjCaptionTextStyle}">
+                                                            <Setter Property="Margin" Value="0,4,0,0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Date}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Coverage}" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PtjCaptionTextStyle}">
+                                                            <Setter Property="Margin" Value="0,4,0,0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Coverage}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <ContentControl Grid.Row="1" Content="{Binding Ring}" ContentTemplate="{StaticResource WinRateTemplate}"
+                                                            Style="{StaticResource CardGraphicPresenter}" />
+                                            <ContentControl Grid.Row="1" Content="{Binding Factor}" ContentTemplate="{StaticResource ProfitFactorTemplate}"
+                                                            Style="{StaticResource CardGraphicPresenter}" />
+                                            <ContentControl Grid.Row="1" Content="{Binding Averages}" ContentTemplate="{StaticResource AverageWinLossTemplate}"
+                                                            Style="{StaticResource CardGraphicPresenter}" />
+                                        </Grid>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <dashboard:DashboardCardPanel x:Name="TradeSpotlights" MinimumCardWidth="430" MaximumColumns="2" Margin="0,12,0,0">
+                            <ContentPresenter x:Name="BestTradeSpotlight" dashboard:DashboardReveal.Order="8" Content="{Binding BestTrade}" ContentTemplate="{StaticResource TradeSpotlightTemplate}" />
+                            <ContentPresenter x:Name="WorstTradeSpotlight" dashboard:DashboardReveal.Order="9" Content="{Binding WorstTrade}" ContentTemplate="{StaticResource TradeSpotlightTemplate}" />
+                        </dashboard:DashboardCardPanel>
+                        <TextBlock dashboard:DashboardReveal.Order="9" Text="{Binding TradeRankingCoverage}" Style="{StaticResource DashboardFeedbackStyle}" Margin="0,4,0,0" />
+                        <dashboard:DashboardCardPanel x:Name="DashboardCharts" MinimumCardWidth="430" MaximumColumns="2" Margin="0,8">
+                            <Border dashboard:DashboardReveal.Order="10" Style="{StaticResource PtjCardStyle}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="Cumulative Realized P&amp;L" Style="{StaticResource PtjSectionTitleTextStyle}" VerticalAlignment="Center" />
+                                        <Button Content="?" Margin="8,0,0,0" Width="22" Height="22" MinHeight="22" Padding="0" Focusable="True"
+                                                FontSize="12" Style="{StaticResource PtjIconButtonStyle}"
+                                                AutomationProperties.Name="About Cumulative Realized P&amp;L"
+                                                AutomationProperties.HelpText="Accumulates realized P&amp;L from closed Trades in the selected period, starting at zero. This is not an account balance."
+                                                GotKeyboardFocus="OnChartHelpGotKeyboardFocus" LostKeyboardFocus="OnChartHelpLostKeyboardFocus">
+                                            <Button.ToolTip>
+                                                <ToolTip Content="Accumulates realized P&amp;L from closed Trades in the selected period, starting at zero. This is not an account balance." />
+                                            </Button.ToolTip>
+                                        </Button>
+                                    </StackPanel>
+                                    <dashboard:PnlChart Points="{Binding CumulativePnl}" StartDate="{Binding PeriodStart}"
+                                            Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DashboardPlotHeight}}"
+                                                        Foreground="{DynamicResource PtjTextSecondaryBrush}"
+                                                        PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
+                                                        AutomationProperties.Name="Cumulative realized P&amp;L chart. Tab through the period start and New York closure dates for exact amounts. Unavailable values are gaps."
+                                                        AutomationProperties.HelpText="{Binding CoverageNote}" />
+                                </StackPanel>
+                            </Border>
+                            <Border dashboard:DashboardReveal.Order="11" Style="{StaticResource PtjCardStyle}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="Daily P&amp;L" Style="{StaticResource PtjSectionTitleTextStyle}" VerticalAlignment="Center" />
+                                        <Button Content="?" Margin="8,0,0,0" Width="22" Height="22" MinHeight="22" Padding="0" Focusable="True"
+                                                FontSize="12" Style="{StaticResource PtjIconButtonStyle}"
+                                                AutomationProperties.Name="About Daily P&amp;L"
+                                                AutomationProperties.HelpText="The overall net profit and loss realized per each trading day."
+                                                GotKeyboardFocus="OnChartHelpGotKeyboardFocus" LostKeyboardFocus="OnChartHelpLostKeyboardFocus">
+                                            <Button.ToolTip>
+                                                <ToolTip Content="The overall net profit and loss realized per each trading day." />
+                                            </Button.ToolTip>
+                                        </Button>
+                                    </StackPanel>
+                                    <dashboard:DailyPnlChart Points="{Binding DailyPnl}"
+                                            Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DashboardPlotHeight}}"
+                                                             Foreground="{DynamicResource PtjTextSecondaryBrush}"
+                                                             PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
+                                                             AutomationProperties.Name="Daily P&amp;L chart. Effective Net by New York closure date; empty dates omitted and unavailable values shown as gaps. Tab through days for exact dates, Trade counts and values."
+                                                             AutomationProperties.HelpText="{Binding CoverageNote}" />
+                                </StackPanel>
+                            </Border>
+                        </dashboard:DashboardCardPanel>
+                        <Border dashboard:DashboardReveal.Order="12" Style="{StaticResource PtjCardStyle}" Margin="0,8">
+                            <StackPanel>
+                                <TextBlock Text="Trading Setups" Style="{StaticResource PtjSectionTitleTextStyle}" />
+                                <TextBlock Text="{dashboard:CountUp SetupCoverage}" AutomationProperties.Name="{Binding SetupSummary}"
+                                           Style="{StaticResource PtjSecondaryTextStyle}"
+                                           Margin="0,4,0,10" TextWrapping="Wrap" />
+                                <Button x:Name="ViewSetupBreakdown" Content="View Setup breakdown" HorizontalAlignment="Left"
+                                        Style="{StaticResource PtjViewButtonStyle}"
+                                        Command="{Binding DataContext.OpenSetupBreakdownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        AutomationProperties.HelpText="Open Breakdown grouped by Setup for the displayed Dashboard account, dates and currency." />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-            <!-- Independent of Selected analytics currency/period, including when the period is empty. -->
-            <Border Style="{StaticResource PtjCardStyle}" Margin="0,8">
-                <StackPanel>
-                    <TextBlock Text="Recent Trades" Style="{StaticResource PtjSectionTitleTextStyle}" />
-                    <TextBlock Text="Latest 10 for selected account · all periods and currencies · includes open Trades"
-                               Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,12" />
-                    <TextBlock Text="No Trades yet." Style="{StaticResource PtjSecondaryTextStyle}"
-                               Visibility="{Binding HasNoRecentTrades, Converter={StaticResource BoolVisibility}}" />
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                  interactions:NestedTableWheelRouting.ForwardVerticalWheel="True">
-                        <StackPanel MinWidth="820">
-                            <Grid Margin="12,0,12,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="126" /><ColumnDefinition Width="*" MinWidth="105" />
-                                    <ColumnDefinition Width="112" /><ColumnDefinition Width="155" />
-                                    <ColumnDefinition Width="56" /><ColumnDefinition Width="180" /><ColumnDefinition Width="62" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Opened" Style="{StaticResource PtjCaptionTextStyle}" ToolTip="New York time" />
-                                <TextBlock Grid.Column="1" Text="Trade" Style="{StaticResource PtjCaptionTextStyle}" />
-                                <TextBlock Grid.Column="2" Text="Account" Style="{StaticResource PtjCaptionTextStyle}" />
-                                <TextBlock Grid.Column="3" Text="Average prices" Style="{StaticResource PtjCaptionTextStyle}" />
-                                <TextBlock Grid.Column="4" Text="Size" Style="{StaticResource PtjCaptionTextStyle}" />
-                                <TextBlock Grid.Column="5" Text="Net P&amp;L" Style="{StaticResource PtjCaptionTextStyle}" />
-                                <TextBlock Grid.Column="6" Text="Action" Style="{StaticResource PtjCaptionTextStyle}" />
-                            </Grid>
-                            <ItemsControl ItemsSource="{Binding RecentTrades}">
-                                <ItemsControl.ItemTemplate><DataTemplate>
-                                    <Border Style="{StaticResource PtjTradeOutcomeRowStyle}" Margin="0,0,0,8" Padding="12"
-                                            BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1"
-                                            CornerRadius="{StaticResource PtjCornerRadiusMd}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="126" /><ColumnDefinition Width="*" MinWidth="105" />
-                                                <ColumnDefinition Width="112" /><ColumnDefinition Width="155" />
-                                                <ColumnDefinition Width="56" /><ColumnDefinition Width="180" /><ColumnDefinition Width="62" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat={}{0:yyyy-MM-dd}}" Style="{StaticResource PtjBodyTextStyle}" />
-                                                <TextBlock Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat={}{0:HH:mm}}" Style="{StaticResource PtjCaptionTextStyle}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                                                <TextBlock Text="{Binding InstrumentSymbol}" Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap"><Run Text="{Binding Direction}" /><Run Text=" · " /><Run Text="{Binding Status}" /></TextBlock>
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Text="{Binding TradingAccountName}" ToolTip="{Binding TradingAccountName}"
-                                                Margin="0,0,8,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" LineHeight="18"
-                                                LineStackingStrategy="BlockLineHeight" Style="{StaticResource PtjBodyTextStyle}" />
-                                            <StackPanel Grid.Column="3" Margin="0,0,8,0">
-                                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"><Run Text="Entry " /><Run Text="{Binding AverageEntryPrice, StringFormat={}{0:F2}}" /></TextBlock>
-                                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"><Run Text="Exit " /><Run Text="{Binding AverageExitPrice, StringFormat={}{0:F2}, TargetNullValue=—}" /></TextBlock>
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="4" Text="{Binding Size, StringFormat={}{0:0.############################}}"
-                                                Margin="0,0,8,0" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
-                                            <StackPanel Grid.Column="5" Margin="0,0,8,0">
-                                                <TextBlock TextWrapping="Wrap">
-                                                    <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Positive}"><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger>
-                                                            <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Negative}"><Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" /></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style></TextBlock.Style>
-                                                    <Run Text="{Binding EffectiveNet.Value, StringFormat={}{0:N2}, TargetNullValue=—}" /><Run Text=" " /><Run Text="{Binding Currency}" />
-                                                </TextBlock>
-                                                <TextBlock Text="Estimated" Style="{StaticResource PtjCaptionTextStyle}"
-                                                    ToolTip="Estimated — commission/fees unknown"
-                                                    AutomationProperties.HelpText="Estimated — commission/fees unknown"
-                                                    Visibility="{Binding EffectiveNet.IsEstimated, Converter={StaticResource BoolVisibility}}" />
-                                            </StackPanel>
-                                            <Button Grid.Column="6" Content="View" Padding="8,4"
-                                                VerticalAlignment="Center" AutomationProperties.Name="{Binding InstrumentSymbol, StringFormat=View {0} Trade}"
-                                                Command="{Binding DataContext.ViewTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"  Style="{DynamicResource PtjViewButtonStyle}" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                    <!-- Recent Trades spans currencies. A completed load reveals the card and rows together. -->
+                    <Border x:Name="RecentTradesCard" dashboard:DashboardReveal.Progress="1" dashboard:DashboardReveal.Order="13"
+                            Margin="0,8" Visibility="{Binding HasSnapshot, Converter={StaticResource BoolVisibility}}">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource PtjCardStyle}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasSnapshot}" Value="True" />
+                                            <Condition Binding="{Binding IsLoading}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="dashboard:DashboardReveal.Source" Value="{Binding RecentTrades}" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Text="Recent Trades" Style="{StaticResource PtjSectionTitleTextStyle}" />
+                            <TextBlock Text="Latest 10 for selected account · all periods and currencies · includes open Trades"
+                                       Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                            <TextBlock Text="No Trades yet." Style="{StaticResource PtjSecondaryTextStyle}"
+                                       Visibility="{Binding HasNoRecentTrades, Converter={StaticResource BoolVisibility}}" />
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          interactions:NestedTableWheelRouting.ForwardVerticalWheel="True">
+                                <StackPanel MinWidth="820">
+                                    <Grid Margin="12,0,12,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="126" /><ColumnDefinition Width="*" MinWidth="105" />
+                                            <ColumnDefinition Width="112" /><ColumnDefinition Width="155" />
+                                            <ColumnDefinition Width="56" /><ColumnDefinition Width="180" /><ColumnDefinition Width="62" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Opened" Style="{StaticResource PtjCaptionTextStyle}" ToolTip="New York time" />
+                                        <TextBlock Grid.Column="1" Text="Trade" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        <TextBlock Grid.Column="2" Text="Account" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        <TextBlock Grid.Column="3" Text="Average prices" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        <TextBlock Grid.Column="4" Text="Size" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        <TextBlock Grid.Column="5" Text="Net P&amp;L" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        <TextBlock Grid.Column="6" Text="Action" Style="{StaticResource PtjCaptionTextStyle}" />
+                                    </Grid>
+                                    <ItemsControl x:Name="RecentTradeRows" ItemsSource="{Binding RecentTrades}">
+                                        <ItemsControl.ItemTemplate><DataTemplate>
+                                            <Border Style="{StaticResource PtjTradeOutcomeRowStyle}" Margin="0,0,0,8" Padding="12"
+                                                    BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource PtjCornerRadiusMd}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="126" /><ColumnDefinition Width="*" MinWidth="105" />
+                                                        <ColumnDefinition Width="112" /><ColumnDefinition Width="155" />
+                                                        <ColumnDefinition Width="56" /><ColumnDefinition Width="180" /><ColumnDefinition Width="62" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat={}{0:yyyy-MM-dd}}" Style="{StaticResource PtjBodyTextStyle}" />
+                                                        <TextBlock Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat={}{0:HH:mm}}" Style="{StaticResource PtjCaptionTextStyle}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding InstrumentSymbol}" Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap"><Run Text="{Binding Direction}" /><Run Text=" · " /><Run Text="{Binding Status}" /></TextBlock>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding TradingAccountName}" ToolTip="{Binding TradingAccountName}"
+                                                        Margin="0,0,8,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" LineHeight="18"
+                                                        LineStackingStrategy="BlockLineHeight" Style="{StaticResource PtjBodyTextStyle}" />
+                                                    <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                                                        <TextBlock Text="{dashboard:CountUp AverageEntryPrice, Format=F2, Prefix='Entry '}"
+                                                                   AutomationProperties.Name="{Binding AverageEntryPrice, StringFormat=Entry {0:F2}}"
+                                                                   Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{dashboard:CountUp AverageExitPrice, Format=F2, Prefix='Exit '}"
+                                                                   Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap">
+                                                            <AutomationProperties.Name>
+                                                                <MultiBinding StringFormat="Exit {0:F2}">
+                                                                    <Binding Path="AverageExitPrice" TargetNullValue="—" />
+                                                                </MultiBinding>
+                                                            </AutomationProperties.Name>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="4" Text="{dashboard:CountUp Size, Format='0.############################', PreservePrecision=True}"
+                                                        AutomationProperties.Name="{Binding Size, StringFormat=Size {0:0.############################}}"
+                                                        Margin="0,0,8,0" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
+                                                    <StackPanel Grid.Column="5" Margin="0,0,8,0">
+                                                        <TextBlock Text="{dashboard:CountUp EffectiveNet.Value, UnitPath=Currency}" TextWrapping="Wrap">
+                                                            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Positive}"><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding EffectiveNet.Value, Converter={StaticResource PnlOutcome}}" Value="{x:Static converters:PnLOutcome.Negative}"><Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style></TextBlock.Style>
+                                                            <AutomationProperties.Name>
+                                                                <MultiBinding StringFormat="Net P&amp;L {0:N2} {1}">
+                                                                    <Binding Path="EffectiveNet.Value" TargetNullValue="—" />
+                                                                    <Binding Path="Currency" />
+                                                                </MultiBinding>
+                                                            </AutomationProperties.Name>
+                                                        </TextBlock>
+                                                        <TextBlock Text="Estimated" Style="{StaticResource PtjCaptionTextStyle}"
+                                                            ToolTip="Estimated — commission/fees unknown"
+                                                            AutomationProperties.HelpText="Estimated — commission/fees unknown"
+                                                            Visibility="{Binding EffectiveNet.IsEstimated, Converter={StaticResource BoolVisibility}}" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="6" Content="View" Padding="8,4"
+                                                        VerticalAlignment="Center" AutomationProperties.Name="{Binding InstrumentSymbol, StringFormat=View {0} Trade}"
+                                                        Command="{Binding DataContext.ViewTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"  Style="{DynamicResource PtjViewButtonStyle}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
                         </StackPanel>
-                    </ScrollViewer>
+                    </Border>
                 </StackPanel>
-            </Border>
+                <dashboard:DashboardSkeleton x:Name="LoadingSkeleton" IsPending="{Binding ShowLoadingSkeleton}" VerticalAlignment="Top"
+                                             IsHitTestVisible="False" />
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

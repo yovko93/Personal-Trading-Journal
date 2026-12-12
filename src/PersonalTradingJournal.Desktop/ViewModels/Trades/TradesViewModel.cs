@@ -7,6 +7,7 @@ using PersonalTradingJournal.Application.Mistakes;
 using PersonalTradingJournal.Application.Screenshots;
 using PersonalTradingJournal.Application.Setups;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Application.TradingPlans;
 using PersonalTradingJournal.Desktop.Dialogs;
 using PersonalTradingJournal.Desktop.Screenshots;
 using PersonalTradingJournal.Domain.Instruments;
@@ -30,6 +31,7 @@ internal enum ManualTradeInputField
     ExitPrice,
     ExitCommission,
     ExitFees,
+    InitialRisk,
 }
 
 public sealed partial class TradesViewModel : ObservableObject
@@ -197,6 +199,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private ManualTradeAccountOption? _selectedAccount;
     private TradeDirection? _selectedDirection;
     private ManualTradeInstrumentOption? _selectedInstrument;
+    private string? _manualRiskCurrency;
     private TradingSetupListItem? _selectedTradingSetup;
     private IReadOnlyList<TradingSetupListItem> _tradeDetailTradingSetupOptions = [];
     private TradingSetupListItem? _selectedTradeDetailTradingSetup;
@@ -287,7 +290,9 @@ public sealed partial class TradesViewModel : ObservableObject
         DeleteTradeUseCase? deleteTradeUseCase = null,
         IDialogService? dialogService = null,
         TimeProvider? timeProvider = null,
-        IImportedTradeDescriptionStore? importedDescriptionStore = null)
+        IImportedTradeDescriptionStore? importedDescriptionStore = null,
+        ITradeInitialRiskStore? initialRiskStore = null,
+        ITradingPlanStore? riskTradingPlanStore = null)
     {
         ArgumentNullException.ThrowIfNull(referenceDataReader);
         ArgumentNullException.ThrowIfNull(tradingSetupReader);
@@ -315,6 +320,8 @@ public sealed partial class TradesViewModel : ObservableObject
         _tradeListReader = tradeListReader;
         _tradeDetailReader = tradeDetailReader;
         _importedDescriptionStore = importedDescriptionStore;
+        _initialRiskStore = initialRiskStore;
+        _riskTradingPlanStore = riskTradingPlanStore;
         _createManualTradeUseCase = createManualTradeUseCase;
         _setTradeTradingSetupUseCase = setTradeTradingSetupUseCase;
         _setupFeedbackClock = timeProvider ?? TimeProvider.System;
@@ -426,6 +433,7 @@ public sealed partial class TradesViewModel : ObservableObject
             SortTradesAsync,
             CanSortTrades);
         InitializeDescriptionCommands();
+        InitializeInitialRiskCommands();
         InitializeClassificationCommands();
     }
 
@@ -777,10 +785,18 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedInstrument, value))
             {
+                // A catalog refresh can briefly clear the WPF selection before restoring it.
+                if (IsManualEntryVisible && value is not null)
+                {
+                    if (_manualRiskCurrency is not null && _manualRiskCurrency != value.Currency)
+                        ResetInitialRiskInput(null);
+                    _manualRiskCurrency = value.Currency;
+                }
                 OnPropertyChanged(nameof(IsSelectedInstrumentFutures));
                 OnPropertyChanged(nameof(QuantityLabel));
                 OnPropertyChanged(nameof(QuantityHint));
                 OnPropertyChanged(nameof(SelectedInstrumentEconomicsText));
+                OnPropertyChanged(nameof(InitialRiskInputLabel));
                 ClearManualTradeInputError(ManualTradeInputField.Instrument);
                 ClearManualTradeInputError(ManualTradeInputField.Quantity);
             }
@@ -889,7 +905,7 @@ public sealed partial class TradesViewModel : ObservableObject
             {
                 ClearOriginalExitTimestampSnapshot();
                 ResetExitFields();
-                if (_invalidManualTradeInput is >= ManualTradeInputField.ExitExecutedAtNewYork)
+                if (_invalidManualTradeInput is >= ManualTradeInputField.ExitExecutedAtNewYork and <= ManualTradeInputField.ExitFees)
                 {
                     SetInvalidManualTradeInput(null);
                     ValidationErrorMessage = null;
@@ -1721,6 +1737,7 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             if (SetProperty(ref _isManualEntryVisible, value))
             {
+                _manualRiskCurrency = value ? SelectedInstrument?.Currency : null;
                 ShowAddScreenshotCommand.NotifyCanExecuteChanged();
                 SaveScreenshotCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(IsTradeFormVisible));
@@ -2115,6 +2132,12 @@ public sealed partial class TradesViewModel : ObservableObject
                 exitFees);
         }
 
+        decimal? initialRisk = null;
+        if (!IsTradeEditVisible && !TryReadInitialRisk(out initialRisk))
+        {
+            return FailValidation(ManualTradeInputField.InitialRisk, InitialRiskValidationMessage);
+        }
+
         command = new CreateManualTradeCommand(
             selectedAccount.Id,
             selectedInstrument.Id,
@@ -2122,7 +2145,7 @@ public sealed partial class TradesViewModel : ObservableObject
             direction,
             quantity,
             entry,
-            exit, TradeDescriptionText, StagedScreenshots.Select(s => s.Draft).ToArray());
+            exit, TradeDescriptionText, StagedScreenshots.Select(s => s.Draft).ToArray(), initialRisk);
         return true;
     }
 
@@ -3603,6 +3626,7 @@ public sealed partial class TradesViewModel : ObservableObject
         ManualTradeInputField.ExitPrice => TryParseDecimal(ExitPriceText, out _),
         ManualTradeInputField.ExitCommission => TryParseNonNegativeCost(ExitCommissionText, out _),
         ManualTradeInputField.ExitFees => TryParseNonNegativeCost(ExitFeesText, out _),
+        ManualTradeInputField.InitialRisk => TryReadInitialRisk(out _),
         _ => false,
     };
 
@@ -3695,6 +3719,7 @@ public sealed partial class TradesViewModel : ObservableObject
         OnPropertyChanged(nameof(IsExitPriceInvalid));
         OnPropertyChanged(nameof(IsExitCommissionInvalid));
         OnPropertyChanged(nameof(IsExitFeesInvalid));
+        OnPropertyChanged(nameof(IsInitialRiskInvalid));
     }
 
     private bool FailCloseTradeValidation(string message)
@@ -3786,6 +3811,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private void ResetManualEntryForm()
     {
         TradeDescriptionText = string.Empty;
+        ResetInitialRiskInput(null);
         StagedScreenshots.Clear();
         CancelAddScreenshot();
         CloseScreenshotPreview();

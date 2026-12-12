@@ -131,6 +131,14 @@ public sealed partial class MainWindowViewModelTests
                     Assert.Equal(fixture.Main.PageTitle, title.Text);
                     Assert.False(string.IsNullOrWhiteSpace(title.Text));
                     Assert.Equal(AutomationHeadingLevel.Level1, AutomationProperties.GetHeadingLevel(title));
+                    if (destination == NavigationDestination.Dashboard)
+                    {
+                        var area = (Grid)window.FindName("PageContentArea");
+                        var body = Assert.Single(area.Children.OfType<Border>(), border => Grid.GetRow(border) == 1);
+                        var page = Assert.IsType<ContentControl>(body.Child);
+                        double right = page.TranslatePoint(new Point(page.ActualWidth, 0), area).X;
+                        Assert.InRange(area.ActualWidth - right, 15, 17);
+                    }
                 }
             }
             finally { window.Content = null; window.Close(); fixture.Main.Dispose(); }

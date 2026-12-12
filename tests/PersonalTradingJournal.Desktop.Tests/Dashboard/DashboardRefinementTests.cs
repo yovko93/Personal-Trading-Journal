@@ -48,7 +48,8 @@ public sealed class DashboardRefinementTests
         Assert.Null(vm.Selected.WorstDay);
         Assert.Empty(vm.Selected.DailyPnl);
         Assert.Empty(vm.Selected.CumulativePnl);
-        Assert.True(vm.Selected.HasNoSetups);
+        Assert.Equal("No closed trades in this selection.", vm.Selected.SetupSummary);
+        Assert.False(vm.OpenSetupBreakdownCommand.CanExecute(null));
     }
 
     [Theory]
@@ -245,6 +246,84 @@ public sealed class DashboardRefinementTests
             }
         });
     }
+
+    [Fact]
+    public Task CardPanelReflowsInBothDirectionsAndMeasuresAllRowsForWrappedContent() => OnSta(() =>
+    {
+        var panel = new DashboardCardPanel { MinimumCardHeight = 152 };
+        var cards = Enumerable.Range(0, 7).Select(_ => new Border()).ToArray();
+        var longValue = new TextBlock
+        {
+            Text = string.Join(" ", Enumerable.Repeat("long amount", 80)),
+            TextWrapping = TextWrapping.Wrap
+        };
+        cards[^1].Child = longValue;
+        foreach (var card in cards) panel.Children.Add(card);
+        panel.Children.Insert(1, new Border { Visibility = Visibility.Collapsed, MinHeight = 2000 });
+
+        foreach (var (width, columns) in new[] { (1040, 4), (743, 2), (760, 3), (190, 1), (1040, 4) })
+        {
+            panel.Measure(new Size(width, double.PositiveInfinity));
+            panel.Arrange(new Rect(0, 0, width, panel.DesiredSize.Height));
+            double cellWidth = (width - (columns - 1) * panel.Spacing) / columns;
+            double cellHeight = Math.Max(152, cards[^1].DesiredSize.Height);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                Rect slot = LayoutInformation.GetLayoutSlot(cards[i]);
+                Assert.Equal(cellWidth, slot.Width, 6);
+                Assert.Equal(cellHeight, slot.Height, 6);
+                Assert.Equal(i % columns * (cellWidth + panel.Spacing), slot.X, 6);
+                Assert.Equal(i / columns * (cellHeight + panel.Spacing), slot.Y, 6);
+                Assert.InRange(slot.Right, 0, width + 0.001);
+            }
+            Assert.True(longValue.DesiredSize.Height <= cellHeight);
+        }
+    });
+
+    [Fact]
+    public Task InheritedRevealDrawsRingAndAverageBarFromZeroThroughTheirFinalValues() => OnSta(() =>
+    {
+        var host = new StackPanel();
+        var ring = new OutcomeRing
+        {
+            Width = 120, Height = 120, WinBrush = Brushes.Green, NeutralBrush = Brushes.Gray,
+            Value = new WinRatePresentation(Snapshot(20m).Currencies.Single().Metrics.EffectiveNet)
+        };
+        var bar = new AverageComparisonBar
+        {
+            Width = 120, Height = 10, LossBrush = Brushes.Red, NeutralBrush = Brushes.Gray,
+            Value = new(Snapshot(10m, -50m).Currencies.Single().Metrics.EffectiveNet, "USD")
+        };
+        host.Children.Add(ring);
+        host.Children.Add(bar);
+
+        foreach (double progress in new[] { 0d, 0.5d, 1d })
+        {
+            host.SetValue(DashboardReveal.ProgressProperty, progress);
+            Draw(host, 120, 130, 96);
+            var arcs = VisualTreeHelper.GetDrawing(ring).Children.OfType<GeometryDrawing>().ToArray();
+            var fills = VisualTreeHelper.GetDrawing(bar).Children.OfType<GeometryDrawing>().ToArray();
+            Assert.Equal(Colors.Gray, BrushColor(arcs[0].Pen.Brush));
+            if (progress == 0)
+            {
+                Assert.Single(arcs);
+                Assert.Equal(Colors.Gray, BrushColor(Assert.Single(fills).Brush));
+                continue;
+            }
+            Assert.Equal(Colors.Green, BrushColor(arcs[1].Pen.Brush));
+            Assert.Equal(progress == 1d ? 96d : 48d, arcs[1].Geometry.Bounds.Width, 3);
+            Assert.Equal(120 * progress, fills[^1].Geometry.Bounds.Width, 3);
+            Assert.Equal(Colors.Red, BrushColor(fills[^1].Brush));
+            if (progress < 1d) Assert.Equal(Colors.Gray, BrushColor(fills[0].Brush));
+        }
+
+        ring.Value = new ProfitFactorPresentation(null, "USD");
+        bar.Value = new(null, "USD");
+        host.SetValue(DashboardReveal.ProgressProperty, 0.5d);
+        Draw(host, 120, 130, 96);
+        Assert.Equal(Colors.Gray, BrushColor(Assert.Single(VisualTreeHelper.GetDrawing(ring).Children.OfType<GeometryDrawing>()).Pen.Brush));
+        Assert.Equal(Colors.Gray, BrushColor(Assert.Single(VisualTreeHelper.GetDrawing(bar).Children.OfType<GeometryDrawing>()).Brush));
+    });
 
     private static DashboardCard Card(DashboardCurrencyPresentation view, string name) => Assert.Single(view.Cards, c => c.Label == name);
     private static DashboardAnalyticsSnapshot Snapshot(params decimal[] values) => DashboardMetricCalculator.Calculate(values.Select(v => DashboardViewModelTests.Fact(v)));

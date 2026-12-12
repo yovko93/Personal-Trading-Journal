@@ -93,20 +93,30 @@ public sealed class DashboardXamlTests
         Assert.Equal(dailyHelpText, (string?)dailyHelp.Attribute("AutomationProperties.HelpText"));
         Assert.NotNull(dailyHelp.Attribute("GotKeyboardFocus"));
         Assert.Equal("{Binding CoverageNote}", (string?)dailyChart.Attribute("AutomationProperties.HelpText"));
+        XElement chartPanel = Assert.Single(selected.Descendants(chart + "DashboardCardPanel"),
+            panel => panel.Descendants(chart + "PnlChart").Any());
+        Assert.Equal("430", (string?)chartPanel.Attribute("MinimumCardWidth"));
+        Assert.Equal("2", (string?)chartPanel.Attribute("MaximumColumns"));
+        Assert.Equal(new[] { cumulativeSection.Parent, dailySection.Parent }, chartPanel.Elements(p + "Border").ToArray());
         Assert.Empty(dailySection.Elements(p + "TextBlock"));
         Assert.DoesNotContain("Show daily values", xaml);
         foreach (XElement c in new[] { cumulativeChart, dailyChart })
         {
             Assert.NotNull(c.Attribute("AutomationProperties.Name"));
+            Assert.Equal("{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DashboardPlotHeight}}",
+                (string?)c.Attribute("Height"));
             Assert.Equal("{DynamicResource PtjSuccessBrush}", (string?)c.Attribute("PositiveBrush"));
             Assert.Equal("{DynamicResource PtjDangerBrush}", (string?)c.Attribute("NegativeBrush"));
             Assert.Equal("{DynamicResource PtjTextMutedBrush}", (string?)c.Attribute("NeutralBrush"));
         }
         Assert.Empty(selected.Descendants(p + "Expander"));
         Assert.DoesNotContain("Show cumulative values", xaml);
-        Assert.Contains(selected.Descendants(p + "WrapPanel"), _ => true);
-        foreach (string binding in new[] { "Cards", "Setups" })
-            Assert.Contains(selected.Descendants(p + "ItemsControl"), c => (string?)c.Attribute("ItemsSource") == $"{{Binding {binding}}}");
+        Assert.Contains(selected.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp SetupCoverage}" &&
+            (string?)t.Attribute("AutomationProperties.Name") == "{Binding SetupSummary}");
+        XElement setupLink = Assert.Single(selected.Descendants(p + "Button"), b => (string?)b.Attribute("Content") == "View Setup breakdown");
+        Assert.Contains("DataContext.OpenSetupBreakdownCommand", (string?)setupLink.Attribute("Command"));
+        Assert.Equal("{StaticResource PtjViewButtonStyle}", (string?)setupLink.Attribute("Style"));
+        Assert.DoesNotContain(selected.Descendants(p + "ItemsControl"), c => (string?)c.Attribute("ItemsSource") == "{Binding Setups}");
         Assert.Contains(view.Descendants(p + "ItemsControl").Except(selected.Descendants(p + "ItemsControl")),
             c => (string?)c.Attribute("ItemsSource") == "{Binding RecentTrades}");
         Assert.Contains("TextWrapping=\"Wrap\"", xaml);
@@ -127,31 +137,30 @@ public sealed class DashboardXamlTests
         Assert.Equal(new[] { "*", "4*", "*" }, barRow.Element(p + "Grid.ColumnDefinitions")!.Elements(p + "ColumnDefinition").Select(c => (string?)c.Attribute("Width")));
         XElement comparison = Assert.Single(barRow.Elements(chart + "AverageComparisonBar"));
         Assert.Equal("1", (string?)comparison.Attribute("Grid.Column"));
-        XElement ratio = Assert.Single(averageLayout.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding RatioText}");
+        XElement ratio = Assert.Single(averageLayout.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp RatioNumber}");
         Assert.Equal("1", (string?)ratio.Attribute("Grid.Row"));
         Assert.Equal("Center", (string?)ratio.Attribute("TextAlignment"));
         Assert.Contains("Win / Loss ratio", (string?)ratio.Attribute("AutomationProperties.Name"));
         XElement amountRow = Assert.Single(comparisonGroup.Elements(p + "Grid"), g => (string?)g.Attribute("Grid.Row") == "1");
         Assert.Equal(new[] { "*", "*" }, amountRow.Element(p + "Grid.ColumnDefinitions")!.Elements(p + "ColumnDefinition").Select(c => (string?)c.Attribute("Width")));
         Assert.Equal("Right", (string?)Assert.Single(amountRow.Elements(p + "TextBlock"), t => (string?)t.Attribute("Grid.Column") == "1").Attribute("TextAlignment"));
-        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding WinText}" &&
+        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp WinAmount}" &&
             (string?)t.Attribute("Foreground") == "{DynamicResource PtjSuccessBrush}");
-        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding LossText}" &&
+        Assert.Contains(averages.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp LossAmount}" &&
             (string?)t.Attribute("Foreground") == "{DynamicResource PtjDangerBrush}");
         Assert.Contains("{Binding RatioText", averages.ToString());
-        XElement cardWidthTrigger = Assert.Single(cards.Descendants(p + "DataTrigger"), t =>
-            (string?)t.Attribute("Binding") == "{Binding Label}" && (string?)t.Attribute("Value") == "Avg Win / Avg Loss" &&
-            t.Elements(p + "Setter").Any(s => (string?)s.Attribute("Property") == "Width"));
-        Assert.Equal("280", (string?)Assert.Single(cardWidthTrigger.Elements(p + "Setter")).Attribute("Value"));
-        XElement cardLayout = Assert.Single(cards.Descendants(p + "DataTemplate").First().Elements(p + "Border")).Element(p + "Grid")!;
+        Assert.Single(cards.Descendants(chart + "DashboardCardPanel"));
+        XElement cardBorder = Assert.Single(cards.Descendants(p + "DataTemplate").First().Elements(p + "Border"));
+        Assert.Null(cardBorder.Attribute("Width"));
+        Assert.DoesNotContain(cardBorder.Descendants(p + "Setter"), setter => (string?)setter.Attribute("Property") == "Width");
+        XElement cardLayout = cardBorder.Element(p + "Grid")!;
         Assert.Equal(new[] { "Auto", "*" }, cardLayout.Element(p + "Grid.RowDefinitions")!.Elements(p + "RowDefinition").Select(c => (string?)c.Attribute("Height")));
         Assert.Contains(cardLayout.Elements(p + "TextBlock"), t =>
             (string?)t.Attribute("Text") == "{Binding Label}" && (string?)t.Attribute("Style") == "{StaticResource PtjSecondaryTextStyle}");
         Assert.Contains(cardLayout.Elements(p + "ContentControl"), c =>
             (string?)c.Attribute("Grid.Row") == "1" && (string?)c.Attribute("ContentTemplate") == "{StaticResource AverageWinLossTemplate}");
-        XElement cardValue = Assert.Single(cards.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{Binding Value}");
-        Assert.Equal("{StaticResource DashboardCardValueStyle}",
-            (string?)cardValue.Element(p + "TextBlock.Style")?.Element(p + "Style")?.Attribute("BasedOn"));
+        XElement cardValue = Assert.Single(cards.Descendants(p + "TextBlock"), t => (string?)t.Attribute("Text") == "{dashboard:CountUp Number}");
+        Assert.Equal("{StaticResource DashboardCardValueStyle}", (string?)cardValue.Attribute("Style"));
         Assert.Null(cardValue.Attribute("Foreground"));
         XElement valueStyle = Assert.Single(view.Descendants(p + "Style"), s => (string?)s.Attribute(x + "Key") == "DashboardCardValueStyle");
         Assert.Contains(valueStyle.Elements(p + "Setter"), s =>
@@ -180,9 +189,18 @@ public sealed class DashboardXamlTests
         Assert.Equal("{DynamicResource PtjDangerBrush}", (string?)ring.Attribute("LossBrush"));
         Assert.Equal("{DynamicResource PtjTextMutedBrush}", (string?)ring.Attribute("NeutralBrush"));
         }
-        foreach (string binding in new[] { "WinsText", "LossesText", "BreakEvensText", "HasBreakEvens", "ProfitText", "LossText" })
-            Assert.Contains("{Binding " + binding, xaml);
-        Assert.Contains("{Binding HasNoSetups", xaml);
+        foreach (var (number, accessibleName) in new[]
+        {
+            ("Percentage", "{Binding Value}"), ("Wins", "{Binding WinsText}"),
+            ("Losses", "{Binding LossesText}"), ("BreakEvens", "{Binding BreakEvensText}"),
+            ("FactorNumber", "{Binding Value}"),
+            ("ProfitAmount, Prefix='Profit: '", "{Binding ProfitText, StringFormat=Profit: {0}}"),
+            ("LossAmount, Prefix='Loss: '", "{Binding LossText, StringFormat=Loss: {0}}")
+        })
+            Assert.Contains(view.Descendants(p + "TextBlock"), t =>
+                (string?)t.Attribute("Text") == $"{{dashboard:CountUp {number}}}" &&
+                (string?)t.Attribute("AutomationProperties.Name") == accessibleName);
+        Assert.Contains("{Binding HasBreakEvens", xaml);
         XElement recent = Assert.Single(view.Descendants(p + "ItemsControl"), c => (string?)c.Attribute("ItemsSource") == "{Binding RecentTrades}");
         XElement action = Assert.Single(recent.Descendants(p + "Button"));
         Assert.Contains("ViewTradeCommand", (string?)action.Attribute("Command"));

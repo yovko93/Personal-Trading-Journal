@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -72,12 +73,91 @@ public sealed class DailyPnlChartTests
             Assert.Equal(new[] { "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04" }, dates.Select(t => t.Text));
             Assert.All(dates, date => Assert.True(date.TranslatePoint(new Point(), chart).Y > zero.TranslatePoint(new Point(), chart).Y));
             Assert.Contains(Descendants(chart).OfType<TextBlock>(), t => (string?)t.Tag == "ValueTick" && t.Text.Contains("USD"));
-            var bars = targets.SelectMany(Descendants).OfType<Rectangle>().ToArray();
+            var bars = Bars(chart);
             Assert.Equal(3, bars.Length); // An unavailable value is a gap, not a zero bar.
             Assert.Equal(Color(chart.PositiveBrush), Color(bars[0].Fill));
             Assert.Equal(Color(chart.NegativeBrush), Color(bars[1].Fill));
             Assert.Equal(Color(chart.NeutralBrush), Color(bars[2].Fill));
             Assert.Equal(5, bars[2].Height);
+        });
+    }
+
+    [Fact]
+    public async Task SignedBarsGrowFromZeroWithoutChangingLabelsHitTargetsOrUnavailableValues()
+    {
+        await OnSta(() =>
+        {
+            var chart = Chart("Light", 450, 260, Row(200m, 1), Row(-85m, 2), Row(0m, 3), Row(null, 4));
+            var host = new Grid();
+            host.Children.Add(chart);
+            DashboardReveal.SetProgress(host, 0);
+            Draw(host, 450, 260, 240);
+            Border[] targets = Targets(chart);
+            var bars = Bars(chart);
+            Assert.Equal(3, bars.Length);
+            var zero = Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline");
+            var layer = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(bars[0]));
+            Assert.Same(layer, VisualTreeHelper.GetParent(bars[1]));
+            var plot = Assert.IsType<Canvas>(VisualTreeHelper.GetParent(zero));
+            Assert.Same(plot, VisualTreeHelper.GetParent(bars[2]));
+            Assert.All(bars, bar => Assert.True(bar.RenderTransform.Value.IsIdentity));
+            var grow = Assert.IsType<ScaleTransform>(layer.RenderTransform);
+            Assert.Equal(zero.Y1, grow.CenterY, 8);
+            foreach (double progress in new[] { 0d, .5d, 1d })
+            {
+                DashboardReveal.SetProgress(host, progress);
+                Draw(host, 450, 260, 240);
+                Assert.Equal(progress, grow.ScaleY);
+                Rect Bounds(Rectangle bar) => bar.TransformToAncestor(plot).TransformBounds(new Rect(bar.RenderSize));
+                Rect positive = Bounds(bars[0]), negative = Bounds(bars[1]), flat = Bounds(bars[2]);
+                Assert.Equal(zero.Y1, positive.Bottom, 5);
+                Assert.Equal(zero.Y1, negative.Top, 5);
+                Assert.Equal(progress * bars[0].Height, positive.Height, 5);
+                Assert.Equal(progress * bars[1].Height, negative.Height, 5);
+                Assert.Equal(5d, flat.Height, 5);
+            }
+            Assert.Equal(targets, Targets(chart));
+            Assert.Same(zero, Assert.Single(Descendants(chart).OfType<Line>(), line => line.Tag as string == "ZeroBaseline"));
+            Assert.Contains("+200.00 USD", AutomationProperties.GetName(targets[0]));
+            Assert.Contains("-85.00 USD", AutomationProperties.GetName(targets[1]));
+            Assert.Contains("Unavailable", AutomationProperties.GetName(targets[3]));
+            Assert.All(targets, target => Assert.Equal(1d, DashboardReveal.GetProgress(target)));
+
+            Assert.Equal(bars, Bars(chart));
+        });
+    }
+
+    [Fact]
+    public async Task WidthChangesResizeThePlottedAxesAndKeepDatedTargetsReachable()
+    {
+        await OnSta(() =>
+        {
+            DailyPnlChart chart = Chart("Dark", 480, 260, Row(12m, 1), Row(-4m, 2));
+            chart.ClearValue(FrameworkElement.WidthProperty);
+            chart.SetBinding(FrameworkElement.HeightProperty, new Binding(nameof(FrameworkElement.ActualWidth))
+            {
+                RelativeSource = RelativeSource.Self,
+                Converter = new DashboardPlotHeightConverter(),
+            });
+            var host = new StackPanel();
+            host.Children.Add(chart);
+
+            foreach ((int width, double expectedHeight) in new[] { (480, 230.4), (840, 300d), (300, 176d), (480, 230.4) })
+            {
+                Draw(host, width, 400, 96);
+                Assert.Equal(width, chart.ActualWidth);
+                Assert.Equal(expectedHeight, chart.ActualHeight, 5);
+                Line dateAxis = Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "DateAxis");
+                Assert.Equal(chart.ActualHeight - 38, dateAxis.Y1, 5);
+                Assert.InRange(dateAxis.TranslatePoint(new Point(dateAxis.X2, dateAxis.Y2), chart).X, width - 3, width + 3);
+                Border[] targets = Targets(chart);
+                Assert.Equal(new[] { 1, 2 }, targets.Select(target => ((DashboardChartRow)target.Tag).Date.Day));
+                Assert.All(targets, target =>
+                {
+                    Assert.True(target.Focusable && KeyboardNavigation.GetIsTabStop(target));
+                    Assert.InRange(target.TranslatePoint(new Point(target.ActualWidth / 2, 0), chart).X, 0, chart.ActualWidth);
+                });
+            }
         });
     }
 
@@ -91,7 +171,11 @@ public sealed class DailyPnlChartTests
             DailyPnlChart chart = Chart("Light", 360, 260, rows);
             Draw(chart, 360, 260, 240);
             var dates = Descendants(chart).OfType<TextBlock>().Where(t => (string?)t.Tag == "DateTick").ToArray();
-            Assert.Equal(rows.Select(r => r.Date.ToString("yyyy-MM-dd")), dates.Select(t => t.Text));
+            Assert.InRange(dates.Length, 2, rows.Length - 1);
+            Assert.Equal(rows[0].Date.ToString("yyyy-MM-dd"), dates[0].Text);
+            Assert.Equal(rows[^1].Date.ToString("yyyy-MM-dd"), dates[^1].Text);
+            Assert.All(dates, tick => Assert.Contains(rows, row => row.Date.ToString("yyyy-MM-dd") == tick.Text));
+            Assert.Equal(rows.Select(row => row.Date), Targets(chart).Select(target => ((DashboardChartRow)target.Tag).Date));
             for (int i = 1; i < dates.Length; i++)
                 Assert.True(dates[i - 1].TranslatePoint(new Point(dates[i - 1].ActualWidth, 0), chart).X <
                             dates[i].TranslatePoint(new Point(), chart).X);
@@ -115,7 +199,7 @@ public sealed class DailyPnlChartTests
             Border zero = Targets(chart)[1];
             Assert.True(zero.ActualHeight >= 24);
             Assert.True(zero.Focusable && KeyboardNavigation.GetIsTabStop(zero));
-            Rectangle marker = Assert.Single(Descendants(zero).OfType<Rectangle>());
+            Rectangle marker = Assert.Single(Bars(chart), bar => ReferenceEquals(bar.Tag, zero.Tag));
             Assert.Equal(5, marker.Height);
             Assert.NotNull(VisualTreeHelper.HitTest(zero, new Point(zero.ActualWidth / 2, zero.ActualHeight / 2)));
         });
@@ -205,33 +289,38 @@ public sealed class DailyPnlChartTests
             UIElement plot = Assert.IsAssignableFrom<UIElement>(VisualTreeHelper.GetParent(
                 Assert.Single(Descendants(chart).OfType<Line>(), line => (string?)line.Tag == "DateAxis")));
             var horizontalBar = Assert.Single(Descendants(chart).OfType<ScrollBar>(), bar => bar.Orientation == Orientation.Horizontal);
-            foreach (UIElement surface in new UIElement[] { Targets(chart)[0], axis, plot, horizontalBar })
+            inner.ScrollToRightEnd();
+            inner.UpdateLayout();
+            double rightOffset = inner.HorizontalOffset;
+            Assert.True(rightOffset > 0);
+            var latestTarget = Targets(chart)[^1];
+            foreach (UIElement surface in new UIElement[] { latestTarget, axis, plot, horizontalBar })
             {
                 outer.ScrollToVerticalOffset(start);
                 outer.UpdateLayout();
                 RaiseWheel(surface, UIElement.PreviewMouseWheelEvent, -120);
                 outer.UpdateLayout();
                 Assert.Equal(start + nativeDistance, outer.VerticalOffset);
-                Assert.Equal(0, inner.HorizontalOffset);
+                Assert.Equal(rightOffset, inner.HorizontalOffset);
             }
 
             outer.ScrollToVerticalOffset(start);
             outer.UpdateLayout();
-            RaiseWheel(Targets(chart)[0], UIElement.PreviewMouseWheelEvent, 120);
+            RaiseWheel(latestTarget, UIElement.PreviewMouseWheelEvent, 120);
             outer.UpdateLayout();
             Assert.True(outer.VerticalOffset < start);
 
             outer.ScrollToVerticalOffset(0);
             outer.UpdateLayout();
-            RaiseWheel(Targets(chart)[0], UIElement.PreviewMouseWheelEvent, 120);
+            RaiseWheel(latestTarget, UIElement.PreviewMouseWheelEvent, 120);
             outer.UpdateLayout();
             Assert.Equal(0, outer.VerticalOffset);
-            Assert.Equal(0, inner.HorizontalOffset);
+            Assert.Equal(rightOffset, inner.HorizontalOffset);
 
             Assert.True(horizontalBar.Maximum > 0);
-            inner.ScrollToHorizontalOffset(Math.Min(180, horizontalBar.Maximum));
+            inner.ScrollToHorizontalOffset(rightOffset / 2);
             inner.UpdateLayout();
-            Assert.True(inner.HorizontalOffset > 0);
+            Assert.Equal(rightOffset / 2, inner.HorizontalOffset, 6);
         });
     }
 
@@ -258,6 +347,8 @@ public sealed class DailyPnlChartTests
         new(new DateOnly(2026, 9, day), value, false, "USD", "Complete", tradeCount);
     private static Border[] Targets(DailyPnlChart chart) => Descendants(chart).OfType<Border>()
         .Where(border => border.Tag is DashboardChartRow).ToArray();
+    private static Rectangle[] Bars(DailyPnlChart chart) => Descendants(chart).OfType<Rectangle>()
+        .Where(bar => bar.Tag is DashboardChartRow).OrderBy(bar => ((DashboardChartRow)bar.Tag).Date).ToArray();
     private static Color Color(Brush? brush) => Assert.IsType<SolidColorBrush>(brush).Color;
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {

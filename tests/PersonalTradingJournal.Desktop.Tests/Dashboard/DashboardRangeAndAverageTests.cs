@@ -32,7 +32,9 @@ public sealed class DashboardRangeAndAverageTests
                 "src/PersonalTradingJournal.Desktop/Views/Dashboard/DashboardView.xaml"));
             var template = Assert.Single(viewSource.Descendants(p + "DataTemplate"), t =>
                 (string?)t.Attribute(x + "Key") == "AverageWinLossTemplate");
-            string gridXaml = Assert.Single(template.Elements(p + "Grid")).ToString(SaveOptions.DisableFormatting)
+            var gridSource = new XElement(Assert.Single(template.Elements(p + "Grid")));
+            gridSource.SetAttributeValue(XNamespace.Xmlns + "dashboard", "clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard");
+            string gridXaml = gridSource.ToString(SaveOptions.DisableFormatting)
                 .Replace("clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard\"",
                     "clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard;assembly=PersonalTradingJournal.Desktop\"", StringComparison.Ordinal);
             var source = Assert.Single(DashboardMetricCalculator.Calculate([
