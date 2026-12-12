@@ -42,6 +42,7 @@ public sealed partial class DashboardRenderTests
                 void VerifyTheme(string theme)
                 {
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
+                    if (theme == "Light") VerifyFirstLoadAndRefreshMotion();
                     VerifyDashboard(theme);
                 }
                 Assert.Multiple(VerifyLiveRevealClocks, () => VerifyTheme("Light"), () => VerifyTheme("Dark"));

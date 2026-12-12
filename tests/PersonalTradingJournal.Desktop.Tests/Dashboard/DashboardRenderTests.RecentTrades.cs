@@ -2,11 +2,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Markup;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
-using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 using PersonalTradingJournal.Desktop.Views.Dashboard;
 using PersonalTradingJournal.Domain.Trades;
 
@@ -32,8 +30,7 @@ public sealed partial class DashboardRenderTests
     private static void CheckRecentTradeReveal(DashboardView view)
     {
         Arrange(view, 1280, 96);
-        var recent = Find<ItemsControl>(view).Single(control =>
-            BindingOperations.GetBinding(control, ItemsControl.ItemsSourceProperty)?.Path.Path == nameof(DashboardViewModel.RecentTrades));
+        var recent = Assert.IsType<ItemsControl>(view.FindName("RecentTradeRows"));
         Assert.Same(recent.ItemsSource, DashboardReveal.GetSource(recent));
         recent.Language = XmlLanguage.GetLanguage("en-US");
         DashboardReveal.SetMotionEnabled(recent, false);
