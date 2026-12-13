@@ -23,6 +23,7 @@ public sealed partial class NotebookWorkspaceViewModel
         finally { _publishing = false; }
         Panel = 2;
         if (!ct.IsCancellationRequested) await ReadPageAsync(false, copy.Id, ct, keepEditor: true);
+        if (Current(ct) && Note?.Id == copy.Id) await ResolveCurrentLinksAsync(ct);
         if (Current(ct) && Note?.Id == copy.Id) ReportMessage(SelectedNote is null ? "Note duplicated. Its editor is open outside the current filter/page." : "Note duplicated.", NotebookNotificationKind.Success);
         NoteCreated?.Invoke(this, EventArgs.Empty);
     });

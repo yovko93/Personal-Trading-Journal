@@ -8,6 +8,29 @@ namespace PersonalTradingJournal.Desktop.Tests.Notebook;
 
 public sealed class NotebookTagTests
 {
+    [Fact]
+    public async Task RefreshAndAutosavePreserveSecondListPage()
+    {
+        await using var f = await Fixture.Open(66);
+        var vm = f.Vm;
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions.Single(s => s.Value == NotebookSort.Title);
+        await vm.LoadTask;
+        await vm.MoreNotesCommand.ExecuteAsync(null);
+        var id = vm.Notes[53].Id;
+        vm.SelectedNote = vm.Notes[53];
+        await vm.LoadTask;
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(id, vm.Note?.Id);
+        Assert.Equal(66, vm.Notes.Count);
+        await vm.EditModeCommand.ExecuteAsync(null);
+        vm.DraftTitle += " edited";
+        f.Clock.Advance(750);
+        await vm.AutosaveTask;
+        Assert.Equal(id, vm.SelectedNote?.Id);
+        Assert.Equal(66, vm.Notes.Count);
+        Assert.EndsWith(" edited", vm.Note!.Title);
+    }
+
     internal sealed class Fixture : IAsyncDisposable
     {
         internal readonly NotebookFake Data = new();
@@ -37,7 +60,7 @@ public sealed class NotebookTagTests
         Assert.Equal(55, vm.Notes.Count); Assert.Contains("55 of 55", vm.ListSummary);
         var id = vm.Tags[0].Id; vm.ManagedTag = vm.Tags[0]; vm.TagName = "Changed";
         await vm.RenameTagCommand.ExecuteAsync(null);
-        Assert.Contains(vm.SelectedTagFilters, t => t.Id == id && t.Name == "Changed"); Assert.Equal(50, vm.Notes.Count);
+        Assert.Contains(vm.SelectedTagFilters, t => t.Id == id && t.Name == "Changed"); Assert.Equal(55, vm.Notes.Count);
         await vm.DeleteTagCommand.ExecuteAsync(null);
         Assert.DoesNotContain(vm.SelectedTagFilters, t => t.Id == id);
         Assert.Single(f.Data.Queries.Last().TagIds); Assert.Equal(55, f.Data.Notes.Count);

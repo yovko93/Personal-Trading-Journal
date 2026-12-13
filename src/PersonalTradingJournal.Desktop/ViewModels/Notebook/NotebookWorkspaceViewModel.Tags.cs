@@ -20,6 +20,10 @@ public sealed partial class NotebookWorkspaceViewModel
     private bool _tagOperation;
     public ObservableCollection<NotebookTagOption> Tags { get; } = [];
     public ObservableCollection<NotebookTagOption> SelectedTagFilters { get; } = [];
+    public IEnumerable<NotebookTagOption> VisibleTagFilters => SelectedTagFilters.Take(2);
+    public IEnumerable<NotebookTagOption> MoreTagFilters => SelectedTagFilters.Skip(2);
+    public int ExtraFilterCount => Math.Max(0, SelectedTagFilters.Count - 2);
+    public bool HasExtraFilters => ExtraFilterCount > 0;
     public ObservableCollection<NotebookNamedItem> AssignedTags { get; } = [];
     public string TagName { get => _tagName; set { if (SetProperty(ref _tagName, value)) { if (_tagOperation) ++_tagFormGeneration; OnPropertyChanged(nameof(HasTagName)); } } }
     public string TagMessage { get => _tagMessage; private set => SetProperty(ref _tagMessage, value); }
@@ -66,6 +70,8 @@ public sealed partial class NotebookWorkspaceViewModel
             .Select(tag => new NotebookTagOption(tag.Item.Id, tag.Item.Name, tag.Item.Version, tag.ActiveNoteCount,
                 _filterIds.Contains(tag.Item.Id), Note?.TagIds.Contains(tag.Item.Id) == true)).ToArray();
         PublishTagOptions(Tags, options); PublishTagOptions(SelectedTagFilters, options.Where(t => t.IsSelected).ToArray());
+        OnPropertyChanged(nameof(VisibleTagFilters)); OnPropertyChanged(nameof(MoreTagFilters));
+        OnPropertyChanged(nameof(ExtraFilterCount)); OnPropertyChanged(nameof(HasExtraFilters));
         AssignedTags.Clear();
         foreach (var id in Note?.TagIds ?? [])
             AssignedTags.Add(known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0));

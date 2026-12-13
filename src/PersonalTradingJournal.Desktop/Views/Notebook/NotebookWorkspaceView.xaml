@@ -289,10 +289,22 @@
       <TextBlock Text="{Binding ListSummary}" Style="{StaticResource QuietText}" Margin="0,5,0,10"/>
       <ComboBox ItemsSource="{x:Static vm:NotebookWorkspaceViewModel.SortOptions}" DisplayMemberPath="Name" SelectedItem="{Binding Sort}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="Sort notes"/>
       <TextBlock Text="{Binding FilterSummary}" Style="{StaticResource QuietText}" Margin="0,6,0,4"/>
-      <ItemsControl ItemsSource="{Binding SelectedTagFilters}">
-       <ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,2,0,2" HorizontalContentAlignment="Left"
-           AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Remove this tag filter; do not change note assignments."><TextBlock Text="{Binding Name, StringFormat='× {0}'}" TextWrapping="Wrap"/></Button></DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <DockPanel LastChildFill="True">
+       <Menu DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding HasExtraFilters, Converter={StaticResource VisibleWhenTrue}}">
+        <MenuItem Header="{Binding ExtraFilterCount, StringFormat='+{0}'}" ItemsSource="{Binding MoreTagFilters}" AutomationProperties.Name="More selected tag filters">
+         <MenuItem.ItemContainerStyle><Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+          <Setter Property="Header" Value="{Binding Name}"/>
+          <Setter Property="Command" Value="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+          <Setter Property="CommandParameter" Value="{Binding}"/>
+         </Style></MenuItem.ItemContainerStyle>
+        </MenuItem>
+       </Menu>
+       <ItemsControl ItemsSource="{Binding VisibleTagFilters}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" MaxWidth="120" Margin="0,2,3,2" ToolTip="{Binding Name}"
+            AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Remove this tag filter"><TextBlock Text="{Binding Name, StringFormat='× {0}'}" TextTrimming="CharacterEllipsis"/></Button></DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </DockPanel>
       <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.HelpText="Clear text and tags. Keep scope and sort."/>
      </StackPanel>
      <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" Style="{StaticResource QuietText}" Margin="0,8,0,4"/>

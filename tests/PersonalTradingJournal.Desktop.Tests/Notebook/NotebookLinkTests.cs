@@ -22,6 +22,22 @@ public sealed class NotebookLinkTests
         await vm.ActivateAsync(); vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
         return vm;
     }
+    [Fact]
+    public async Task DuplicateImmediatelyShowsCopiedLinks()
+    {
+        var store = new NotebookFake();
+        store.Notes.Add(NotebookFake.Note() with
+        {
+            Document = NotebookEditingTests.Text("Setup"),
+            Links = [new(Choice.Kind, Choice.Id, Choice.Label)]
+        });
+        using var vm = await Open(store);
+        var original = vm.Note!.Id;
+        await vm.DuplicateCommand.ExecuteAsync(null);
+        Assert.NotEqual(original, vm.Note!.Id);
+        Assert.Equal(Choice.Id, Assert.Single(vm.LinkedItems).Link.TargetId);
+    }
+
     private static async Task Pick(NotebookWorkspaceViewModel vm)
     { vm.LinkPickerOpen = true; await vm.LinkSearchTask; vm.SelectedLinkTarget = vm.LinkTargets[0]; }
     [Fact]

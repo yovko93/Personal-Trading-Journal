@@ -170,7 +170,10 @@ public sealed partial class NotebookWorkspaceViewModel
             { RecoveryMessage = "This recovery draft is unavailable, unreadable, too large or from a newer application. Its stored original has not been changed."; return; }
             var loaded = await Task.Run(() => _service.LoadAsync(draft.NoteId, ct), ct);
             if (!Current(ct)) return;
-            ResetLinkPresentation(); Note = loaded.Note; InstallDraft();
+            ResetLinkPresentation();
+            _unavailable = null;
+            Note = loaded.Note;
+            InstallDraft();
             _recoveryId = draft.Id; _checkpointRevision = draft.Revision; _recoveredVersion = draft.ExpectedVersion;
             _publishing = true;
             try { SelectedNote = Notes.FirstOrDefault(x => x.Id == draft.NoteId); } finally { _publishing = false; }

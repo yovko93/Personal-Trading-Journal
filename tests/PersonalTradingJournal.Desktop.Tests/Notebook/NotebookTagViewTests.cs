@@ -168,6 +168,15 @@ public sealed class NotebookTagViewTests
                 var lastAction = Descendants<Button>(catalog).Last(); Bounds(lastAction);
                 Assert.InRange(lastAction.TranslatePoint(new(), view).Y, viewport.Top, viewport.Bottom - lastAction.ActualHeight);
                 Render("long-catalog-bottom");
+
+                var matching = fixture.Data.Notes.Single();
+                fixture.Data.Notes[0] = matching with { TagIds = [.. fixture.Data.Tags.Select(tag => tag.Id)] };
+                foreach (var tag in vm.Tags.Take(16).ToArray()) Pump(vm.ToggleTagFilterCommand.ExecuteAsync(tag));
+                vm.Panel = 1; Layout();
+                Assert.Single(vm.Notes);
+                Assert.Equal(2, vm.VisibleTagFilters.Count());
+                Assert.Equal(14, vm.ExtraFilterCount);
+                Assert.True(((ListBox)view.FindName("NoteList")).ActualHeight > 80);
             }
             finally
             {

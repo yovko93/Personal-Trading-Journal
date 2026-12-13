@@ -79,16 +79,15 @@ public sealed partial class NotebookImageFiles
             .Concat(db.SetupExamples.Select(e => e.StorageKey))
             .Concat(db.TradingPlanAssets.Select(x => x.StorageKey));
         if (await keys.AnyAsync(x => x.ToUpper() == row.StorageKey.ToUpper(), ct)) return false;
-        // Unknown/over-capacity content is retention, never evidence of absence.
-        var notes = await db.NotebookNotes.Select(x => new { x.Id, Length = x.DocumentJson.Length, Version = x.ContentVersion }).Take(129).ToArrayAsync(ct);
-        var drafts = await db.NotebookRecoveryDrafts.Select(x => new { x.Id, Length = x.DocumentJson.Length, Version = x.EnvelopeVersion }).Take(129).ToArrayAsync(ct);
-        if (notes.Length > 128 || drafts.Length > 128) return false;
+        // Stream one bounded document at a time under the existing write transaction.
+        // Null represents content that cannot safely rule out a reference.
+        var documents = db.NotebookNotes.Select(n => n.ContentVersion == 1 && n.DocumentJson.Length <= 1024 * 1024 ? n.DocumentJson : null)
+            .Concat(db.NotebookRecoveryDrafts.Select(d => d.EnvelopeVersion == 1 && d.DocumentJson.Length <= 1024 * 1024 ? d.DocumentJson : null));
         var codec = new NotebookJsonCodec();
-        foreach (var item in notes.Select(x => (Row:x, Draft:false)).Concat(drafts.Select(x => (Row:x, Draft:true))))
+        await foreach (var json in documents.AsAsyncEnumerable().WithCancellation(ct))
         {
-            if (item.Row.Version != 1 || item.Row.Length > 1024 * 1024) return false;
-            string json = item.Draft ? await db.NotebookRecoveryDrafts.Where(x => x.Id == item.Row.Id).Select(x => x.DocumentJson).SingleAsync(ct)
-                : await db.NotebookNotes.Where(x => x.Id == item.Row.Id).Select(x => x.DocumentJson).SingleAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            if (json is null) return false;
             var decoded = codec.Decode(json);
             if (decoded.Status != NotebookContentStatus.Success || decoded.Document!.ImageNodes.Any(x => x.ImageId == row.Id)) return false;
         }

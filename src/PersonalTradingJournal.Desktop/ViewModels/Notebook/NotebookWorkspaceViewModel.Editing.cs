@@ -212,12 +212,14 @@ public sealed partial class NotebookWorkspaceViewModel
                 {
                     try
                     {
-                        var page = await Task.Run(() => _service.ListAsync(_query, ct), ct);
+                        var query = _query;
+                        int window = Notes.Count;
+                        var page = await Task.Run(() => ReadWindowAsync(query, window, index >= 0 ? persisted.Id : null, ct), ct);
                         if (!Current(ct) || Note?.Id != persisted.Id) return;
                         _publishing = true;
                         try
                         {
-                            Notes.Clear(); foreach (var item in page.Items) Notes.Add(new(item));
+                            UpdateVisibleRows(page);
                             SelectedNote = Notes.FirstOrDefault(n => n.Id == persisted.Id);
                             _total = page.FilteredCount; _cursor = page.NextCursor; PublishCatalog(page.Summary);
                         }

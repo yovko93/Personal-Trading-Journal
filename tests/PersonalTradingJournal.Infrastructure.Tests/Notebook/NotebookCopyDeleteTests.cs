@@ -31,6 +31,23 @@ public sealed partial class NotebookImageTests
         reader.Start(); Assert.True(reader.Join(TimeSpan.FromSeconds(10))); Assert.Null(failure);
     }
 
+    [Fact]
+    public async Task DeleteCleansUnreferencedImageWithMoreThan128OtherNotes()
+    {
+        await using var f = await NotebookFixture.Create();
+        var services = Services(f);
+        var source = await Import(services.Images, await f.CreateNote());
+        for (int i = 0; i < 129; i++) await f.CreateNote($"Other {i}");
+        var path = Path.Combine(services.Paths.ScreenshotsDirectory, source.Images.Single().StorageKey!);
+        var trashed = NotebookFixture.Success(await services.Notes.ExecuteAsync(new TrashNotebookNote(source.Id, source.Version)));
+        var result = await services.Notes.ExecuteAsync(new DeleteNotebookNote(trashed.Id, trashed.Version, true));
+        Assert.Equal(NotebookWriteStatus.Success, result.Status);
+        Assert.False(result.CleanupPending);
+        Assert.False(File.Exists(path));
+        await using var db = f.Context();
+        Assert.False(await db.NotebookOwnedImageFiles.AnyAsync(x => x.NoteId == source.Id));
+    }
+
     private sealed class CleanupReadFailure : DbCommandInterceptor
     {
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);

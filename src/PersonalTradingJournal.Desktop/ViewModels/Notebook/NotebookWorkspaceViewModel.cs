@@ -314,11 +314,54 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         }
     }
     private bool Current(CancellationToken ct) => !ct.IsCancellationRequested && _active && !_disposed;
+    private async Task<NotebookPage> ReadWindowAsync(NotebookQuery query, int loadedCount, Guid? keepVisible, CancellationToken ct)
+    {
+        var page = await _service.ListAsync(query, ct);
+        if (page.NextCursor is null || (page.Items.Length >= loadedCount && keepVisible is null)) return page;
+
+        var rows = page.Items.ToBuilder();
+        var seen = rows.Select(row => row.Id).ToHashSet();
+        var cursor = page.NextCursor;
+        int windowEnd = rows.Count;
+        var windowCursor = cursor;
+        while (cursor is not null && (rows.Count < loadedCount || keepVisible is Guid id && !seen.Contains(id)))
+        {
+            ct.ThrowIfCancellationRequested();
+            var next = await _service.ListAsync(new(query.Scope, query.FolderId, query.Search, query.TagIds,
+                query.Sort, query.Limit, cursor), ct);
+            bool fillingWindow = rows.Count < loadedCount;
+            foreach (var row in next.Items)
+                if (seen.Add(row.Id)) rows.Add(row);
+            cursor = next.NextCursor;
+            if (fillingWindow) { windowEnd = rows.Count; windowCursor = cursor; }
+        }
+        if (keepVisible is Guid selectedId && !seen.Contains(selectedId))
+        {
+            rows.Count = windowEnd;
+            cursor = windowCursor;
+        }
+        return page with { Items = rows.ToImmutable(), NextCursor = cursor };
+    }
+
+    private void UpdateVisibleRows(NotebookPage page)
+    {
+        for (int i = 0; i < page.Items.Length; i++)
+        {
+            var item = page.Items[i];
+            if (i == Notes.Count) Notes.Add(new(item));
+            else if (Notes[i].Item != item) Notes[i] = new(item);
+        }
+        while (Notes.Count > page.Items.Length) Notes.RemoveAt(Notes.Count - 1);
+    }
+
     private async Task ReadPageAsync(bool more, Guid? selected, CancellationToken ct, bool keepEditor = false)
     {
         var query = more ? new NotebookQuery(_query.Scope, _query.FolderId, _query.Search, _query.TagIds, sort: _query.Sort, cursor: _cursor)
             : new NotebookQuery(Scope?.Scope ?? NotebookScope.AllNotes, Scope?.FolderId, SearchText, _filterIds, sort: Sort.Value);
-        var page = await Task.Run(() => _service.ListAsync(query, ct), ct);
+        bool sameList = !more && ScopeMatchesList;
+        int window = sameList ? Notes.Count : query.Limit;
+        Guid? keepVisible = sameList && selected.HasValue && Notes.Any(n => n.Id == selected) ? selected : null;
+        var page = await Task.Run(() => ReadWindowAsync(query, window, keepVisible, ct), ct);
         if (!Current(ct)) return;
         if (!more && !page.Summary.RequestedTags.IsDefault)
         {
@@ -339,8 +382,16 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         _publishing = true;
         try
         {
-            if (!more) { Notes.Clear(); _query = query; PublishCatalog(page.Summary); _appliedScopeName = Scope?.Name ?? "All Notes"; OnPropertyChanged(nameof(ScopeName)); }
-            foreach (var row in page.Items) if (Notes.All(n => n.Id != row.Id)) Notes.Add(new(row));
+            if (more)
+            {
+                foreach (var row in page.Items) if (Notes.All(n => n.Id != row.Id)) Notes.Add(new(row));
+            }
+            else
+            {
+                UpdateVisibleRows(page);
+                _query = query; PublishCatalog(page.Summary);
+                _appliedScopeName = Scope?.Name ?? "All Notes"; OnPropertyChanged(nameof(ScopeName));
+            }
             _cursor = page.NextCursor; _total = page.FilteredCount;
             if (!more) SelectedNote = Notes.FirstOrDefault(n => n.Id == selected);
         }
