@@ -170,7 +170,16 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         _query.Search.Length != 0 || _query.TagIds.Length != 0 ? "No notes match these filters. Clear filters or change the search." :
         "No notes in this view. Create a note or choose another scope.";
     public string Message { get => _message; private set => SetProperty(ref _message, value); }
-    public string SearchText { get => _search; set { if (SetProperty(ref _search, value) && !_publishing) ScheduleSearch(); } }
+    public string SearchText
+    {
+        get => _search;
+        set
+        {
+            if (!SetProperty(ref _search, value)) return;
+            OnPropertyChanged(nameof(HasActiveFilters));
+            if (!_publishing) ScheduleSearch();
+        }
+    }
     public string FolderName { get => _folderName; set { if (SetProperty(ref _folderName, value)) OnPropertyChanged(nameof(HasFolderCreationName)); } }
     public NotebookFolderOption? ManagedFolder { get => _managedFolder; set { SetProperty(ref _managedFolder, value); NotifyCommands(); } }
     public NotebookFolderOption? MoveFolder { get => _moveFolder; set { SetProperty(ref _moveFolder, value); NotifyCommands(); } }

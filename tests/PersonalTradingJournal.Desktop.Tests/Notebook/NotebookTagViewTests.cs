@@ -46,6 +46,13 @@ public sealed class NotebookTagViewTests
             {
                 // Review actual arranged geometry offscreen; no native input or focus prerequisites.
                 vm.Panel = 0; Layout();
+                var clearFilters = (Button)view.FindName("ClearNoteFilters");
+                var hint = (TextBlock)view.FindName("SearchHint");
+                Assert.Equal(Visibility.Visible, hint.Visibility);
+                Assert.Equal(Visibility.Collapsed, clearFilters.Visibility);
+                if (width >= 1000)
+                    foreach (var panel in new[] { "OrganizationPanel", "NotesPanel", "ContentPanel", "NoteSaveStatusGroup" })
+                        Assert.Equal(Visibility.Visible, ((FrameworkElement)view.FindName(panel)).Visibility);
                 Assert.Equal(new[] { NotebookScope.AllNotes, NotebookScope.Pinned, NotebookScope.Trash },
                     ((ListBox)view.FindName("ScopeList")).Items.Cast<NotebookScopeOption>().Select(s => s.Scope));
                 Assert.Equal("Refresh Notebook", AutomationProperties.GetName((Button)view.FindName("NotebookRefresh")));
@@ -107,7 +114,9 @@ public sealed class NotebookTagViewTests
                 vm.ManagedTag = vm.Tags[0]; vm.TagName = "Long research observations with multiple words and context";
                 Pump(vm.RenameTagCommand.ExecuteAsync(null));
                 Pump(vm.ToggleTagFilterCommand.ExecuteAsync(vm.Tags[0])); Pump(vm.ToggleTagFilterCommand.ExecuteAsync(vm.Tags[1]));
-                vm.SearchText = "observation"; Pump(vm.SearchCommand.ExecuteAsync(null));
+                Assert.Equal(Visibility.Visible, clearFilters.Visibility);
+                vm.SearchText = "observation"; Pump(vm.SearchCommand.ExecuteAsync(null)); Layout();
+                Assert.Equal(Visibility.Collapsed, hint.Visibility);
                 Assert.Single(vm.Notes); Assert.Equal(2, vm.SelectedTagFilters.Count);
                 vm.Panel = 0; Assert.Null(view.FindName("TagManagement"));
                 Layout(); Render("filters");
@@ -148,6 +157,8 @@ public sealed class NotebookTagViewTests
                     Assert.InRange(p.X, -1, width); Assert.InRange(p.X + button.ActualWidth, 0, width + 1);
                 }
                 Pump(vm.ClearFiltersCommand.ExecuteAsync(null)); Layout(); Render("cleared");
+                Assert.Equal(Visibility.Collapsed, clearFilters.Visibility);
+                Assert.Equal(Visibility.Visible, hint.Visibility);
                 Assert.Single(vm.Notes); Assert.Empty(vm.SelectedTagFilters);
                 vm.Panel = 0;
                 var savedTags = fixture.Data.Tags.ToArray(); fixture.Data.Tags.Clear();

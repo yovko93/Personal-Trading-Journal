@@ -64,7 +64,7 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 | **Daily journal** | Capture reflections, save drafts and completed entries, and revisit revision history by date and account. |
 | **Planning** | Maintain trading rules, daily principles, and Trading Plans with saved Ready revisions. Historical Playbook content is available through portable export and complete backup. |
 | **Reviews** | Review daily, weekly, and monthly evidence, retain saved analyses, and optionally use AI-assisted coaching or the manual ChatGPT prompt workflow. |
-| **Notebook** | Organize rich-text notes with folders, tags, images, templates, pinned notes, linked trades and setups, autosave, and recovery. |
+| **Notebook** | Organize rich-text notes with folders, tags, images, templates, pins, and linked trades and setups. On wide screens, browse folders, results, and the editor side by side. Search as you type or press Enter. The editor shows autosave status and supports draft recovery. |
 | **Data management** | Create complete backups, validate and restore compatible archives, and export data as JSON or CSV. |
 | **Reference data** | Instruments show Tick Value with its currency (for example, `5.00 USD`), left-aligned data columns, a centered Actions heading, right-aligned row buttons and narrow-window horizontal scrolling. Edit is in the row menu. Add defaults to editable USD; Edit retains the saved currency. Three-dot menus toggle open/closed; shared buttons have theme-aware hover highlights. |
 | **Appearance** | Choose System, Light, or Dark themes, with the Bull and Bear Trading Journal artwork, a distinct emerald sidebar header, and matching Windows application icons. |

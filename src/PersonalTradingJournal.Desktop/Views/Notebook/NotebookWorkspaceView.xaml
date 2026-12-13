@@ -109,11 +109,17 @@
  <Grid x:Name="Root">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <WrapPanel x:Name="NotebookHeader" Margin="0,0,0,10">
-   <TextBlock Text="Ideas, research and lessons in one place." VerticalAlignment="Center" Margin="0,0,20,8" Style="{StaticResource QuietText}"/>
-   <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" MaxLength="256" Width="210" Margin="0,0,8,8" AutomationProperties.Name="Search notes">
-    <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchCommand}"/></TextBox.InputBindings>
-   </TextBox>
-   <Button Content="Search" Command="{Binding SearchCommand}" Margin="0,0,8,8"/>
+   <Grid Width="210" Margin="0,0,8,8">
+    <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" MaxLength="256" AutomationProperties.Name="Search notes">
+     <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchCommand}"/></TextBox.InputBindings>
+    </TextBox>
+    <TextBlock x:Name="SearchHint" Text="Search notes…" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False">
+     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource QuietText}">
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
+   </Grid>
    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
     <Button x:Name="NewNoteButton" Content="+ New note" Command="{Binding NewNoteCommand}" Click="RememberNoteCreationFocus" Style="{StaticResource PtjPrimaryButtonStyle}" AutomationProperties.Name="New blank note" AutomationProperties.HelpText="Create an Untitled blank note. Control N."/>
     <Button x:Name="NewNoteMenuButton" Style="{StaticResource PtjPrimaryButtonStyle}" Padding="8,6" Margin="2,0,0,0" IsEnabled="{Binding CanCreateNote}" interactions:EntityActionMenu.OpensContextMenu="True" ToolTip="New note from template" AutomationProperties.Name="New note templates">
@@ -305,7 +311,7 @@
             AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Remove this tag filter"><TextBlock Text="{Binding Name, StringFormat='× {0}'}" TextTrimming="CharacterEllipsis"/></Button></DataTemplate></ItemsControl.ItemTemplate>
        </ItemsControl>
       </DockPanel>
-      <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.HelpText="Clear text and tags. Keep scope and sort."/>
+      <Button x:Name="ClearNoteFilters" Content="Clear filters" Command="{Binding ClearFiltersCommand}" Visibility="{Binding HasActiveFilters, Converter={StaticResource VisibleWhenTrue}}" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.HelpText="Clear text and tags. Keep scope and sort."/>
      </StackPanel>
      <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" Style="{StaticResource QuietText}" Margin="0,8,0,4"/>
      <ListBox x:Name="NoteList" Style="{StaticResource NotebookList}" Grid.Row="2" ItemsSource="{Binding Notes}" SelectedItem="{Binding SelectedNote}" IsEnabled="{Binding CanSelectNote}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Notes">

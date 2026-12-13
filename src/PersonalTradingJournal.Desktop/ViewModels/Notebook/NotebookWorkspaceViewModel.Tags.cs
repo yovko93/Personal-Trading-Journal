@@ -24,6 +24,7 @@ public sealed partial class NotebookWorkspaceViewModel
     public IEnumerable<NotebookTagOption> MoreTagFilters => SelectedTagFilters.Skip(2);
     public int ExtraFilterCount => Math.Max(0, SelectedTagFilters.Count - 2);
     public bool HasExtraFilters => ExtraFilterCount > 0;
+    public bool HasActiveFilters => !string.IsNullOrWhiteSpace(SearchText) || _filterIds.Count != 0;
     public ObservableCollection<NotebookNamedItem> AssignedTags { get; } = [];
     public string TagName { get => _tagName; set { if (SetProperty(ref _tagName, value)) { if (_tagOperation) ++_tagFormGeneration; OnPropertyChanged(nameof(HasTagName)); } } }
     public string TagMessage { get => _tagMessage; private set => SetProperty(ref _tagMessage, value); }
@@ -72,6 +73,7 @@ public sealed partial class NotebookWorkspaceViewModel
         PublishTagOptions(Tags, options); PublishTagOptions(SelectedTagFilters, options.Where(t => t.IsSelected).ToArray());
         OnPropertyChanged(nameof(VisibleTagFilters)); OnPropertyChanged(nameof(MoreTagFilters));
         OnPropertyChanged(nameof(ExtraFilterCount)); OnPropertyChanged(nameof(HasExtraFilters));
+        OnPropertyChanged(nameof(HasActiveFilters));
         AssignedTags.Clear();
         foreach (var id in Note?.TagIds ?? [])
             AssignedTags.Add(known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0));
