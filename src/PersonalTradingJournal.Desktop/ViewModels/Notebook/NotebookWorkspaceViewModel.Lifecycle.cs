@@ -44,8 +44,8 @@ public sealed partial class NotebookWorkspaceViewModel
         foreach (var name in new[] { nameof(LegacyReadOnlyMessage), nameof(ShowArchive), nameof(ShowUnarchive), nameof(ShowTrash), nameof(ShowRestore), nameof(ShowDuplicate), nameof(ShowDeletePermanently), nameof(CanInteract), nameof(CanSelectNote) }) OnPropertyChanged(name);
         foreach (var command in new[] { CreateTemplateCommand, ArchiveCommand, UnarchiveCommand, TrashCommand, RestoreCommand, DuplicateCommand, DeletePermanentlyCommand }) command?.NotifyCanExecuteChanged();
     }
-    internal RelatedNotesViewModel RelatedNotesFor(NotebookTargetKind kind, Func<NotebookLink, Guid?, Task> navigate) =>
-        new(_service, kind, navigate);
+    internal RelatedNotesViewModel RelatedNotesFor(NotebookTargetKind kind, Func<bool> hasPendingChanges,
+        Func<NotebookLink, Guid?, Task> navigate) => new(_service, kind, hasPendingChanges, navigate);
 
     internal async Task OpenRelatedAsync(NotebookLink target, Guid? noteId)
     {

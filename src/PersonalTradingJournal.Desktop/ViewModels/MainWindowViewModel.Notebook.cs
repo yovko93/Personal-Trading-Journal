@@ -10,15 +10,22 @@ public sealed partial class MainWindowViewModel
     private void ConnectRelatedNotes()
     {
         if (_notebook is null) return;
-        _tradesViewModel.RelatedNotes = _notebook.RelatedNotesFor(NotebookTargetKind.Trade, OpenRelatedNoteAsync);
-        _tradingSetupsViewModel.RelatedNotes = _notebook.RelatedNotesFor(NotebookTargetKind.TradingSetup, OpenRelatedNoteAsync);
+        _tradesViewModel.RelatedNotes = _notebook.RelatedNotesFor(NotebookTargetKind.Trade,
+            () => _tradesViewModel.HasTradeDetailDraft || _tradesViewModel.IsTradeFormVisible ||
+                _tradesViewModel.IsCloseTradeVisible || _tradesViewModel.IsAddScreenshotVisible, OpenRelatedNoteAsync);
+        _tradingSetupsViewModel.RelatedNotes = _notebook.RelatedNotesFor(NotebookTargetKind.TradingSetup,
+            () => _tradingSetupsViewModel.PendingExample is not null ||
+                _tradingSetupsViewModel.IsCreateFormVisible || _tradingSetupsViewModel.IsEditFormVisible, OpenRelatedNoteAsync);
     }
 
     private async Task OpenRelatedNoteAsync(NotebookLink target, Guid? noteId)
     {
+        // A form can open during an asynchronous leave check, after the command was enabled.
         bool OwnsTarget() => !_disposed && (target.Kind == NotebookTargetKind.Trade
             ? CurrentDestination == NavigationDestination.Trades && _tradesViewModel.SelectedTradeDetail?.Id == target.TargetId
-            : CurrentDestination == NavigationDestination.Setups && _tradingSetupsViewModel.SelectedTradingSetup?.Id == target.TargetId);
+                && _tradesViewModel.RelatedNotes?.CanNavigate == true
+            : CurrentDestination == NavigationDestination.Setups && _tradingSetupsViewModel.SelectedTradingSetup?.Id == target.TargetId
+                && _tradingSetupsViewModel.RelatedNotes?.CanNavigate == true);
         if (_planNavigation || _notebook is null || !OwnsTarget()) return;
         _planNavigation = true;
         try

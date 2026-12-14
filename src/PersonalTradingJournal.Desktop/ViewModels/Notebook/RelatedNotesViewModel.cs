@@ -9,19 +9,22 @@ public sealed class RelatedNotesViewModel : ObservableObject
 {
     private readonly INotebookService _service;
     private readonly NotebookTargetKind _kind;
+    private readonly Func<bool> _hasPendingChanges;
     private NotebookLink? _target;
     private CancellationTokenSource? _read;
     private string? _cursor;
     private string _message = "";
     private IReadOnlyList<NotebookListItem> _notes = [];
 
-    internal RelatedNotesViewModel(INotebookService service, NotebookTargetKind kind, Func<NotebookLink, Guid?, Task> navigate)
+    internal RelatedNotesViewModel(INotebookService service, NotebookTargetKind kind, Func<bool> hasPendingChanges,
+        Func<NotebookLink, Guid?, Task> navigate)
     {
         _service = service;
         _kind = kind;
-        CreateCommand = new(() => _target is { } target ? navigate(target, null) : Task.CompletedTask);
+        _hasPendingChanges = hasPendingChanges;
+        CreateCommand = new(() => _target is { } target ? navigate(target, null) : Task.CompletedTask, () => CanNavigate);
         OpenCommand = new(item => item is not null && Notes.Contains(item) && _target is { } target
-            ? navigate(target, item.Id) : Task.CompletedTask);
+            ? navigate(target, item.Id) : Task.CompletedTask, item => item is not null && CanNavigate);
         MoreCommand = new(() => LoadAsync(true));
     }
 
@@ -29,13 +32,26 @@ public sealed class RelatedNotesViewModel : ObservableObject
     public AsyncRelayCommand<NotebookListItem> OpenCommand { get; }
     public AsyncRelayCommand MoreCommand { get; }
     public IReadOnlyList<NotebookListItem> Notes { get => _notes; private set => SetProperty(ref _notes, value); }
-    public string Message { get => _message; private set => SetProperty(ref _message, value); }
+    public string Message
+    {
+        get => _hasPendingChanges() ? "Save or cancel the current changes before opening Notebook." : _message;
+        private set => SetProperty(ref _message, value);
+    }
     public bool HasMore => _cursor is not null;
     public Task LoadTask { get; private set; } = Task.CompletedTask;
+    internal bool CanNavigate => _target is not null && !_hasPendingChanges();
+
+    internal void NotifyNavigationChanged()
+    {
+        CreateCommand.NotifyCanExecuteChanged();
+        OpenCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(Message));
+    }
 
     internal void Select(Guid? id, string? name)
     {
         _target = id is Guid targetId ? new(_kind, targetId, name!) : null;
+        NotifyNavigationChanged();
         Refresh();
     }
 

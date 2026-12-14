@@ -497,6 +497,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
 
     private void NotifyCommands()
     {
+        RelatedNotes?.NotifyNavigationChanged();
         RefreshCommand.NotifyCanExecuteChanged(); ShowCreateCommand.NotifyCanExecuteChanged();
         CancelCreateCommand.NotifyCanExecuteChanged(); CreateCommand.NotifyCanExecuteChanged();
         ViewCommand.NotifyCanExecuteChanged();
