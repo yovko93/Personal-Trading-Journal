@@ -26,12 +26,13 @@ public sealed class NotebookCatalogQuery
 public sealed class NotebookQuery
 {
     public NotebookQuery(NotebookScope scope = NotebookScope.AllNotes, Guid? folderId = null, string search = "",
-        IEnumerable<Guid>? tagIds = null, NotebookSort sort = NotebookSort.RecentlyUpdated, int limit = 50, string? cursor = null)
+        IEnumerable<Guid>? tagIds = null, NotebookSort sort = NotebookSort.RecentlyUpdated, int limit = 50, string? cursor = null, NotebookLink? relatedTo = null)
     {
         if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
         if (!Enum.IsDefined(sort)) throw new ArgumentOutOfRangeException(nameof(sort));
         if ((scope == NotebookScope.Folder) != folderId.HasValue) throw new ArgumentException("Only Folder scope requires a folder identity.");
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
+        RelatedTo = relatedTo;
         FolderId = NotebookLimits.OptionalId(folderId, nameof(folderId));
         Search = NotebookLimits.Text(search, NotebookLimits.Search, nameof(search));
         var tags = (tagIds ?? []).Take(NotebookLimits.Tags + 1).ToImmutableArray();
@@ -41,6 +42,7 @@ public sealed class NotebookQuery
         // Retain enum values for old navigation callers, but removed destinations have no separate query.
         Scope = scope is NotebookScope.Unfiled or NotebookScope.Archived ? NotebookScope.AllNotes : scope; TagIds = tags; Sort = sort; Limit = limit; Cursor = cursor;
     }
+    public NotebookLink? RelatedTo { get; }
     public NotebookScope Scope { get; }
     public Guid? FolderId { get; }
     public string Search { get; }

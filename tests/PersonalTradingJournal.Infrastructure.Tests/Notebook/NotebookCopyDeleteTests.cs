@@ -48,6 +48,36 @@ public sealed partial class NotebookImageTests
         Assert.False(await db.NotebookOwnedImageFiles.AnyAsync(x => x.NoteId == source.Id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoveryCopiesAvailableImagesAndPreservesFormatting(bool missing)
+    {
+        await using var f = await NotebookFixture.Create();
+        var services = Services(f);
+        var source = await Import(services.Images, await f.CreateNote());
+        var image = source.Images.Single();
+        var checklist = NotebookNode.List(Guid.NewGuid(), NotebookNodeKind.Checklist,
+            [NotebookNode.Item(Guid.NewGuid(), [NotebookNode.Paragraph(Guid.NewGuid(),
+                [NotebookNode.Run(Guid.NewGuid(), "Reviewed", NotebookTextMarks.Bold)])], true)]);
+        var document = new NotebookDocument([checklist, .. source.Document.Blocks]);
+        var draft = new NotebookRecoveryDraft(Guid.NewGuid(), source.Id, source.Version, 3, "Recovered", document, f.Time.Now);
+        var recovery = new NotebookRecoveryStore(f.Factory(), f.Codec);
+        Assert.Equal(NotebookWriteStatus.Success, await recovery.PutAsync(draft, 0));
+        NotebookFixture.Success(await services.Notes.ExecuteAsync(new ArchiveNotebookNote(source.Id, source.Version)));
+        if (missing) File.Delete(Path.Combine(services.Paths.ScreenshotsDirectory, image.StorageKey!));
+        var stale = await services.Notes.ExecuteAsync(new SaveRecoveryAsNote(draft.Id, 2));
+        Assert.Equal(NotebookWriteStatus.Conflict, stale.Status);
+        var copy = NotebookFixture.Success(await services.Notes.ExecuteAsync(new SaveRecoveryAsNote(draft.Id, 3)));
+        Assert.NotEqual(source.Id, copy.Id);
+        Assert.True(copy.Document.Blocks[0].Children[0].IsChecked);
+        Assert.Equal(NotebookTextMarks.Bold, copy.Document.Blocks[0].Children[0].Children[0].Children[0].Marks);
+        Assert.Equal(NotebookNoteState.Archived, (await services.Notes.LoadAsync(source.Id)).Note!.State);
+        if (missing) Assert.Empty(copy.Images);
+        else Assert.NotEqual(image.StorageKey, Assert.Single(copy.Images).StorageKey);
+        Assert.Equal(missing, (await recovery.LoadAsync(draft.Id)).Draft is not null);
+    }
+
     private sealed class CleanupReadFailure : DbCommandInterceptor
     {
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);

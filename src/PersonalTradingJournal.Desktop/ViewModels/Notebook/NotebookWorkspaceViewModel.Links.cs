@@ -14,8 +14,18 @@ public sealed record NotebookLinkedItem(NotebookResolvedLink Resolved)
 {
     public NotebookLink Link => Resolved.Link;
     public bool IsAvailable => Resolved.Availability == NotebookTargetAvailability.Available;
-    public string Label => Resolved.DisplayLabel;
-    public string Context => $"{(Link.Kind == NotebookTargetKind.Trade ? "Trade" : "Trading Setup")} · {Link.TargetId}" +
+    public string Label
+    {
+        get
+        {
+            var suffix = $" · {Link.TargetId}";
+            var label = Resolved.DisplayLabel;
+            if (label.Equals(Link.TargetId.ToString(), StringComparison.OrdinalIgnoreCase)) return KindLabel;
+            return label.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? label[..^suffix.Length] : label;
+        }
+    }
+    private string KindLabel => Link.Kind == NotebookTargetKind.Trade ? "Trade" : "Trading Setup";
+    public string Context => KindLabel +
         (!IsAvailable ? " · Unavailable" : "");
 }
 
@@ -68,6 +78,19 @@ public sealed partial class NotebookWorkspaceViewModel
     public AsyncRelayCommand RefreshLinkedItemsCommand { get; private set; } = null!;
     private bool CanChangeLinks => !_linkOperation && !_imageOperation && !_preparingImage && !_tagOperation &&
         _active && !_disposed && !_recoveryConflict && !_detachedRecovery && Note?.State == NotebookNoteState.Active && (CanMutate || IsSaving);
+    internal void CopyLinkId(NotebookLinkedItem? item, Action<string> writeClipboard)
+    {
+        if (item is null || !LinkedItems.Contains(item)) return;
+        try
+        {
+            writeClipboard(item.Link.TargetId.ToString());
+            LinkMessage = "ID copied.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            LinkMessage = "Clipboard unavailable. Try copying again.";
+        }
+    }
     private void InitializeLinks()
     {
         SearchLinkTargetsCommand = new(() => LinkSearchTask = SearchLinkTargetsAsync(false), () => _active && !_disposed && Note is not null,

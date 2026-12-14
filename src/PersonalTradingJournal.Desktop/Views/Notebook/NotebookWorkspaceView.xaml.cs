@@ -141,6 +141,12 @@ public partial class NotebookWorkspaceView : UserControl
         finally { _scopeSelectionUpdating = false; }
     }
     internal Func<IDataObject?> ReadClipboardData { get; set; } = Clipboard.GetDataObject;
+    private void CopyLinkedId(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: NotebookLinkedItem item })
+            _model?.CopyLinkId(item, WriteClipboardText);
+    }
+
     private void CutText(ExecutedRoutedEventArgs e)
     {
         e.Handled = true;

@@ -116,6 +116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         _periodReviews = periodReviews;
         _tradesViewModel = tradesViewModel;
+        ConnectRelatedNotes();
         _settingsViewModel = settingsViewModel;
         _themeService = themeService;
         _topstepChanges = topstepChanges;
@@ -620,6 +621,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentDestination == NavigationDestination.Notebook) _notebook?.Deactivate();
         CurrentDestination = destination;
         NotifyNotebookReturn();
+        if (destination == NavigationDestination.Trades) _tradesViewModel.RelatedNotes?.Refresh();
+        if (destination == NavigationDestination.Setups) _tradingSetupsViewModel.RelatedNotes?.Refresh();
         UpdateNavigationSelection(destination);
         CurrentContentViewModel = destination switch
         {

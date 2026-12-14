@@ -1,0 +1,38 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.Notebook.RelatedNotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+    <StackPanel Margin="0,12,0,8">
+        <WrapPanel>
+            <TextBlock Text="Related notes" Style="{DynamicResource PtjSectionTitleTextStyle}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+            <Button Content="Create linked note" Command="{Binding CreateCommand}" Style="{DynamicResource PtjButtonStyle}"/>
+        </WrapPanel>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+            </Style.Triggers></Style></TextBlock.Style>
+        </TextBlock>
+        <ItemsControl ItemsSource="{Binding Notes}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}" HorizontalContentAlignment="Left" Margin="0,5,0,0"
+                            Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="{Binding Title}">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="More notes" HorizontalAlignment="Left" Command="{Binding MoreCommand}"
+                Visibility="{Binding HasMore, Converter={StaticResource Visible}}" Margin="0,6,0,0"/>
+    </StackPanel>
+</UserControl>

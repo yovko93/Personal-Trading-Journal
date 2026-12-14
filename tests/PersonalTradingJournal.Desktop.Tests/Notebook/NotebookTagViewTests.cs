@@ -117,6 +117,14 @@ public sealed class NotebookTagViewTests
                 Assert.Equal(Visibility.Visible, clearFilters.Visibility);
                 vm.SearchText = "observation"; Pump(vm.SearchCommand.ExecuteAsync(null)); Layout();
                 Assert.Equal(Visibility.Collapsed, hint.Visibility);
+                Assert.Equal(1, vm.Panel);
+                Assert.Equal("observation", Assert.Single(vm.Notes).PreviewMatch.Match);
+                var excerpt = Descendants<TextBlock>((ListBox)view.FindName("NoteList")).Single(t => t.Name == "SearchExcerpt");
+                Assert.True(excerpt.ActualHeight > 0);
+                Assert.Equal(Visibility.Visible, excerpt.Visibility);
+                Assert.Contains(excerpt.Inlines.OfType<System.Windows.Documents.Run>(),
+                    run => run.Text == "observation" && run.TextDecorations.Count > 0);
+                Render("search-match");
                 Assert.Single(vm.Notes); Assert.Equal(2, vm.SelectedTagFilters.Count);
                 vm.Panel = 0; Assert.Null(view.FindName("TagManagement"));
                 Layout(); Render("filters");

@@ -115,12 +115,13 @@ public sealed partial class NotebookWorkspaceViewModel
             finally { if (ReferenceEquals(_searchDelay, owner)) _searchDelay = null; owner.Dispose(); }
         }
     }
-    private async Task ApplySearchAsync()
+    private async Task ApplySearchAsync(bool showResults = false)
     {
         StopSearch(); if (!CanRead) return;
         bool accepted = false;
         await GuardedAsync(async () => { accepted = true; await ReloadAsync(); });
         if (!accepted && _active && !_disposed) RestoreAppliedFilters();
+        if (showResults && accepted && _active && !_disposed && ScopeMatchesList) Panel = 1;
     }
     private void RestoreAppliedFilters()
     {

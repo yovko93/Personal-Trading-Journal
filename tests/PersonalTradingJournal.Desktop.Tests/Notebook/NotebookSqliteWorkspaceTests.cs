@@ -12,6 +12,32 @@ namespace PersonalTradingJournal.Desktop.Tests.Notebook;
 public sealed class NotebookSqliteWorkspaceTests
 {
     [Fact]
+    public async Task MissingOriginalCanBeRecoveredAsAnIndependentEditableNote()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var service = db.Provider.GetRequiredService<INotebookService>();
+        var recovery = db.Provider.GetRequiredService<INotebookRecoveryStore>();
+        var original = (await service.ExecuteAsync(new CreateNotebookNote())).Note!;
+        var draft = new NotebookRecoveryDraft(Guid.NewGuid(), original.Id, original.Version, 1, "Saved separately",
+            NotebookEditingTests.Text("Keep this draft"), DateTimeOffset.UtcNow);
+        Assert.Equal(NotebookWriteStatus.Success, await recovery.PutAsync(draft, 0));
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+            await context.NotebookNotes.Where(n => n.Id == original.Id).ExecuteDeleteAsync();
+
+        using var vm = new NotebookWorkspaceViewModel(service, new FakeDialogService(), recovery: recovery);
+        await vm.ActivateAsync();
+        await vm.RecoverCommand.ExecuteAsync(Assert.Single(vm.RecoveryDrafts));
+        Assert.True(vm.SaveRecoveryAsNewCommand.CanExecute(null));
+        await vm.SaveRecoveryAsNewCommand.ExecuteAsync(null);
+        Assert.True(vm.CanUseEditor);
+        Assert.NotEqual(original.Id, vm.Note!.Id);
+        Assert.Equal(draft.Title, vm.Note.Title);
+        Assert.Equal(draft.Document.PlainText, vm.Note.Document.PlainText);
+        Assert.Empty((await recovery.ListAsync()).Items);
+        Assert.False(vm.CanRecoverAsNew);
+    }
+
+    [Fact]
     public async Task DuplicateGlobalTagAndStaleRenameRetainInputWithoutRecreatingDeletedTag()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();

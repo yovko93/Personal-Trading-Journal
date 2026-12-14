@@ -60,6 +60,14 @@ public sealed class NotebookLinkViewTests
             {
                 Pump(vm.ActivateAsync()); vm.SelectedNote = vm.Notes[0]; Pump(vm.LoadTask); Pump(vm.EditModeCommand.ExecuteAsync(null)); Layout();
                 var scroll = (ScrollViewer)view.FindName("ContentScroll"); scroll.ScrollToBottom(); Layout(); Render("linked-items");
+                string? copied = null;
+                view.WriteClipboardText = value => copied = value;
+                var tradeLink = vm.LinkedItems.Single(item => item.Link.TargetId == trade);
+                Assert.DoesNotContain(trade.ToString(), tradeLink.Label + tradeLink.Context);
+                var copyButton = Descendants<Button>((ItemsControl)view.FindName("LinkedItemList"))
+                    .Single(button => ReferenceEquals(button.DataContext, tradeLink) && Equals(button.Content, "Copy ID"));
+                copyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(trade.ToString(), copied);
                 Assert.Equal(3, vm.LinkedItems.Count); Assert.Contains(vm.LinkedItems, x => !x.IsAvailable);
                 Assert.Equal("Linked items", AutomationProperties.GetName((StackPanel)((ItemsControl)view.FindName("LinkedItemList")).Parent));
                 var editor = (RichTextBox)view.FindName("Preview"); var document = editor.Document; long revision = vm.EditorRevision;

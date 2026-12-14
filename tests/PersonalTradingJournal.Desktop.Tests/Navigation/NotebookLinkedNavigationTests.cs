@@ -10,6 +10,50 @@ namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 
 public sealed partial class MainWindowViewModelTests
 {
+    [Theory]
+    [InlineData(NotebookTargetKind.Trade)]
+    [InlineData(NotebookTargetKind.TradingSetup)]
+    public async Task NotebookDetailsCreateAndReopenLinkedNotes(NotebookTargetKind kind)
+    {
+        var store = new NotebookFake();
+        using var notebook = new NotebookWorkspaceViewModel(store, new FakeDialogService());
+        var fixture = CreateFixture(notebook: notebook);
+        using var shell = fixture.Main;
+        var target = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var related = kind == NotebookTargetKind.Trade ? fixture.Trades.RelatedNotes! : fixture.Setups.RelatedNotes!;
+        async Task OpenDetails()
+        {
+            if (kind == NotebookTargetKind.Trade)
+            {
+                shell.NavigateCommand.Execute(NavigationDestination.Trades);
+                var row = new PersonalTradingJournal.Application.Trades.TradeListItem(target, Guid.NewGuid(), "Account", Guid.NewGuid(), "MNQ",
+                    PersonalTradingJournal.Domain.Trades.TradeDirection.Long, PersonalTradingJournal.Domain.Trades.TradeStatus.Closed,
+                    now, now, 0, 100, 101, 0, 20, 20, "USD", 1);
+                fixture.TradeDetailReader.EnqueueResult(CreateTradeDetail(row));
+                await fixture.Trades.ShowTradeByIdAsync(target);
+            }
+            else
+            {
+                shell.NavigateCommand.Execute(NavigationDestination.Setups);
+                fixture.SetupReader.DetailsToReturn = new(target, "Study", "Description", false, now, now);
+                await fixture.Setups.OpenDetailsByIdAsync(target);
+            }
+            await related.LoadTask;
+        }
+        await OpenDetails();
+        await related.CreateCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
+        Assert.True(notebook.IsEditing);
+        var created = Assert.Single(store.Notes);
+        Assert.Equal(target, Assert.Single(created.Links).TargetId);
+        Assert.StartsWith(kind == NotebookTargetKind.Trade ? "Lesson Learned" : "Trading Idea", created.Title);
+        await OpenDetails();
+        await related.OpenCommand.ExecuteAsync(Assert.Single(related.Notes));
+        Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
+        Assert.Equal(created.Id, notebook.SelectedNote?.Id);
+    }
+
     [Fact]
     public async Task LinkedShellRechecksOriginAfterAncestorGuardBeforeTouchingAnotherDraft()
     {

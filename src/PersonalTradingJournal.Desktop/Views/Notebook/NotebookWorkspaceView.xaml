@@ -32,6 +32,11 @@
   <Style TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}"><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="34"/></Style>
   <Style TargetType="TextBox" BasedOn="{StaticResource PtjTextBoxStyle}"><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="34"/></Style>
   <Style TargetType="ComboBox" BasedOn="{StaticResource PtjComboBoxStyle}"><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="34"/></Style>
+  <Style x:Key="NoteExcerpt" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Style.Triggers><DataTrigger Binding="{Binding Preview}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+  </Style>
   <Style x:Key="QuietText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
   <!-- Notebook actions opt into these opaque teal state colors. -->
   <Style x:Key="NotebookActionButton" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
@@ -318,9 +323,9 @@
       <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource NoteRow}"><Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/></Style></ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate><DataTemplate><StackPanel>
        <DockPanel><Path DockPanel.Dock="Right" Data="{StaticResource PtjIconPin}" Width="14" Height="16" Stretch="Uniform" Fill="{DynamicResource PtjAccentBrush}" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1" Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding Item.IsPinned, Converter={StaticResource VisibleWhenTrue}}" ToolTip="Pinned note"/>
-        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" ToolTip="{Binding Title}"/>
+        <TextBlock Style="{x:Null}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" ToolTip="{Binding Title}"><Run Text="{Binding TitleMatch.Before, Mode=OneWay}"/><Run Text="{Binding TitleMatch.Match, Mode=OneWay}" FontWeight="Bold" TextDecorations="Underline" Foreground="{DynamicResource PtjAccentBrush}"/><Run Text="{Binding TitleMatch.After, Mode=OneWay}"/></TextBlock>
        </DockPanel>
-       <TextBlock Text="{Binding Preview}" Style="{StaticResource QuietText}" FontSize="13" LineHeight="19" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,5,0,5"/>
+       <TextBlock x:Name="SearchExcerpt" Style="{StaticResource NoteExcerpt}" FontSize="13" LineHeight="19" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,5,0,5" ToolTip="{Binding Preview}"><Run Text="{Binding PreviewMatch.Before, Mode=OneWay}"/><Run Text="{Binding PreviewMatch.Match, Mode=OneWay}" FontWeight="Bold" TextDecorations="Underline" Foreground="{DynamicResource PtjAccentBrush}"/><Run Text="{Binding PreviewMatch.After, Mode=OneWay}"/></TextBlock>
        <TextBlock Text="{Binding Updated}" Style="{StaticResource QuietText}" FontSize="11" Margin="0,2,0,4"/>
        <WrapPanel ToolTip="{Binding Tags}">
         <ItemsControl ItemsSource="{Binding TagChips}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -428,7 +433,15 @@
       <TextBlock Text="{Binding ContentMessage}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
       <StackPanel x:Name="DraftActions" Visibility="{Binding IsDirty, Converter={StaticResource VisibleWhenTrue}}">
        <TextBlock Text="{Binding SaveState}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite"/>
-       <WrapPanel><Button Content="Save" Command="{Binding SaveCommand}" Margin="0,4,6,4" AutomationProperties.HelpText="Save or retry the canonical note write. Control S."/><Button Content="Discard" Command="{Binding DiscardCommand}" Margin="0,4,0,4"/></WrapPanel>
+       <WrapPanel>
+        <Button Content="Save as new note" Command="{Binding SaveRecoveryAsNewCommand}" Visibility="{Binding CanRecoverAsNew, Converter={StaticResource VisibleWhenTrue}}" Margin="0,4,6,4"/>
+        <Button Content="Save" Command="{Binding SaveCommand}" Margin="0,4,6,4" AutomationProperties.HelpText="Save or retry the canonical note write. Control S.">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+          <Style.Triggers><DataTrigger Binding="{Binding CanRecoverAsNew}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+        <Button Content="Discard" Command="{Binding DiscardCommand}" Margin="0,4,0,4"/>
+       </WrapPanel>
       </StackPanel>
       <TextBlock Text="{Binding RecoveryMessage}" Style="{StaticResource QuietText}" Margin="0,4,0,4"/>
       <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite"/>
@@ -477,6 +490,7 @@
           <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextPrimaryBrush}"/>
           <TextBlock Text="{Binding Context}" Style="{StaticResource QuietText}" FontSize="11"/>
           <WrapPanel Margin="0,4,0,0">
+           <Button Content="Copy ID" Click="CopyLinkedId" Margin="0,0,6,0" AutomationProperties.Name="{Binding Label, StringFormat='Copy ID for {0}'}"/>
            <Button Content="Open details" Command="{Binding DataContext.OpenLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Label, StringFormat='Open details for {0}'}"/>
            <Button Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhenTrue}}" Content="Remove link" Command="{Binding DataContext.RemoveLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat='Remove link to {0}'}" AutomationProperties.HelpText="Remove only this reference. Keep the target and its screenshots.">
            <Button.Style>

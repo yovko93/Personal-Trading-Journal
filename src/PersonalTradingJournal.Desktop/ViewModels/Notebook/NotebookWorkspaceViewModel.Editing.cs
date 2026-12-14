@@ -93,6 +93,8 @@ public sealed partial class NotebookWorkspaceViewModel
         NotifyPresentation();
         foreach (var name in new[] { nameof(HasEditorContext), nameof(CompactSaveState), nameof(IsDirty), nameof(SaveState), nameof(DraftError), nameof(DraftRevision), nameof(CanEditDraft), nameof(CanEditBody), nameof(BodyReadOnly) })
             OnPropertyChanged(name);
+        OnPropertyChanged(nameof(CanRecoverAsNew));
+        SaveRecoveryAsNewCommand?.NotifyCanExecuteChanged();
         SaveCommand?.NotifyCanExecuteChanged(); DiscardCommand?.NotifyCanExecuteChanged();
     }
     private void RestoreDraft() => InstallDraft();
@@ -219,7 +221,7 @@ public sealed partial class NotebookWorkspaceViewModel
                         _publishing = true;
                         try
                         {
-                            UpdateVisibleRows(page);
+                            UpdateVisibleRows(page, query.Search);
                             SelectedNote = Notes.FirstOrDefault(n => n.Id == persisted.Id);
                             _total = page.FilteredCount; _cursor = page.NextCursor; PublishCatalog(page.Summary);
                         }
