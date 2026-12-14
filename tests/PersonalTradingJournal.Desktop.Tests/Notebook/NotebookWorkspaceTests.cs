@@ -51,10 +51,13 @@ internal sealed class NotebookFake : INotebookService
         filtered = filtered.Where(n => (n.Title + "\n" + n.Document.PlainText).Contains(q.Search, StringComparison.OrdinalIgnoreCase) && q.TagIds.All(n.TagIds.Contains));
         filtered = q.Sort == NotebookSort.Title ? filtered.OrderBy(n => n.Title).ThenBy(n => n.Id) : filtered.OrderByDescending(n => n.UpdatedAtUtc).ThenBy(n => n.Id);
         var all = filtered.ToArray(); int start = q.Cursor is null ? 0 : int.Parse(q.Cursor);
-        return new([.. all.Skip(start).Take(q.Limit).Select(n => Row(n) with { Tags = [.. Tags.Where(t => n.TagIds.Contains(t.Id))] })], all.Length, start + q.Limit < all.Length ? (start + q.Limit).ToString() : null,
+        NotebookListItem WithTags(NotebookNoteSnapshot n) => Row(n) with { Tags = [.. Tags.Where(t => n.TagIds.Contains(t.Id))] };
+        var outside = q.Cursor is null && q.SelectedId is Guid id ? all.Skip(q.Limit).FirstOrDefault(n => n.Id == id) : null;
+        return new([.. all.Skip(start).Take(q.Limit).Select(WithTags)], all.Length, start + q.Limit < all.Length ? (start + q.Limit).ToString() : null,
             new([new(NotebookScope.AllNotes, null, active.Count()), new(NotebookScope.Pinned, null, active.Count(n => n.IsPinned)),
                 new(NotebookScope.Trash, null, Notes.Count(n => n.State == NotebookNoteState.Trashed))],
-                Catalog(new(NotebookCatalogKind.Folders)), Catalog(new(NotebookCatalogKind.Tags))));
+                Catalog(new(NotebookCatalogKind.Folders)), Catalog(new(NotebookCatalogKind.Tags))))
+            { SelectionOutsidePage = outside is null ? null : WithTags(outside) };
     }
     internal static NotebookListItem Row(NotebookNoteSnapshot n) => new(n.Id, n.Title, n.Document.PlainText[..Math.Min(100, n.Document.PlainText.Length)], n.State, n.IsPinned, n.FolderId, n.Version, n.UpdatedAtUtc, []);
     private NotebookCatalogPage Catalog(NotebookCatalogQuery q)

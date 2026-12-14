@@ -15,13 +15,21 @@ public sealed record NotebookFolderOption(Guid? Id, string Name, long Version = 
 public sealed record NotebookSortOption(NotebookSort Value, string Name);
 public sealed record NotebookMatch(string Before, string Match, string After)
 {
-    public static NotebookMatch Find(string text, string term)
+    public static NotebookMatch Find(string text, string term, int? leadingContext = null)
     {
         if (string.IsNullOrEmpty(term)) return new(text, "", "");
         text = text.Normalize();
         term = term.Normalize();
         int at = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
-        return at < 0 ? new(text, "", "") : new(text[..at], text.Substring(at, term.Length), text[(at + term.Length)..]);
+        if (at < 0) return new(text, "", "");
+        var before = text[..at];
+        if (leadingContext is int length && at > length)
+        {
+            int start = at - length;
+            if (char.IsLowSurrogate(text[start])) start--;
+            before = "…" + text[start..at];
+        }
+        return new(before, text.Substring(at, term.Length), text[(at + term.Length)..]);
     }
 }
 
@@ -30,7 +38,7 @@ public sealed record NotebookRow(NotebookListItem Item, string Search = "")
     public Guid Id => Item.Id;
     public string Title => Item.Title;
     public string Preview => Item.Preview;
-    public NotebookMatch TitleMatch => NotebookMatch.Find(Title, Search);
+    public NotebookMatch TitleMatch => NotebookMatch.Find(Title, Search, leadingContext: 10);
     public NotebookMatch PreviewMatch => NotebookMatch.Find(Preview, Search);
     public string Tags => string.Join(" · ", Item.Tags.Select(t => t.Name));
     public IEnumerable<NotebookNamedItem> TagChips => Item.Tags.Take(2);
@@ -55,6 +63,9 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     private NotebookNoteSnapshot? _note;
     private string _message = "", _search = "", _folderName = "", _contentMessage = "", _appliedScopeName = "All Notes";
     private string? _cursor, _folderCursor, _tagCursor;
+    private Guid? _outsidePageId;
+    private bool HasOutsideRow => _outsidePageId is Guid id && Notes.Count > 0 && Notes[^1].Id == id;
+    private int LoadedRowCount => Notes.Count - (HasOutsideRow ? 1 : 0);
     private readonly List<NotebookCatalogItem> _tags = [];
     private NotebookQuery _query = new();
     private NotebookSortOption _sort;
@@ -79,7 +90,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         MoreRecoveryCommand = new(() => ReadAsync(ct => DiscoverRecoveryAsync(true, ct)), () => CanMutate && _recoveryCursor is not null);
         RefreshCommand = new(() => ReloadAsync(), () => CanRead);
         SearchCommand = new(() => ApplySearchAsync(showResults: true), () => CanRead);
-        MoreNotesCommand = new(() => ReadAsync(ct => ReadPageAsync(true, null, ct)), () => CanMutate && ScopeMatchesList && _cursor is not null);
+        MoreNotesCommand = new(() => ReadAsync(ct => ReadPageAsync(true, null, ct)), () => CanMutate && ScopeMatchesList && HasMoreNotes);
         MoreFoldersCommand = new(LoadMoreFoldersAsync, () => CanMutate && _folderCursor is not null);
         MoreTagsCommand = new(LoadMoreTagsAsync, () => CanMutate && _tagCursor is not null);
         InitializePresentation();
@@ -178,7 +189,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     public string ScopeName => _appliedScopeName;
     public string TagCatalogText => _tags.Count == 0 ? "No tags" : string.Join("\n", _tags.Select(t => $"{t.Item.Name} · {t.ActiveNoteCount}"));
     public string ListSummary => $"{Notes.Count} of {_total} notes";
-    public bool HasMoreNotes => _cursor is not null;
+    public bool HasMoreNotes => _cursor is not null && Notes.Count < _total;
     public bool HasMoreFolders => _folderCursor is not null;
     public bool HasMoreTags => _tagCursor is not null;
     public string EmptyMessage => IsWorkspaceBusy ? "Loading notes…" : Notes.Count != 0 ? "" :
@@ -195,6 +206,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
             if (!_publishing) ScheduleSearch();
         }
     }
+    private string SearchTerm => SearchText.Trim();
     public string FolderName { get => _folderName; set { if (SetProperty(ref _folderName, value)) OnPropertyChanged(nameof(HasFolderCreationName)); } }
     public NotebookFolderOption? ManagedFolder { get => _managedFolder; set { SetProperty(ref _managedFolder, value); NotifyCommands(); } }
     public NotebookFolderOption? MoveFolder { get => _moveFolder; set { SetProperty(ref _moveFolder, value); NotifyCommands(); } }
@@ -207,7 +219,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     public bool CanInteract => !_disposed && !IsWriting && !_noteOperation;
     public bool CanSelectNote => CanInteract && (!IsBusy || IsLoadingNote) && ScopeMatchesList;
     private bool ScopeMatchesList => (Scope is null || (_query.Scope == Scope.Scope && _query.FolderId == Scope.FolderId)) &&
-        _query.Search == SearchText && _query.TagIds.Order().SequenceEqual(_filterIds.Order()) && _query.Sort == Sort.Value;
+        _query.Search == SearchTerm && _query.TagIds.Order().SequenceEqual(_filterIds.Order()) && _query.Sort == Sort.Value;
     private bool CanRead => _active && !_disposed && !IsWriting && !_noteOperation;
     private bool CanMutate => _active && !_disposed && !IsWriting && !IsBusy;
     private bool CanEditNote => CanMutate && Note?.State == NotebookNoteState.Active;
@@ -340,43 +352,42 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     private bool Current(CancellationToken ct) => !ct.IsCancellationRequested && _active && !_disposed;
     private async Task<NotebookPage> ReadWindowAsync(NotebookQuery query, int loadedCount, Guid? keepVisible, CancellationToken ct)
     {
+        if (keepVisible.HasValue)
+            query = new(query.Scope, query.FolderId, query.Search, query.TagIds, query.Sort, query.Limit,
+                relatedTo: query.RelatedTo, selectedId: keepVisible);
         var page = await _service.ListAsync(query, ct);
-        if (page.NextCursor is null || (page.Items.Length >= loadedCount && keepVisible is null)) return page;
+        if (page.NextCursor is null || page.Items.Length >= loadedCount) return page;
 
         var rows = page.Items.ToBuilder();
         var seen = rows.Select(row => row.Id).ToHashSet();
         var cursor = page.NextCursor;
-        int windowEnd = rows.Count;
-        var windowCursor = cursor;
-        while (cursor is not null && (rows.Count < loadedCount || keepVisible is Guid id && !seen.Contains(id)))
+        // Bound refresh by the pages the user loaded, even if rows move between reads.
+        for (int offset = query.Limit; cursor is not null && offset < loadedCount; offset += query.Limit)
         {
             ct.ThrowIfCancellationRequested();
             var next = await _service.ListAsync(new(query.Scope, query.FolderId, query.Search, query.TagIds,
-                query.Sort, query.Limit, cursor), ct);
-            bool fillingWindow = rows.Count < loadedCount;
+                query.Sort, query.Limit, cursor, query.RelatedTo), ct);
             foreach (var row in next.Items)
                 if (seen.Add(row.Id)) rows.Add(row);
             cursor = next.NextCursor;
-            if (fillingWindow) { windowEnd = rows.Count; windowCursor = cursor; }
         }
-        if (keepVisible is Guid selectedId && !seen.Contains(selectedId))
-        {
-            rows.Count = windowEnd;
-            cursor = windowCursor;
-        }
-        return page with { Items = rows.ToImmutable(), NextCursor = cursor };
+        var outside = page.SelectionOutsidePage;
+        return page with { Items = rows.ToImmutable(), NextCursor = cursor,
+            SelectionOutsidePage = outside is not null && !seen.Contains(outside.Id) && cursor is not null ? outside : null };
     }
 
     private void UpdateVisibleRows(NotebookPage page, string search)
     {
-        for (int i = 0; i < page.Items.Length; i++)
+        _outsidePageId = page.SelectionOutsidePage?.Id;
+        var items = page.SelectionOutsidePage is { } extra ? page.Items.Add(extra) : page.Items;
+        for (int i = 0; i < items.Length; i++)
         {
-            var item = page.Items[i];
+            var item = items[i];
             var row = new NotebookRow(item, search);
             if (i == Notes.Count) Notes.Add(row);
             else if (Notes[i] != row) Notes[i] = row;
         }
-        while (Notes.Count > page.Items.Length) Notes.RemoveAt(Notes.Count - 1);
+        while (Notes.Count > items.Length) Notes.RemoveAt(Notes.Count - 1);
     }
 
     private async Task ReadPageAsync(bool more, Guid? selected, CancellationToken ct, bool keepEditor = false, bool findSelected = false)
@@ -384,7 +395,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         var query = more ? new NotebookQuery(_query.Scope, _query.FolderId, _query.Search, _query.TagIds, sort: _query.Sort, cursor: _cursor)
             : new NotebookQuery(Scope?.Scope ?? NotebookScope.AllNotes, Scope?.FolderId, SearchText, _filterIds, sort: Sort.Value);
         bool sameList = !more && ScopeMatchesList;
-        int window = sameList ? Notes.Count : query.Limit;
+        int window = sameList ? LoadedRowCount : query.Limit;
         Guid? keepVisible = findSelected || (sameList && selected.HasValue && Notes.Any(n => n.Id == selected)) ? selected : null;
         var page = await Task.Run(() => ReadWindowAsync(query, window, keepVisible, ct), ct);
         if (!Current(ct)) return;
@@ -409,7 +420,12 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         {
             if (more)
             {
-                foreach (var row in page.Items) if (Notes.All(n => n.Id != row.Id)) Notes.Add(new(row, query.Search));
+                // Insert before a distant selection until the cursor reaches its real position.
+                foreach (var row in page.Items)
+                {
+                    if (row.Id == _outsidePageId) _outsidePageId = null;
+                    if (Notes.All(n => n.Id != row.Id)) Notes.Insert(LoadedRowCount, new(row, query.Search));
+                }
             }
             else
             {

@@ -348,6 +348,25 @@ public partial class NotebookWorkspaceView : UserControl
         { if (_model == owner) EditorFeedback.Text = "Paste rejected. Use supported image content or Unicode text within the document limits; the draft was not changed."; }
     }
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => LayoutPanels();
+    private void NoteRowMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.None) ReopenSelectedRow(sender, e);
+    }
+    private void NoteRowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) ReopenSelectedRow(sender, e);
+    }
+    private void ReopenSelectedRow(object sender, RoutedEventArgs e)
+    {
+        // A second activation does not change SelectedItem. Leave new selections to the guarded binding.
+        if (NarrowNavigation.Visibility != Visibility.Visible ||
+            sender is not ListBoxItem { IsSelected: true, DataContext: NotebookRow row } ||
+            _model is not { CanSelectNote: true, IsBusy: false, Panel: 1 } model ||
+            model.SelectedNote?.Id != row.Id || model.Note?.Id != row.Id) return;
+        e.Handled = true;
+        model.Panel = 2;
+        Preview.Focus();
+    }
     private void LayoutPanels()
     {
         if (OrganizationPanel is null) return;

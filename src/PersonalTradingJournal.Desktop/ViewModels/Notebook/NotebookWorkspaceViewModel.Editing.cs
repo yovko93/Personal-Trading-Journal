@@ -205,7 +205,7 @@ public sealed partial class NotebookWorkspaceViewModel
                 if (index >= 0)
                 {
                     var old = Notes[index].Item;
-                    var row = new NotebookRow(old with { Title = persisted.Title, Preview = persisted.Document.PlainText[..Math.Min(200, persisted.Document.PlainText.Length)], Version = persisted.Version, UpdatedAtUtc = persisted.UpdatedAtUtc });
+                    var row = new NotebookRow(old with { Title = persisted.Title, Preview = persisted.Document.PlainText[..Math.Min(200, persisted.Document.PlainText.Length)], Version = persisted.Version, UpdatedAtUtc = persisted.UpdatedAtUtc }, _query.Search);
                     _publishing = true;
                     try { Notes[index] = row; SelectedNote = row; } finally { _publishing = false; }
                 }
@@ -215,7 +215,7 @@ public sealed partial class NotebookWorkspaceViewModel
                     try
                     {
                         var query = _query;
-                        int window = Notes.Count;
+                        int window = LoadedRowCount;
                         var page = await Task.Run(() => ReadWindowAsync(query, window, index >= 0 ? persisted.Id : null, ct), ct);
                         if (!Current(ct) || Note?.Id != persisted.Id) return;
                         _publishing = true;

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -15,6 +16,13 @@ namespace PersonalTradingJournal.Desktop.Tests.Notebook;
 
 public sealed class NotebookTagViewTests
 {
+    private sealed class TestPresentationSource(Visual visual) : PresentationSource
+    {
+        public override Visual RootVisual { get; set; } = visual;
+        public override bool IsDisposed => false;
+        protected override CompositionTarget GetCompositionTargetCore() => null!;
+    }
+
     private const string Host = "PTJ_NOTEBOOK_TAG_HOST";
     [Theory]
     [InlineData("Light", 1280, 96)]
@@ -126,6 +134,28 @@ public sealed class NotebookTagViewTests
                     run => run.Text == "observation" && run.TextDecorations.Count > 0);
                 Render("search-match");
                 Assert.Single(vm.Notes); Assert.Equal(2, vm.SelectedTagFilters.Count);
+                var list = (ListBox)view.FindName("NoteList");
+                if (width < 1000)
+                {
+                    var content = (FrameworkElement)view.FindName("ContentPanel");
+                    var selected = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(0));
+                    Assert.True(selected.IsSelected);
+                    Assert.Equal(Visibility.Collapsed, content.Visibility);
+                    var loads = fixture.Data.Loads;
+                    var editorRevision = vm.EditorRevision;
+                    selected.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                        { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+                    Layout();
+                    Assert.Equal(Visibility.Visible, content.Visibility);
+                    vm.Panel = 1; Layout();
+                    selected = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(0));
+                    selected.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, new TestPresentationSource(view), 0, Key.Enter)
+                        { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                    Layout();
+                    Assert.Equal(Visibility.Visible, content.Visibility);
+                    Assert.Equal(loads, fixture.Data.Loads);
+                    Assert.Equal(editorRevision, vm.EditorRevision);
+                }
                 vm.Panel = 0; Assert.Null(view.FindName("TagManagement"));
                 Layout(); Render("filters");
                 Assert.Equal(Visibility.Visible, ((Button)view.FindName("NewTagButton")).Visibility);
@@ -195,7 +225,21 @@ public sealed class NotebookTagViewTests
                 Assert.Single(vm.Notes);
                 Assert.Equal(2, vm.VisibleTagFilters.Count());
                 Assert.Equal(14, vm.ExtraFilterCount);
-                Assert.True(((ListBox)view.FindName("NoteList")).ActualHeight > 80);
+                var overflow = Descendants<MenuItem>(view).Single(m => AutomationProperties.GetName(m) == "More selected tag filters");
+                Assert.Equal("+14", overflow.Header);
+                Assert.Contains(Descendants<TextBlock>(overflow), text => text.Text == "+14" && text.ActualWidth > 0);
+                Assert.Equal(14, overflow.Items.Count);
+                Assert.True(list.ActualHeight > 80);
+                var longTitle = new string('W', 180) + "needle";
+                fixture.Data.Notes[0] = fixture.Data.Notes[0] with { Title = longTitle };
+                vm.SearchText = "  needle  "; Pump(vm.SearchCommand.ExecuteAsync(null)); Layout();
+                var title = Descendants<TextBlock>(list).Single(t => Equals(t.ToolTip, longTitle));
+                var hit = title.Inlines.OfType<System.Windows.Documents.Run>().Single(r => r.Text == "needle");
+                Assert.NotEmpty(hit.TextDecorations);
+                var bounds = hit.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward);
+                Assert.InRange(bounds.Top, 0, title.ActualHeight - 1);
+                Assert.InRange(bounds.Left, 0, title.ActualWidth - 1);
+                Render("late-title-match");
             }
             finally
             {

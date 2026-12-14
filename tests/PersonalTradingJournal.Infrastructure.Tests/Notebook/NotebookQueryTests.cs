@@ -10,6 +10,31 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Notebook;
 public sealed class NotebookQueryTests
 {
     [Fact]
+    public async Task SelectionLookupUsesTheFilteredSnapshotWithoutChangingCountsOrCursor()
+    {
+        await using var f = await NotebookFixture.Create();
+        var service = f.Service();
+        var first = await f.CreateNote("A result");
+        var second = await f.CreateNote("B result");
+        var selected = await f.CreateNote("C result");
+        var excluded = await f.CreateNote("D outside");
+        var tag = await f.Tag();
+        Success(await service.ExecuteAsync(new AssignNotebookTag(selected.Id, selected.Version, tag.Id)));
+        var page = await service.ListAsync(new(search: "  result  ", sort: NotebookSort.Title, limit: 1, selectedId: selected.Id));
+        Assert.Equal(3, page.FilteredCount);
+        Assert.Equal(first.Id, Assert.Single(page.Items).Id);
+        Assert.Equal(selected.Id, page.SelectionOutsidePage?.Id);
+        Assert.Equal(tag.Id, Assert.Single(page.SelectionOutsidePage!.Tags).Id);
+        var next = await service.ListAsync(new(search: "result", sort: NotebookSort.Title, limit: 1, cursor: page.NextCursor));
+        Assert.Equal(second.Id, Assert.Single(next.Items).Id);
+        Assert.Null(next.SelectionOutsidePage);
+        var filtered = await service.ListAsync(new(search: "result", sort: NotebookSort.Title, limit: 1, selectedId: excluded.Id));
+        Assert.Null(filtered.SelectionOutsidePage);
+        Assert.Equal(page.NextCursor, filtered.NextCursor);
+        Assert.Equal(4, (await service.ListAsync(new(search: "   "))).FilteredCount);
+    }
+
+    [Fact]
     public async Task ConcurrentCommittedWriteCannotSplitListRowsFromCounts()
     {
         await using var f = await NotebookFixture.Create();

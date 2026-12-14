@@ -65,15 +65,24 @@ public sealed partial class NotebookService
         var ordered = query.Sort == NotebookSort.Title ? notes.OrderBy(x => x.TitleKey).ThenBy(x => x.Id)
             : notes.OrderByDescending(x => x.UpdatedAtUtc).ThenBy(x => x.Id);
         // Explicit projection: never transfer DocumentJson or all PlainText just to display a list.
-        var rows = await ordered.Select(x => new { x.Id, x.Title, x.TitleKey, Preview = x.PlainText.Substring(0, 180),
-            x.State, x.IsPinned, x.FolderId, x.Version, x.UpdatedAtUtc }).Take(query.Limit + 1).ToArrayAsync(ct);
-        var shown = rows.Take(query.Limit).ToArray(); var ids = shown.Select(x => x.Id).ToArray();
+        var projection = ordered.Select(x => new { x.Id, x.Title, x.TitleKey, Preview = x.PlainText.Substring(0, 180),
+            x.State, x.IsPinned, x.FolderId, x.Version, x.UpdatedAtUtc });
+        var rows = await projection.Take(query.Limit + 1).ToArrayAsync(ct);
+        var shown = rows.Take(query.Limit).ToList();
+        string? next = rows.Length > query.Limit ? EncodeCursor(scope, shown[^1].TitleKey, shown[^1].Id, shown[^1].UpdatedAtUtc) : null;
+        // Check the selected ID against the same filters and snapshot, without advancing the cursor.
+        if (cursor is null && next is not null && query.SelectedId is Guid selectedId && shown.All(x => x.Id != selectedId))
+        {
+            var selected = await projection.SingleOrDefaultAsync(x => x.Id == selectedId, ct);
+            if (selected is not null) shown.Add(selected);
+        }
+        var ids = shown.Select(x => x.Id).ToArray();
         var tags = await (from a in db.NotebookTagAssignments.AsNoTracking()
             join tag in db.NotebookTags.AsNoTracking() on a.TagId equals tag.Id
             where ids.Contains(a.NoteId)
             orderby tag.NameKey, tag.Id
-            select new { a.NoteId, tag.Id, tag.Name, tag.Version }).Take(query.Limit * NotebookLimits.Tags + 1).ToArrayAsync(ct);
-        if (tags.Length > query.Limit * NotebookLimits.Tags) throw new InvalidDataException("Notebook tag bound exceeded.");
+            select new { a.NoteId, tag.Id, tag.Name, tag.Version }).Take(ids.Length * NotebookLimits.Tags + 1).ToArrayAsync(ct);
+        if (tags.Length > ids.Length * NotebookLimits.Tags) throw new InvalidDataException("Notebook tag bound exceeded.");
         var previews = new Dictionary<Guid, string>();
         if (query.Search.Length > 0 && ids.Length > 0)
         {
@@ -89,7 +98,8 @@ public sealed partial class NotebookService
         }
         var items = shown.Select(x => new NotebookListItem(x.Id, x.Title, previews.GetValueOrDefault(x.Id, x.Preview), (NotebookNoteState)x.State, x.IsPinned,
             x.FolderId, x.Version, x.UpdatedAtUtc, tags.Where(t => t.NoteId == x.Id).Select(t => new NotebookNamedItem(t.Id, t.Name, t.Version)).ToImmutableArray())).ToImmutableArray();
-        string? next = rows.Length > query.Limit ? EncodeCursor(scope, shown[^1].TitleKey, shown[^1].Id, shown[^1].UpdatedAtUtc) : null;
+        var outside = items.Length > query.Limit ? items[^1] : null;
+        if (outside is not null) items = items.RemoveAt(query.Limit);
         var counts = await db.NotebookNotes.AsNoTracking().GroupBy(x => x.State)
             .Select(g => new { State = g.Key, Total = g.LongCount(), Pinned = g.LongCount(x => x.IsPinned) }).ToArrayAsync(ct);
         var scopes = ImmutableArray.CreateBuilder<NotebookScopeCount>();
@@ -105,7 +115,8 @@ public sealed partial class NotebookService
                 db.NotebookTagAssignments.LongCount(a => a.TagId == t.Id && db.NotebookNotes.Any(n => n.Id == a.NoteId && n.State != 3))))
             .Take(NotebookLimits.Tags).ToArrayAsync(ct);
         return new(items, count, next, new(scopes.ToImmutable(),
-            await CatalogPage(db, new(NotebookCatalogKind.Folders), ct), await CatalogPage(db, new(NotebookCatalogKind.Tags), ct), [.. requestedTags]));
+            await CatalogPage(db, new(NotebookCatalogKind.Folders), ct), await CatalogPage(db, new(NotebookCatalogKind.Tags), ct), [.. requestedTags]))
+        { SelectionOutsidePage = outside };
     }
     public async Task<NotebookCatalogPage> ListCatalogAsync(NotebookCatalogQuery query, CancellationToken cancellationToken = default)
     {

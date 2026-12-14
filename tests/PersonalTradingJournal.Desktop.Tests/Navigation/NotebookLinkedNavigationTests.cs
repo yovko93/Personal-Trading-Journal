@@ -48,10 +48,16 @@ public sealed partial class MainWindowViewModelTests
         var created = Assert.Single(store.Notes);
         Assert.Equal(target, Assert.Single(created.Links).TargetId);
         Assert.StartsWith(kind == NotebookTargetKind.Trade ? "Lesson Learned" : "Trading Idea", created.Title);
+        store.Notes.AddRange(Enumerable.Range(0, 150).Select(i => NotebookFake.Note($"Later {i}") with
+        { UpdatedAtUtc = created.UpdatedAtUtc.AddMinutes(i + 1) }));
         await OpenDetails();
+        store.Queries.Clear();
         await related.OpenCommand.ExecuteAsync(Assert.Single(related.Notes));
         Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
         Assert.Equal(created.Id, notebook.SelectedNote?.Id);
+        Assert.Equal(created.Id, notebook.Note?.Id);
+        Assert.All(store.Queries, query => Assert.Null(query.Cursor));
+        Assert.Equal(51, notebook.Notes.Count);
     }
 
     [Fact]
