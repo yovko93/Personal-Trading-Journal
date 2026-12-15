@@ -184,6 +184,8 @@ Regression coverage uses migrated disposable SQLite: other-account isolation, ze
 
 Opened UTC sorts on `TradeBrowse.OpenedAtUtc`. Instrument and Account sort on their live joined labels. The Application supports Open Qty via `OpenQuantitySortKey`. Net P&L uses `NetPnLSortKey` and an explicit null flag so unknown values stay last in both directions. Every branch ends with Trade ID ascending, giving deterministic boundaries across pages. The default Desktop query is page 1, Opened UTC descending.
 
+Direction and Status use the browse projection. Mistake selection checks for matching assignments by Trade ID using SQL existence predicates before counting and paging. The reader also projects the saved Initial Risk so the list can calculate R-Multiple with the same verified Net requirement as Dashboard Average R.
+
 Size sorting runs on a worker thread. For each matching Trade, a connection-local SQLite aggregate reads the allocated execution sides and quantities in sequence order. It uses the same decimal accumulator as the list and details, then encodes the peak absolute position with `DecimalSortKey` before paging. Other sort columns bypass this scan. The existing average entry price key stays in the browse projection for schema compatibility.
 
 Each `TradeListItem` uses current Account and Instrument labels. Direction, status, timestamps, remaining exposure, averages, costs and nullable P&L come from the versioned browse projection. Currency comes from the Trade root. One batched read of the final page’s execution sides and quantities supplies the displayed Size in the same SQLite snapshot as the count and page.

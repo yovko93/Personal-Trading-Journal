@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:applicationTrades="clr-namespace:PersonalTradingJournal.Application.Trades;assembly=PersonalTradingJournal.Application"
+             xmlns:domainTrades="clr-namespace:PersonalTradingJournal.Domain.Trades;assembly=PersonalTradingJournal.Domain"
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters"
              xmlns:tradeViews="clr-namespace:PersonalTradingJournal.Desktop.Views.Trades"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
@@ -10,6 +11,7 @@
         <BooleanToVisibilityConverter x:Key="CohortVisible" />
         <Style x:Key="BreakdownReturnAction" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceCreateButtonStyle}" />
         <Style x:Key="BreakdownExitAction" TargetType="Button" BasedOn="{StaticResource PtjJournalActionButtonStyle}" />
+        <converters:TradeDurationConverter x:Key="TradeDuration" />
         <converters:PnLOutcomeConverter x:Key="PnLOutcomeConverter" />
         <converters:TradeRowOutcomeConverter x:Key="TradeRowOutcomeConverter" />
         <converters:NetPnLUnavailableVisibilityConverter x:Key="NetPnLUnavailableVisibilityConverter" />
@@ -18,7 +20,7 @@
                BasedOn="{StaticResource PtjSecondaryButtonStyle}">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="MinHeight" Value="24" />
-            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Padding" Value="4,4" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -398,6 +400,25 @@
                                        AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource PtjDangerBrush}" />
                         </StackPanel>
                         <tradeViews:TradeInitialRiskEditor Margin="0,0,0,16" />
+                        <UniformGrid Columns="2" Margin="0,0,0,16">
+                            <StackPanel ToolTip="Elapsed time from the first execution to the close, or to now for open trades.">
+                                <TextBlock Text="Duration" Style="{StaticResource PtjCaptionTextStyle}" />
+                                <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource TradeDuration}">
+                                            <Binding Path="SelectedTradeDetail.OpenedAtUtc" />
+                                            <Binding Path="SelectedTradeDetail.ClosedAtUtc" />
+                                            <Binding Path="NowUtc" RelativeSource="{RelativeSource AncestorType={x:Type tradeViews:TradesView}}" />
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel Margin="12,0,0,0" ToolTip="Verified Net P&amp;L divided by Initial Risk on a closed trade. A dash means either value is unavailable.">
+                                <TextBlock Text="R-Multiple" Style="{StaticResource PtjCaptionTextStyle}" />
+                                <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
+                                           Text="{Binding SelectedTradeDetail.RMultiple, StringFormat={}{0:0.00}R, TargetNullValue=—}" />
+                            </StackPanel>
+                        </UniformGrid>
                         <notebook:RelatedNotesView xmlns:notebook="clr-namespace:PersonalTradingJournal.Desktop.Views.Notebook" DataContext="{Binding RelatedNotes}"/>
                         <tradeViews:TradeSetupClassificationView />
 
@@ -1182,7 +1203,31 @@
                                 <ComboBox x:Name="ListSetup" ItemsSource="{Binding FilterSetups}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding FilterSetup}" ToolTip="{Binding FilterSetup.Label}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade setup filter" />
                             </StackPanel>
-                            <StackPanel Width="116" Margin="0,0,10,8">
+                            <StackPanel Width="194" Margin="0,0,10,8">
+                                <TextBlock Text="Mistake" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListMistake" ItemsSource="{Binding FilterMistakes}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding FilterMistake}" ToolTip="{Binding FilterMistake.Label}"
+                                          Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade mistake filter" />
+                            </StackPanel>
+                            <StackPanel Width="124" Margin="0,0,10,8">
+                                <TextBlock Text="Direction" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListDirection" SelectedValuePath="Tag" SelectedValue="{Binding FilterDirection}" SelectedIndex="0"
+                                          Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade direction filter">
+                                    <ComboBoxItem Content="All" />
+                                    <ComboBoxItem Content="Long" Tag="{x:Static domainTrades:TradeDirection.Long}" />
+                                    <ComboBoxItem Content="Short" Tag="{x:Static domainTrades:TradeDirection.Short}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Width="124" Margin="0,0,10,8">
+                                <TextBlock Text="Status" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="ListStatus" SelectedValuePath="Tag" SelectedValue="{Binding FilterStatus}" SelectedIndex="0"
+                                          Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade status filter">
+                                    <ComboBoxItem Content="All" />
+                                    <ComboBoxItem Content="Open" Tag="{x:Static domainTrades:TradeStatus.Open}" />
+                                    <ComboBoxItem Content="Closed" Tag="{x:Static domainTrades:TradeStatus.Closed}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Width="116" Margin="0,0,10,8" IsEnabled="{Binding CanFilterClosedTrades}">
                                 <TextBlock Text="Period" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
                                 <ComboBox x:Name="ListPeriod" SelectedValuePath="Tag" SelectedValue="{Binding FilterPeriod}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade period">
                                     <ComboBoxItem Content="All dates" Tag="{x:Static applicationTrades:TradePeriodFilter.AllDates}" />
@@ -1193,7 +1238,7 @@
                             </StackPanel>
                             <StackPanel Width="120" Margin="0,0,10,8">
                                 <TextBlock Text="Profit/Loss" Style="{StaticResource PtjCaptionTextStyle}" Margin="0,0,0,4" />
-                                <ComboBox x:Name="ListOutcome" ItemsSource="{Binding Outcomes}"
+                                <ComboBox x:Name="ListOutcome" IsEnabled="{Binding CanFilterClosedTrades}" ItemsSource="{Binding Outcomes}"
                                           SelectedItem="{Binding FilterOutcome}" Style="{StaticResource PtjComboBoxStyle}" AutomationProperties.Name="Trade profit/loss filter" />
                             </StackPanel>
                             <StackPanel Width="152" Margin="0,0,10,8" Visibility="{Binding HasClosurePeriod, Converter={StaticResource CohortVisible}}">
@@ -1206,9 +1251,31 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding ClosureSummary}" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap"
                                    Visibility="{Binding HasClosurePeriod, Converter={StaticResource CohortVisible}}" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock Text="Profit/Loss uses verified Net on closed Trades, or estimated Gross when Net is unavailable."
+                        <TextBlock Text="Period and Profit/Loss apply to closed trades. Profit/Loss uses verified Net, or estimated Gross when Net is unavailable."
                                    Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
+                    <DockPanel Margin="0,12,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding SortSummary}" Margin="8,4,0,0"
+                                   Style="{StaticResource PtjCaptionTextStyle}" AutomationProperties.LiveSetting="Polite" />
+                        <Expander x:Name="TradeColumnPicker" Header="Columns" Foreground="{DynamicResource PtjTextPrimaryBrush}">
+                            <StackPanel Margin="0,8,0,0">
+                                <ItemsControl ItemsSource="{Binding Columns.Options}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsVisible, Mode=TwoWay}"
+                                                      Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,4,16,8" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button HorizontalAlignment="Left" Content="Reset columns" Command="{Binding Columns.ResetCommand}"
+                                        Style="{StaticResource PtjSecondaryButtonStyle}" />
+                                <TextBlock Text="{Binding Columns.Warning}" Foreground="{DynamicResource PtjWarningBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Expander>
+                    </DockPanel>
                     <TextBlock Margin="0,12,0,0"
                                Text="Loading trades...">
                         <TextBlock.Style>
@@ -1279,21 +1346,23 @@
                                       VerticalScrollBarVisibility="Disabled"
                                        interactions:NestedTableWheelRouting.ForwardVerticalWheel="True"
                                       PanningMode="HorizontalOnly">
-                            <StackPanel MinWidth="888"
+                            <StackPanel MinWidth="{Binding Columns.MinimumWidth}"
                                         Width="{Binding ViewportWidth, ElementName=TradeListScrollViewer}">
-                        <Grid Margin="13,0,13,8">
+                        <Grid Margin="13,0,13,8" Background="Transparent" PreviewMouseDown="OnTradeHeaderMouseDown">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="126" />
-                                <ColumnDefinition Width="1.1*" MinWidth="101" />
-                                <ColumnDefinition Width="94" />
-                                <ColumnDefinition Width="88" />
-                                <ColumnDefinition Width="88" />
-                                <ColumnDefinition Width="64" />
-                                <ColumnDefinition Width="164" />
-                                <ColumnDefinition Width="136" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Opened.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="92*" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Account.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Entry.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Exit.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Size.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Duration.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.RMultiple.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="{Binding DataContext.Columns.Profit.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                <ColumnDefinition Width="132" />
                             </Grid.ColumnDefinitions>
 
-                            <Button Grid.Column="0"
+                            <Button Grid.Column="0" Visibility="{Binding DataContext.Columns.Opened.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
                                     AutomationProperties.Name="Sort by Opened New York time"
                                     Command="{Binding SortTradesCommand}"
                                     CommandParameter="{x:Static applicationTrades:TradeListSortColumn.OpenedAtUtc}">
@@ -1310,14 +1379,12 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                               TextWrapping="Wrap"
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Margin="2,0,0,0" VerticalAlignment="Center"
+                                               Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding OpenedAtUtcSortIndicator}" />
+                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap"
                                                Text="Opened (New York)" />
-                                    <TextBlock Margin="4,0,0,0"
-                                               Style="{StaticResource PtjCaptionTextStyle}"
-                                               Text="{Binding OpenedAtUtcSortIndicator}" />
-                                </StackPanel>
+                                </DockPanel>
                             </Button>
                             <Button Grid.Column="1"
                                     AutomationProperties.Name="Sort by Trade"
@@ -1344,7 +1411,7 @@
                                                Text="{Binding InstrumentSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <Button Grid.Column="2"
+                            <Button Grid.Column="2" Visibility="{Binding DataContext.Columns.Account.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
                                     AutomationProperties.Name="Sort by Account"
                                     Command="{Binding SortTradesCommand}"
                                     CommandParameter="{x:Static applicationTrades:TradeListSortColumn.Account}">
@@ -1369,11 +1436,11 @@
                                                Text="{Binding AccountSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="3" Margin="8,0" VerticalAlignment="Center"
+                            <TextBlock Grid.Column="3" Visibility="{Binding DataContext.Columns.Entry.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}" Margin="4,0" VerticalAlignment="Center"
                                        Style="{StaticResource PtjCaptionTextStyle}" ToolTip="Average entry price" Text="Entry" />
-                            <TextBlock Grid.Column="4" Margin="8,0" VerticalAlignment="Center"
+                            <TextBlock Grid.Column="4" Visibility="{Binding DataContext.Columns.Exit.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}" Margin="4,0" VerticalAlignment="Center"
                                        Style="{StaticResource PtjCaptionTextStyle}" ToolTip="Average exit price" Text="Exit" />
-                            <Button Grid.Column="5"
+                            <Button Grid.Column="5" Visibility="{Binding DataContext.Columns.Size.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
                                     AutomationProperties.Name="Sort by Size"
                                     ToolTip="Sort by the maximum simultaneous position quantity during this Trade (contracts for futures)."
                                     Command="{Binding SortTradesCommand}"
@@ -1399,7 +1466,13 @@
                                                Text="{Binding SizeSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <Button Grid.Column="6"
+                            <TextBlock Grid.Column="6" Visibility="{Binding DataContext.Columns.Duration.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                       Margin="4,0" VerticalAlignment="Center" Style="{StaticResource PtjCaptionTextStyle}"
+                                       ToolTip="Holding time. Open trades update every second." Text="Duration" />
+                            <TextBlock Grid.Column="7" Visibility="{Binding DataContext.Columns.RMultiple.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                       Margin="4,0" VerticalAlignment="Center" Style="{StaticResource PtjCaptionTextStyle}"
+                                       ToolTip="Verified Net P&amp;L divided by Initial Risk on a closed trade. A dash means either value is unavailable." Text="R-Multiple" />
+                            <Button Grid.Column="8" Visibility="{Binding DataContext.Columns.Profit.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
                                     AutomationProperties.Name="Sort by Net P&amp;L"
                                     ToolTip="Sort by verified Net P&amp;L. Estimates remain with unknown Net values."
                                     Command="{Binding SortTradesCommand}"
@@ -1425,7 +1498,7 @@
                                                Text="{Binding NetPnLSortIndicator}" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="7"
+                            <TextBlock Grid.Column="9"
                                        HorizontalAlignment="Center"
                                        Style="{StaticResource PtjCaptionTextStyle}"
                                        Text="Actions" />
@@ -1442,17 +1515,19 @@
                                         <Border.Style><StaticResource ResourceKey="PtjTradeOutcomeRowStyle" /></Border.Style>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="126" />
-                                                <ColumnDefinition Width="1.1*" MinWidth="101" />
-                                                <ColumnDefinition Width="94" />
-                                                <ColumnDefinition Width="88" />
-                                                <ColumnDefinition Width="88" />
-                                                <ColumnDefinition Width="64" />
-                                                <ColumnDefinition Width="164" />
-                                                <ColumnDefinition Width="136" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Opened.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="92*" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Account.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Entry.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Exit.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Size.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Duration.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.RMultiple.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.Columns.Profit.Width, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}}" />
+                                                <ColumnDefinition Width="132" />
                                             </Grid.ColumnDefinitions>
 
-                                            <StackPanel Grid.Column="0">
+                                            <StackPanel Grid.Column="0" Visibility="{Binding DataContext.Columns.Opened.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}">
                                                 <TextBlock Style="{StaticResource PtjBodyTextStyle}"
                                                            Text="{Binding OpenedAtUtc, Converter={StaticResource UtcToTradingTimeConverter}, StringFormat={}{0:yyyy-MM-dd}}" />
                                                 <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
@@ -1460,7 +1535,7 @@
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1"
-                                                        Margin="8,0">
+                                                        Margin="4,0">
                                                 <TextBlock FontWeight="SemiBold"
                                                            Style="{StaticResource PtjBodyTextStyle}"
                                                            TextWrapping="Wrap"
@@ -1473,8 +1548,8 @@
                                                 </TextBlock>
                                             </StackPanel>
 
-                                            <TextBlock Grid.Column="2"
-                                                       Margin="8,0"
+                                            <TextBlock Grid.Column="2" Visibility="{Binding DataContext.Columns.Account.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                                       Margin="4,0"
                                                        VerticalAlignment="Center"
                                                        Style="{StaticResource PtjBodyTextStyle}"
                                                        Text="{Binding TradingAccountName}"
@@ -1485,16 +1560,16 @@
                                                        MaxHeight="36"
                                                        TextTrimming="CharacterEllipsis" />
 
-                                            <TextBlock Grid.Column="3" Margin="8,0" VerticalAlignment="Center"
+                                            <TextBlock Grid.Column="3" Visibility="{Binding DataContext.Columns.Entry.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}" Margin="4,0" VerticalAlignment="Center"
                                                        Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
                                                        Text="{Binding AverageEntryPrice, StringFormat={}{0:F2}}" />
 
-                                            <TextBlock Grid.Column="4" Margin="8,0" VerticalAlignment="Center"
+                                            <TextBlock Grid.Column="4" Visibility="{Binding DataContext.Columns.Exit.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}" Margin="4,0" VerticalAlignment="Center"
                                                        Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
                                                        Text="{Binding AverageExitPrice, StringFormat={}{0:F2}, TargetNullValue=—}" />
 
-                                            <TextBlock Grid.Column="5"
-                                                       Margin="8,0"
+                                            <TextBlock Grid.Column="5" Visibility="{Binding DataContext.Columns.Size.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                                       Margin="4,0"
                                                        VerticalAlignment="Center"
                                                        Style="{StaticResource PtjBodyTextStyle}"
                                                        TextWrapping="Wrap"
@@ -1502,8 +1577,21 @@
                                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                                        Text="{Binding Size, StringFormat={}{0:0.############################}}" />
 
-                                            <StackPanel Grid.Column="6"
-                                                        Margin="8,0,0,0"
+                                            <TextBlock Grid.Column="6" Visibility="{Binding DataContext.Columns.Duration.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                                       Margin="4,0" VerticalAlignment="Center" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap">
+                                                <TextBlock.Text>
+                                                    <MultiBinding Converter="{StaticResource TradeDuration}">
+                                                        <Binding Path="OpenedAtUtc" />
+                                                        <Binding Path="ClosedAtUtc" />
+                                                        <Binding Path="NowUtc" RelativeSource="{RelativeSource AncestorType={x:Type tradeViews:TradesView}}" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="7" Visibility="{Binding DataContext.Columns.RMultiple.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                                       Margin="4,0" VerticalAlignment="Center" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap"
+                                                       ToolTip="Verified Net P&amp;L divided by Initial Risk on a closed trade. A dash means either value is unavailable." Text="{Binding RMultiple, StringFormat={}{0:0.00}R, TargetNullValue=—}" />
+                                            <StackPanel Grid.Column="8" Visibility="{Binding DataContext.Columns.Profit.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
+                                                        Margin="4,0,0,0"
                                                         VerticalAlignment="Center">
                                                 <WrapPanel>
                                                     <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
@@ -1611,8 +1699,8 @@
                                                 </TextBlock>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="7"
-                                                        Margin="8,0,0,0"
+                                            <StackPanel Grid.Column="9"
+                                                        Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
                                                         Orientation="Horizontal">
                                                 <Button Command="{Binding DataContext.ShowTradeDetailCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"

@@ -23,7 +23,7 @@ public sealed partial class TradesViewModelTests
         }
         var reader = new FakeTradeDetailReader(); reader.EnqueueResult(detail);
         var list = new FakeTradeListReader();
-        var row = item with { TradingAccountName = "A long synthetic account name for the responsive Trade row" };
+        var row = item with { InitialRisk = detail.InitialRisk, TradingAccountName = "A long synthetic account name for the responsive Trade row" };
         list.EnqueueResult([row]);
         list.EnqueueResult([row]); // Sort by Size in the compiled workspace.
         var mistake = CreateTradingMistake("Missed entry confirmation");

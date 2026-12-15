@@ -3,13 +3,22 @@ using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Application.Setups;
+using PersonalTradingJournal.Domain.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Trades;
 
 public sealed record TradeFilterOption(Guid? Id, string Label);
 
+public sealed record MistakeFilterOption(TradeMistakeFilter? Filter, string Label);
+
 public sealed partial class TradesViewModel
 {
+    private static readonly MistakeFilterOption AllMistakes = new(null, "All trades");
+    private static readonly MistakeFilterOption WithMistakes = new(new(true), "With mistakes");
+    private static readonly MistakeFilterOption NoMistakes = new(new(false), "No mistakes");
+    private MistakeFilterOption _filterMistake = AllMistakes;
+    private TradeDirection? _filterDirection;
+    private TradeStatus? _filterStatus;
     private static readonly TradeFilterOption AllAccounts = new(null, "All accounts");
     private static readonly TradeFilterOption AllInstruments = new(null, "All instruments");
     private static readonly TradeFilterOption AllSetups = new(null, "All setups");
@@ -29,6 +38,54 @@ public sealed partial class TradesViewModel
     public IReadOnlyList<TradeOutcomeFilter> Outcomes { get; } = Enum.GetValues<TradeOutcomeFilter>();
     public RelayCommand ClearFiltersCommand { get; }
     internal Task FilterLoad { get; private set; } = Task.CompletedTask;
+
+    public IReadOnlyList<MistakeFilterOption> FilterMistakes { get; private set; } = [AllMistakes, WithMistakes, NoMistakes];
+
+    public MistakeFilterOption FilterMistake
+    {
+        get => _filterMistake;
+        set { if (!_updatingFilterOptions && value != null && SetProperty(ref _filterMistake, value)) FiltersChanged(); }
+    }
+
+    public TradeDirection? FilterDirection
+    {
+        get => _filterDirection;
+        set { if (SetProperty(ref _filterDirection, value)) FiltersChanged(); }
+    }
+
+    public bool CanFilterClosedTrades => FilterStatus != TradeStatus.Open;
+
+    public TradeStatus? FilterStatus
+    {
+        get => _filterStatus;
+        set
+        {
+            if (!SetProperty(ref _filterStatus, value)) return;
+            if (value == TradeStatus.Open)
+            {
+                SetProperty(ref _filterPeriod, TradePeriodFilter.AllDates, nameof(FilterPeriod));
+                SetProperty(ref _filterOutcome, TradeOutcomeFilter.All, nameof(FilterOutcome));
+            }
+            OnPropertyChanged(nameof(CanFilterClosedTrades));
+            FiltersChanged();
+        }
+    }
+
+    private void RefreshMistakeFilters()
+    {
+        var old = FilterMistake.Filter;
+        _updatingFilterOptions = true;
+        try
+        {
+            FilterMistakes = [AllMistakes, WithMistakes, NoMistakes, .. _allTradingMistakes.Select(m =>
+                new MistakeFilterOption(new(true, m.Id), m.Name))];
+            _filterMistake = FilterMistakes.FirstOrDefault(m => m.Filter == old) ?? AllMistakes;
+            OnPropertyChanged(nameof(FilterMistakes));
+            OnPropertyChanged(nameof(FilterMistake));
+        }
+        finally { _updatingFilterOptions = false; }
+        if (!HasAnalyticsScope && old != FilterMistake.Filter) FiltersChanged(reload: false);
+    }
 
     public TradeFilterOption FilterAccount
     {
@@ -70,6 +127,7 @@ public sealed partial class TradesViewModel
 
     public bool HasClosurePeriod => FilterPeriod != TradePeriodFilter.AllDates;
     public bool HasListFilters => HasClosurePeriod || FilterOutcome != TradeOutcomeFilter.All ||
+        FilterDirection.HasValue || FilterStatus.HasValue || FilterMistake.Filter != null ||
         FilterAccount.Id.HasValue || FilterInstrument.Id.HasValue || FilterSetup != AllSetups;
     public bool ShowListFilters => !HasAnalyticsScope;
 
@@ -90,6 +148,10 @@ public sealed partial class TradesViewModel
 
     private void ClearFilters()
     {
+        SetProperty(ref _filterDirection, null, nameof(FilterDirection));
+        SetProperty(ref _filterStatus, null, nameof(FilterStatus));
+        OnPropertyChanged(nameof(CanFilterClosedTrades));
+        SetProperty(ref _filterMistake, AllMistakes, nameof(FilterMistake));
         SetProperty(ref _filterSetup, AllSetups, nameof(FilterSetup));
         SetProperty(ref _filterAccount, AllAccounts, nameof(FilterAccount));
         SetProperty(ref _filterInstrument, AllInstruments, nameof(FilterInstrument));

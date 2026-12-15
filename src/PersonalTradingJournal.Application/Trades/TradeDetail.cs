@@ -43,6 +43,8 @@ public sealed record TradeDetail(
     public bool IsImported { get; init; }
     public decimal? InitialRisk { get; init; }
 
+    public decimal? RMultiple => TradeReturn.InRiskUnits(Status, NetPnL, InitialRisk);
+
     public decimal Size => TradePositionSize.Calculate(Executions.Select(e => (e.Side, e.Quantity)));
 
     public EffectiveNetPnL EffectiveNet => EffectiveNetPnL.Resolve(Status, GrossPnL, NetPnL);

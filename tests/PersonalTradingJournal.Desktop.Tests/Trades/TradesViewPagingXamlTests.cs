@@ -14,7 +14,7 @@ public sealed class TradesViewPagingXamlTests
         XElement list = Assert.Single(view.Descendants(presentation + "ItemsControl"), item =>
             (string?)item.Attribute("ItemsSource") == "{Binding RecentTrades}");
         XElement actions = Assert.Single(list.Descendants(presentation + "StackPanel"), item =>
-            (string?)item.Attribute("Grid.Column") == "7" &&
+            (string?)item.Attribute("Grid.Column") == "9" &&
             item.Elements(presentation + "Button").Any());
         XElement[] buttons = actions.Elements(presentation + "Button").ToArray();
         Assert.Equal(2, buttons.Length);
@@ -294,17 +294,8 @@ public sealed class TradesViewPagingXamlTests
     public void HeaderAndCardsRetainMatchingColumnsAndSemanticOutcomeResources()
     {
         string view = ReadTradesView();
-        const string columns =
-            "<ColumnDefinition Width=\"126\" />\\s*" +
-            "<ColumnDefinition Width=\"1.1\\*\" MinWidth=\"101\" />\\s*" +
-            "<ColumnDefinition Width=\"94\" />\\s*" +
-            "<ColumnDefinition Width=\"88\" />\\s*" +
-            "<ColumnDefinition Width=\"88\" />\\s*" +
-            "<ColumnDefinition Width=\"64\" />\\s*" +
-            "<ColumnDefinition Width=\"164\" />\\s*" +
-            "<ColumnDefinition Width=\"136\" />";
-
-        Assert.True(Regex.Matches(view, columns).Count >= 2);
+        Assert.Equal(2, Regex.Matches(view, "Columns.Duration.Width").Count);
+        Assert.Equal(2, Regex.Matches(view, "Columns.RMultiple.Width").Count);
         Assert.Contains("PtjTradeOutcomeRowStyle", view, StringComparison.Ordinal);
         Assert.Contains("{DynamicResource PtjSuccessBrush}", view, StringComparison.Ordinal);
         Assert.Contains("{DynamicResource PtjDangerBrush}", view, StringComparison.Ordinal);
@@ -324,7 +315,7 @@ public sealed class TradesViewPagingXamlTests
         Assert.Equal("Auto", (string?)scroller.Attribute("HorizontalScrollBarVisibility"));
         Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
         XElement table = Assert.Single(scroller.Elements(presentation + "StackPanel"));
-        Assert.Equal("888", (string?)table.Attribute("MinWidth"));
+        Assert.Equal("{Binding Columns.MinimumWidth}", (string?)table.Attribute("MinWidth"));
         Assert.Equal("{Binding ViewportWidth, ElementName=TradeListScrollViewer}",
             (string?)table.Attribute("Width"));
 
@@ -342,20 +333,21 @@ public sealed class TradesViewPagingXamlTests
             row.Element(presentation + "Grid.ColumnDefinitions")!.Elements(presentation + "ColumnDefinition")
                 .Select(column => ((string?)column.Attribute("Width"), (string?)column.Attribute("MinWidth"))));
 
-        // The eight columns need 861 DIP at their minimums. The header margins
-        // and row padding/border each add 26 DIP, leaving 1 DIP inside the
-        // table's 888-DIP floor. Narrower viewports retain horizontal scrolling.
         var columns = header.Element(presentation + "Grid.ColumnDefinitions")!
             .Elements(presentation + "ColumnDefinition").ToArray();
-        Assert.Equal("126", (string?)columns[0].Attribute("Width"));
-        Assert.Equal("101", (string?)columns[1].Attribute("MinWidth"));
-        Assert.Equal("94", (string?)columns[2].Attribute("Width"));
-        Assert.Equal("64", (string?)columns[5].Attribute("Width"));
-        Assert.Equal("136", (string?)columns[7].Attribute("Width"));
-        double minimumColumns = columns.Sum(column => double.Parse(
-            (string?)column.Attribute("MinWidth") ?? (string)column.Attribute("Width")!.Value,
-            System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(861, minimumColumns);
+        Assert.Equal(10, columns.Length);
+        Assert.Equal("92*", (string?)columns[1].Attribute("Width"));
+        Assert.Equal("132", (string?)columns[9].Attribute("Width"));
+        string[] fields = ["Opened", "Trade", "Account", "Entry", "Exit", "Size", "Duration", "RMultiple", "Profit"];
+        foreach (int i in new[] { 0, 2, 3, 4, 5, 6, 7, 8 })
+        {
+            Assert.Contains($"Columns.{fields[i]}.Width", (string?)columns[i].Attribute("Width"));
+            foreach (var grid in new[] { header, row })
+            {
+                var cell = Assert.Single(grid.Elements(), e => (string?)e.Attribute("Grid.Column") == i.ToString());
+                Assert.Contains($"Columns.{fields[i]}.IsVisible", (string?)cell.Attribute("Visibility"));
+            }
+        }
         XElement sizeHeader = Assert.Single(header.Elements(presentation + "Button"), b => (string?)b.Attribute("Grid.Column") == "5");
         Assert.Equal("{x:Static applicationTrades:TradeListSortColumn.Size}", (string?)sizeHeader.Attribute("CommandParameter"));
         Assert.Contains(sizeHeader.Descendants(presentation + "TextBlock"), t => (string?)t.Attribute("Text") == "Size");
@@ -363,8 +355,7 @@ public sealed class TradesViewPagingXamlTests
             (string?)t.Attribute("Grid.Column") == "3" && (string?)t.Attribute("Text") == "Entry");
         Assert.Contains(header.Elements(presentation + "TextBlock"), t =>
             (string?)t.Attribute("Grid.Column") == "4" && (string?)t.Attribute("Text") == "Exit");
-        Assert.True(minimumColumns + 26 <= double.Parse(
-            (string)table.Attribute("MinWidth")!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("OnTradeHeaderMouseDown", (string?)header.Attribute("PreviewMouseDown"));
 
         XElement openedHeader = Assert.Single(header.Elements(presentation + "Button"), item =>
             (string?)item.Attribute("Grid.Column") == "0");

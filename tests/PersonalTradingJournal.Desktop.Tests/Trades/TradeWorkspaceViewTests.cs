@@ -207,6 +207,38 @@ public sealed class TradeWorkspaceViewTests
                 listScroll.ScrollToHorizontalOffset(width == 360 ? header.ColumnDefinitions[3].Offset : 0);
                 page.UpdateLayout();
                 Render(listScroll, theme, width, dpi, "prices");
+                Assert.Equal(10, header.ColumnDefinitions.Count);
+                var rowGrid = (Grid)entry.Parent;
+                Assert.Equal(header.ColumnDefinitions.Select(c => c.ActualWidth), rowGrid.ColumnDefinitions.Select(c => c.ActualWidth));
+                Assert.Equal("01:00:00", rowGrid.Children.OfType<TextBlock>().Single(c => Grid.GetColumn(c) == 6).Text);
+                Assert.Equal(unknownNet ? "—" : zeroNet ? "0.00R" : "6.30R", Price("RMultiple").Text);
+                foreach (var staticHeader in header.Children.OfType<TextBlock>())
+                {
+                    var offset = pageScroll.VerticalOffset;
+                    var horizontal = listScroll.HorizontalOffset;
+                    var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                        { RoutedEvent = Mouse.PreviewMouseDownEvent };
+                    staticHeader.RaiseEvent(click);
+                    page.UpdateLayout();
+                    Assert.True(click.Handled, staticHeader.Text);
+                    Assert.Equal(offset, pageScroll.VerticalOffset);
+                    Assert.Equal(horizontal, listScroll.HorizontalOffset);
+                }
+
+                var columnPicker = (Expander)page.FindName("TradeColumnPicker");
+                columnPicker.IsExpanded = true;
+                page.UpdateLayout();
+                var toggle = Assert.Single(Descendants(columnPicker).OfType<CheckBox>(), b => Equals(b.Content, "Entry"));
+                toggle.IsChecked = false;
+                page.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, entry.Visibility);
+                Assert.Equal(0d, header.ColumnDefinitions[3].ActualWidth);
+                Assert.Equal(0d, rowGrid.ColumnDefinitions[3].ActualWidth);
+                details.Columns.ResetCommand.Execute(null);
+                columnPicker.IsExpanded = false;
+                page.UpdateLayout();
+                Assert.Equal(Visibility.Visible, entry.Visibility);
+                Assert.True(rowGrid.ColumnDefinitions[3].ActualWidth >= 69);
                 listScroll.ScrollToRightEnd();
                 pageScroll.ScrollToVerticalOffset(rowView.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset - 20);
                 page.UpdateLayout();
@@ -276,6 +308,20 @@ public sealed class TradeWorkspaceViewTests
                 Render(page, theme, width, dpi, "manual-screenshots");
 
                 var filters = (StackPanel)page.FindName("TradeFilters");
+                var direction = (ComboBox)page.FindName("ListDirection");
+                var status = (ComboBox)page.FindName("ListStatus");
+                Assert.Equal(0, direction.SelectedIndex);
+                Assert.Equal(0, status.SelectedIndex);
+                direction.SelectedIndex = 2;
+                status.SelectedIndex = 1;
+                page.UpdateLayout();
+                Assert.Equal(PersonalTradingJournal.Domain.Trades.TradeDirection.Short, details.FilterDirection);
+                Assert.Equal(PersonalTradingJournal.Domain.Trades.TradeStatus.Open, details.FilterStatus);
+                Assert.False(((ComboBox)page.FindName("ListOutcome")).IsEnabled);
+                details.ClearFiltersCommand.Execute(null);
+                page.UpdateLayout();
+                Assert.Equal(0, status.SelectedIndex);
+                Assert.Equal(0, direction.SelectedIndex);
                 var setupPicker = (ComboBox)page.FindName("ListSetup");
                 Assert.Equal("All setups", ((TradeFilterOption)setupPicker.SelectedItem).Label);
                 setupPicker.SelectedIndex = 1;

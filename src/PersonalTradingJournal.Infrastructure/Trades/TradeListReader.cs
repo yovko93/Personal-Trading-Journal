@@ -70,6 +70,17 @@ public sealed class TradeListReader : ITradeListReader
 
         if (query.InstrumentId is { } instrumentId)
             rows = rows.Where(row => row.Trade.InstrumentId == instrumentId);
+        if (query.Direction is { } direction)
+            rows = rows.Where(row => row.Browse.Direction == direction);
+        if (query.Status is { } status)
+            rows = rows.Where(row => row.Browse.Status == status);
+        if (query.Mistake is { } mistake)
+        {
+            var assignments = context.TradeMistakes.AsNoTracking();
+            if (mistake.MistakeId is { } mistakeId)
+                assignments = assignments.Where(m => m.TradingMistakeId == mistakeId);
+            rows = rows.Where(row => assignments.Any(m => m.TradeId == row.Trade.Id) == mistake.HasMistake);
+        }
         if (query.Setup is { } setup)
             rows = rows.Where(row => row.Trade.TradingSetupId == setup.SetupId);
         if (query.ClosurePeriod is { } period)
@@ -160,6 +171,7 @@ public sealed class TradeListReader : ITradeListReader
                 row.Browse.GrossPnL,
                 row.Browse.NetPnL,
                 row.Trade.PricingCurrency,
+                row.Trade.InitialRisk,
             })
             .ToListAsync(cancellationToken);
 
@@ -171,7 +183,8 @@ public sealed class TradeListReader : ITradeListReader
             row.Id, row.TradingAccountId, row.AccountName, row.InstrumentId,
             row.InstrumentSymbol, row.Direction, row.Status, row.OpenedAtUtc,
             row.ClosedAtUtc, row.OpenQuantity, row.AverageEntryPrice, row.AverageExitPrice,
-            row.TotalCosts, row.GrossPnL, row.NetPnL, row.PricingCurrency, sizes[row.Id]))
+            row.TotalCosts, row.GrossPnL, row.NetPnL, row.PricingCurrency, sizes[row.Id])
+            { InitialRisk = row.InitialRisk })
             .ToArray();
 
         return new TradeListPage(

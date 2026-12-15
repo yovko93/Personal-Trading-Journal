@@ -292,7 +292,8 @@ public sealed partial class TradesViewModel : ObservableObject
         TimeProvider? timeProvider = null,
         IImportedTradeDescriptionStore? importedDescriptionStore = null,
         ITradeInitialRiskStore? initialRiskStore = null,
-        ITradingPlanStore? riskTradingPlanStore = null)
+        ITradingPlanStore? riskTradingPlanStore = null,
+        PersonalTradingJournal.Application.Common.Storage.IApplicationPaths? paths = null)
     {
         ArgumentNullException.ThrowIfNull(referenceDataReader);
         ArgumentNullException.ThrowIfNull(tradingSetupReader);
@@ -340,6 +341,7 @@ public sealed partial class TradesViewModel : ObservableObject
         _dialogService = dialogService;
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, CanRefresh);
         _anchorDate = CurrentTradingDate(_setupFeedbackClock.GetUtcNow());
+        Columns = new TradeColumns(paths?.DataDirectory);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         InitializeBreakdownCommands();
         ShowManualEntryCommand = new RelayCommand(ShowManualEntry, CanShowManualEntry);
@@ -635,6 +637,16 @@ public sealed partial class TradesViewModel : ObservableObject
             }
         }
     }
+
+    public TradeColumns Columns { get; }
+
+    public string SortSummary => $"Sorted by {CurrentSortColumn switch
+    {
+        TradeListSortColumn.OpenedAtUtc => "Opened",
+        TradeListSortColumn.Instrument => "Trade",
+        TradeListSortColumn.NetPnL => "Net P&L",
+        _ => CurrentSortColumn.ToString()
+    }} {GetSortIndicator(CurrentSortColumn)}";
 
     public string OpenedAtUtcSortIndicator =>
         GetSortIndicator(TradeListSortColumn.OpenedAtUtc);
@@ -2165,6 +2177,12 @@ public sealed partial class TradesViewModel : ObservableObject
         if (_browseActive && epoch == _browseEpoch) _ = await LoadTradeListAsync(forceRefresh: false, CancellationToken.None);
     }
 
+    internal void InvalidateMistakeCatalog()
+    {
+        _hasTradingMistakeOptionsLoadedSuccessfully = false;
+        _hasTradeListLoadedSuccessfully = false;
+    }
+
     public void InvalidateLoadedDataAfterExternalChange()
     {
         _externalChangeVersion++;
@@ -3179,6 +3197,7 @@ public sealed partial class TradesViewModel : ObservableObject
             SelectedTradingMistake = null;
             TradeMistakeNoteText = string.Empty;
             AssignMistakeSuccessMessage = TradingMistakeAssignedMessage;
+            if (!HasAnalyticsScope && FilterMistake.Filter != null) await LoadTradeListAsync(true, CancellationToken.None);
             _ = await LoadTradeMistakesAsync(
                 detail.Id,
                 forceRefresh: true,
@@ -3240,6 +3259,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 new RemoveTradeMistakeCommand(detail.Id, item.Id),
                 cancellationToken);
             RemoveMistakeSuccessMessage = TradingMistakeRemovedMessage;
+            if (!HasAnalyticsScope && FilterMistake.Filter != null) await LoadTradeListAsync(true, CancellationToken.None);
             _ = await LoadTradeMistakesAsync(
                 detail.Id,
                 forceRefresh: true,
@@ -4212,6 +4232,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 IReadOnlyList<TradingMistakeListItem> mistakes =
                     await _tradingMistakeReader.GetAllAsync(cancellationToken);
                 _allTradingMistakes = mistakes;
+                RefreshMistakeFilters();
                 SynchronizeAvailableTradingMistakes();
                 _hasTradingMistakeOptionsLoadedSuccessfully = true;
                 return true;
@@ -4295,7 +4316,8 @@ public sealed partial class TradesViewModel : ObservableObject
                     else
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,
                             FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod,
-                            outcome: FilterOutcome, setup: SelectedSetupFilter);
+                            outcome: FilterOutcome, setup: SelectedSetupFilter,
+                            direction: FilterDirection, status: FilterStatus, mistake: FilterMistake.Filter);
                     TradeListPage page = await _tradeListReader.GetPageAsync(
                         query,
                         cancellationToken);
@@ -4309,7 +4331,8 @@ public sealed partial class TradesViewModel : ObservableObject
                             query.SortColumn,
                             query.SortDirection,
                             query.TradingAccountId,
-                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome, query.Setup);
+                            query.Cohort, query.InstrumentId, query.ClosurePeriod, query.Outcome, query.Setup,
+                            query.Direction, query.Status, query.Mistake);
                         page = await _tradeListReader.GetPageAsync(
                             query,
                             cancellationToken);
@@ -4361,7 +4384,8 @@ public sealed partial class TradesViewModel : ObservableObject
         CurrentSortDirection,
         tradingAccountId: FilterAccount.Id,
         instrumentId: FilterInstrument.Id,
-        setup: SelectedSetupFilter);
+        setup: SelectedSetupFilter,
+        direction: FilterDirection, status: FilterStatus, mistake: FilterMistake.Filter);
 
     private string GetSortIndicator(TradeListSortColumn column)
     {
@@ -4377,6 +4401,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
     private void NotifySortIndicatorsChanged()
     {
+        OnPropertyChanged(nameof(SortSummary));
         OnPropertyChanged(nameof(OpenedAtUtcSortIndicator));
         OnPropertyChanged(nameof(InstrumentSortIndicator));
         OnPropertyChanged(nameof(AccountSortIndicator));

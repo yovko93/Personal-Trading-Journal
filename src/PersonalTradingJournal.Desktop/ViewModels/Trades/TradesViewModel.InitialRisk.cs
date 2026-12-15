@@ -136,6 +136,10 @@ public sealed partial class TradesViewModel
                 SetClassificationEditor(ClassificationEditor.None);
             }
             TradeDataCommitted?.Invoke(this, EventArgs.Empty);
+            if (IsTradeListLoading)
+                await LoadTradeListAsync(true, CancellationToken.None);
+            else if (RecentTrades.Any(t => t.Id == detail.Id))
+                RecentTrades = RecentTrades.Select(t => t.Id == detail.Id ? t with { InitialRisk = amount } : t).ToArray();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)

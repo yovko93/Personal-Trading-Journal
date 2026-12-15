@@ -387,6 +387,52 @@ public sealed partial class TradeListPagingTests
         Assert.Equal([estimatedZero, zero], (await Read(TradeOutcomeFilter.Breakeven)).Items.Select(x => x.Id));
     }
 
+    [Fact]
+    public async Task MistakeDirectionAndStatusFilterBeforePagingWithoutCountingAssignmentsTwice()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await PersistReferencesAsync(db);
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid(), open = Guid.NewGuid(), shortId = Guid.NewGuid();
+        var at = CreatedAtUtc;
+        await PersistTradeAsync(db, ClosedTrade(account.Id, instrument.Id, first, at, 25m));
+        await PersistTradeAsync(db, ClosedTrade(account.Id, instrument.Id, second, at.AddMinutes(2), -4m));
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, open, at, 1m, 100m));
+        await PersistTradeAsync(db, Trade.Rehydrate(shortId, account.Id, instrument.Id,
+            new TradePricingSnapshot(1m, "USD"), null,
+            [Execution(shortId, 1, at, ExecutionSide.Sell, 2m, 100m)], at, at));
+        Guid fomo = Guid.NewGuid(), late = Guid.NewGuid();
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+        {
+            foreach (var id in new[] { fomo, late })
+                context.TradingMistakes.Add(new()
+                {
+                    Id = id, Name = id == fomo ? "FOMO" : "Late", IsActive = id == late,
+                    CreatedAtUtc = at, UpdatedAtUtc = at,
+                });
+            foreach (var (tradeId, mistakeId) in new[] { (first, fomo), (first, late), (second, late), (shortId, late) })
+                context.TradeMistakes.Add(new()
+                {
+                    Id = Guid.NewGuid(), TradeId = tradeId, TradingMistakeId = mistakeId,
+                    CreatedAtUtc = at, UpdatedAtUtc = at,
+                });
+            (await context.Trades.FindAsync(first))!.InitialRisk = 10m;
+            await context.SaveChangesAsync();
+        }
+        Task<TradeListPage> Read(TradeMistakeFilter filter, TradeDirection direction = TradeDirection.Long,
+            TradeStatus status = TradeStatus.Closed, int page = 1) =>
+            GetReader(db).GetPageAsync(new(page, 1, TradeListSortColumn.OpenedAtUtc,
+                TradeListSortDirection.Ascending, account.Id, direction: direction, status: status, mistake: filter));
+
+        var matched = await Read(new(true));
+        Assert.Equal(2, matched.TotalCount);
+        Assert.Equal(2.5m, Assert.Single(matched.Items).RMultiple);
+        Assert.Equal(second, Assert.Single((await Read(new(true, late), page: 2)).Items).Id);
+        Assert.Equal(first, Assert.Single((await Read(new(true, fomo))).Items).Id);
+        Assert.Equal(open, Assert.Single((await Read(new(false), status: TradeStatus.Open)).Items).Id);
+        Assert.Equal(shortId, Assert.Single((await Read(new(true), TradeDirection.Short, TradeStatus.Open)).Items).Id);
+        Assert.Empty((await Read(new(false))).Items);
+    }
+
     private static ITradeListReader GetReader(ReaderTestDatabase database) =>
         database.ServiceProvider.GetRequiredService<ITradeListReader>();
 

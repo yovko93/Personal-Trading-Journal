@@ -34,5 +34,7 @@ public sealed record TradeListItem(
     string Currency,
     decimal Size)
 {
+    public decimal? InitialRisk { get; init; }
+    public decimal? RMultiple => TradeReturn.InRiskUnits(Status, NetPnL, InitialRisk);
     public EffectiveNetPnL EffectiveNet => EffectiveNetPnL.Resolve(Status, GrossPnL, NetPnL);
 }

@@ -118,7 +118,8 @@ public sealed partial class TradesViewModel
         _analyticsScope = null;
         var query = _ordinaryQuery; _ordinaryQuery = null;
         CurrentPage = query is not null && query.Setup == SelectedSetupFilter &&
-            query.TradingAccountId == FilterAccount.Id && query.InstrumentId == FilterInstrument.Id
+            query.TradingAccountId == FilterAccount.Id && query.InstrumentId == FilterInstrument.Id &&
+            query.Mistake == FilterMistake.Filter && query.Direction == FilterDirection && query.Status == FilterStatus
             ? query.PageNumber : 1;
         CurrentSortColumn = query?.SortColumn ?? TradeListSortColumn.OpenedAtUtc;
         CurrentSortDirection = query?.SortDirection ?? TradeListSortDirection.Descending;
