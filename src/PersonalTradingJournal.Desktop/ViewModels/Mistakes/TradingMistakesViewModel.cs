@@ -7,6 +7,8 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Mistakes;
 
 public sealed class TradingMistakesViewModel : ObservableObject
 {
+    public event EventHandler? CatalogCommitted;
+
     private const string NotFoundMessage =
         "The selected trading mistake is no longer available. The list was refreshed.";
     private const string DeleteBlockedMessage =
@@ -244,6 +246,7 @@ public sealed class TradingMistakesViewModel : ObservableObject
             await _createUseCase.ExecuteAsync(
                 new CreateTradingMistakeCommand(NameText, DescriptionText),
                 cancellationToken);
+            CatalogCommitted?.Invoke(this, EventArgs.Empty);
             SuccessMessage = "Trading mistake created.";
             ResetCreateDraft();
             IsCreateFormVisible = false;
@@ -390,6 +393,7 @@ public sealed class TradingMistakesViewModel : ObservableObject
             ReplaceListItem(result.TradingMistake);
             IsEditNameInvalid = false;
             IsEditFormVisible = false;
+            if (result.WasChanged) CatalogCommitted?.Invoke(this, EventArgs.Empty);
             SuccessMessage = result.WasChanged ? "Trading mistake updated." : null;
             if (result.WasChanged)
             {
@@ -466,6 +470,7 @@ public sealed class TradingMistakesViewModel : ObservableObject
                 SelectedTradingMistake = null;
             }
 
+            CatalogCommitted?.Invoke(this, EventArgs.Empty);
             SuccessMessage = "Trading mistake deleted.";
             _ = await LoadAsync(true, cancellationToken);
         }

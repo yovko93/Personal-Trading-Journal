@@ -9,8 +9,10 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Trades;
 
 public sealed partial class TradeListPagingTests
 {
-    [Fact]
-    public async Task CountPageAndPositionSizeShareSnapshotWhileConcurrentWriterDeletesMember()
+    [Theory]
+    [InlineData(TradeListSortColumn.OpenedAtUtc)]
+    [InlineData(TradeListSortColumn.Size)]
+    public async Task CountPageAndPositionSizeShareSnapshotWhileConcurrentWriterDeletesMember(TradeListSortColumn column)
     {
         await using var db = await ReaderTestDatabase.CreateAsync();
         var (account, instrument) = await PersistReferencesAsync(db);
@@ -27,7 +29,7 @@ public sealed partial class TradeListPagingTests
         var factory = new CohortFactory(new DbContextOptionsBuilder<JournalDbContext>()
             .UseSqlite(setup.Database.GetConnectionString()).AddInterceptors(observer).Options);
         var reader = new TradeListReader(factory);
-        var query = new TradeListQuery(1, 20, TradeListSortColumn.OpenedAtUtc, TradeListSortDirection.Descending, cohort: new([id]));
+        var query = new TradeListQuery(1, 20, column, TradeListSortDirection.Descending, cohort: new([id]));
         var snapshot = await reader.GetPageAsync(query);
         Assert.Equal(1, commits); Assert.Equal(1, snapshot.TotalCount);
         Assert.Equal(id, Assert.Single(snapshot.Items).Id); Assert.Equal(1m, snapshot.Items[0].Size);

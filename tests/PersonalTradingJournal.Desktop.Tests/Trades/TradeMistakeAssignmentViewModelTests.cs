@@ -458,6 +458,73 @@ public sealed partial class TradesViewModelTests
         Assert.False(viewModel.IsRemovingMistake);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task CommittedMistakeChangeRetriesInterruptedFilteredPageOnReturn(bool assign, bool leaveDuringRemove)
+    {
+        var row = CreateTradeListItem();
+        var mistake = CreateTradingMistake("FOMO");
+        var link = new TradeMistake(row.Id, mistake.Id, null, MistakeCreatedAtUtc);
+        var association = CreateTradeMistakeListItem(row.Id, mistake.Id, id: link.Id);
+        var store = new FakeTradeMistakeStore { TradeMistakeToReturn = link, HoldRemove = leaveDuringRemove };
+        var catalog = new FakeTradingMistakeReader();
+        catalog.EnqueueResult([CreateTradingMistakeListItem(mistake)]);
+        var links = new FakeTradeMistakeReader();
+        links.EnqueueResult(assign ? [] : [association]);
+        links.EnqueueResult(assign ? [association] : []);
+        var details = new FakeTradeDetailReader();
+        details.EnqueueResult(CreateTradeDetail(row));
+        var list = new FakeTradeListReader();
+        list.EnqueueResult([row]);
+        list.EnqueueResult([row]);
+        var vm = CreateViewModel(tradeListReader: list, tradeDetailReader: details,
+            tradingMistakeReader: catalog, tradingMistakeStore: new FakeTradingMistakeStore { Mistake = mistake },
+            tradeMistakeReader: links, tradeMistakeStore: store);
+        await vm.EnsureLoadedAsync();
+        vm.FilterMistake = vm.FilterMistakes.Single(m => m.Filter == new TradeMistakeFilter(!assign));
+        await vm.FilterLoad;
+        await vm.ShowTradeDetailCommand.ExecuteAsync(row);
+        Assert.Single(vm.RecentTrades);
+        if (!leaveDuringRemove) list.EnqueueException(new IOException("read failed"));
+        list.EnqueueResult([]);
+
+        if (assign)
+        {
+            vm.OpenMistakeEditorCommand.Execute(null);
+            vm.SelectedTradingMistake = Assert.Single(vm.AvailableTradingMistakes);
+            await vm.AssignMistakeCommand.ExecuteAsync(null);
+            Assert.NotNull(vm.AssignMistakeSuccessMessage);
+        }
+        else
+        {
+            var operation = vm.RemoveMistakeCommand.ExecuteAsync(association);
+            if (leaveDuringRemove)
+            {
+                await store.RemoveStarted.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(vm.TryLeaveBreakdownScope());
+                vm.DeactivateBrowse();
+                store.ReleaseRemove();
+            }
+            await operation;
+            Assert.NotNull(vm.RemoveMistakeSuccessMessage);
+        }
+
+        Assert.Empty(vm.RecentTrades);
+        Assert.Equal(0, vm.TotalCount);
+        Assert.Equal(!leaveDuringRemove, vm.HasTradeListError);
+        if (!leaveDuringRemove) vm.DeactivateBrowse();
+        int reads = list.CallCount;
+        vm.ActivateBrowse();
+        vm.ResetTransientState();
+        await vm.EnsureLoadedAsync();
+        Assert.Equal(reads + 1, list.CallCount);
+        Assert.Equal(new TradeMistakeFilter(!assign), list.RequestedQueries[^1].Mistake);
+        Assert.Empty(vm.RecentTrades);
+        Assert.False(vm.HasTradeListError);
+    }
+
     private static TradingMistake CreateTradingMistake(
         string name,
         bool active = true)

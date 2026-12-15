@@ -176,6 +176,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _themeService.ThemeChanged += OnThemeChanged;
         _importViewModel.ImportCommitted += OnImportCommitted;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
+        _tradingMistakesViewModel.CatalogCommitted += OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
@@ -331,6 +332,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.Dispose();
         _importViewModel.ImportCommitted -= OnImportCommitted;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
+        _tradingMistakesViewModel.CatalogCommitted -= OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
@@ -772,6 +774,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         // Calendar's dedicated editor refreshes the modal after its save/reload completes.
         _dailyReviewViewModel?.OnDataCommitted();
         ActivePeriod?.OnDataCommitted();
+    }
+
+    private void OnMistakeCatalogCommitted(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        _tradesViewModel.InvalidateMistakeCatalog();
+        if (CurrentDestination == NavigationDestination.Trades)
+            _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
     }
 
     private void OnSetupCatalogCommitted(object? sender, EventArgs e)

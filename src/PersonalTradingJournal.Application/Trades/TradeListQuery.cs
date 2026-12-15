@@ -1,4 +1,8 @@
+using PersonalTradingJournal.Domain.Trades;
+
 namespace PersonalTradingJournal.Application.Trades;
+
+public sealed record TradeMistakeFilter(bool HasMistake, Guid? MistakeId = null);
 
 /// <summary>A supplied filter matches the exact Setup ID, including null for unassigned Trades.</summary>
 public sealed record TradeSetupFilter(Guid? SetupId);
@@ -15,7 +19,10 @@ public sealed record TradeListQuery
         Guid? instrumentId = null,
         TradeClosurePeriod? closurePeriod = null,
         TradeOutcomeFilter outcome = TradeOutcomeFilter.All,
-        TradeSetupFilter? setup = null)
+        TradeSetupFilter? setup = null,
+        TradeDirection? direction = null,
+        TradeStatus? status = null,
+        TradeMistakeFilter? mistake = null)
     {
         if (pageNumber < 1)
         {
@@ -59,6 +66,14 @@ public sealed record TradeListQuery
         if (setup?.SetupId == Guid.Empty)
             throw new ArgumentException("Select a valid Setup ID.", nameof(setup));
 
+        if (direction.HasValue && !Enum.IsDefined(direction.Value)) throw new ArgumentOutOfRangeException(nameof(direction));
+        if (status.HasValue && !Enum.IsDefined(status.Value)) throw new ArgumentOutOfRangeException(nameof(status));
+        if (mistake?.MistakeId == Guid.Empty || mistake is { HasMistake: false, MistakeId: not null })
+            throw new ArgumentException("Select a valid Mistake filter.", nameof(mistake));
+
+        Direction = direction;
+        Status = status;
+        Mistake = mistake;
         Setup = setup;
         InstrumentId = instrumentId;
         ClosurePeriod = closurePeriod;
@@ -71,6 +86,9 @@ public sealed record TradeListQuery
         SortDirection = sortDirection;
     }
 
+    public TradeDirection? Direction { get; }
+    public TradeStatus? Status { get; }
+    public TradeMistakeFilter? Mistake { get; }
     public TradeSetupFilter? Setup { get; }
     public Guid? InstrumentId { get; }
     public TradeClosurePeriod? ClosurePeriod { get; }

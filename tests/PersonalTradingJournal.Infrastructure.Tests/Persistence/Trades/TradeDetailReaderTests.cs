@@ -181,6 +181,7 @@ public sealed class TradeDetailReaderTests
 
         Assert.Equal(TradeStatus.Closed, detail.Status);
         Assert.Equal(0m, detail.OpenQuantity);
+        Assert.Equal(2m, detail.Size);
         Assert.Equal(openedAtUtc, detail.OpenedAtUtc);
         Assert.Equal(closedAtUtc, detail.ClosedAtUtc);
         Assert.Equal(100m, detail.AverageEntryPrice);
@@ -252,6 +253,7 @@ public sealed class TradeDetailReaderTests
         Assert.Equal(TradeDirection.Long, detail.Direction);
         Assert.Equal(TradeStatus.Open, detail.Status);
         Assert.Equal(2m, detail.OpenQuantity);
+        Assert.Equal(3m, detail.Size);
         Assert.Equal(310m / 3m, detail.AverageEntryPrice);
         Assert.Equal(120m, detail.AverageExitPrice);
         Assert.Null(detail.ClosedAtUtc);

@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.Trades;
@@ -154,15 +155,25 @@ public sealed class TradeWorkspaceViewTests
                 pageScroll.ScrollToVerticalOffset(facts.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset);
                 page.UpdateLayout();
                 Render(page, theme, width, dpi, "executions");
-                var executions = Assert.Single(Descendants(page).OfType<ScrollViewer>(),
-                    viewer => AutomationProperties.GetName(viewer) == "Trade execution columns");
-                AssertExecutionScrolling(page, pageScroll, executions, facts, width == 360);
+                var executions = Descendants(page).OfType<ScrollViewer>()
+                    .Where(viewer => AutomationProperties.GetName(viewer) == "Trade execution columns").ToArray();
+                Assert.Equal(details.SelectedTradeDetail!.Executions.Count, executions.Length);
+                AssertExecutionScrolling(page, pageScroll, executions[0], facts, width == 360);
 
                 var refresh = Descendants(page).OfType<Button>().Single(b => Equals(b.Content, "Refresh") && ReferenceEquals(b.Command, details.RefreshCommand));
                 var primary = ((Grid)refresh.Parent).Children.OfType<Button>().Single(b => Equals(b.Content, "Add Trade"));
                 Assert.Equal(refresh.TranslatePoint(new Point(), page).Y, primary.TranslatePoint(new Point(), page).Y, 2);
                 Assert.InRange(refresh.TranslatePoint(new Point(), page).X - primary.TranslatePoint(new Point(primary.ActualWidth, 0), page).X, 7.5, 8.5);
                 Assert.Equal(((Grid)refresh.Parent).ActualWidth, refresh.TranslatePoint(new Point(refresh.ActualWidth, 0), (Grid)refresh.Parent).X, 2);
+                var sizeHeader = Assert.Single(Descendants(page).OfType<Button>(),
+                    b => AutomationProperties.GetName(b) == "Sort by Size");
+                Assert.Same(details.SortTradesCommand, sizeHeader.Command);
+                Assert.True(sizeHeader.IsEnabled);
+                sizeHeader.Command.Execute(sizeHeader.CommandParameter);
+                page.UpdateLayout();
+                Assert.Equal("Ascending", AutomationProperties.GetItemStatus(sizeHeader));
+                var arrow = Assert.Single(Descendants(sizeHeader).OfType<TextBlock>(), t => t.Text == "↑");
+                Assert.InRange(arrow.TranslatePoint(new Point(arrow.ActualWidth, 0), sizeHeader).X, 1, sizeHeader.ActualWidth);
                 var rowButtons = Descendants(page).OfType<Button>().ToArray();
                 var rowView = Assert.Single(rowButtons, b => ReferenceEquals(b.Command, details.ShowTradeDetailCommand));
                 var rowMenu = Assert.Single(rowButtons, b => ReferenceEquals(b.DataContext, rowView.DataContext) &&
@@ -178,7 +189,11 @@ public sealed class TradeWorkspaceViewTests
                 Assert.True(PersonalTradingJournal.Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(rowMenu));
                 Assert.NotNull(rowMenu.ContextMenu);
                 var listScroll = (ScrollViewer)page.FindName("TradeListScrollViewer");
+                Assert.True(width == 360 ? listScroll.ScrollableWidth > 0 : listScroll.ScrollableWidth == 0, $"Width {width}, viewport {listScroll.ViewportWidth}, extent {listScroll.ExtentWidth}");
                 var item = Assert.Single(details.RecentTrades);
+                var peak = Assert.Single(Descendants(summary).OfType<TextBlock>(),
+                    t => t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path?.Path == "SelectedTradeDetail.Size");
+                Assert.Equal(item.Size.ToString("0.############################", peak.Language.GetSpecificCulture()), peak.Text);
                 TextBlock Price(string path) => Assert.Single(Descendants(listScroll).OfType<TextBlock>(),
                     t => t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path?.Path == path);
                 var entry = Price(nameof(item.AverageEntryPrice));
@@ -193,6 +208,38 @@ public sealed class TradeWorkspaceViewTests
                 listScroll.ScrollToHorizontalOffset(width == 360 ? header.ColumnDefinitions[3].Offset : 0);
                 page.UpdateLayout();
                 Render(listScroll, theme, width, dpi, "prices");
+                Assert.Equal(10, header.ColumnDefinitions.Count);
+                var rowGrid = (Grid)entry.Parent;
+                Assert.Equal(header.ColumnDefinitions.Select(c => c.ActualWidth), rowGrid.ColumnDefinitions.Select(c => c.ActualWidth));
+                Assert.Equal("01:00:00", rowGrid.Children.OfType<TextBlock>().Single(c => Grid.GetColumn(c) == 6).Text);
+                Assert.Equal(unknownNet ? "—" : zeroNet ? "0.00R" : "6.30R", Price("RMultiple").Text);
+                foreach (var staticHeader in header.Children.OfType<TextBlock>())
+                {
+                    var offset = pageScroll.VerticalOffset;
+                    var horizontal = listScroll.HorizontalOffset;
+                    var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                        { RoutedEvent = Mouse.PreviewMouseDownEvent };
+                    staticHeader.RaiseEvent(click);
+                    page.UpdateLayout();
+                    Assert.True(click.Handled, staticHeader.Text);
+                    Assert.Equal(offset, pageScroll.VerticalOffset);
+                    Assert.Equal(horizontal, listScroll.HorizontalOffset);
+                }
+
+                var columnPicker = (Expander)page.FindName("TradeColumnPicker");
+                columnPicker.IsExpanded = true;
+                page.UpdateLayout();
+                var toggle = Assert.Single(Descendants(columnPicker).OfType<CheckBox>(), b => Equals(b.Content, "Entry"));
+                toggle.IsChecked = false;
+                page.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, entry.Visibility);
+                Assert.Equal(0d, header.ColumnDefinitions[3].ActualWidth);
+                Assert.Equal(0d, rowGrid.ColumnDefinitions[3].ActualWidth);
+                details.Columns.ResetCommand.Execute(null);
+                columnPicker.IsExpanded = false;
+                page.UpdateLayout();
+                Assert.Equal(Visibility.Visible, entry.Visibility);
+                Assert.True(rowGrid.ColumnDefinitions[3].ActualWidth >= 69);
                 listScroll.ScrollToRightEnd();
                 pageScroll.ScrollToVerticalOffset(rowView.TranslatePoint(new Point(), pageScroll).Y + pageScroll.VerticalOffset - 20);
                 page.UpdateLayout();
@@ -262,6 +309,20 @@ public sealed class TradeWorkspaceViewTests
                 Render(page, theme, width, dpi, "manual-screenshots");
 
                 var filters = (StackPanel)page.FindName("TradeFilters");
+                var direction = (ComboBox)page.FindName("ListDirection");
+                var status = (ComboBox)page.FindName("ListStatus");
+                Assert.Equal(0, direction.SelectedIndex);
+                Assert.Equal(0, status.SelectedIndex);
+                direction.SelectedIndex = 2;
+                status.SelectedIndex = 1;
+                page.UpdateLayout();
+                Assert.Equal(PersonalTradingJournal.Domain.Trades.TradeDirection.Short, details.FilterDirection);
+                Assert.Equal(PersonalTradingJournal.Domain.Trades.TradeStatus.Open, details.FilterStatus);
+                Assert.False(((ComboBox)page.FindName("ListOutcome")).IsEnabled);
+                details.ClearFiltersCommand.Execute(null);
+                page.UpdateLayout();
+                Assert.Equal(0, status.SelectedIndex);
+                Assert.Equal(0, direction.SelectedIndex);
                 var setupPicker = (ComboBox)page.FindName("ListSetup");
                 Assert.Equal("All setups", ((TradeFilterOption)setupPicker.SelectedItem).Label);
                 setupPicker.SelectedIndex = 1;
@@ -292,8 +353,76 @@ public sealed class TradeWorkspaceViewTests
                 page.UpdateLayout();
                 Render(page, theme, width, dpi, "list-filters");
             }
+            AssertHostedHeaderClicks();
             app.Shutdown();
         });
+    }
+
+    private static void AssertHostedHeaderClicks()
+    {
+        var vm = TradesViewModelTests.CreateAssociationRenderModel(imported: true).GetAwaiter().GetResult();
+        var page = new TradesView { DataContext = vm };
+        var window = new Window
+        {
+            Content = page, Width = 740, Height = 500, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000
+        };
+        static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        static void Click(UIElement target)
+        {
+            Route(Mouse.PreviewMouseDownEvent, Mouse.MouseDownEvent);
+            Route(Mouse.PreviewMouseUpEvent, Mouse.MouseUpEvent);
+            Idle();
+
+            void Route(RoutedEvent preview, RoutedEvent bubble)
+            {
+                var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    { RoutedEvent = preview };
+                target.RaiseEvent(args);
+                if (args.Handled) return;
+                args.RoutedEvent = bubble;
+                target.RaiseEvent(args);
+            }
+        }
+
+        try
+        {
+            window.Show();
+            Idle();
+            var outer = (ScrollViewer)page.FindName("TradesPageScroll");
+            var inner = (ScrollViewer)page.FindName("TradeListScrollViewer");
+            var size = Descendants(inner).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Sort by Size");
+            var header = (Grid)size.Parent;
+            var filter = (ComboBox)page.FindName("ListDirection");
+            UiKeyboardProbe.Ready(filter);
+            inner.ScrollToRightEnd();
+            outer.ScrollToVerticalOffset(outer.VerticalOffset + header.TranslatePoint(new Point(), outer).Y
+                - outer.ViewportHeight + header.ActualHeight + 10);
+            Idle();
+            double vertical = outer.VerticalOffset, horizontal = inner.HorizontalOffset;
+            Assert.True(vertical > 0 && horizontal > 0);
+            Assert.True(inner.TranslatePoint(new Point(0, inner.ActualHeight), outer).Y > outer.ViewportHeight);
+            Assert.Same(filter, Keyboard.FocusedElement);
+            var labels = header.Children.OfType<TextBlock>().ToArray();
+            Assert.Equal(new[] { "Entry", "Exit", "Duration", "R-Multiple", "Actions" }, labels.Select(l => l.Text));
+            foreach (var label in labels)
+            {
+                var center = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), outer);
+                Assert.InRange(center.X, 0, outer.ViewportWidth);
+                Assert.InRange(center.Y, 0, outer.ViewportHeight);
+                Click(label);
+                Assert.Same(filter, Keyboard.FocusedElement);
+                Assert.Equal(vertical, outer.VerticalOffset);
+                Assert.Equal(horizontal, inner.HorizontalOffset);
+            }
+
+            // Routed events do not hold the physical mouse button. Invoke Size on
+            // press so its normal Button handler can run without native capture.
+            size.ClickMode = ClickMode.Press;
+            Click(Descendants(size).OfType<TextBlock>().Single(t => t.Text == "Size"));
+            Assert.Equal("↑", vm.SizeSortIndicator);
+        }
+        finally { window.Close(); }
     }
 
     // These roots are deliberately detached from a native window.
@@ -388,6 +517,7 @@ public sealed class TradeWorkspaceViewTests
         Assert.Equal(narrow ? 2 : 1, Grid.GetColumnSpan(summary.Children[0]));
         Assert.Equal(narrow ? 1 : 0, Grid.GetRow(summary.Children[2]));
         Assert.Equal(narrow ? 2 : 1, Grid.GetRow(summary.Children[4]));
+        foreach (var text in Descendants(summary.Children[2]).OfType<TextBlock>()) AssertFits(summary, text);
         if (narrow)
         {
             foreach (int index in new[] { 2, 4, 6 })

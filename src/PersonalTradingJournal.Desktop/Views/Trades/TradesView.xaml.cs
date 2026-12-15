@@ -12,12 +12,24 @@ namespace PersonalTradingJournal.Desktop.Views.Trades;
 public partial class TradesView : UserControl
 {
     private readonly PageFocus _focus;
+    private readonly System.Windows.Threading.DispatcherTimer _durationTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    public static readonly DependencyProperty NowUtcProperty = DependencyProperty.Register(
+        nameof(NowUtc), typeof(DateTimeOffset), typeof(TradesView), new PropertyMetadata(DateTimeOffset.MinValue));
+    public DateTimeOffset NowUtc
+    {
+        get => (DateTimeOffset)GetValue(NowUtcProperty);
+        private set => SetValue(NowUtcProperty, value);
+    }
     private TradesViewModel? _observed;
     private Guid? _returnTradeId;
     private IInputElement? _removedDetailFocus;
     public TradesView()
     {
+        NowUtc = DateTimeOffset.UtcNow;
         InitializeComponent();
+        _durationTimer.Tick += (_, _) => NowUtc = DateTimeOffset.UtcNow;
+        Loaded += (_, _) => { NowUtc = DateTimeOffset.UtcNow; _durationTimer.Start(); };
+        Unloaded += (_, _) => _durationTimer.Stop();
         _focus = new(this);
         FocusManager.SetIsFocusScope(this, true);
         Loaded += (_, _) => { Observe(); if (_observed?.HasAnalyticsScope == true) _focus.Request(() => BackToBreakdownButton); };
@@ -29,6 +41,17 @@ public partial class TradesView : UserControl
         PreviewMouseDown += (_, _) => _removedDetailFocus = null;
         PreviewMouseWheel += (_, _) => _removedDetailFocus = null;
     }
+    private void OnTradeHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // A bare header click would focus the nested ScrollViewer and bring the
+        // entire table into view. Leave buttons and wheel routing alone.
+        if (e.ChangedButton != MouseButton.Left) return;
+        for (var node = e.OriginalSource as DependencyObject; node != null && node != sender;
+             node = VisualTreeHelper.GetParent(node))
+            if (node is Button) return;
+        e.Handled = true;
+    }
+
     private void OnEconomicsSummarySizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged || sender is not Grid summary) return;
