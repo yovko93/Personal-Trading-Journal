@@ -142,7 +142,7 @@ public sealed partial class TradeListPagingTests
     }
 
     [Fact]
-    public async Task ExactDecimalKeysOrderAverageEntryPriceAndOpenQuantityNumerically()
+    public async Task SizeAndOpenQuantitySortNumericallyInBothDirections()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         (TradingAccount account, Instrument instrument) = await PersistReferencesAsync(database);
@@ -160,13 +160,13 @@ public sealed partial class TradeListPagingTests
         }
 
         ITradeListReader reader = GetReader(database);
-        TradeListPage priceAsc = await reader.GetPageAsync(Query(
+        TradeListPage sizeAsc = await reader.GetPageAsync(Query(
             1,
-            TradeListSortColumn.AverageEntryPrice,
+            TradeListSortColumn.Size,
             TradeListSortDirection.Ascending));
-        TradeListPage priceDesc = await reader.GetPageAsync(Query(
+        TradeListPage sizeDesc = await reader.GetPageAsync(Query(
             1,
-            TradeListSortColumn.AverageEntryPrice,
+            TradeListSortColumn.Size,
             TradeListSortDirection.Descending));
         TradeListPage quantityAsc = await reader.GetPageAsync(Query(
             1,
@@ -177,10 +177,51 @@ public sealed partial class TradeListPagingTests
             TradeListSortColumn.OpenQuantity,
             TradeListSortDirection.Descending));
 
-        Assert.Equal(prices.Order(), priceAsc.Items.Select(x => x.AverageEntryPrice));
-        Assert.Equal(prices.OrderDescending(), priceDesc.Items.Select(x => x.AverageEntryPrice));
+        Assert.Equal(quantities.Order(), sizeAsc.Items.Select(x => x.Size));
+        Assert.Equal(quantities.OrderDescending(), sizeDesc.Items.Select(x => x.Size));
         Assert.Equal(quantities.Order(), quantityAsc.Items.Select(x => x.OpenQuantity));
         Assert.Equal(quantities.OrderDescending(), quantityDesc.Items.Select(x => x.OpenQuantity));
+    }
+
+    [Fact]
+    public async Task SizeSortUsesPeakExposureWithExactFractionsAndStableFilteredPages()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await PersistReferencesAsync(db);
+        var (other, _) = await PersistReferencesAsync(db, "Other", "NQ", "2");
+        Guid Id(int n) => Guid.Parse($"00000000-0000-0000-0000-{n:D12}");
+        var id = Id(4);
+        var at = CreatedAtUtc;
+        // Short, reduce, add, close. Total entries 4, peak 3, remaining quantity 0.
+        await PersistTradeAsync(db, Trade.Rehydrate(id, account.Id, instrument.Id,
+            new TradePricingSnapshot(1m, "USD"), null,
+            [Execution(id, 1, at, ExecutionSide.Sell, 2m, 100m),
+             Execution(id, 2, at, ExecutionSide.Buy, 1m, 100m),
+             Execution(id, 3, at, ExecutionSide.Sell, 2m, 100m),
+             Execution(id, 4, at, ExecutionSide.Buy, 3m, 100m)], at, at));
+        const decimal above = 3.000000000000000001m;
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, Id(1), at, above, 100m));
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, Id(2), at, 3m, 100m));
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, Id(3), at, 2.5m, 100m));
+        await PersistTradeAsync(db, OpenTrade(other.Id, instrument.Id, Id(5), at, 7m, 100m));
+        await PersistTradeAsync(db, OpenTrade(account.Id, instrument.Id, Id(6), at, 1m, 100m));
+        var cohort = new TradeIdCohort([Id(1), Id(2), Id(3), Id(4), Id(5)]);
+        var reader = GetReader(db);
+        foreach (var direction in Enum.GetValues<TradeListSortDirection>())
+        {
+            Task<TradeListPage> Read(int page) => reader.GetPageAsync(new(
+                page, 2, TradeListSortColumn.Size, direction, account.Id, cohort));
+            var first = await Read(1);
+            var second = await Read(2);
+            Assert.Equal(4, first.TotalCount);
+            Assert.Equal(4, second.TotalCount);
+            var items = first.Items.Concat(second.Items).ToArray();
+            bool ascending = direction == TradeListSortDirection.Ascending;
+            Assert.Equal(ascending ? new[] { Id(3), Id(2), Id(4), Id(1) } : [Id(1), Id(2), Id(4), Id(3)],
+                items.Select(x => x.Id));
+            Assert.Equal(ascending ? new[] { 2.5m, 3m, 3m, above } : [above, 3m, 3m, 2.5m],
+                items.Select(x => x.Size));
+        }
     }
 
     [Fact]
@@ -226,34 +267,34 @@ public sealed partial class TradeListPagingTests
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         (TradingAccount account, Instrument instrument) = await PersistReferencesAsync(database);
-        decimal[] shuffledPrices = Enumerable.Range(1, 35)
+        decimal[] shuffledSizes = Enumerable.Range(1, 35)
             .Select(value => (decimal)value)
             .OrderBy(value => (value * 17m) % 37m)
             .ToArray();
-        foreach (decimal price in shuffledPrices)
+        foreach (decimal size in shuffledSizes)
         {
             await PersistTradeAsync(database, OpenTrade(
                 account.Id,
                 instrument.Id,
                 Guid.NewGuid(),
-                CreatedAtUtc.AddMinutes((double)price),
-                1m,
-                price));
+                CreatedAtUtc.AddMinutes((double)size),
+                size,
+                100m));
         }
 
         ITradeListReader reader = GetReader(database);
         TradeListPage first = await reader.GetPageAsync(Query(
             1,
-            TradeListSortColumn.AverageEntryPrice,
+            TradeListSortColumn.Size,
             TradeListSortDirection.Ascending));
         TradeListPage second = await reader.GetPageAsync(Query(
             2,
-            TradeListSortColumn.AverageEntryPrice,
+            TradeListSortColumn.Size,
             TradeListSortDirection.Ascending));
 
         Assert.Equal(
             Enumerable.Range(1, 35).Select(value => (decimal)value),
-            first.Items.Concat(second.Items).Select(item => item.AverageEntryPrice));
+            first.Items.Concat(second.Items).Select(item => item.Size));
     }
 
     [Theory]

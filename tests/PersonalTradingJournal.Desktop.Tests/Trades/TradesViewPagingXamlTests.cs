@@ -210,7 +210,7 @@ public sealed class TradesViewPagingXamlTests
             "OpenedAtUtc",
             "Instrument",
             "Account",
-            "AverageEntryPrice",
+            "Size",
             "NetPnL",
         ];
 
@@ -246,7 +246,7 @@ public sealed class TradesViewPagingXamlTests
             "Sort by Opened New York time",
             "Sort by Trade",
             "Sort by Account",
-            "Sort by Average Entry Price",
+            "Sort by Size",
             "Sort by Net P&amp;L",
         ];
         string[] sortColumns =
@@ -254,7 +254,7 @@ public sealed class TradesViewPagingXamlTests
             "OpenedAtUtc",
             "Instrument",
             "Account",
-            "AverageEntryPrice",
+            "Size",
             "NetPnL",
         ];
 
@@ -279,7 +279,9 @@ public sealed class TradesViewPagingXamlTests
         Assert.Contains("OpenedAtUtcSortIndicator", view, StringComparison.Ordinal);
         Assert.Contains("InstrumentSortIndicator", view, StringComparison.Ordinal);
         Assert.Contains("AccountSortIndicator", view, StringComparison.Ordinal);
-        Assert.Contains("AverageEntryPriceSortIndicator", view, StringComparison.Ordinal);
+        Assert.Contains("SizeSortIndicator", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("AverageEntryPriceSortIndicator", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("TradeListSortColumn.AverageEntryPrice", view, StringComparison.Ordinal);
         Assert.DoesNotContain("OpenQuantitySortIndicator", view, StringComparison.Ordinal);
         Assert.Contains("NetPnLSortIndicator", view, StringComparison.Ordinal);
         Assert.Contains("PreviousTradePageCommand", view, StringComparison.Ordinal);
@@ -294,12 +296,12 @@ public sealed class TradesViewPagingXamlTests
         string view = ReadTradesView();
         const string columns =
             "<ColumnDefinition Width=\"126\" />\\s*" +
-            "<ColumnDefinition Width=\"1.1\\*\" MinWidth=\"124\" />\\s*" +
+            "<ColumnDefinition Width=\"1.1\\*\" MinWidth=\"101\" />\\s*" +
             "<ColumnDefinition Width=\"94\" />\\s*" +
             "<ColumnDefinition Width=\"88\" />\\s*" +
             "<ColumnDefinition Width=\"88\" />\\s*" +
-            "<ColumnDefinition Width=\"56\" />\\s*" +
-            "<ColumnDefinition Width=\"180\" />\\s*" +
+            "<ColumnDefinition Width=\"64\" />\\s*" +
+            "<ColumnDefinition Width=\"164\" />\\s*" +
             "<ColumnDefinition Width=\"136\" />";
 
         Assert.True(Regex.Matches(view, columns).Count >= 2);
@@ -322,7 +324,7 @@ public sealed class TradesViewPagingXamlTests
         Assert.Equal("Auto", (string?)scroller.Attribute("HorizontalScrollBarVisibility"));
         Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
         XElement table = Assert.Single(scroller.Elements(presentation + "StackPanel"));
-        Assert.Equal("919", (string?)table.Attribute("MinWidth"));
+        Assert.Equal("888", (string?)table.Attribute("MinWidth"));
         Assert.Equal("{Binding ViewportWidth, ElementName=TradeListScrollViewer}",
             (string?)table.Attribute("Width"));
 
@@ -340,22 +342,25 @@ public sealed class TradesViewPagingXamlTests
             row.Element(presentation + "Grid.ColumnDefinitions")!.Elements(presentation + "ColumnDefinition")
                 .Select(column => ((string?)column.Attribute("Width"), (string?)column.Attribute("MinWidth"))));
 
-        // The eight columns need 892 DIP at their minimums. The header margins
+        // The eight columns need 861 DIP at their minimums. The header margins
         // and row padding/border each add 26 DIP, leaving 1 DIP inside the
-        // table's 919-DIP floor. Narrower viewports retain horizontal scrolling.
+        // table's 888-DIP floor. Narrower viewports retain horizontal scrolling.
         var columns = header.Element(presentation + "Grid.ColumnDefinitions")!
             .Elements(presentation + "ColumnDefinition").ToArray();
         Assert.Equal("126", (string?)columns[0].Attribute("Width"));
-        Assert.Equal("124", (string?)columns[1].Attribute("MinWidth"));
+        Assert.Equal("101", (string?)columns[1].Attribute("MinWidth"));
         Assert.Equal("94", (string?)columns[2].Attribute("Width"));
-        Assert.Equal("56", (string?)columns[5].Attribute("Width"));
+        Assert.Equal("64", (string?)columns[5].Attribute("Width"));
         Assert.Equal("136", (string?)columns[7].Attribute("Width"));
         double minimumColumns = columns.Sum(column => double.Parse(
             (string?)column.Attribute("MinWidth") ?? (string)column.Attribute("Width")!.Value,
             System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(892, minimumColumns);
-        XElement entryHeader = header.Elements(presentation + "Button").Single(b => (string?)b.Attribute("Grid.Column") == "3");
-        Assert.Contains(entryHeader.Descendants(presentation + "TextBlock"), t => (string?)t.Attribute("Text") == "Entry");
+        Assert.Equal(861, minimumColumns);
+        XElement sizeHeader = Assert.Single(header.Elements(presentation + "Button"), b => (string?)b.Attribute("Grid.Column") == "5");
+        Assert.Equal("{x:Static applicationTrades:TradeListSortColumn.Size}", (string?)sizeHeader.Attribute("CommandParameter"));
+        Assert.Contains(sizeHeader.Descendants(presentation + "TextBlock"), t => (string?)t.Attribute("Text") == "Size");
+        Assert.Contains(header.Elements(presentation + "TextBlock"), t =>
+            (string?)t.Attribute("Grid.Column") == "3" && (string?)t.Attribute("Text") == "Entry");
         Assert.Contains(header.Elements(presentation + "TextBlock"), t =>
             (string?)t.Attribute("Grid.Column") == "4" && (string?)t.Attribute("Text") == "Exit");
         Assert.True(minimumColumns + 26 <= double.Parse(

@@ -197,6 +197,76 @@ public sealed partial class TradesViewModelTests
     }
 
     [Fact]
+    public async Task SizeSortTogglesAndSurvivesFiltersPagingAndScopeChanges()
+    {
+        var reader = new FakeTradeListReader();
+        for (int i = 0; i < 8; i++) reader.EnqueuePage([CreateTradeListItem()], 45);
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        await vm.NextTradePageCommand.ExecuteAsync(null);
+        await vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        Assert.Equal(1, vm.CurrentPage);
+        Assert.Equal("↑", vm.SizeSortIndicator);
+        Assert.Empty(vm.OpenedAtUtcSortIndicator);
+        await vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        Assert.Equal("↓", vm.SizeSortIndicator);
+        vm.FilterOutcome = TradeOutcomeFilter.Profit;
+        await vm.FilterLoad;
+        await vm.NextTradePageCommand.ExecuteAsync(null);
+        Assert.True(vm.SetBreakdownScope(CohortContext(Guid.NewGuid())));
+        await vm.EnsureLoadedAsync();
+        Assert.Empty(vm.SizeSortIndicator);
+        await vm.ExitBreakdownScopeAsync();
+        Assert.Equal("↓", vm.SizeSortIndicator);
+        Assert.Equal(new TradeListQuery(2, 20, TradeListSortColumn.Size, TradeListSortDirection.Descending,
+            outcome: TradeOutcomeFilter.Profit), reader.RequestedQueries[^1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingCatalogFilterOnScopeExitReturnsToFirstPage(bool account)
+    {
+        var references = new FakeManualTradeReferenceDataReader();
+        references.EnqueueResult(CreateReferenceData());
+        references.EnqueueResult(new([], []));
+        var reader = new FakeTradeListReader();
+        for (int i = 0; i < 5; i++) reader.EnqueuePage([CreateTradeListItem()], 45);
+        var vm = CreateViewModel(references, tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        if (account) vm.FilterAccount = vm.FilterAccounts[1];
+        else vm.FilterInstrument = vm.FilterInstruments[1];
+        await vm.FilterLoad;
+        await vm.NextTradePageCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.CurrentPage);
+        Assert.True(vm.SetBreakdownScope(CohortContext(Guid.NewGuid())));
+        await vm.RefreshCommand.ExecuteAsync(null);
+        await vm.ExitBreakdownScopeAsync();
+        Assert.False(vm.HasListFilters);
+        Assert.Equal(1, reader.RequestedQueries[^1].PageNumber);
+    }
+
+    [Fact]
+    public async Task ClearingDatePromptsForInputWithoutReportingAnEmptySearch()
+    {
+        var reader = new FakeTradeListReader();
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        vm.FilterPeriod = TradePeriodFilter.Week;
+        await vm.FilterLoad;
+        int calls = reader.CallCount;
+        vm.AnchorDate = null;
+        await vm.FilterLoad;
+        Assert.Equal(calls, reader.CallCount);
+        Assert.Empty(vm.ClosureSummary);
+        Assert.Contains("Select an anchor date", vm.EmptyTradeListMessage);
+        vm.AnchorDate = new DateTime(2026, 12, 15);
+        await vm.FilterLoad;
+        Assert.Equal(calls + 1, reader.CallCount);
+        Assert.Contains("No Trades match", vm.EmptyTradeListMessage);
+    }
+
+    [Fact]
     public async Task RefreshPreservesCurrentPageAndSort()
     {
         var reader = new FakeTradeListReader();

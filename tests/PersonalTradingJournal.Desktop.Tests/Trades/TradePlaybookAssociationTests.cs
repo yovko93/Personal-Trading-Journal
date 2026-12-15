@@ -9,6 +9,12 @@ public sealed partial class TradesViewModelTests
         if (zeroNet) item = item with { GrossPnL = 3.50m, NetPnL = 0m };
         if (unknownNet) item = item with { GrossPnL = null, NetPnL = null };
         var detail = CreateTradeDetail(item);
+        var entry = detail.Executions.Single() with { Quantity = item.Size };
+        detail = detail with { Executions = [entry, entry with
+        {
+            Id = Guid.NewGuid(), Sequence = 2, Side = PersonalTradingJournal.Domain.Trades.ExecutionSide.Sell,
+            ExecutedAtUtc = item.ClosedAtUtc!.Value, Price = item.AverageExitPrice!.Value,
+        }] };
         var assigned = new FakeTradeMistakeReader();
         if (imported)
         {
@@ -17,7 +23,9 @@ public sealed partial class TradesViewModelTests
         }
         var reader = new FakeTradeDetailReader(); reader.EnqueueResult(detail);
         var list = new FakeTradeListReader();
-        list.EnqueueResult([item with { TradingAccountName = "A long synthetic account name for the responsive Trade row" }]);
+        var row = item with { TradingAccountName = "A long synthetic account name for the responsive Trade row" };
+        list.EnqueueResult([row]);
+        list.EnqueueResult([row]); // Sort by Size in the compiled workspace.
         var mistake = CreateTradingMistake("Missed entry confirmation");
         var mistakes = new FakeTradingMistakeReader();
         mistakes.EnqueueResult([CreateTradingMistakeListItem(mistake)]);

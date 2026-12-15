@@ -20,6 +20,7 @@ public sealed partial class TradesViewModel
     public string ExitLabel => $"Exit {SourceName} scope";
     public string EmptyTradeListMessage => HasAnalyticsScope
         ? $"No original contributors are currently available. Refresh this list or return to {SourceName} to refresh the analysis."
+        : HasClosurePeriod && AnchorDate is null ? "Select an anchor date or choose All dates to see Trades."
         : HasListFilters ? "No Trades match these filters. Change a selection or clear filters."
         : "No trades recorded yet.";
     public string AnalyticsScopeSummary
@@ -116,7 +117,9 @@ public sealed partial class TradesViewModel
     {
         _analyticsScope = null;
         var query = _ordinaryQuery; _ordinaryQuery = null;
-        CurrentPage = query is not null && query.Setup == SelectedSetupFilter ? query.PageNumber : 1;
+        CurrentPage = query is not null && query.Setup == SelectedSetupFilter &&
+            query.TradingAccountId == FilterAccount.Id && query.InstrumentId == FilterInstrument.Id
+            ? query.PageNumber : 1;
         CurrentSortColumn = query?.SortColumn ?? TradeListSortColumn.OpenedAtUtc;
         CurrentSortDirection = query?.SortDirection ?? TradeListSortDirection.Descending;
         RecentTrades = []; TotalCount = 0; NotifyBreakdownScope();
@@ -127,6 +130,7 @@ public sealed partial class TradesViewModel
         OnPropertyChanged(nameof(HasAnalyticsScope));
         OnPropertyChanged(nameof(ReturnLabel)); OnPropertyChanged(nameof(ExitLabel));
         OnPropertyChanged(nameof(ShowListFilters));
+        OnPropertyChanged(nameof(HasListFilters));
         OnPropertyChanged(nameof(EmptyTradeListMessage));
     }
 }

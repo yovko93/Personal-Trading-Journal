@@ -19,12 +19,21 @@ public sealed class TradeListReader : ITradeListReader
         _contextFactory = contextFactory;
     }
 
-    public async Task<TradeListPage> GetPageAsync(
+    public Task<TradeListPage> GetPageAsync(
         TradeListQuery query,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        // SQLite steps the aggregate synchronously. Keep the scan of matching fills
+        // off the UI thread, with the entire snapshot owned by the worker.
+        return query.SortColumn == TradeListSortColumn.Size
+            ? Task.Run(() => ReadPageAsync(query, cancellationToken), cancellationToken)
+            : ReadPageAsync(query, cancellationToken);
+    }
+
+    private async Task<TradeListPage> ReadPageAsync(TradeListQuery query, CancellationToken cancellationToken)
+    {
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
         await context.Database.OpenConnectionAsync(cancellationToken);
@@ -80,6 +89,9 @@ public sealed class TradeListReader : ITradeListReader
         }
 
         int totalCount = await rows.CountAsync(cancellationToken);
+        var sizeKeys = query.SortColumn == TradeListSortColumn.Size
+            ? TradePositionSizeReader.SortKeys(context)
+            : null;
 
         var orderedRows = (query.SortColumn, query.SortDirection) switch
         {
@@ -101,11 +113,13 @@ public sealed class TradeListReader : ITradeListReader
             (TradeListSortColumn.Account, TradeListSortDirection.Descending) =>
                 rows.OrderByDescending(row => row.AccountName)
                     .ThenBy(row => row.Trade.Id),
-            (TradeListSortColumn.AverageEntryPrice, TradeListSortDirection.Ascending) =>
-                rows.OrderBy(row => row.Browse.AverageEntryPriceSortKey)
+            (TradeListSortColumn.Size, TradeListSortDirection.Ascending) =>
+                rows.OrderBy(row => sizeKeys!.Where(k => k.TradeId == row.Trade.Id)
+                        .Select(k => k.SortKey).First())
                     .ThenBy(row => row.Trade.Id),
-            (TradeListSortColumn.AverageEntryPrice, TradeListSortDirection.Descending) =>
-                rows.OrderByDescending(row => row.Browse.AverageEntryPriceSortKey)
+            (TradeListSortColumn.Size, TradeListSortDirection.Descending) =>
+                rows.OrderByDescending(row => sizeKeys!.Where(k => k.TradeId == row.Trade.Id)
+                        .Select(k => k.SortKey).First())
                     .ThenBy(row => row.Trade.Id),
             (TradeListSortColumn.OpenQuantity, TradeListSortDirection.Ascending) =>
                 rows.OrderBy(row => row.Browse.OpenQuantitySortKey)
@@ -149,7 +163,7 @@ public sealed class TradeListReader : ITradeListReader
             })
             .ToListAsync(cancellationToken);
 
-        // Keep paging in SQL; fetch only the execution facts for this page in one batch.
+        // Fetch display quantities for the final page in one batch, regardless of sort.
         // Trade executions already contain the allocated quantities of reversal fills.
         Guid[] tradeIds = pageRows.Select(row => row.Id).ToArray();
         Dictionary<Guid, decimal> sizes = await TradePositionSizeReader.GetAsync(context, tradeIds, cancellationToken);

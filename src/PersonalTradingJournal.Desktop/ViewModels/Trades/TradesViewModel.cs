@@ -645,8 +645,8 @@ public sealed partial class TradesViewModel : ObservableObject
     public string AccountSortIndicator =>
         GetSortIndicator(TradeListSortColumn.Account);
 
-    public string AverageEntryPriceSortIndicator =>
-        GetSortIndicator(TradeListSortColumn.AverageEntryPrice);
+    public string SizeSortIndicator =>
+        GetSortIndicator(TradeListSortColumn.Size);
 
     public string OpenQuantitySortIndicator =>
         GetSortIndicator(TradeListSortColumn.OpenQuantity);
@@ -4359,6 +4359,8 @@ public sealed partial class TradesViewModel : ObservableObject
         PageSize,
         CurrentSortColumn,
         CurrentSortDirection,
+        tradingAccountId: FilterAccount.Id,
+        instrumentId: FilterInstrument.Id,
         setup: SelectedSetupFilter);
 
     private string GetSortIndicator(TradeListSortColumn column)
@@ -4378,7 +4380,7 @@ public sealed partial class TradesViewModel : ObservableObject
         OnPropertyChanged(nameof(OpenedAtUtcSortIndicator));
         OnPropertyChanged(nameof(InstrumentSortIndicator));
         OnPropertyChanged(nameof(AccountSortIndicator));
-        OnPropertyChanged(nameof(AverageEntryPriceSortIndicator));
+        OnPropertyChanged(nameof(SizeSortIndicator));
         OnPropertyChanged(nameof(OpenQuantitySortIndicator));
         OnPropertyChanged(nameof(NetPnLSortIndicator));
     }
@@ -4396,7 +4398,7 @@ public sealed partial class TradesViewModel : ObservableObject
             TradeListSortColumn.NetPnL => TradeListSortDirection.Descending,
             TradeListSortColumn.Instrument => TradeListSortDirection.Ascending,
             TradeListSortColumn.Account => TradeListSortDirection.Ascending,
-            TradeListSortColumn.AverageEntryPrice => TradeListSortDirection.Ascending,
+            TradeListSortColumn.Size => TradeListSortDirection.Ascending,
             TradeListSortColumn.OpenQuantity => TradeListSortDirection.Ascending,
             _ => throw new ArgumentOutOfRangeException(nameof(column)),
         };

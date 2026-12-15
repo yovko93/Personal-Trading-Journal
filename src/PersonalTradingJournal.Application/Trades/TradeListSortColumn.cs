@@ -5,7 +5,7 @@ public enum TradeListSortColumn
     OpenedAtUtc,
     Instrument,
     Account,
-    AverageEntryPrice,
+    Size,
     OpenQuantity,
     NetPnL,
 }

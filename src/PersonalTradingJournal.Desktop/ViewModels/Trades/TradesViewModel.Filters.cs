@@ -79,7 +79,7 @@ public sealed partial class TradesViewModel
         ? $"Trades closed {range.First:MMM d, yyyy}" +
           (range.First == range.Last ? "" : $" – {range.Last:MMM d, yyyy}") +
           " · Trading dates start at 18:00 New York on the preceding day."
-        : "Select an anchor date to show closed Trades.";
+        : string.Empty;
 
     private static DateTime CurrentTradingDate(DateTimeOffset now)
     {

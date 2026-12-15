@@ -6,13 +6,19 @@ Combine Account, Instrument, Trading Setup, Period and Profit/Loss above the lis
 
 **All setups** includes every Trade. **No setup assigned** selects Trades with an empty Setup reference. Choosing a named Setup matches its saved ID, including legacy inactive Setups. When you return from Trading Setups, the filter includes newly created Setups and shows their current names. A renamed Setup keeps its selection. Deleting the selected Setup returns just this filter to **All setups**.
 
-**Add Trade** and **Refresh** appear in that order at the upper right. The **Entry** and **Exit** columns show the existing average entry and exit prices to two decimal places. A dash indicates an unavailable exit price. Select Entry to sort by average entry price. On narrower windows, scroll the table horizontally to reach the remaining columns.
+**Add Trade** and **Refresh** appear at the upper right. **Entry** and **Exit** are read-only columns showing average prices to two decimal places. A dash indicates an unavailable exit price. On narrower windows, scroll the table horizontally to reach the remaining columns.
+
+Select **Size** to sort all matching Trades from smallest to largest. Select it again to reverse the order. Each sort starts on page one. Size is the largest absolute position held at any one time. For example, selling two contracts short, buying one back, selling two more and then closing the position gives a **Size** of 3 and an **Open Qty** of 0. Trade Details shows both values.
 
 **All dates** includes open Trades unless a Profit/Loss filter is applied. Select **Day**, **Week** or **Month** and an anchor date to see Trades closed in the displayed inclusive range. Weeks run Monday through Sunday. As in Calendar, the New York trading date changes at 18:00, with daylight saving time taken into account at each endpoint.
 
 **Profit**, **Loss** and **Breakeven** use the sign of a closed Trade’s effective Net. Verified Net takes precedence, including zero. If costs are unknown, a known Gross is an estimate. A missing amount has no outcome. **Clear filters** restores the unrestricted list.
 
-Opening a Breakdown group temporarily pauses ordinary filters. Sorting and paging there apply to the original contributor IDs. Exit the scope to restore the previous ordinary filters, page and sort. Refresh and post-import reloads retain valid selections by ID.
+Opening Trades from Breakdown or Performance temporarily pauses ordinary filters. Sorting and paging there apply to the original contributor IDs. Exit the scope to restore the previous filters, page and sort. Refresh and post-import reloads retain valid selections by ID. If an Account, Instrument or Setup selection disappears, the ordinary list returns to page one.
+
+### Size sorting and filter verification
+
+The local Release build on 15 December 2026 completed with zero warnings and errors. All 793 focused cases passed (313 Desktop, 312 Application, 168 Infrastructure). The SQLite checks cover short positions with partial exits and additions, precise fractional quantities, tied values across filtered pages, and a concurrent deletion between count and page reads. The compiled WPF checks cover the active Size arrow, direction exposed to UI Automation, row actions at 960 DIP and horizontal scrolling at 360 DIP in Light and Dark themes. Results are under `TestResults/TradesSize/`. This run covered the affected areas. Full-suite, physical input and production-scale timing checks remain unverified for this change.
 
 ### Setup filter and workspace action verification
 
