@@ -206,6 +206,16 @@ pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
 
 The test runner executes exclusive WPF tests first, followed by the complementary parallel suite. It writes timestamped results, diagnostics, and a summary under `TestResults/`. Desktop tests use native Windows behavior and need a suitable Windows desktop environment; automated passes do not replace manual application checks.
 
+In the default `TestResults/` folder, the runner keeps the three most recent Release runs with summaries for both stages. It skips incomplete runs and runs with extra top-level material or unexpected file types.
+
+After each default run, the runner cleans standalone files only when both creation and modification times are more than seven days old.
+
+- In `TestResults/` and `artifacts/`, it removes logs, TRX reports and compiled files from .NET projects’ Debug and Release output folders.
+- In `TestResults/`, it also removes dumps, images in render or evidence folders and verified `ci<number>.zip` test archives.
+- In `artifacts/`, it also removes known timing logs and generated Light/Dark UI images with size and DPI in the filename. It preserves archives, published builds, journal data, runtime and tool folders, and skips filesystem links.
+
+Keep permanent evidence in `TestResults/manual/`, `artifacts/manual/` or outside these trees. Custom results paths do not trigger cleanup. Preview both folders with `pwsh -File ./scripts/Remove-OldReleaseResults.ps1 -WhatIf`.
+
 The gate permits only the [explicitly quarantined Rules-view test](docs/rules-view-quarantine.md) to be skipped in parallel Desktop. Other skips and all test failures still fail the gate. A successful gate with this quarantine does not mean all acceptance coverage passed.
 
 [GitHub Actions](.github/workflows/ci.yml) runs on Windows for pushes to `main` and pull requests targeting `main`. See [WPF test diagnostics](docs/ci-wpf-tests.md) and [SQLite test lifetimes](docs/sqlite-test-lifetimes.md) when investigating failures.
