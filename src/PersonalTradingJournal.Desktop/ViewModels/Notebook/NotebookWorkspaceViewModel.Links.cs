@@ -164,7 +164,8 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             var links = await Task.Run(() => _service.ResolveLinksAsync(note.Links, ct), ct);
             if (!Current(ct) || generation != _linkLabelGeneration || Note?.Id != note.Id || Note.Version != note.Version) return;
-            LinkedItems.Clear(); foreach (var item in links) LinkedItems.Add(new(item));
+            Reconcile(LinkedItems, links.Select(item => new NotebookLinkedItem(item)).ToArray(),
+                item => (item.Link.Kind, item.Link.TargetId));
             LinkText = string.Join("\n", LinkedItems.Select(x => x.Context + " · " + x.Label)); OnPropertyChanged(nameof(LinkText));
             LinkMessage = "";
         }
@@ -173,7 +174,9 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             if (!Current(ct) || generation != _linkLabelGeneration || Note?.Id != note.Id) return;
             // Failed resolution cannot erase a persisted reference or pretend it is safe to open.
-            LinkedItems.Clear(); foreach (var link in note.Links) LinkedItems.Add(new(new(link, NotebookTargetAvailability.Unavailable, link.LastKnownLabel)));
+            Reconcile(LinkedItems, note.Links.Select(link => new NotebookLinkedItem(
+                new(link, NotebookTargetAvailability.Unavailable, link.LastKnownLabel))).ToArray(),
+                item => (item.Link.Kind, item.Link.TargetId));
             LinkMessage = "Current labels could not be resolved. References are retained; refresh linked items to retry.";
         }
     }

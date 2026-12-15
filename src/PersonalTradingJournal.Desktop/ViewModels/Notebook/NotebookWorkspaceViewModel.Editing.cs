@@ -31,6 +31,7 @@ public sealed partial class NotebookWorkspaceViewModel
     private string _saveFeedback = "";
     public string SaveFeedback { get => _saveFeedback; private set => SetProperty(ref _saveFeedback, value); }
     public string SaveState => IsLoadingNote ? "Loading selected note — previous content is read-only." : IsSaving ? "Saving…" : _saveState;
+    public string DraftFeedback => (_autosavePaused || _recoveryConflict || _detachedRecovery) && IsDirty ? SaveState : "";
     public bool IsSaving { get; private set; }
     public bool IsDirty => _detachedRecovery || Note is not null && (_draftError.Length != 0 || Signature(_draftTitle, _draftDocument) != _savedSignature);
     public bool HasDraft => Note is not null || _detachedRecovery;
@@ -93,6 +94,7 @@ public sealed partial class NotebookWorkspaceViewModel
         NotifyPresentation();
         foreach (var name in new[] { nameof(HasEditorContext), nameof(CompactSaveState), nameof(IsDirty), nameof(SaveState), nameof(DraftError), nameof(DraftRevision), nameof(CanEditDraft), nameof(CanEditBody), nameof(BodyReadOnly) })
             OnPropertyChanged(name);
+        OnPropertyChanged(nameof(DraftFeedback));
         OnPropertyChanged(nameof(CanRecoverAsNew));
         SaveRecoveryAsNewCommand?.NotifyCanExecuteChanged();
         SaveCommand?.NotifyCanExecuteChanged(); DiscardCommand?.NotifyCanExecuteChanged();
@@ -164,14 +166,18 @@ public sealed partial class NotebookWorkspaceViewModel
         owner.ThrowIfCancellationRequested();
         var captured = Note!; var revision = _draftRevision; var title = _draftTitle; var document = _draftDocument;
         var activation = _lifetime;
-        bool saved = false, committed = false;
+        bool saved = false, committed = false, checkpointed = false;
         IsSaving = true; DraftChanged();
         try
         {
             await MutateAsync(async ct =>
             {
                 if (_draftError.Length != 0) { SaveFeedback = Message = "Correct or undo the invalid editor content before saving."; return; }
-                if (_recovery is not null && !await CheckpointAsync(captured, revision, title, document, ct)) return;
+                if (_recovery is not null)
+                {
+                    checkpointed = await CheckpointAsync(captured, revision, title, document, ct);
+                    if (!checkpointed) return;
+                }
                 if (checkpointOnly || _recoveryConflict) return;
                 try { NotebookLimits.NoteTitle(title); ValidateDocument(document); }
                 catch (ArgumentException) { SaveFeedback = Message = "Use a nonblank title of at most 200 characters and content within the document limits."; return; }
@@ -195,42 +201,46 @@ public sealed partial class NotebookWorkspaceViewModel
                     _autosavePaused = true; return;
                 }
                 committed = true; _autosavePaused = false; RememberImages(persisted); Note = persisted; _savedSignature = Signature(persisted.Title, persisted.Document);
-                if (_draftRevision == revision) { _draftTitle = persisted.Title; OnPropertyChanged(nameof(DraftTitle)); }
+                if (_draftRevision == revision) SetProperty(ref _draftTitle, persisted.Title, nameof(DraftTitle));
                 _saveState = IsDirty ? "Unsaved changes" : "Saved"; saved = !IsDirty;
                 Message = ""; // Do not reload/rebuild the document or clear undo/caret on save.
                 SaveFeedback = "";
                 await CleanupCheckpointAsync(ct);
                 if (!Current(owner) || Note?.Id != captured.Id) return;
-                int index = Notes.ToList().FindIndex(n => n.Id == persisted.Id);
-                if (index >= 0)
-                {
-                    var old = Notes[index].Item;
-                    var row = new NotebookRow(old with { Title = persisted.Title, Preview = persisted.Document.PlainText[..Math.Min(200, persisted.Document.PlainText.Length)], Version = persisted.Version, UpdatedAtUtc = persisted.UpdatedAtUtc }, _query.Search);
-                    _publishing = true;
-                    try { Notes[index] = row; SelectedNote = row; } finally { _publishing = false; }
-                }
-                // Refresh saved search membership/counts without re-reading/replacing the selected editor.
+                // Publish the actual excerpt and sort position together. A content save does
+                // not change folder/tag counts or invalidate the loaded catalog pages.
+                var previous = Notes.FirstOrDefault(n => n.Id == persisted.Id);
                 if (!ct.IsCancellationRequested)
                 {
                     try
                     {
                         var query = _query;
                         int window = LoadedRowCount;
-                        var page = await Task.Run(() => ReadWindowAsync(query, window, index >= 0 ? persisted.Id : null, ct), ct);
+                        var page = await Task.Run(() => ReadWindowAsync(query, window, previous?.Id, ct), ct);
                         if (!Current(ct) || Note?.Id != persisted.Id) return;
                         _publishing = true;
                         try
                         {
                             UpdateVisibleRows(page, query.Search);
                             SelectedNote = Notes.FirstOrDefault(n => n.Id == persisted.Id);
-                            _total = page.FilteredCount; _cursor = page.NextCursor; PublishCatalog(page.Summary);
+                            _total = page.FilteredCount; _cursor = page.NextCursor;
                         }
                         finally { _publishing = false; }
                         OnPropertyChanged(nameof(ListSummary));
                         if (SelectedNote is null) ReportMessage("Saved note is outside this list page/filter. Its editor remains open.", NotebookNotificationKind.Information);
                     }
                     catch (OperationCanceledException) { }
-                    catch (Exception) { if (Current(ct) && ReferenceEquals(activation, _lifetime) && Note?.Id == captured.Id) ReportMessage("Saved. The list could not refresh; select Refresh to retry.", NotebookNotificationKind.Warning); }
+                    catch (Exception)
+                    {
+                        if (!Current(ct) || !ReferenceEquals(activation, _lifetime) || Note?.Id != captured.Id) return;
+                        if (previous is not null)
+                        {
+                            var text = persisted.Document.PlainText;
+                            previous.Update(previous.Item with { Title = persisted.Title, Preview = text[..Math.Min(200, text.Length)],
+                                Version = persisted.Version, UpdatedAtUtc = persisted.UpdatedAtUtc }, _query.Search);
+                        }
+                        ReportMessage("Saved. The list could not refresh; select Refresh to retry.", NotebookNotificationKind.Warning);
+                    }
                 }
             });
         }
@@ -240,6 +250,8 @@ public sealed partial class NotebookWorkspaceViewModel
             if (!committed) _autosavePaused = true;
             if (!_disposed)
             {
+                if (checkpointed && !committed && Current(owner) && Note?.Id == captured.Id)
+                    RecoveryMessage = "Draft checkpointed locally; not yet saved as a note.";
                 if (!committed && !checkpointOnly && !_recoveryConflict && (_recovery is null || !_saveState.StartsWith("Conflict")))
                     _saveState = _recovery is null ? "Could not save" : "Save failed — use Save to retry.";
                 DraftChanged();

@@ -100,7 +100,6 @@ public sealed partial class NotebookWorkspaceViewModel
         if (status == NotebookWriteStatus.Success)
         {
             _checkpointRevision = captured.Revision;
-            if (Current(ct)) RecoveryMessage = "Draft checkpointed locally; not yet saved as a note.";
             return true;
         }
         _autosavePaused = true;
@@ -122,7 +121,7 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             var row = RecoveryDrafts.FirstOrDefault(x => x.Id == id);
             if (row is not null) RecoveryDrafts.Remove(row);
-            RecoveryMessage = ""; OnPropertyChanged(nameof(HasRecovery));
+            RecoveryMessage = RecoverySummary; OnPropertyChanged(nameof(HasRecovery));
         }
         return true;
     }
@@ -142,6 +141,7 @@ public sealed partial class NotebookWorkspaceViewModel
         }
         catch (Exception) { RecoveryMessage = "Could not discard the recovery checkpoint. Your draft is retained."; return false; }
     }
+    private string RecoverySummary => HasRecovery ? "Local recovery drafts are available. Review before restoring; no note has been overwritten." : "";
     private async Task DiscoverRecoveryAsync(bool more, CancellationToken ct)
     {
         if (_recovery is null) return;
@@ -149,10 +149,10 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             var page = await Task.Run(() => _recovery.ListAsync(more ? _recoveryCursor : null, ct), ct);
             if (!Current(ct)) return;
-            if (!more) RecoveryDrafts.Clear();
-            foreach (var row in page.Items) if (RecoveryDrafts.All(x => x.Id != row.Id)) RecoveryDrafts.Add(row);
+            if (!more) Reconcile(RecoveryDrafts, page.Items, row => row.Id);
+            else foreach (var row in page.Items) if (RecoveryDrafts.All(x => x.Id != row.Id)) RecoveryDrafts.Add(row);
             _recoveryCursor = page.Next;
-            RecoveryMessage = HasRecovery ? "Local recovery drafts are available. Review before restoring; no note has been overwritten." : "";
+            RecoveryMessage = RecoverySummary;
             OnPropertyChanged(nameof(HasRecovery)); OnPropertyChanged(nameof(HasMoreRecovery)); NotifyCommands();
         }
         catch (OperationCanceledException) { throw; }

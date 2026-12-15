@@ -23,6 +23,30 @@ public sealed class NotebookEditingTests
         return vm;
     }
     [Fact]
+    public async Task PinMoveAndTagChangesRetainEditingUntilStoredContentActuallyChanges()
+    {
+        var data = new NotebookFake();
+        data.Folders.Add(new(Guid.NewGuid(), "Ideas", 1));
+        data.Tags.Add(new(Guid.NewGuid(), "Research", 1));
+        using var vm = await Open(data);
+        await vm.EditModeCommand.ExecuteAsync(null);
+        var row = vm.SelectedNote; var body = vm.DraftDocument; long revision = vm.EditorRevision;
+        var messages = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.ContentMessage)) messages.Add(vm.ContentMessage); };
+        await vm.PinCommand.ExecuteAsync(null);
+        vm.MoveFolder = vm.Folders[1]; await vm.MoveCommand.ExecuteAsync(null);
+        vm.AssignmentTag = vm.Tags.Single(); await vm.AssignTagCommand.ExecuteAsync(null);
+        Assert.True(vm.Note!.IsPinned); Assert.Equal("Ideas", vm.Breadcrumb); Assert.Single(vm.AssignedTags);
+        Assert.Empty(messages); Assert.True(vm.IsEditing); Assert.Same(row, vm.SelectedNote);
+        Assert.Equal(revision, vm.EditorRevision); Assert.Same(body, vm.DraftDocument);
+
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.False(vm.IsEditing); Assert.Equal(revision + 1, vm.EditorRevision);
+        data.Notes[0] = vm.Note with { Version = vm.Note.Version + 1, Document = Text("Updated elsewhere") };
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(revision + 2, vm.EditorRevision); Assert.Contains("Updated elsewhere", vm.DraftDocument.PlainText);
+    }
+    [Fact]
     public async Task ManualSaveCommitsTitleAndBodyOnceAndDoesNotResetEditor()
     {
         var data = new NotebookFake(); using var vm = await Open(data);

@@ -33,8 +33,21 @@ public sealed record NotebookMatch(string Before, string Match, string After)
     }
 }
 
-public sealed record NotebookRow(NotebookListItem Item, string Search = "")
+public sealed class NotebookRow(NotebookListItem item, string search = "") : ObservableObject
 {
+    public NotebookListItem Item { get; private set; } = item;
+    public string Search { get; private set; } = search;
+
+    internal void Update(NotebookListItem next, string term)
+    {
+        // A fresh query materializes new ImmutableArrays even when the tags are unchanged.
+        if (Item.Tags.SequenceEqual(next.Tags)) next = next with { Tags = Item.Tags };
+        if (Item == next && Search == term) return;
+        Item = next;
+        Search = term;
+        OnPropertyChanged(string.Empty);
+    }
+
     public Guid Id => Item.Id;
     public string Title => Item.Title;
     public string Preview => Item.Preview;
@@ -140,8 +153,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         {
             if (value?.Scope is NotebookScope.Unfiled or NotebookScope.Archived)
                 value = Scopes.FirstOrDefault(s => s.Scope == NotebookScope.AllNotes) ?? new(NotebookScope.AllNotes, null, "All Notes", 0);
-            // Catalog refresh replaces equal-valued records. Select the new item instance so
-            // filtered navigation views restore selection after their collections are rebuilt.
+            // Keep selection attached to the actual instance in the filtered navigation views.
             if (_publishing) { SetProperty(ref _scope, value, ReferenceEqualityComparer.Instance); return; }
             if (!CanRead || value is null || (_scope?.Scope == value.Scope && _scope.FolderId == value.FolderId)) return;
             LoadTask = SelectScopeAsync(value);
@@ -192,7 +204,7 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     public bool HasMoreNotes => _cursor is not null && Notes.Count < _total;
     public bool HasMoreFolders => _folderCursor is not null;
     public bool HasMoreTags => _tagCursor is not null;
-    public string EmptyMessage => IsWorkspaceBusy ? "Loading notes…" : Notes.Count != 0 ? "" :
+    public string EmptyMessage => Notes.Count != 0 ? "" : IsWorkspaceBusy && !IsWriting ? "Loading notes…" :
         _query.Search.Length != 0 || _query.TagIds.Length != 0 ? "No notes match these filters. Clear filters or change the search." :
         "No notes in this view. Create a note or choose another scope.";
     public string Message { get => _message; private set => SetProperty(ref _message, value); }
@@ -213,7 +225,8 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     public int Panel { get => _panel; set { if (SetProperty(ref _panel, value)) { ++_panelGeneration; if (IsFolderCreationPending) DismissFolderCreation(); if (IsTagOperationPending) DismissTagForm(); } } }
     private bool _loadingNote;
     public bool IsLoadingNote { get => _loadingNote; private set { if (SetProperty(ref _loadingNote, value)) { OnPropertyChanged(nameof(IsWorkspaceBusy)); OnPropertyChanged(nameof(EmptyMessage)); OnPropertyChanged(nameof(CanSelectNote)); DraftChanged(); } } }
-    public bool IsWorkspaceBusy => IsBusy && !IsLoadingNote;
+    private bool _showWriteProgress;
+    public bool IsWorkspaceBusy => IsBusy && !IsLoadingNote && (!IsWriting || _showWriteProgress);
     public bool IsBusy { get => _busy; private set { SetProperty(ref _busy, value); OnPropertyChanged(nameof(IsWorkspaceBusy)); OnPropertyChanged(nameof(EmptyMessage)); OnPropertyChanged(nameof(CanSelectNote)); NotifyCommands(); } }
     public bool IsWriting { get => _writing; private set { SetProperty(ref _writing, value); OnPropertyChanged(nameof(CanInteract)); NotifyCommands(); } }
     public bool CanInteract => !_disposed && !IsWriting && !_noteOperation;
@@ -380,14 +393,35 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
     {
         _outsidePageId = page.SelectionOutsidePage?.Id;
         var items = page.SelectionOutsidePage is { } extra ? page.Items.Add(extra) : page.Items;
-        for (int i = 0; i < items.Length; i++)
+        var existing = Notes.ToDictionary(row => row.Id);
+        var rows = items.Select(item =>
         {
-            var item = items[i];
-            var row = new NotebookRow(item, search);
-            if (i == Notes.Count) Notes.Add(row);
-            else if (Notes[i] != row) Notes[i] = row;
+            if (!existing.TryGetValue(item.Id, out var row)) return new NotebookRow(item, search);
+            row.Update(item, search);
+            return row;
+        }).ToArray();
+        Reconcile(Notes, rows, row => row.Id);
+    }
+
+    // Keep WPF containers, selection and scroll anchors for items that survived the query.
+    private static void Reconcile<T, TKey>(ObservableCollection<T> target, IReadOnlyList<T> values, Func<T, TKey> key)
+    {
+        var remaining = values.Select(key).ToHashSet();
+        for (int i = target.Count - 1; i >= 0; i--)
+            if (!remaining.Contains(key(target[i]))) target.RemoveAt(i);
+        for (int i = 0; i < values.Count; i++)
+        {
+            var value = values[i];
+            var id = key(value);
+            int found = i;
+            while (found < target.Count && !EqualityComparer<TKey>.Default.Equals(key(target[found]), id)) found++;
+            if (found == target.Count) target.Insert(i, value);
+            else
+            {
+                if (found != i) target.Move(found, i);
+                if (!EqualityComparer<T>.Default.Equals(target[i], value)) target[i] = value;
+            }
         }
-        while (Notes.Count > items.Length) Notes.RemoveAt(Notes.Count - 1);
     }
 
     private async Task ReadPageAsync(bool more, Guid? selected, CancellationToken ct, bool keepEditor = false, bool findSelected = false)
@@ -451,16 +485,21 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         var oldFolder = Folders.FirstOrDefault(f => f.Id == old?.FolderId);
         var managedId = ManagedFolder?.Id;
         var moveId = MoveFolder is { } move ? move.Id : Note?.FolderId;
-        Scopes.Clear();
+        var scopes = new List<NotebookScopeOption>();
+        var folders = new List<NotebookFolderOption> { new(null, "No folder") };
         foreach (var (scope, label) in new[] { (NotebookScope.AllNotes, "All Notes"), (NotebookScope.Pinned, "Pinned") })
-            Scopes.Add(new(scope, null, label, summary.ScopeCounts.FirstOrDefault(c => c.Scope == scope)?.Count ?? 0));
-        Folders.Clear(); Folders.Add(new(null, "No folder"));
-        foreach (var folder in summary.Folders.Items) AddFolder(folder);
+            scopes.Add(new(scope, null, label, summary.ScopeCounts.FirstOrDefault(c => c.Scope == scope)?.Count ?? 0));
+        foreach (var folder in summary.Folders.Items)
+        {
+            folders.Add(new(folder.Item.Id, folder.Item.Name, folder.Item.Version));
+            scopes.Add(new(NotebookScope.Folder, folder.Item.Id, folder.Item.Name, folder.ActiveNoteCount));
+        }
         // A selected folder from a later catalog page remains reachable after a refresh.
-        if (old?.FolderId is Guid id && Folders.All(f => f.Id != id))
-        { Scopes.Add(old); Folders.Add(oldFolder ?? new(id, old.Name)); }
-        foreach (var (scope, label) in new[] { (NotebookScope.Trash, "Trash") })
-            Scopes.Add(new(scope, null, label, summary.ScopeCounts.FirstOrDefault(c => c.Scope == scope)?.Count ?? 0));
+        if (old?.FolderId is Guid id && folders.All(f => f.Id != id))
+        { scopes.Add(old); folders.Add(oldFolder ?? new(id, old.Name)); }
+        scopes.Add(new(NotebookScope.Trash, null, "Trash", summary.ScopeCounts.FirstOrDefault(c => c.Scope == NotebookScope.Trash)?.Count ?? 0));
+        Reconcile(Folders, folders, f => f.Id);
+        Reconcile(Scopes, scopes, s => (s.Scope, s.FolderId));
         Scope = Scopes.FirstOrDefault(s => s.Scope == old?.Scope && s.FolderId == old.FolderId) ?? Scopes[0];
         _folderCursor = summary.Folders.NextCursor;
         var retained = _tags.Where(t => _filterIds.Contains(t.Item.Id) || Note?.TagIds.Contains(t.Item.Id) == true).ToArray();
@@ -515,7 +554,8 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
             ResetLinkPresentation(); _unavailable = null; Note = null; SetEditing(false); InstallDraft();
             ContentMessage = "Choose a note to read its content."; return;
         }
-        ContentMessage = IsLoadingNote ? $"Loading {row.Title}… Previous content is read-only until it is ready." : "Loading note…";
+        if (IsLoadingNote || Note?.Id != row.Id)
+            ContentMessage = IsLoadingNote ? $"Loading {row.Title}… Previous content is read-only until it is ready." : "Loading note…";
         NotebookLoadResult result;
         try { result = await Task.Run(() => _service.LoadAsync(row.Id, ct), ct); }
         catch
@@ -528,9 +568,15 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
             throw;
         }
         if (!Current(ct) || SelectedNote?.Id != row.Id) return;
-        ResetLinkPresentation();
-        _unavailable = result.UnavailableMetadata; Note = result.Note; SetEditing(false);
-        InstallDraft();
+        // Pin, move and folder changes can advance the stored version with no editor changes.
+        // Only reuse a clean document after checking the actual content and attachments.
+        bool retainEditor = IsWriting && result.Status == NotebookLoadStatus.Success && result.Note is { } next &&
+            Note is { } current && next.Id == current.Id && next.State == current.State &&
+            !IsDirty && !_autosavePaused && !_recoveryConflict && _recoveryId is null &&
+            next.Images.SequenceEqual(current.Images) && Signature(next.Title, next.Document) == _savedSignature;
+        if (!retainEditor || !Note!.Links.SequenceEqual(result.Note!.Links)) ResetLinkPresentation();
+        _unavailable = result.UnavailableMetadata; Note = result.Note;
+        if (!retainEditor) { SetEditing(false); InstallDraft(); }
         ContentMessage = result.Status switch
         {
             NotebookLoadStatus.Success => Note!.Document.Blocks.Count == 0 ? "This note has no content." : "",
@@ -581,10 +627,30 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         async Task RunAsync()
         {
             await Task.Yield();
-            try { owner.Token.ThrowIfCancellationRequested(); await work(owner.Token); }
+            try
+            {
+                owner.Token.ThrowIfCancellationRequested();
+                var operation = work(owner.Token);
+                // Ordinary writes finish inline with the compact save status. Keep cancellation
+                // available for slow storage without briefly resizing the entire workspace.
+                await Task.WhenAny(operation, Task.Delay(TimeSpan.FromMilliseconds(500), _time, owner.Token));
+                if (!operation.IsCompleted && Current(owner.Token))
+                {
+                    _showWriteProgress = true;
+                    OnPropertyChanged(nameof(IsWorkspaceBusy));
+                }
+                await operation;
+            }
             catch (OperationCanceledException) { if (OwnsFeedback()) ReportMessage("Change cancelled. Refresh to check stored data.", NotebookNotificationKind.Warning); }
             catch (Exception) { if (OwnsFeedback()) { ReportMessage("The operation could not finish. Input is retained; Refresh to check stored data before trying again.", NotebookNotificationKind.Error); if (IsSaving) SaveFeedback = Message; } }
-            finally { if (ReferenceEquals(_write, owner)) _write = null; owner.Dispose(); if (!_disposed) { IsWriting = false; IsBusy = false; } else { _writing = false; _busy = false; } }
+            finally
+            {
+                if (ReferenceEquals(_write, owner)) _write = null;
+                owner.Dispose();
+                _showWriteProgress = false;
+                if (!_disposed) { IsBusy = false; IsWriting = false; }
+                else { _writing = false; _busy = false; }
+            }
         }
     }
     private void NotifyCommands()

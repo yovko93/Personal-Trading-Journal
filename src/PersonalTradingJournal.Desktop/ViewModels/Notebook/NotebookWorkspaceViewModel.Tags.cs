@@ -71,33 +71,22 @@ public sealed partial class NotebookWorkspaceViewModel
         var options = _tags.OrderBy(t => t.Item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Item.Id)
             .Select(tag => new NotebookTagOption(tag.Item.Id, tag.Item.Name, tag.Item.Version, tag.ActiveNoteCount,
                 _filterIds.Contains(tag.Item.Id), Note?.TagIds.Contains(tag.Item.Id) == true)).ToArray();
-        PublishTagOptions(Tags, options); PublishTagOptions(SelectedTagFilters, options.Where(t => t.IsSelected).ToArray());
-        OnPropertyChanged(nameof(VisibleTagFilters)); OnPropertyChanged(nameof(MoreTagFilters));
-        OnPropertyChanged(nameof(ExtraFilterCount)); OnPropertyChanged(nameof(HasExtraFilters));
-        OnPropertyChanged(nameof(ExtraFilterLabel));
+        Reconcile(Tags, options, t => t.Id);
+        var filters = options.Where(t => t.IsSelected).ToArray();
+        if (!SelectedTagFilters.SequenceEqual(filters))
+        {
+            Reconcile(SelectedTagFilters, filters, t => t.Id);
+            OnPropertyChanged(nameof(VisibleTagFilters)); OnPropertyChanged(nameof(MoreTagFilters));
+            OnPropertyChanged(nameof(ExtraFilterCount)); OnPropertyChanged(nameof(HasExtraFilters));
+            OnPropertyChanged(nameof(ExtraFilterLabel));
+        }
         OnPropertyChanged(nameof(HasActiveFilters));
-        AssignedTags.Clear();
-        foreach (var id in Note?.TagIds ?? [])
-            AssignedTags.Add(known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0));
+        var assigned = (Note?.TagIds ?? []).Select(id => known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0)).ToArray();
+        Reconcile(AssignedTags, assigned, t => t.Id);
         ManagedTag = Tags.FirstOrDefault(t => t.Id == managed);
         AssignmentTag = Tags.FirstOrDefault(t => t.Id == picker);
         OnPropertyChanged(nameof(TagText)); OnPropertyChanged(nameof(TagCatalogText)); OnPropertyChanged(nameof(FilterSummary));
         OnPropertyChanged(nameof(CanSelectNote)); NotifyTagCommands();
-    }
-    private static void PublishTagOptions(ObservableCollection<NotebookTagOption> target, NotebookTagOption[] values)
-    {
-        for (int i = 0; i < values.Length; i++)
-        {
-            int found = -1;
-            for (int j = i; j < target.Count; j++) if (target[j].Id == values[i].Id) { found = j; break; }
-            if (found < 0) target.Insert(i, values[i]);
-            else
-            {
-                if (found != i) target.Move(found, i);
-                if (target[i] != values[i]) target[i] = values[i];
-            }
-        }
-        while (target.Count > values.Length) target.RemoveAt(target.Count - 1);
     }
     private void StopSearch() => _searchDelay?.Cancel();
     private void ScheduleSearch()

@@ -105,7 +105,34 @@ public sealed class NotebookTagTests
         Assert.Equal("Сигнал", row.TitleMatch.Match);
         Assert.Equal(title, row.Title);
         Assert.Contains(title, row.AccessibleName);
-        Assert.Equal(title, (row with { Search = "absent" }).TitleMatch.Before);
+        Assert.Equal(title, new NotebookRow(row.Item, "absent").TitleMatch.Before);
+    }
+
+    [Fact]
+    public async Task AutosaveReordersExistingRowsWithoutRebuildingTheCatalogOrPublishingTemporaryPreviews()
+    {
+        await using var f = await Fixture.Open(4);
+        var vm = f.Vm;
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions[1]; await vm.LoadTask;
+        vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
+        var original = vm.Notes.ToArray();
+        int catalogChanges = 0, unchangedUpdates = 0, selectionChanges = 0;
+        vm.Folders.CollectionChanged += (_, _) => catalogChanges++;
+        vm.Scopes.CollectionChanged += (_, _) => catalogChanges++;
+        vm.AssignedTags.CollectionChanged += (_, _) => catalogChanges++;
+        vm.Tags.CollectionChanged += (_, _) => catalogChanges++;
+        foreach (var row in original.Skip(1)) row.PropertyChanged += (_, _) => unchangedUpdates++;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.SelectedNote)) selectionChanges++; };
+        var previews = new List<string>();
+        original[0].PropertyChanged += (_, _) => previews.Add(original[0].Preview);
+        vm.DraftTitle = "Z-last"; vm.SetDraftDocument(NotebookEditingTests.Text("One committed excerpt"));
+        f.Clock.Advance(750); await vm.AutosaveTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(vm.IsDirty); Assert.Same(original[0], vm.SelectedNote);
+        Assert.Equal(original.Skip(1).Append(original[0]), vm.Notes);
+        Assert.Equal("Z-last", vm.Notes[^1].Title);
+        Assert.Contains("One committed excerpt", Assert.Single(previews));
+        Assert.Equal(0, selectionChanges); Assert.Equal(0, catalogChanges); Assert.Equal(0, unchangedUpdates);
     }
 
     [Fact]
