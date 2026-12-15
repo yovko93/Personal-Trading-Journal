@@ -74,6 +74,7 @@ public sealed partial class TradesViewModel
     {
         _browseEpoch++;
         var previous = _browseCancellation; _browseCancellation = new(); previous.Cancel(); previous.Dispose();
+        _pendingSort = null;
         if (invalidateData) _hasTradeListLoadedSuccessfully = false;
         IsTradeListLoading = false;
     }

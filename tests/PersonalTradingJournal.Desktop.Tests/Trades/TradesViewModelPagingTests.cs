@@ -357,6 +357,12 @@ public sealed partial class TradesViewModelTests
         Assert.Equal(TradeListSortDirection.Descending, viewModel.CurrentSortDirection);
         Assert.Same(rows, viewModel.RecentTrades);
         Assert.True(viewModel.HasTradeListError);
+
+        reader.EnqueueResult([initial]);
+        viewModel.FilterOutcome = TradeOutcomeFilter.Profit;
+        await viewModel.FilterLoad;
+        Assert.Equal(TradeListSortColumn.OpenedAtUtc, reader.RequestedQueries[^1].SortColumn);
+        Assert.Equal(TradeListSortDirection.Descending, reader.RequestedQueries[^1].SortDirection);
     }
 
     [Fact]

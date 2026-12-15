@@ -59,6 +59,48 @@ public sealed partial class TradesViewModelTests
         Assert.Null(reader.RequestedQueries[^1].Direction);
     }
 
+    [Theory]
+    [InlineData(false, TradeListSortDirection.Ascending)]
+    [InlineData(true, TradeListSortDirection.Descending)]
+    public async Task FilterChangesKeepThePendingSizeSort(bool toggle, TradeListSortDirection expected)
+    {
+        var reader = new FakeTradeListReader();
+        var row = CreateTradeListItem();
+        reader.EnqueuePage([row], 40);
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        if (toggle)
+        {
+            reader.EnqueuePage([row], 40);
+            await vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        }
+        reader.EnqueuePage([row], 40);
+        await vm.NextTradePageCommand.ExecuteAsync(null);
+
+        var sortRead = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var filteredRead = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.EnqueuePageBehavior((_, _) => sortRead.Task);
+        reader.EnqueuePageBehavior((_, _) => { started.SetResult(); return filteredRead.Task; });
+        reader.EnqueueResult([row]);
+
+        var sorting = vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        vm.FilterDirection = TradeDirection.Long;
+        var firstFilter = vm.FilterLoad;
+        sortRead.SetResult(new([row], 1, 20, 40));
+        await sorting;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.FilterStatus = TradeStatus.Closed;
+        filteredRead.SetResult(new([row], 1, 20, 40));
+        await Task.WhenAll(firstFilter, vm.FilterLoad);
+
+        Assert.Equal(new TradeListQuery(1, 20, TradeListSortColumn.Size, expected,
+            direction: TradeDirection.Long, status: TradeStatus.Closed), reader.RequestedQueries[^1]);
+        Assert.Equal(TradeListSortColumn.Size, vm.CurrentSortColumn);
+        Assert.Equal(expected, vm.CurrentSortDirection);
+        Assert.False(vm.IsTradeListLoading);
+    }
+
     [Fact]
     public void RMultipleUsesVerifiedNetAndPositiveRiskOnly()
     {

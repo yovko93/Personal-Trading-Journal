@@ -161,13 +161,18 @@ public sealed partial class TradesViewModel
         FiltersChanged();
     }
 
-    private void FiltersChanged(bool reload = true)
+    private void InvalidateFilteredPage()
     {
         _filterVersion++;
-        CurrentPage = 1;
+        _hasTradeListLoadedSuccessfully = false;
         TotalCount = 0;
         RecentTrades = [];
-        _hasTradeListLoadedSuccessfully = false;
+    }
+
+    private void FiltersChanged(bool reload = true)
+    {
+        CurrentPage = 1;
+        InvalidateFilteredPage();
         OnPropertyChanged(nameof(HasListFilters));
         OnPropertyChanged(nameof(HasClosurePeriod));
         OnPropertyChanged(nameof(ClosureSummary));

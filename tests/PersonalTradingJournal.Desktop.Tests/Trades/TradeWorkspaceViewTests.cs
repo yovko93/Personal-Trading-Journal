@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.Trades;
@@ -352,8 +353,76 @@ public sealed class TradeWorkspaceViewTests
                 page.UpdateLayout();
                 Render(page, theme, width, dpi, "list-filters");
             }
+            AssertHostedHeaderClicks();
             app.Shutdown();
         });
+    }
+
+    private static void AssertHostedHeaderClicks()
+    {
+        var vm = TradesViewModelTests.CreateAssociationRenderModel(imported: true).GetAwaiter().GetResult();
+        var page = new TradesView { DataContext = vm };
+        var window = new Window
+        {
+            Content = page, Width = 740, Height = 500, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000
+        };
+        static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        static void Click(UIElement target)
+        {
+            Route(Mouse.PreviewMouseDownEvent, Mouse.MouseDownEvent);
+            Route(Mouse.PreviewMouseUpEvent, Mouse.MouseUpEvent);
+            Idle();
+
+            void Route(RoutedEvent preview, RoutedEvent bubble)
+            {
+                var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    { RoutedEvent = preview };
+                target.RaiseEvent(args);
+                if (args.Handled) return;
+                args.RoutedEvent = bubble;
+                target.RaiseEvent(args);
+            }
+        }
+
+        try
+        {
+            window.Show();
+            Idle();
+            var outer = (ScrollViewer)page.FindName("TradesPageScroll");
+            var inner = (ScrollViewer)page.FindName("TradeListScrollViewer");
+            var size = Descendants(inner).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Sort by Size");
+            var header = (Grid)size.Parent;
+            var filter = (ComboBox)page.FindName("ListDirection");
+            UiKeyboardProbe.Ready(filter);
+            inner.ScrollToRightEnd();
+            outer.ScrollToVerticalOffset(outer.VerticalOffset + header.TranslatePoint(new Point(), outer).Y
+                - outer.ViewportHeight + header.ActualHeight + 10);
+            Idle();
+            double vertical = outer.VerticalOffset, horizontal = inner.HorizontalOffset;
+            Assert.True(vertical > 0 && horizontal > 0);
+            Assert.True(inner.TranslatePoint(new Point(0, inner.ActualHeight), outer).Y > outer.ViewportHeight);
+            Assert.Same(filter, Keyboard.FocusedElement);
+            var labels = header.Children.OfType<TextBlock>().ToArray();
+            Assert.Equal(new[] { "Entry", "Exit", "Duration", "R-Multiple", "Actions" }, labels.Select(l => l.Text));
+            foreach (var label in labels)
+            {
+                var center = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), outer);
+                Assert.InRange(center.X, 0, outer.ViewportWidth);
+                Assert.InRange(center.Y, 0, outer.ViewportHeight);
+                Click(label);
+                Assert.Same(filter, Keyboard.FocusedElement);
+                Assert.Equal(vertical, outer.VerticalOffset);
+                Assert.Equal(horizontal, inner.HorizontalOffset);
+            }
+
+            // Routed events do not hold the physical mouse button. Invoke Size on
+            // press so its normal Button handler can run without native capture.
+            size.ClickMode = ClickMode.Press;
+            Click(Descendants(size).OfType<TextBlock>().Single(t => t.Text == "Size"));
+            Assert.Equal("↑", vm.SizeSortIndicator);
+        }
+        finally { window.Close(); }
     }
 
     // These roots are deliberately detached from a native window.

@@ -170,6 +170,7 @@ public sealed partial class TradesViewModel : ObservableObject
     private bool _hasExit;
     private bool _hasReferenceDataLoadedSuccessfully;
     private bool _hasTradeListLoadedSuccessfully;
+    private TradeListQuery? _pendingSort;
     private long _externalChangeVersion;
     private bool _hasTradingMistakeOptionsLoadedSuccessfully;
     private Guid? _loadedTradeMistakesTradeId;
@@ -2224,6 +2225,8 @@ public sealed partial class TradesViewModel : ObservableObject
             sortColumn,
             direction);
 
+        // A filter can supersede this read before the requested order has been published.
+        _pendingSort = query;
         _ = await LoadTradeListAsync(
             forceRefresh: true,
             cancellationToken,
@@ -3162,6 +3165,16 @@ public sealed partial class TradesViewModel : ObservableObject
         }
     }
 
+    private async Task RefreshMistakeFilteredListAsync()
+    {
+        if (HasAnalyticsScope || FilterMistake.Filter is null) return;
+
+        // A committed change can remove a row from this page. Invalidate even if
+        // navigation or a failed read prevents an immediate refresh.
+        InvalidateFilteredPage();
+        await LoadTradeListAsync(true, CancellationToken.None);
+    }
+
     private bool CanAssignMistake() =>
         IsTradeDetailVisible &&
         SelectedTradeDetail is not null &&
@@ -3197,7 +3210,7 @@ public sealed partial class TradesViewModel : ObservableObject
             SelectedTradingMistake = null;
             TradeMistakeNoteText = string.Empty;
             AssignMistakeSuccessMessage = TradingMistakeAssignedMessage;
-            if (!HasAnalyticsScope && FilterMistake.Filter != null) await LoadTradeListAsync(true, CancellationToken.None);
+            await RefreshMistakeFilteredListAsync();
             _ = await LoadTradeMistakesAsync(
                 detail.Id,
                 forceRefresh: true,
@@ -3259,7 +3272,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 new RemoveTradeMistakeCommand(detail.Id, item.Id),
                 cancellationToken);
             RemoveMistakeSuccessMessage = TradingMistakeRemovedMessage;
-            if (!HasAnalyticsScope && FilterMistake.Filter != null) await LoadTradeListAsync(true, CancellationToken.None);
+            await RefreshMistakeFilteredListAsync();
             _ = await LoadTradeMistakesAsync(
                 detail.Id,
                 forceRefresh: true,
@@ -4305,7 +4318,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
                 try
                 {
-                    TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
+                    TradeListQuery query = requestedQuery ?? _pendingSort ?? CreateTradeListQuery();
                     if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
                     else if (HasClosurePeriod && AnchorDate == null)
@@ -4367,7 +4380,11 @@ public sealed partial class TradesViewModel : ObservableObject
                 }
                 finally
                 {
-                    if (IsCurrent()) IsTradeListLoading = false;
+                    if (IsCurrent())
+                    {
+                        _pendingSort = null;
+                        IsTradeListLoading = false;
+                    }
                 }
             }
         }
