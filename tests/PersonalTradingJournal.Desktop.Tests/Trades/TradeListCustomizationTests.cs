@@ -101,6 +101,85 @@ public sealed partial class TradesViewModelTests
         Assert.False(vm.IsTradeListLoading);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PendingSizeSortSurvivesExternalChangeDuringFilteredRead(bool staleReadFails)
+    {
+        var reader = new FakeTradeListReader();
+        var row = CreateTradeListItem();
+        reader.EnqueueResult([row]);
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+
+        var sortRead = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.EnqueuePageBehavior((_, _) => sortRead.Task);
+        reader.EnqueuePageBehavior((_, _) =>
+        {
+            vm.InvalidateLoadedDataAfterExternalChange();
+            return staleReadFails
+                ? Task.FromException<TradeListPage>(new IOException("stale read"))
+                : Task.FromResult(new TradeListPage([], 1, 20, 0));
+        });
+        reader.EnqueueResult([row]);
+
+        var sorting = vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        vm.FilterDirection = TradeDirection.Long;
+        sortRead.SetResult(new([row], 1, 20, 1));
+        await Task.WhenAll(sorting, vm.FilterLoad);
+
+        Assert.Equal(4, reader.CallCount);
+        Assert.Equal(new TradeListQuery(1, 20, TradeListSortColumn.Size, TradeListSortDirection.Ascending,
+            direction: TradeDirection.Long), reader.RequestedQueries[^2]);
+        Assert.Equal(reader.RequestedQueries[^2], reader.RequestedQueries[^1]);
+        Assert.Equal("↑", vm.SizeSortIndicator);
+        Assert.Equal(row, Assert.Single(vm.RecentTrades));
+        Assert.False(vm.IsTradeListLoading);
+        Assert.False(vm.HasTradeListError);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PendingSizeSortWaitsForAnchorUntilNavigation(bool navigateAway)
+    {
+        var reader = new FakeTradeListReader();
+        var row = CreateTradeListItem();
+        reader.EnqueueResult([row]);
+        reader.EnqueueResult([row]);
+        var vm = CreateViewModel(tradeListReader: reader);
+        await vm.EnsureLoadedAsync();
+        vm.FilterPeriod = TradePeriodFilter.Week;
+        await vm.FilterLoad;
+
+        var pending = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.EnqueuePageBehavior((_, _) => pending.Task);
+        var sorting = vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        vm.AnchorDate = null;
+        pending.SetResult(new([row], 1, 20, 1));
+        await Task.WhenAll(sorting, vm.FilterLoad);
+        Assert.False(vm.IsTradeListLoading);
+        Assert.Empty(vm.RecentTrades);
+        Assert.Contains("Select an anchor date", vm.EmptyTradeListMessage);
+        if (navigateAway)
+        {
+            vm.DeactivateBrowse();
+            vm.ActivateBrowse();
+            await vm.EnsureLoadedAsync();
+        }
+        Assert.Equal(3, reader.CallCount);
+        reader.EnqueueResult([row]);
+        vm.AnchorDate = new DateTime(2026, 12, 15);
+        await vm.FilterLoad;
+
+        var restored = reader.RequestedQueries[^1];
+        Assert.Equal(new DateOnly(2026, 12, 14), restored.ClosurePeriod!.First);
+        Assert.Equal(navigateAway ? TradeListSortColumn.OpenedAtUtc : TradeListSortColumn.Size, restored.SortColumn);
+        Assert.Equal(navigateAway ? TradeListSortDirection.Descending : TradeListSortDirection.Ascending, restored.SortDirection);
+        Assert.Equal(restored.SortColumn, vm.CurrentSortColumn);
+        Assert.False(vm.IsTradeListLoading);
+    }
+
     [Fact]
     public void RMultipleUsesVerifiedNetAndPositiveRiskOnly()
     {
@@ -130,6 +209,56 @@ public sealed partial class TradesViewModelTests
         await vm.SaveInitialRiskCommand.ExecuteAsync(null);
         Assert.Equal(2m, vm.SelectedTradeDetail!.RMultiple);
         Assert.Equal(2m, Assert.Single(vm.RecentTrades).RMultiple);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RiskSaveRejectsPreSaveSnapshotAndRetriesFailedReadOnReturn(bool refreshFails)
+    {
+        var row = CreateTradeListItem() with { NetPnL = 50m, InitialRisk = 50m };
+        var updated = row with { InitialRisk = 25m };
+        var list = new FakeTradeListReader();
+        list.EnqueueResult([row]);
+        var details = new FakeTradeDetailReader();
+        details.EnqueueResult(CreateTradeDetail(row) with { InitialRisk = row.InitialRisk });
+        var store = new RecordingRiskStore();
+        var vm = CreateViewModel(tradeListReader: list, tradeDetailReader: details, initialRiskStore: store);
+        await vm.EnsureLoadedAsync();
+        await vm.ShowTradeDetailCommand.ExecuteAsync(row);
+        vm.OpenInitialRiskEditorCommand.Execute(null);
+        vm.InitialRiskText = "25";
+
+        var pending = new TaskCompletionSource<TradeListPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        list.EnqueuePageBehavior((_, _) => pending.Task);
+        if (refreshFails) list.EnqueueException(new IOException("refresh failed"));
+        list.EnqueueResult([updated]);
+        var published = new List<decimal?>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.RecentTrades))
+                published.AddRange(vm.RecentTrades.Select(item => item.RMultiple));
+        };
+        var sorting = vm.SortTradesCommand.ExecuteAsync(TradeListSortColumn.Size);
+        var saving = vm.SaveInitialRiskCommand.ExecuteAsync(null);
+        Assert.Single(store.Writes);
+        Assert.Equal(2m, vm.SelectedTradeDetail!.RMultiple);
+        pending.SetResult(new([row], 1, 20, 1));
+        await Task.WhenAll(sorting, saving);
+
+        Assert.Equal(3, list.CallCount);
+        Assert.Equal(list.RequestedQueries[1], list.RequestedQueries[2]);
+        Assert.Equal(refreshFails, vm.HasTradeListError);
+        Assert.Equal(2m, Assert.Single(vm.RecentTrades).RMultiple);
+        Assert.DoesNotContain(1m, published);
+        vm.DeactivateBrowse();
+        vm.ActivateBrowse();
+        vm.ResetTransientState();
+        await vm.EnsureLoadedAsync();
+        Assert.Equal(refreshFails ? 4 : 3, list.CallCount);
+        Assert.Equal(2m, Assert.Single(vm.RecentTrades).RMultiple);
+        Assert.False(vm.HasTradeListError);
+        Assert.Single(store.Writes);
     }
 
     [Fact]

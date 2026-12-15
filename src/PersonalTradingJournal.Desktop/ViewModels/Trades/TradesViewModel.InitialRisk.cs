@@ -135,11 +135,12 @@ public sealed partial class TradesViewModel
                 SelectedTradeDetail = current with { InitialRisk = amount };
                 SetClassificationEditor(ClassificationEditor.None);
             }
-            TradeDataCommitted?.Invoke(this, EventArgs.Empty);
-            if (IsTradeListLoading)
-                await LoadTradeListAsync(true, CancellationToken.None);
-            else if (RecentTrades.Any(t => t.Id == detail.Id))
+            // Let an in-flight read retry its own page and order. The visible row
+            // must still reflect the committed risk if that retry fails.
+            if (IsTradeListLoading) InvalidateTradeListSnapshot();
+            if (RecentTrades.Any(t => t.Id == detail.Id))
                 RecentTrades = RecentTrades.Select(t => t.Id == detail.Id ? t with { InitialRisk = amount } : t).ToArray();
+            TradeDataCommitted?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)

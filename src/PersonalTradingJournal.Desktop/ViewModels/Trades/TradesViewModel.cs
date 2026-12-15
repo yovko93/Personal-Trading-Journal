@@ -2186,8 +2186,13 @@ public sealed partial class TradesViewModel : ObservableObject
 
     public void InvalidateLoadedDataAfterExternalChange()
     {
-        _externalChangeVersion++;
         _hasReferenceDataLoadedSuccessfully = false;
+        InvalidateTradeListSnapshot();
+    }
+
+    private void InvalidateTradeListSnapshot()
+    {
+        _externalChangeVersion++;
         _hasTradeListLoadedSuccessfully = false;
     }
 
@@ -4302,30 +4307,26 @@ public sealed partial class TradesViewModel : ObservableObject
         try { await _tradeListLoadGate.WaitAsync(cancellationToken); }
         catch (OperationCanceledException) when (epoch != _browseEpoch || !_browseActive) { return false; }
 
+        bool waitingForAnchor = !HasAnalyticsScope && HasClosurePeriod && AnchorDate is null;
         try
         {
             if (!IsCurrent()) return false;
-            if (!forceRefresh && _hasTradeListLoadedSuccessfully)
-            {
-                return true;
-            }
+            if (!forceRefresh && _hasTradeListLoadedSuccessfully) return true;
 
+            TradeListErrorMessage = null;
+            if (waitingForAnchor) return true;
+
+            // A replacement filter read inherits the requested sort for all attempts.
+            requestedQuery ??= _pendingSort;
+            IsTradeListLoading = true;
             while (true)
             {
                 long version = _externalChangeVersion;
-                IsTradeListLoading = true;
-                TradeListErrorMessage = null;
-
                 try
                 {
-                    TradeListQuery query = requestedQuery ?? _pendingSort ?? CreateTradeListQuery();
+                    TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
                     if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
-                    else if (HasClosurePeriod && AnchorDate == null)
-                    {
-                        _hasTradeListLoadedSuccessfully = true;
-                        return true;
-                    }
                     else
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,
                             FilterAccount.Id, instrumentId: FilterInstrument.Id, closurePeriod: ClosurePeriod,
@@ -4370,6 +4371,7 @@ public sealed partial class TradesViewModel : ObservableObject
                 }
                 catch (Exception) when (version != _externalChangeVersion && !cancellationToken.IsCancellationRequested)
                 {
+                    if (!IsCurrent()) return false;
                     continue;
                 }
                 catch (Exception)
@@ -4378,18 +4380,15 @@ public sealed partial class TradesViewModel : ObservableObject
                     TradeListErrorMessage = TradeListLoadErrorMessage;
                     return false;
                 }
-                finally
-                {
-                    if (IsCurrent())
-                    {
-                        _pendingSort = null;
-                        IsTradeListLoading = false;
-                    }
-                }
             }
         }
         finally
         {
+            if (IsCurrent())
+            {
+                if (!waitingForAnchor) _pendingSort = null;
+                IsTradeListLoading = false;
+            }
             _tradeListLoadGate.Release();
         }
     }
