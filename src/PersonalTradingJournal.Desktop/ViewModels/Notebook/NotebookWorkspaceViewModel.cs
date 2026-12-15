@@ -400,6 +400,14 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
             row.Update(item, search);
             return row;
         }).ToArray();
+        // A renamed note can sort below the rest of the window. Move it down once
+        // instead of moving each intervening row up through the selected item.
+        if (IsSaving && SelectedNote is { } saved)
+        {
+            int from = Notes.IndexOf(saved);
+            int to = Math.Min(Array.IndexOf(rows, saved), Notes.Count - 1);
+            if (from >= 0 && to > from) Notes.Move(from, to);
+        }
         Reconcile(Notes, rows, row => row.Id);
     }
 
@@ -499,8 +507,12 @@ public sealed partial class NotebookWorkspaceViewModel : ObservableObject, IDisp
         { scopes.Add(old); folders.Add(oldFolder ?? new(id, old.Name)); }
         scopes.Add(new(NotebookScope.Trash, null, "Trash", summary.ScopeCounts.FirstOrDefault(c => c.Scope == NotebookScope.Trash)?.Count ?? 0));
         Reconcile(Folders, folders, f => f.Id);
-        Reconcile(Scopes, scopes, s => (s.Scope, s.FolderId));
+        bool scopeListChanged = !Scopes.SequenceEqual(scopes);
+        if (scopeListChanged) Reconcile(Scopes, scopes, s => (s.Scope, s.FolderId));
         Scope = Scopes.FirstOrDefault(s => s.Scope == old?.Scope && s.FolderId == old.FolderId) ?? Scopes[0];
+        // Moving an item in a filtered WPF view can clear its selection even when
+        // the catalog retained the very same scope instance.
+        if (scopeListChanged && ReferenceEquals(old, Scope)) OnPropertyChanged(nameof(Scope));
         _folderCursor = summary.Folders.NextCursor;
         var retained = _tags.Where(t => _filterIds.Contains(t.Item.Id) || Note?.TagIds.Contains(t.Item.Id) == true).ToArray();
         _tags.Clear(); _tags.AddRange(summary.Tags.Items);

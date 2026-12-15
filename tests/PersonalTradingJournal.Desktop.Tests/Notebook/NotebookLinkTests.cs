@@ -38,6 +38,40 @@ public sealed class NotebookLinkTests
         Assert.Equal(Choice.Id, Assert.Single(vm.LinkedItems).Link.TargetId);
     }
 
+    [Fact]
+    public async Task DuplicateSortedBeyondFirstPageCanOpenItsLinkedTrade()
+    {
+        var store = new NotebookFake();
+        var link = new NotebookLink(NotebookTargetKind.Trade, Guid.NewGuid(), "MNQ");
+        for (int i = 0; i < 51; i++)
+            store.Notes.Add(NotebookFake.Note($"A{i:000}") with { Document = NotebookEditingTests.Text("Setup"), Links = [link] });
+        using var vm = await Open(store);
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions.Single(s => s.Value == NotebookSort.Title);
+        await vm.LoadTask;
+        vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
+        var original = vm.Note!.Id;
+        store.Queries.Clear();
+        await vm.DuplicateCommand.ExecuteAsync(null);
+        var copy = vm.Note!;
+        Assert.NotEqual(original, copy.Id);
+        Assert.Equal(copy.Id, Assert.Single(store.Queries).SelectedId);
+        Assert.Equal(copy.Id, vm.SelectedNote?.Id);
+        Assert.Same(vm.SelectedNote, vm.Notes[^1]);
+        var item = Assert.Single(vm.LinkedItems);
+        var opened = new List<(Guid Note, Guid Target)>();
+        vm.OpenLinkedTarget = request =>
+        {
+            opened.Add((request.NoteId, request.Link.TargetId));
+            return Task.FromResult(true);
+        };
+        Assert.True(vm.OpenLinkedItemCommand.CanExecute(item));
+        await vm.OpenLinkedItemCommand.ExecuteAsync(item);
+        Assert.Equal((copy.Id, link.TargetId), Assert.Single(opened));
+        await vm.MoreNotesCommand.ExecuteAsync(null);
+        Assert.Equal(52, vm.Notes.Count);
+        Assert.Single(vm.Notes, n => n.Id == copy.Id);
+    }
+
     private static async Task Pick(NotebookWorkspaceViewModel vm)
     { vm.LinkPickerOpen = true; await vm.LinkSearchTask; vm.SelectedLinkTarget = vm.LinkTargets[0]; }
     [Fact]

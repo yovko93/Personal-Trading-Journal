@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using PersonalTradingJournal.Application.Notebook;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Notebook;
@@ -111,11 +112,15 @@ public sealed class NotebookTagTests
     [Fact]
     public async Task AutosaveReordersExistingRowsWithoutRebuildingTheCatalogOrPublishingTemporaryPreviews()
     {
-        await using var f = await Fixture.Open(4);
+        await using var f = await Fixture.Open(500);
         var vm = f.Vm;
         vm.Sort = NotebookWorkspaceViewModel.SortOptions[1]; await vm.LoadTask;
+        for (int page = 1; page < 10; page++) await vm.MoreNotesCommand.ExecuteAsync(null);
+        Assert.Equal(500, vm.Notes.Count);
         vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
         var original = vm.Notes.ToArray();
+        var changes = new List<NotifyCollectionChangedEventArgs>();
+        vm.Notes.CollectionChanged += (_, e) => changes.Add(e);
         int catalogChanges = 0, unchangedUpdates = 0, selectionChanges = 0;
         vm.Folders.CollectionChanged += (_, _) => catalogChanges++;
         vm.Scopes.CollectionChanged += (_, _) => catalogChanges++;
@@ -130,6 +135,10 @@ public sealed class NotebookTagTests
 
         Assert.False(vm.IsDirty); Assert.Same(original[0], vm.SelectedNote);
         Assert.Equal(original.Skip(1).Append(original[0]), vm.Notes);
+        var change = Assert.Single(changes);
+        Assert.Equal(NotifyCollectionChangedAction.Move, change.Action);
+        Assert.Equal(0, change.OldStartingIndex);
+        Assert.Equal(original.Length - 1, change.NewStartingIndex);
         Assert.Equal("Z-last", vm.Notes[^1].Title);
         Assert.Contains("One committed excerpt", Assert.Single(previews));
         Assert.Equal(0, selectionChanges); Assert.Equal(0, catalogChanges); Assert.Equal(0, unchangedUpdates);

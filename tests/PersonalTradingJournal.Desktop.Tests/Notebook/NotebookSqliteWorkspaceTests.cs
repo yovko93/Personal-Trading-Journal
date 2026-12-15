@@ -12,6 +12,34 @@ namespace PersonalTradingJournal.Desktop.Tests.Notebook;
 public sealed class NotebookSqliteWorkspaceTests
 {
     [Fact]
+    public async Task AutosaveRestoresSelectionWhenNoteMatchesAgainBeyondTheFirstPage()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var service = db.Provider.GetRequiredService<INotebookService>();
+        for (int i = 0; i < 60; i++)
+            Assert.Equal(NotebookWriteStatus.Success, (await service.ExecuteAsync(new CreateNotebookNote(Title: $"Idea {i:000}"))).Status);
+        var clock = new NotebookClock();
+        using var vm = new NotebookWorkspaceViewModel(service, new FakeDialogService(), new NotebookChoices(),
+            db.Provider.GetRequiredService<INotebookContentCodec>(), db.Provider.GetRequiredService<INotebookRecoveryStore>(), clock);
+        await vm.ActivateAsync();
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions.Single(s => s.Value == NotebookSort.Title);
+        await vm.LoadTask;
+        vm.SearchText = "Idea"; await vm.SearchCommand.ExecuteAsync(null);
+        vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
+        await vm.EditModeCommand.ExecuteAsync(null);
+        var id = vm.Note!.Id;
+        long revision = vm.EditorRevision;
+        vm.DraftTitle = "Journal"; clock.Advance(750); await vm.AutosaveTask;
+        Assert.False(vm.IsDirty); Assert.Null(vm.SelectedNote); Assert.Equal(id, vm.Note.Id);
+        vm.DraftTitle = "Idea ZZZ"; clock.Advance(750); await vm.AutosaveTask;
+        Assert.False(vm.IsDirty); Assert.Equal(revision, vm.EditorRevision);
+        Assert.Equal(id, vm.SelectedNote?.Id); Assert.Equal(51, vm.Notes.Count);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(id, vm.Note?.Id); Assert.Equal("Idea ZZZ", vm.DraftTitle);
+        Assert.Equal(id, vm.SelectedNote?.Id); Assert.Equal(51, vm.Notes.Count);
+    }
+
+    [Fact]
     public async Task MissingOriginalCanBeRecoveredAsAnIndependentEditableNote()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();

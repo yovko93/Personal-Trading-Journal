@@ -216,7 +216,7 @@ public sealed partial class NotebookWorkspaceViewModel
                     {
                         var query = _query;
                         int window = LoadedRowCount;
-                        var page = await Task.Run(() => ReadWindowAsync(query, window, previous?.Id, ct), ct);
+                        var page = await Task.Run(() => ReadWindowAsync(query, window, persisted.Id, ct), ct);
                         if (!Current(ct) || Note?.Id != persisted.Id) return;
                         _publishing = true;
                         try
