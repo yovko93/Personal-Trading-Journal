@@ -28,7 +28,7 @@ public sealed partial class NotebookService
             Opened = b == null ? null : b.OpenedAtUtc };
 
     private static string TradeLabel(LinkTargetRow row) => $"{row.Label} · {row.Account} · " +
-        (row.Opened is { } time ? $"{TradingTimePolicy.ConvertUtcToTradingTime(time):g} NY" : "Time unavailable") + $" · {row.Id}";
+        (row.Opened is { } time ? $"{TradingTimePolicy.ConvertUtcToTradingTime(time):yyyy-MM-dd HH:mm:ss} NY" : "Time unavailable");
 
     public async Task<NotebookTargetPage> ListLinkTargetsAsync(NotebookTargetQuery query, CancellationToken cancellationToken = default)
     {
@@ -57,12 +57,28 @@ public sealed partial class NotebookService
         IQueryable<LinkTargetRow> rows = query.Kind == NotebookTargetKind.Trade ? TradeTargets(db, trades) :
             setups.AsNoTracking().Select(x => new LinkTargetRow { Id = x.Id, Label = x.Name, Account = "", Opened = null });
         long total = await rows.LongCountAsync(ct);
-        if (cursor is not null) rows = rows.Where(x => string.Compare(x.Id.ToString(), cursor.Id) > 0);
-        var page = await rows.OrderBy(x => x.Id).Take(query.Limit + 1).ToArrayAsync(ct);
+        if (cursor is not null)
+        {
+            if (query.Kind == NotebookTargetKind.TradingSetup)
+                rows = rows.Where(x => string.Compare(x.Id.ToString(), cursor.Id) > 0);
+            else if (cursor.Key == "0")
+                rows = rows.Where(x => x.Opened == null && string.Compare(x.Id.ToString(), cursor.Id) > 0);
+            else
+            {
+                var stamp = new DateTimeOffset(cursor.Ticks, TimeSpan.Zero);
+                rows = rows.Where(x => x.Opened == null || x.Opened < stamp ||
+                    x.Opened == stamp && string.Compare(x.Id.ToString(), cursor.Id) > 0);
+            }
+        }
+        var sorted = query.Kind == NotebookTargetKind.Trade
+            ? rows.OrderByDescending(x => x.Opened).ThenBy(x => x.Id)
+            : rows.OrderBy(x => x.Id);
+        var page = await sorted.Take(query.Limit + 1).ToArrayAsync(ct);
         var shown = page.Take(query.Limit).ToArray();
         return new([.. shown.Select(x => new NotebookLinkTarget(query.Kind, x.Id,
             query.Kind == NotebookTargetKind.Trade ? TradeLabel(x) : x.Label,
-            query.Kind == NotebookTargetKind.Trade ? "Trade" : $"Trading Setup · {x.Id}"))], total,
-            page.Length > query.Limit ? EncodeCursor(scope, "", shown[^1].Id, DateTimeOffset.MinValue) : null);
+            query.Kind == NotebookTargetKind.Trade ? "Trade" : "Trading Setup"))], total,
+            page.Length > query.Limit ? EncodeCursor(scope, shown[^1].Opened.HasValue ? "1" : "0",
+                shown[^1].Id, shown[^1].Opened ?? DateTimeOffset.MinValue) : null);
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using PersonalTradingJournal.Application.Notebook;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Notebook;
@@ -8,6 +9,164 @@ namespace PersonalTradingJournal.Desktop.Tests.Notebook;
 
 public sealed class NotebookTagTests
 {
+    [Fact]
+    public async Task AutosaveLeavingSearchReadsOnlyTheLoadedPageAndKeepsTheEditor()
+    {
+        await using var f = await Fixture.Open(1001);
+        var vm = f.Vm;
+        vm.SearchText = "  Note  ";
+        await vm.SearchCommand.ExecuteAsync(null);
+        Assert.True(vm.CanSelectNote);
+        Assert.Equal("Note", vm.Notes[0].TitleMatch.Match);
+        var id = vm.Note!.Id;
+        await vm.EditModeCommand.ExecuteAsync(null);
+        f.Data.Queries.Clear();
+        vm.DraftTitle = "Outside results";
+        f.Clock.Advance(750);
+        await vm.AutosaveTask;
+        var query = Assert.Single(f.Data.Queries);
+        Assert.Equal(id, query.SelectedId);
+        Assert.Equal("Note", query.Search);
+        Assert.Equal("50 of 1000 notes", vm.ListSummary);
+        Assert.Null(vm.SelectedNote);
+        Assert.Equal(id, vm.Note.Id);
+        Assert.Equal("Outside results", vm.Note.Title);
+        Assert.False(vm.IsDirty);
+        await vm.MoreNotesCommand.ExecuteAsync(null);
+        Assert.Equal("100 of 1000 notes", vm.ListSummary);
+        Assert.Equal(100, vm.Notes.Select(n => n.Id).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(51)]
+    [InlineData(128)]
+    public async Task DistantSelectionKeepsItsPlaceWithoutGrowingTheLoadedWindowOnRefresh(int count)
+    {
+        await using var f = await Fixture.Open(count);
+        var vm = f.Vm;
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions.Single(s => s.Value == NotebookSort.Title);
+        await vm.LoadTask;
+        vm.SelectedNote = vm.Notes[0];
+        await vm.LoadTask;
+        var id = vm.Note!.Id;
+        f.Data.Queries.Clear();
+        vm.DraftTitle = "Note 115b";
+        f.Clock.Advance(750);
+        await vm.AutosaveTask;
+        Assert.Single(f.Data.Queries);
+        Assert.Equal(51, vm.Notes.Count);
+        Assert.Equal(id, vm.Notes[^1].Id);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(2, f.Data.Queries.Count);
+        Assert.Equal(id, vm.SelectedNote?.Id);
+        Assert.Equal(count > 51, vm.MoreNotesCommand.CanExecute(null));
+        if (count > 51)
+        {
+            await vm.MoreNotesCommand.ExecuteAsync(null);
+            Assert.Equal(101, vm.Notes.Count);
+            Assert.Equal(id, vm.Notes[^1].Id);
+            await vm.MoreNotesCommand.ExecuteAsync(null);
+        }
+        Assert.Equal(f.Data.Notes.OrderBy(n => n.Title).Select(n => n.Id), vm.Notes.Select(n => n.Id));
+        Assert.Equal(id, vm.SelectedNote?.Id);
+        Assert.False(vm.HasMoreNotes);
+    }
+
+    [Fact]
+    public async Task WhitespaceSearchKeepsSelectionAndTagsAndPreservesInternalSpaces()
+    {
+        await using var f = await Fixture.Open(3);
+        var vm = f.Vm;
+        var id = vm.SelectedNote!.Id;
+        vm.SearchText = "   ";
+        await vm.SearchCommand.ExecuteAsync(null);
+        Assert.Empty(f.Data.Queries[^1].Search);
+        Assert.False(vm.HasActiveFilters);
+        Assert.True(vm.CanSelectNote);
+        Assert.Equal(id, vm.SelectedNote?.Id);
+        Assert.Equal(3, vm.Notes.Count);
+        await vm.ToggleTagFilterCommand.ExecuteAsync(vm.Tags[0]);
+        Assert.True(vm.HasActiveFilters);
+        vm.SearchText = "  Research  observation ";
+        f.Clock.Advance(300);
+        await vm.SearchTask;
+        Assert.Equal("Research  observation", f.Data.Queries[^1].Search);
+        Assert.Empty(vm.Notes);
+        await vm.ClearFiltersCommand.ExecuteAsync(null);
+        Assert.Equal(3, vm.Notes.Count);
+        Assert.False(vm.HasActiveFilters);
+    }
+
+    [Fact]
+    public void TitleExcerptKeepsUnicodeContextAndFullAccessibleTitle()
+    {
+        string title = new string('W', 160) + "📈123456789Сигнал";
+        var row = new NotebookRow(NotebookFake.Row(NotebookFake.Note(title)), "сигнал");
+        Assert.Equal("…📈123456789", row.TitleMatch.Before);
+        Assert.Equal("Сигнал", row.TitleMatch.Match);
+        Assert.Equal(title, row.Title);
+        Assert.Contains(title, row.AccessibleName);
+        Assert.Equal(title, new NotebookRow(row.Item, "absent").TitleMatch.Before);
+    }
+
+    [Fact]
+    public async Task AutosaveReordersExistingRowsWithoutRebuildingTheCatalogOrPublishingTemporaryPreviews()
+    {
+        await using var f = await Fixture.Open(500);
+        var vm = f.Vm;
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions[1]; await vm.LoadTask;
+        for (int page = 1; page < 10; page++) await vm.MoreNotesCommand.ExecuteAsync(null);
+        Assert.Equal(500, vm.Notes.Count);
+        vm.SelectedNote = vm.Notes[0]; await vm.LoadTask;
+        var original = vm.Notes.ToArray();
+        var changes = new List<NotifyCollectionChangedEventArgs>();
+        vm.Notes.CollectionChanged += (_, e) => changes.Add(e);
+        int catalogChanges = 0, unchangedUpdates = 0, selectionChanges = 0;
+        vm.Folders.CollectionChanged += (_, _) => catalogChanges++;
+        vm.Scopes.CollectionChanged += (_, _) => catalogChanges++;
+        vm.AssignedTags.CollectionChanged += (_, _) => catalogChanges++;
+        vm.Tags.CollectionChanged += (_, _) => catalogChanges++;
+        foreach (var row in original.Skip(1)) row.PropertyChanged += (_, _) => unchangedUpdates++;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.SelectedNote)) selectionChanges++; };
+        var previews = new List<string>();
+        original[0].PropertyChanged += (_, _) => previews.Add(original[0].Preview);
+        vm.DraftTitle = "Z-last"; vm.SetDraftDocument(NotebookEditingTests.Text("One committed excerpt"));
+        f.Clock.Advance(750); await vm.AutosaveTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(vm.IsDirty); Assert.Same(original[0], vm.SelectedNote);
+        Assert.Equal(original.Skip(1).Append(original[0]), vm.Notes);
+        var change = Assert.Single(changes);
+        Assert.Equal(NotifyCollectionChangedAction.Move, change.Action);
+        Assert.Equal(0, change.OldStartingIndex);
+        Assert.Equal(original.Length - 1, change.NewStartingIndex);
+        Assert.Equal("Z-last", vm.Notes[^1].Title);
+        Assert.Contains("One committed excerpt", Assert.Single(previews));
+        Assert.Equal(0, selectionChanges); Assert.Equal(0, catalogChanges); Assert.Equal(0, unchangedUpdates);
+    }
+
+    [Fact]
+    public async Task RefreshAndAutosavePreserveSecondListPage()
+    {
+        await using var f = await Fixture.Open(66);
+        var vm = f.Vm;
+        vm.Sort = NotebookWorkspaceViewModel.SortOptions.Single(s => s.Value == NotebookSort.Title);
+        await vm.LoadTask;
+        await vm.MoreNotesCommand.ExecuteAsync(null);
+        var id = vm.Notes[53].Id;
+        vm.SelectedNote = vm.Notes[53];
+        await vm.LoadTask;
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(id, vm.Note?.Id);
+        Assert.Equal(66, vm.Notes.Count);
+        await vm.EditModeCommand.ExecuteAsync(null);
+        vm.DraftTitle += " edited";
+        f.Clock.Advance(750);
+        await vm.AutosaveTask;
+        Assert.Equal(id, vm.SelectedNote?.Id);
+        Assert.Equal(66, vm.Notes.Count);
+        Assert.EndsWith(" edited", vm.Note!.Title);
+    }
+
     internal sealed class Fixture : IAsyncDisposable
     {
         internal readonly NotebookFake Data = new();
@@ -37,7 +196,7 @@ public sealed class NotebookTagTests
         Assert.Equal(55, vm.Notes.Count); Assert.Contains("55 of 55", vm.ListSummary);
         var id = vm.Tags[0].Id; vm.ManagedTag = vm.Tags[0]; vm.TagName = "Changed";
         await vm.RenameTagCommand.ExecuteAsync(null);
-        Assert.Contains(vm.SelectedTagFilters, t => t.Id == id && t.Name == "Changed"); Assert.Equal(50, vm.Notes.Count);
+        Assert.Contains(vm.SelectedTagFilters, t => t.Id == id && t.Name == "Changed"); Assert.Equal(55, vm.Notes.Count);
         await vm.DeleteTagCommand.ExecuteAsync(null);
         Assert.DoesNotContain(vm.SelectedTagFilters, t => t.Id == id);
         Assert.Single(f.Data.Queries.Last().TagIds); Assert.Equal(55, f.Data.Notes.Count);

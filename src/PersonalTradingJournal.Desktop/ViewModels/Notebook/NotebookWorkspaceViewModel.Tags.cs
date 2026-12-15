@@ -20,6 +20,12 @@ public sealed partial class NotebookWorkspaceViewModel
     private bool _tagOperation;
     public ObservableCollection<NotebookTagOption> Tags { get; } = [];
     public ObservableCollection<NotebookTagOption> SelectedTagFilters { get; } = [];
+    public IEnumerable<NotebookTagOption> VisibleTagFilters => SelectedTagFilters.Take(2);
+    public IEnumerable<NotebookTagOption> MoreTagFilters => SelectedTagFilters.Skip(2);
+    public int ExtraFilterCount => Math.Max(0, SelectedTagFilters.Count - 2);
+    public string ExtraFilterLabel => $"+{ExtraFilterCount}";
+    public bool HasExtraFilters => ExtraFilterCount > 0;
+    public bool HasActiveFilters => SearchTerm.Length != 0 || _filterIds.Count != 0;
     public ObservableCollection<NotebookNamedItem> AssignedTags { get; } = [];
     public string TagName { get => _tagName; set { if (SetProperty(ref _tagName, value)) { if (_tagOperation) ++_tagFormGeneration; OnPropertyChanged(nameof(HasTagName)); } } }
     public string TagMessage { get => _tagMessage; private set => SetProperty(ref _tagMessage, value); }
@@ -65,29 +71,22 @@ public sealed partial class NotebookWorkspaceViewModel
         var options = _tags.OrderBy(t => t.Item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Item.Id)
             .Select(tag => new NotebookTagOption(tag.Item.Id, tag.Item.Name, tag.Item.Version, tag.ActiveNoteCount,
                 _filterIds.Contains(tag.Item.Id), Note?.TagIds.Contains(tag.Item.Id) == true)).ToArray();
-        PublishTagOptions(Tags, options); PublishTagOptions(SelectedTagFilters, options.Where(t => t.IsSelected).ToArray());
-        AssignedTags.Clear();
-        foreach (var id in Note?.TagIds ?? [])
-            AssignedTags.Add(known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0));
+        Reconcile(Tags, options, t => t.Id);
+        var filters = options.Where(t => t.IsSelected).ToArray();
+        if (!SelectedTagFilters.SequenceEqual(filters))
+        {
+            Reconcile(SelectedTagFilters, filters, t => t.Id);
+            OnPropertyChanged(nameof(VisibleTagFilters)); OnPropertyChanged(nameof(MoreTagFilters));
+            OnPropertyChanged(nameof(ExtraFilterCount)); OnPropertyChanged(nameof(HasExtraFilters));
+            OnPropertyChanged(nameof(ExtraFilterLabel));
+        }
+        OnPropertyChanged(nameof(HasActiveFilters));
+        var assigned = (Note?.TagIds ?? []).Select(id => known.GetValueOrDefault(id) ?? new(id, "Unavailable tag", 0)).ToArray();
+        Reconcile(AssignedTags, assigned, t => t.Id);
         ManagedTag = Tags.FirstOrDefault(t => t.Id == managed);
         AssignmentTag = Tags.FirstOrDefault(t => t.Id == picker);
         OnPropertyChanged(nameof(TagText)); OnPropertyChanged(nameof(TagCatalogText)); OnPropertyChanged(nameof(FilterSummary));
         OnPropertyChanged(nameof(CanSelectNote)); NotifyTagCommands();
-    }
-    private static void PublishTagOptions(ObservableCollection<NotebookTagOption> target, NotebookTagOption[] values)
-    {
-        for (int i = 0; i < values.Length; i++)
-        {
-            int found = -1;
-            for (int j = i; j < target.Count; j++) if (target[j].Id == values[i].Id) { found = j; break; }
-            if (found < 0) target.Insert(i, values[i]);
-            else
-            {
-                if (found != i) target.Move(found, i);
-                if (target[i] != values[i]) target[i] = values[i];
-            }
-        }
-        while (target.Count > values.Length) target.RemoveAt(target.Count - 1);
     }
     private void StopSearch() => _searchDelay?.Cancel();
     private void ScheduleSearch()
@@ -107,12 +106,13 @@ public sealed partial class NotebookWorkspaceViewModel
             finally { if (ReferenceEquals(_searchDelay, owner)) _searchDelay = null; owner.Dispose(); }
         }
     }
-    private async Task ApplySearchAsync()
+    private async Task ApplySearchAsync(bool showResults = false)
     {
         StopSearch(); if (!CanRead) return;
         bool accepted = false;
         await GuardedAsync(async () => { accepted = true; await ReloadAsync(); });
         if (!accepted && _active && !_disposed) RestoreAppliedFilters();
+        if (showResults && accepted && _active && !_disposed && ScopeMatchesList) Panel = 1;
     }
     private void RestoreAppliedFilters()
     {

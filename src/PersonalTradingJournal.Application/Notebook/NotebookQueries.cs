@@ -26,14 +26,17 @@ public sealed class NotebookCatalogQuery
 public sealed class NotebookQuery
 {
     public NotebookQuery(NotebookScope scope = NotebookScope.AllNotes, Guid? folderId = null, string search = "",
-        IEnumerable<Guid>? tagIds = null, NotebookSort sort = NotebookSort.RecentlyUpdated, int limit = 50, string? cursor = null)
+        IEnumerable<Guid>? tagIds = null, NotebookSort sort = NotebookSort.RecentlyUpdated, int limit = 50, string? cursor = null,
+        NotebookLink? relatedTo = null, Guid? selectedId = null)
     {
         if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
         if (!Enum.IsDefined(sort)) throw new ArgumentOutOfRangeException(nameof(sort));
         if ((scope == NotebookScope.Folder) != folderId.HasValue) throw new ArgumentException("Only Folder scope requires a folder identity.");
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
+        RelatedTo = relatedTo;
+        SelectedId = NotebookLimits.OptionalId(selectedId, nameof(selectedId));
         FolderId = NotebookLimits.OptionalId(folderId, nameof(folderId));
-        Search = NotebookLimits.Text(search, NotebookLimits.Search, nameof(search));
+        Search = NotebookLimits.Text(search, NotebookLimits.Search, nameof(search)).Trim();
         var tags = (tagIds ?? []).Take(NotebookLimits.Tags + 1).ToImmutableArray();
         if (tags.Length > NotebookLimits.Tags || tags.Contains(Guid.Empty) || tags.Distinct().Count() != tags.Length)
             throw new ArgumentException("Tag filters must be bounded, nonempty and unique.", nameof(tagIds));
@@ -41,6 +44,9 @@ public sealed class NotebookQuery
         // Retain enum values for old navigation callers, but removed destinations have no separate query.
         Scope = scope is NotebookScope.Unfiled or NotebookScope.Archived ? NotebookScope.AllNotes : scope; TagIds = tags; Sort = sort; Limit = limit; Cursor = cursor;
     }
+    public NotebookLink? RelatedTo { get; }
+    /// <summary>Optional first-page lookup. Does not change the filtered population or the cursor.</summary>
+    public Guid? SelectedId { get; }
     public NotebookScope Scope { get; }
     public Guid? FolderId { get; }
     public string Search { get; }
@@ -81,6 +87,10 @@ public sealed record NotebookWorkspaceSummary(ImmutableArray<NotebookScopeCount>
 /// Sidebar counts exclude text/tag filters. NextCursor uses the last displayed row, not a lookahead row.
 /// Enumerations exceeding declared limits fail explicitly, never truncate a supposedly complete catalog.</summary>
 public sealed record NotebookPage(ImmutableArray<NotebookListItem> Items, long FilteredCount,
-    string? NextCursor, NotebookWorkspaceSummary Summary);
+    string? NextCursor, NotebookWorkspaceSummary Summary)
+{
+    /// <summary>Selected row matching the filters beyond the first page, separate from the paged items.</summary>
+    public NotebookListItem? SelectionOutsidePage { get; init; }
+}
 public enum NotebookTargetAvailability { Available, Unavailable }
 public sealed record NotebookResolvedLink(NotebookLink Link, NotebookTargetAvailability Availability, string DisplayLabel, bool IsInactive = false);

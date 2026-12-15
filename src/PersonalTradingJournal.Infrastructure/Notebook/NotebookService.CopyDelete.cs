@@ -17,9 +17,48 @@ public sealed partial class NotebookService
         if ((source.Note?.Version ?? source.UnavailableMetadata?.Version) != request.ExpectedVersion) return new(NotebookWriteStatus.Conflict);
         if (source.Note is not { } note) return new(NotebookWriteStatus.UnsupportedContent);
         if (note.State == NotebookNoteState.Trashed) return new(NotebookWriteStatus.Invalid);
+        return await CopyAsync(note, NotebookDuplication.Title(note.Title), null, ct);
+    }
+
+    private async Task<NotebookWriteResult> RecoverAsNewAsync(SaveRecoveryAsNote request, CancellationToken ct)
+    {
+        var load = await new NotebookRecoveryStore(factory, codec).LoadAsync(request.DraftId, ct);
+        if (load.Draft is not { } draft || draft.Revision != request.Revision)
+            return new(NotebookWriteStatus.Conflict);
+
+        var title = string.IsNullOrWhiteSpace(draft.Title) ? "Recovered note" : NotebookLimits.NoteTitle(draft.Title);
+        var document = draft.Document;
+        var images = new List<NotebookImage>();
+        await using var db = await factory.CreateDbContextAsync(ct);
+        foreach (var node in draft.Document.ImageNodes)
+        {
+            var id = node.ImageId!.Value;
+            var retained = await db.NotebookOwnedImageFiles.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.NoteId == draft.NoteId && x.Id == id, ct);
+            if (retained is not null)
+            {
+                images.Add(NotebookImage.Owned(id, images.Count, retained.StorageKey, retained.SizeBytes,
+                    retained.Sha256, node.Caption, node.AlternativeText));
+                continue;
+            }
+            var reference = await db.NotebookImages.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.NoteId == draft.NoteId && x.Id == id, ct);
+            if (reference is null) document = WithoutImage(document, id);
+            else images.Add(At(NotebookMapper.Image(reference), images.Count, node.Caption, node.AlternativeText));
+        }
+
+        var source = new NotebookNoteSnapshot(draft.NoteId, title, document, null, NotebookNoteState.Active, false,
+            null, draft.ExpectedVersion, draft.CheckpointedAtUtc, draft.CheckpointedAtUtc, [], [], [.. images]);
+        return await CopyAsync(source, title, draft, ct);
+    }
+
+    private async Task<NotebookWriteResult> CopyAsync(NotebookNoteSnapshot note, string title,
+        NotebookRecoveryDraft? recovery, CancellationToken ct)
+    {
         if (imageFiles is null && note.Images.Any(x => x.Ownership == NotebookImageOwnership.NoteOwned)) return new(NotebookWriteStatus.StorageFailure);
         var id = Guid.NewGuid(); var ids = note.Images.ToDictionary(x => x.Id, _ => Guid.NewGuid());
-        var document = NotebookDuplication.Document(note.Document, ids); var encoded = codec.Encode(document);
+        var document = NotebookDuplication.Document(note.Document, ids);
+        var encoded = codec.Encode(document);
         var staged = new List<(Guid Id, NotebookStoredImage File)>(); var images = new List<NotebookImage>();
         NotebookWriteResult result;
         try
@@ -28,13 +67,20 @@ public sealed partial class NotebookService
             {
                 if (image.Ownership == NotebookImageOwnership.NoteOwned)
                 {
-                    var bytes = await imageFiles!.ReadAsync(new(image.StorageKey!, image.SizeBytes!.Value, image.Sha256!), ct);
+                    byte[] bytes;
+                    try { bytes = await imageFiles!.ReadAsync(new(image.StorageKey!, image.SizeBytes!.Value, image.Sha256!), ct); }
+                    catch (IOException ex) when (recovery is not null && ex is FileNotFoundException or DirectoryNotFoundException or NotebookImageFileException)
+                    {
+                        document = WithoutImage(document, ids[image.Id]);
+                        encoded = codec.Encode(document);
+                        continue;
+                    }
                     using var stream = new MemoryStream(bytes, writable: false);
                     var copy = await imageFiles.StageAsync(id, ids[image.Id], stream, ct);
                     staged.Add((ids[image.Id], copy));
-                    images.Add(NotebookImage.Owned(ids[image.Id], image.Position, copy.StorageKey, copy.SizeBytes, copy.Sha256, image.Caption, image.AlternativeText));
+                    images.Add(NotebookImage.Owned(ids[image.Id], images.Count, copy.StorageKey, copy.SizeBytes, copy.Sha256, image.Caption, image.AlternativeText));
                 }
-                else images.Add(NotebookImage.TradeReference(ids[image.Id], image.Position, image.TradeId!.Value, image.TradeScreenshotId!.Value, image.Caption, image.AlternativeText));
+                else images.Add(NotebookImage.TradeReference(ids[image.Id], images.Count, image.TradeId!.Value, image.TradeScreenshotId!.Value, image.Caption, image.AlternativeText));
             }
             result = await CommitAsync();
         }
@@ -75,12 +121,26 @@ public sealed partial class NotebookService
             await using var db = await factory.CreateDbContextAsync(ct); await db.Database.OpenConnectionAsync(ct);
             await using var tx = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: false);
             await db.Database.UseTransactionAsync(tx, ct);
-            var current = await db.NotebookNotes.SingleOrDefaultAsync(x => x.Id == note.Id, ct);
-            if (current is null) return new(NotebookWriteStatus.NotFound);
-            if (current.Version != request.ExpectedVersion) return new(NotebookWriteStatus.Conflict);
-            if (current.State is not (1 or 2)) return new(NotebookWriteStatus.Invalid);
+            if (recovery is null)
+            {
+                var current = await db.NotebookNotes.SingleOrDefaultAsync(x => x.Id == note.Id, ct);
+                if (current is null) return new(NotebookWriteStatus.NotFound);
+                if (current.Version != note.Version) return new(NotebookWriteStatus.Conflict);
+                if (current.State is not (1 or 2)) return new(NotebookWriteStatus.Invalid);
+            }
+            else
+            {
+                // Commit the new note and consume only the revision selected by the user.
+                var checkpoint = db.NotebookRecoveryDrafts.Where(x => x.Id == recovery.Id &&
+                    x.NoteId == recovery.NoteId && x.Revision == recovery.Revision && x.EnvelopeVersion == 1);
+                if (images.Count == recovery.Document.ImageNodes.Count)
+                {
+                    if (await checkpoint.ExecuteDeleteAsync(ct) != 1) return new(NotebookWriteStatus.Conflict);
+                }
+                else if (!await checkpoint.AnyAsync(ct)) return new(NotebookWriteStatus.Conflict);
+            }
             var now = Now;
-            var duplicate = NotebookNote.Rehydrate(id, NotebookDuplication.Title(note.Title), document, note.FolderId,
+            var duplicate = NotebookNote.Rehydrate(id, title, document, note.FolderId,
                 NotebookNoteState.Active, false, null, note.TagIds, note.Links, images, 1, now, now);
             var row = new NotebookNoteRecord(); NotebookMapper.Apply(row, duplicate, encoded); db.NotebookNotes.Add(row);
             foreach (var tag in note.TagIds) db.NotebookTagAssignments.Add(new() { NoteId = id, TagId = tag });

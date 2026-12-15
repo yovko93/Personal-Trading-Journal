@@ -654,6 +654,8 @@ public sealed partial class TradesViewModel : ObservableObject
     public string NetPnLSortIndicator =>
         GetSortIndicator(TradeListSortColumn.NetPnL);
 
+    public Notebook.RelatedNotesViewModel? RelatedNotes { get; internal set; }
+
     public TradeDetail? SelectedTradeDetail
     {
         get => _selectedTradeDetail;
@@ -662,6 +664,8 @@ public sealed partial class TradesViewModel : ObservableObject
             Guid? previousTradeId = _selectedTradeDetail?.Id;
             if (SetProperty(ref _selectedTradeDetail, value))
             {
+                RelatedNotes?.Select(value?.Id, value is null ? null :
+                    $"{value.InstrumentSymbol} · {value.TradingAccountName} · {TradingTimePolicy.ConvertUtcToTradingTime(value.OpenedAtUtc):yyyy-MM-dd HH:mm:ss} NY");
                 if (previousTradeId != value?.Id)
                 {
                     ClearTradingSetupSuccess();

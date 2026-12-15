@@ -53,6 +53,7 @@ public sealed partial class NotebookService(IDbContextFactory<JournalDbContext> 
         {
             cancellationToken.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(command);
+            if (command is SaveRecoveryAsNote recovery) return await RecoverAsNewAsync(recovery, cancellationToken);
             if (command is DuplicateNotebookNote duplicate) return await DuplicateAsync(duplicate, cancellationToken);
             if (command is DeleteNotebookNote delete) return await DeleteAsync(delete, cancellationToken);
             await using var db = await factory.CreateDbContextAsync(cancellationToken);
@@ -65,6 +66,13 @@ public sealed partial class NotebookService(IDbContextFactory<JournalDbContext> 
             {
                 if (create.FolderId is { } folder && !await db.NotebookFolders.AnyAsync(x => x.Id == folder, ct)) return new(NotebookWriteStatus.NotFound);
                 note = new(Now, create.FolderId, create.Title, NotebookTemplates.Create(create.Template));
+                if (create.InitialLink is { } link)
+                {
+                    if (!await TargetExists(db, link, ct)) return new(NotebookWriteStatus.UnavailableTarget);
+                    note = NotebookNote.Rehydrate(note.Id, note.Title, note.Document, note.FolderId, note.State,
+                        false, null, [], [link], [], 1, note.CreatedAtUtc, note.UpdatedAtUtc);
+                    db.NotebookLinks.Add(new() { NoteId = note.Id, Kind = (int)link.Kind, TargetId = link.TargetId, LastKnownLabel = link.LastKnownLabel });
+                }
                 row = new(); encoded = codec.Encode(note.Document);
                 db.NotebookNotes.Add(row);
             }

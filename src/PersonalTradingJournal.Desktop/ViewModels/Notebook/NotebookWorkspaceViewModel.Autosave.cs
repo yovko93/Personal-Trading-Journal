@@ -100,7 +100,6 @@ public sealed partial class NotebookWorkspaceViewModel
         if (status == NotebookWriteStatus.Success)
         {
             _checkpointRevision = captured.Revision;
-            if (Current(ct)) RecoveryMessage = "Draft checkpointed locally; not yet saved as a note.";
             return true;
         }
         _autosavePaused = true;
@@ -122,7 +121,7 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             var row = RecoveryDrafts.FirstOrDefault(x => x.Id == id);
             if (row is not null) RecoveryDrafts.Remove(row);
-            RecoveryMessage = ""; OnPropertyChanged(nameof(HasRecovery));
+            RecoveryMessage = RecoverySummary; OnPropertyChanged(nameof(HasRecovery));
         }
         return true;
     }
@@ -142,6 +141,7 @@ public sealed partial class NotebookWorkspaceViewModel
         }
         catch (Exception) { RecoveryMessage = "Could not discard the recovery checkpoint. Your draft is retained."; return false; }
     }
+    private string RecoverySummary => HasRecovery ? "Local recovery drafts are available. Review before restoring; no note has been overwritten." : "";
     private async Task DiscoverRecoveryAsync(bool more, CancellationToken ct)
     {
         if (_recovery is null) return;
@@ -149,15 +149,52 @@ public sealed partial class NotebookWorkspaceViewModel
         {
             var page = await Task.Run(() => _recovery.ListAsync(more ? _recoveryCursor : null, ct), ct);
             if (!Current(ct)) return;
-            if (!more) RecoveryDrafts.Clear();
-            foreach (var row in page.Items) if (RecoveryDrafts.All(x => x.Id != row.Id)) RecoveryDrafts.Add(row);
+            if (!more) Reconcile(RecoveryDrafts, page.Items, row => row.Id);
+            else foreach (var row in page.Items) if (RecoveryDrafts.All(x => x.Id != row.Id)) RecoveryDrafts.Add(row);
             _recoveryCursor = page.Next;
-            RecoveryMessage = HasRecovery ? "Local recovery drafts are available. Review before restoring; no note has been overwritten." : "";
+            RecoveryMessage = RecoverySummary;
             OnPropertyChanged(nameof(HasRecovery)); OnPropertyChanged(nameof(HasMoreRecovery)); NotifyCommands();
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { if (Current(ct)) RecoveryMessage = "Recovery drafts could not be read. Stored originals are retained; Refresh to retry."; }
     }
+    public bool CanRecoverAsNew => _detachedRecovery && _recoveryId.HasValue;
+    public AsyncRelayCommand SaveRecoveryAsNewCommand { get; }
+
+    private Task SaveRecoveryAsNewAsync()
+    {
+        if (!CanRecoverAsNew || _recoveryId is not Guid id) return Task.CompletedTask;
+        var command = new SaveRecoveryAsNote(id, _checkpointRevision);
+        return MutateAsync(async ct =>
+        {
+            var result = await Task.Run(() => _service.ExecuteAsync(command, ct), ct);
+            if (!_active || _disposed || _recoveryId != id || !PublishWrite(result.Status, "")) return;
+            if (result.Note is not { State: NotebookNoteState.Active, Version: 1 } saved || saved.Id == Note?.Id)
+            {
+                ReportMessage("Could not verify the new note. Refresh to check the saved notes.", NotebookNotificationKind.Warning);
+                return;
+            }
+            int missing = _draftDocument.ImageNodes.Count - saved.Images.Length;
+            ResetLinkPresentation();
+            _unavailable = null;
+            Note = saved;
+            InstallDraft();
+            SetEditing(true);
+            ResetNoteFilters(null);
+            Panel = 2;
+            ContentMessage = "";
+            RecoveryMessage = missing > 0 ? $"Saved without {missing} unavailable image(s). The recovery draft was retained." : "";
+            if (missing == 0)
+            {
+                var item = RecoveryDrafts.FirstOrDefault(draft => draft.Id == id);
+                if (item is not null) RecoveryDrafts.Remove(item);
+                OnPropertyChanged(nameof(HasRecovery));
+            }
+            if (Current(ct)) await ReadPageAsync(false, saved.Id, ct, keepEditor: true);
+            ReportMessage("Saved as a new note.", NotebookNotificationKind.Success);
+        });
+    }
+
     private long _recoveredVersion;
     private Task RecoverAsync(NotebookRecoveryItem? item)
     {
@@ -170,11 +207,14 @@ public sealed partial class NotebookWorkspaceViewModel
             { RecoveryMessage = "This recovery draft is unavailable, unreadable, too large or from a newer application. Its stored original has not been changed."; return; }
             var loaded = await Task.Run(() => _service.LoadAsync(draft.NoteId, ct), ct);
             if (!Current(ct)) return;
-            ResetLinkPresentation(); Note = loaded.Note; InstallDraft();
+            ResetLinkPresentation();
+            _unavailable = null;
+            Note = loaded.Note;
+            InstallDraft();
             _recoveryId = draft.Id; _checkpointRevision = draft.Revision; _recoveredVersion = draft.ExpectedVersion;
             _publishing = true;
             try { SelectedNote = Notes.FirstOrDefault(x => x.Id == draft.NoteId); } finally { _publishing = false; }
-            if (Note is { } saved && Signature(saved.Title, saved.Document) == Signature(draft.Title.Trim(), draft.Document))
+            if (Note is { State: NotebookNoteState.Active } saved && Signature(saved.Title, saved.Document) == Signature(draft.Title.Trim(), draft.Document))
             {
                 await CleanupCheckpointAsync(ct);
                 if (Current(ct)) { _saveState = "Saved"; RecoveryMessage = "This checkpoint is already present in the saved note."; DraftChanged(); }
@@ -186,9 +226,9 @@ public sealed partial class NotebookWorkspaceViewModel
             _recoveryConflict = _detachedRecovery || Note!.Version != draft.ExpectedVersion;
             SetEditing(true);
             _autosavePaused = true; // Recovery is explicit; first canonical save requires Save.
-            _saveState = _recoveryConflict ? "Recovered draft conflicts with the current note — preserve its text or discard before refreshing."
+            _saveState = _detachedRecovery ? "Recovered draft" : _recoveryConflict ? "Recovered draft conflicts with the current note — preserve its text or discard before refreshing."
                 : "Recovered unsaved draft — select Save to persist.";
-            ContentMessage = _detachedRecovery ? "The original note is unavailable or read-only. Recovery is protected; no note will be recreated." : "";
+            ContentMessage = _detachedRecovery ? "The original is unavailable or read-only. Save this draft as a new note to edit it." : "";
             LinkText = ""; OnPropertyChanged(nameof(LinkText));
             Panel = 2; ++_editorRevision;
             OnPropertyChanged(nameof(HasDraft)); OnPropertyChanged(nameof(DraftTitle)); OnPropertyChanged(nameof(EditorRevision)); DraftChanged();

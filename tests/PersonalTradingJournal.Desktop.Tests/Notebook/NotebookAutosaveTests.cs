@@ -68,6 +68,27 @@ internal sealed class NotebookRecoveryFake : INotebookRecoveryStore
 }
 public sealed class NotebookAutosaveTests
 {
+    [Fact]
+    public async Task DetachedRecoveryDoesNotInheritUnavailableNoteActions()
+    {
+        await using var f = await Fixture.Open();
+        var previous = f.Data.Notes.Single();
+        f.Data.OnLoad = (id, _) => Task.FromResult(id == previous.Id
+            ? new NotebookLoadResult(NotebookLoadStatus.UnsupportedContent, UnavailableMetadata: new(id, previous.Title, 1, NotebookNoteState.Active))
+            : new NotebookLoadResult(NotebookLoadStatus.NotFound));
+        var draft = new NotebookRecoveryDraft(Guid.NewGuid(), Guid.NewGuid(), 1, 1, "Detached", NotebookDocument.Empty, f.Clock.GetUtcNow());
+        f.Recovery.Drafts.Add(draft.Id, draft);
+        using var vm = f.NewWorkspace();
+        await vm.ActivateAsync();
+        vm.SelectedNote = vm.Notes.Single();
+        await vm.LoadTask;
+        Assert.True(vm.TrashCommand.CanExecute(null));
+        await vm.RecoverCommand.ExecuteAsync(vm.RecoveryDrafts.Single());
+        Assert.Equal("Detached", vm.DraftTitle);
+        Assert.False(vm.TrashCommand.CanExecute(null));
+        Assert.False(vm.DeletePermanentlyCommand.CanExecute(null));
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         internal readonly NotebookFake Data = new();

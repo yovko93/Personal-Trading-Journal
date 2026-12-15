@@ -398,6 +398,7 @@
                                        AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource PtjDangerBrush}" />
                         </StackPanel>
                         <tradeViews:TradeInitialRiskEditor Margin="0,0,0,16" />
+                        <notebook:RelatedNotesView xmlns:notebook="clr-namespace:PersonalTradingJournal.Desktop.Views.Notebook" DataContext="{Binding RelatedNotes}"/>
                         <tradeViews:TradeSetupClassificationView />
 
                         <TextBlock Margin="0,10,0,0"

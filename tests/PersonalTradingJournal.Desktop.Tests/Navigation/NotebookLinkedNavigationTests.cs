@@ -1,15 +1,209 @@
 using System.Collections.Immutable;
 using PersonalTradingJournal.Application.Notebook;
+using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.Tests.Notebook;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Notebook;
 using PersonalTradingJournal.Domain.Notebook;
+using PersonalTradingJournal.Domain.Trades;
 
 namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 
 public sealed partial class MainWindowViewModelTests
 {
+    private static async Task OpenTradeForNotesAsync(ViewModelFixture fixture, Guid target)
+    {
+        fixture.Main.NavigateCommand.Execute(NavigationDestination.Trades);
+        var row = new TradeListItem(target, Guid.NewGuid(), "Account", Guid.NewGuid(), "MNQ",
+            TradeDirection.Long, TradeStatus.Open, DateTimeOffset.UtcNow, null, 1, 100, null, 0, null, null, "USD", 1);
+        fixture.TradeDetailReader.EnqueueResult(CreateTradeDetail(row));
+        await fixture.Trades.ShowTradeByIdAsync(target);
+        await fixture.Trades.RelatedNotes!.LoadTask;
+    }
+
+    [Theory]
+    [InlineData("Close Trade", true)]
+    [InlineData("Close Trade", false)]
+    [InlineData("Add Screenshot", true)]
+    [InlineData("Add Screenshot", false)]
+    [InlineData("Setup example", true)]
+    [InlineData("Setup example", false)]
+    public async Task RelatedNotesProtectPendingFormUntilSaveOrCancel(string form, bool create)
+    {
+        bool setup = form == "Setup example";
+        var target = Guid.NewGuid();
+        var kind = setup ? NotebookTargetKind.TradingSetup : NotebookTargetKind.Trade;
+        var store = new NotebookFake();
+        var existing = NotebookFake.Note("Existing") with { Links = [new(kind, target, "Study")] };
+        store.Notes.Add(existing);
+        using var notebook = new NotebookWorkspaceViewModel(store, new FakeDialogService());
+        var images = setup ? new Setups.SetupExampleViewTests.Images() : null;
+        var fixture = CreateFixture(notebook: notebook, setupExamples: images, setupImages: images);
+        using var shell = fixture.Main;
+        var trades = fixture.Trades;
+        var setups = fixture.Setups;
+        if (setup)
+        {
+            shell.NavigateCommand.Execute(NavigationDestination.Setups);
+            var now = DateTimeOffset.UtcNow;
+            fixture.SetupReader.DetailsToReturn = new(target, "Study", null, true, now, now);
+            Assert.True(await setups.OpenDetailsByIdAsync(target));
+            await setups.RelatedNotes!.LoadTask;
+        }
+        else await OpenTradeForNotesAsync(fixture, target);
+
+        var related = setup ? setups.RelatedNotes! : trades.RelatedNotes!;
+        var item = Assert.Single(related.Notes);
+        Task Navigate() => create ? related.CreateCommand.ExecuteAsync(null) : related.OpenCommand.ExecuteAsync(item);
+        Assert.True(related.CreateCommand.CanExecute(null));
+        Assert.True(related.OpenCommand.CanExecute(item));
+        bool createChanged = false, openChanged = false;
+        related.CreateCommand.CanExecuteChanged += (_, _) => createChanged = true;
+        related.OpenCommand.CanExecuteChanged += (_, _) => openChanged = true;
+        if (setup)
+        {
+            await setups.UploadExampleCommand.ExecuteAsync(null);
+            Assert.NotNull(setups.PendingExample);
+            setups.ExampleTimeframe = "15 min";
+        }
+        else if (form == "Close Trade")
+        {
+            trades.ShowCloseTradeCommand.Execute(null);
+            trades.CloseTradePriceText = "25.50";
+        }
+        else
+        {
+            trades.ShowAddScreenshotCommand.Execute(null);
+            trades.ScreenshotDescriptionText = "Unsaved annotation";
+        }
+        var pendingImage = setups.PendingExample;
+        Assert.False(related.CreateCommand.CanExecute(null));
+        Assert.False(related.OpenCommand.CanExecute(item));
+        Assert.True(createChanged && openChanged);
+        Assert.Equal("Save or cancel the current changes before opening Notebook.", related.Message);
+        // A queued or programmatic invocation can still execute after the buttons are disabled.
+        await Navigate();
+        Assert.Equal(setup ? NavigationDestination.Setups : NavigationDestination.Trades, shell.CurrentDestination);
+        Assert.Equal(0, store.Writes);
+        Assert.Null(notebook.Note);
+        createChanged = openChanged = false;
+        if (setup)
+        {
+            Assert.Same(pendingImage, setups.PendingExample);
+            Assert.Equal("15 min", setups.ExampleTimeframe);
+            images!.FailSave = true;
+            await setups.SaveExampleCommand.ExecuteAsync(null);
+            Assert.False(related.CreateCommand.CanExecute(null));
+            Assert.False(related.OpenCommand.CanExecute(item));
+            images.FailSave = false;
+            await setups.SaveExampleCommand.ExecuteAsync(null);
+            Assert.Equal("15 min", Assert.Single(images.Rows).Timeframe);
+        }
+        else if (form == "Close Trade")
+        {
+            Assert.True(trades.IsCloseTradeVisible);
+            Assert.Equal("25.50", trades.CloseTradePriceText);
+            trades.CancelCloseTradeCommand.Execute(null);
+        }
+        else
+        {
+            Assert.True(trades.IsAddScreenshotVisible);
+            Assert.Equal("Unsaved annotation", trades.ScreenshotDescriptionText);
+            trades.CancelAddScreenshotCommand.Execute(null);
+        }
+        Assert.True(createChanged && openChanged);
+        Assert.True(related.CreateCommand.CanExecute(null));
+        Assert.True(related.OpenCommand.CanExecute(item));
+        Assert.Empty(related.Message);
+        await Navigate();
+        Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
+        Assert.Equal(create ? 1 : 0, store.Writes);
+        Assert.NotNull(notebook.Note);
+        Assert.Equal(create, notebook.Note.Id != existing.Id);
+        Assert.Equal(target, Assert.Single(notebook.Note.Links).TargetId);
+    }
+
+    [Fact]
+    public async Task RelatedNotesRecheckTheDraftAfterWaitingForPlanSave()
+    {
+        await using var plan = await TradingPlans.TradingPlanWorkspaceTests.Fixture.CreateAsync(seed: true);
+        var store = new NotebookFake();
+        using var notebook = new NotebookWorkspaceViewModel(store, new FakeDialogService());
+        var fixture = CreateFixture(notebook: notebook, tradingPlan: plan.Vm);
+        using var shell = fixture.Main;
+        await OpenTradeForNotesAsync(fixture, Guid.NewGuid());
+        plan.Vm.Editor!.Focus.Text = "Pending plan change";
+        plan.Interaction.Choice = PersonalTradingJournal.Desktop.ViewModels.TradingPlans.PlanLeaveChoice.Save;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        plan.Store.BeforeWrite = _ => { entered.TrySetResult(); return release.Task; };
+        var navigation = fixture.Trades.RelatedNotes!.CreateCommand.ExecuteAsync(null);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            fixture.Trades.ShowCloseTradeCommand.Execute(null);
+            fixture.Trades.CloseTradePriceText = "25.50";
+            release.TrySetResult();
+            await navigation.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(NavigationDestination.Trades, shell.CurrentDestination);
+            Assert.True(fixture.Trades.IsCloseTradeVisible);
+            Assert.Equal("25.50", fixture.Trades.CloseTradePriceText);
+            Assert.Equal(0, store.Writes);
+        }
+        finally { release.TrySetResult(); await navigation.WaitAsync(TimeSpan.FromSeconds(10)); }
+    }
+
+    [Theory]
+    [InlineData(NotebookTargetKind.Trade)]
+    [InlineData(NotebookTargetKind.TradingSetup)]
+    public async Task NotebookDetailsCreateAndReopenLinkedNotes(NotebookTargetKind kind)
+    {
+        var store = new NotebookFake();
+        using var notebook = new NotebookWorkspaceViewModel(store, new FakeDialogService());
+        var fixture = CreateFixture(notebook: notebook);
+        using var shell = fixture.Main;
+        var target = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var related = kind == NotebookTargetKind.Trade ? fixture.Trades.RelatedNotes! : fixture.Setups.RelatedNotes!;
+        async Task OpenDetails()
+        {
+            if (kind == NotebookTargetKind.Trade)
+            {
+                shell.NavigateCommand.Execute(NavigationDestination.Trades);
+                var row = new PersonalTradingJournal.Application.Trades.TradeListItem(target, Guid.NewGuid(), "Account", Guid.NewGuid(), "MNQ",
+                    PersonalTradingJournal.Domain.Trades.TradeDirection.Long, PersonalTradingJournal.Domain.Trades.TradeStatus.Closed,
+                    now, now, 0, 100, 101, 0, 20, 20, "USD", 1);
+                fixture.TradeDetailReader.EnqueueResult(CreateTradeDetail(row));
+                await fixture.Trades.ShowTradeByIdAsync(target);
+            }
+            else
+            {
+                shell.NavigateCommand.Execute(NavigationDestination.Setups);
+                fixture.SetupReader.DetailsToReturn = new(target, "Study", "Description", false, now, now);
+                await fixture.Setups.OpenDetailsByIdAsync(target);
+            }
+            await related.LoadTask;
+        }
+        await OpenDetails();
+        await related.CreateCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
+        Assert.True(notebook.IsEditing);
+        var created = Assert.Single(store.Notes);
+        Assert.Equal(target, Assert.Single(created.Links).TargetId);
+        Assert.StartsWith(kind == NotebookTargetKind.Trade ? "Lesson Learned" : "Trading Idea", created.Title);
+        store.Notes.AddRange(Enumerable.Range(0, 150).Select(i => NotebookFake.Note($"Later {i}") with
+        { UpdatedAtUtc = created.UpdatedAtUtc.AddMinutes(i + 1) }));
+        await OpenDetails();
+        store.Queries.Clear();
+        await related.OpenCommand.ExecuteAsync(Assert.Single(related.Notes));
+        Assert.Equal(NavigationDestination.Notebook, shell.CurrentDestination);
+        Assert.Equal(created.Id, notebook.SelectedNote?.Id);
+        Assert.Equal(created.Id, notebook.Note?.Id);
+        Assert.All(store.Queries, query => Assert.Null(query.Cursor));
+        Assert.Equal(51, notebook.Notes.Count);
+    }
+
     [Fact]
     public async Task LinkedShellRechecksOriginAfterAncestorGuardBeforeTouchingAnotherDraft()
     {

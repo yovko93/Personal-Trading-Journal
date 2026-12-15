@@ -58,6 +58,10 @@ public sealed partial class TradesViewModel
 
         PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName is nameof(HasTradeDetailDraft) or nameof(IsTradeFormVisible)
+                or nameof(IsCloseTradeVisible) or nameof(IsAddScreenshotVisible))
+                RelatedNotes?.NotifyNavigationChanged();
+
             if (args.PropertyName is nameof(SelectedTradeDetail) or nameof(IsTradeDetailVisible)
                 or nameof(IsTradeDetailLoading) or nameof(IsTradeMistakesLoading) or nameof(IsTradeScreenshotsLoading)
                 or nameof(IsTradeEditVisible) or nameof(IsManualEntryVisible) or nameof(IsSaving) or nameof(IsDeletingTrade)

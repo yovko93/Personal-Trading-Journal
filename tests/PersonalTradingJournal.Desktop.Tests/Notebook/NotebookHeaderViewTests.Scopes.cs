@@ -122,6 +122,17 @@ public sealed partial class NotebookHeaderViewTests
                 data.Notes.Remove(trash); Complete(NotebookScope.Trash, []);
                 Assert.Equal(0, vm.Scope!.Count);
                 Render("empty-trash");
+
+                // The new folder moves ahead of Trash during catalog publication. The
+                // filtered folder list must still select the scope that owns the results.
+                vm.Panel = 0; Layout();
+                Assert.True(vm.BeginFolderCreation());
+                vm.FolderName = "Market research";
+                Pump(vm.CreateFolderCommand.ExecuteAsync(null)); Layout();
+                Assert.Equal("Market research", vm.ScopeName);
+                Assert.Same(vm.Scope, ((ListBox)view.FindName("FolderScopeList")).SelectedItem);
+                Assert.Null(list.SelectedItem);
+                Assert.Equal(vm.Scope!.FolderId, data.Queries.Last().FolderId);
             }
             finally
             {

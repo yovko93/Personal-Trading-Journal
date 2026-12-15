@@ -12,7 +12,8 @@ public sealed record SaveNotebookImageDraft(Guid NoteId, long ExpectedVersion, s
 // ExpectedVersion is mandatory for mutations of an existing note, including metadata and deletion.
 public abstract record NotebookCommand;
 public sealed record CreateNotebookNote(Guid? FolderId = null, string Title = "Untitled",
-    NotebookTemplate Template = NotebookTemplate.BlankNote) : NotebookCommand;
+    NotebookTemplate Template = NotebookTemplate.BlankNote, NotebookLink? InitialLink = null) : NotebookCommand;
+public sealed record SaveRecoveryAsNote(Guid DraftId, long Revision) : NotebookCommand;
 public sealed record UpdateNotebookTitle(Guid NoteId, long ExpectedVersion, string Title) : NotebookCommand;
 /// <summary>One editor save: title, canonical document and its derived projection commit together.
 /// Existing image metadata must remain unchanged; this is not a file-management operation.</summary>

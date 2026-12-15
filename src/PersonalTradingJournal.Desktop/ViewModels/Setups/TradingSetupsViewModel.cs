@@ -159,6 +159,8 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
     public string EditDescriptionText { get => _editDescriptionText; set => SetProperty(ref _editDescriptionText, value); }
     public bool IsEditNameInvalid { get => _isEditNameInvalid; private set => SetProperty(ref _isEditNameInvalid, value); }
 
+    public Notebook.RelatedNotesViewModel? RelatedNotes { get; internal set; }
+
     public TradingSetupDetails? SelectedTradingSetup
     {
         get => _selectedTradingSetup;
@@ -172,6 +174,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
             }
             if (SetProperty(ref _selectedTradingSetup, value))
             {
+                RelatedNotes?.Select(value?.Id, value?.Name);
                 OnPropertyChanged(nameof(HasSelectedTradingSetup));
                 NotifyCommands();
             }
@@ -494,6 +497,7 @@ public sealed partial class TradingSetupsViewModel : ObservableObject
 
     private void NotifyCommands()
     {
+        RelatedNotes?.NotifyNavigationChanged();
         RefreshCommand.NotifyCanExecuteChanged(); ShowCreateCommand.NotifyCanExecuteChanged();
         CancelCreateCommand.NotifyCanExecuteChanged(); CreateCommand.NotifyCanExecuteChanged();
         ViewCommand.NotifyCanExecuteChanged();

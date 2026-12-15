@@ -1291,7 +1291,9 @@ public sealed partial class MainWindowViewModelTests
         PersonalTradingJournal.Desktop.ViewModels.Breakdown.BreakdownViewModel? breakdown = null,
         PersonalTradingJournal.Desktop.ViewModels.TradingPlans.TradingPlanWorkspaceViewModel? tradingPlan = null,
         PersonalTradingJournal.Desktop.ViewModels.Notebook.NotebookWorkspaceViewModel? notebook = null,
-        PersonalTradingJournal.Desktop.ViewModels.Performance.PerformanceViewModel? performance = null)
+        PersonalTradingJournal.Desktop.ViewModels.Performance.PerformanceViewModel? performance = null,
+        ISetupExampleStore? setupExamples = null,
+        PersonalTradingJournal.Desktop.Screenshots.IWorkspaceImageViewer? setupImages = null)
     {
         var accountReader = new FakeTradingAccountReader();
         accountReader.EnqueueResult([]);
@@ -1395,7 +1397,7 @@ public sealed partial class MainWindowViewModelTests
             new DeleteTradingSetupUseCase(
                 setupStore,
                 new FakeTradingSetupDeletionStore()),
-            setupDialogs);
+            setupDialogs, setupExamples, setupImages);
         var mistakes = new TradingMistakesViewModel(mistakeReader,
             new CreateTradingMistakeUseCase(mistakeStore, mistakeChecker, timeProvider),
             new GetTradingMistakeDetailsUseCase(mistakeReader),

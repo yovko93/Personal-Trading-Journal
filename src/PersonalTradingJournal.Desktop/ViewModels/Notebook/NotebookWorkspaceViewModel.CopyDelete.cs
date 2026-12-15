@@ -22,7 +22,8 @@ public sealed partial class NotebookWorkspaceViewModel
         try { if (Scope?.Scope is NotebookScope.Archived or NotebookScope.Pinned) Scope = Scopes.First(x => x.Scope == NotebookScope.AllNotes); }
         finally { _publishing = false; }
         Panel = 2;
-        if (!ct.IsCancellationRequested) await ReadPageAsync(false, copy.Id, ct, keepEditor: true);
+        if (!ct.IsCancellationRequested) await ReadPageAsync(false, copy.Id, ct, keepEditor: true, findSelected: true);
+        if (Current(ct) && Note?.Id == copy.Id) await ResolveCurrentLinksAsync(ct);
         if (Current(ct) && Note?.Id == copy.Id) ReportMessage(SelectedNote is null ? "Note duplicated. Its editor is open outside the current filter/page." : "Note duplicated.", NotebookNotificationKind.Success);
         NoteCreated?.Invoke(this, EventArgs.Empty);
     });

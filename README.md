@@ -64,7 +64,7 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 | **Daily journal** | Capture reflections, save drafts and completed entries, and revisit revision history by date and account. |
 | **Planning** | Maintain trading rules, daily principles, and Trading Plans with saved Ready revisions. Historical Playbook content is available through portable export and complete backup. |
 | **Reviews** | Review daily, weekly, and monthly evidence, retain saved analyses, and optionally use AI-assisted coaching or the manual ChatGPT prompt workflow. |
-| **Notebook** | Organize rich-text notes with folders, tags, images, templates, pinned notes, linked trades and setups, autosave, and recovery. |
+| **Notebook** | Create and reopen linked notes from Trade Details or Trading Setup. Save or cancel an open trade form, screenshot or setup image before opening a note. The trade picker lists recent entries first. Use **Copy ID** for linked records and **Save as new note** to recover a draft when the original is missing or read-only. Search highlights matches in titles and text. On narrow screens, press **Enter** to see results, then click a result or press **Enter** on the selected row to open it. The **+N** menu shows additional selected tags. Autosave updates the list in place and keeps the editor, caret and undo history intact. Refresh and autosave retain loaded pages and the selection while it matches the filters. |
 | **Data management** | Create complete backups, validate and restore compatible archives, and export data as JSON or CSV. |
 | **Reference data** | Instruments show Tick Value with its currency (for example, `5.00 USD`), left-aligned data columns, a centered Actions heading, right-aligned row buttons and narrow-window horizontal scrolling. Edit is in the row menu. Add defaults to editable USD; Edit retains the saved currency. Three-dot menus toggle open/closed; shared buttons have theme-aware hover highlights. |
 | **Appearance** | Choose System, Light, or Dark themes, with the Bull and Bear Trading Journal artwork, a distinct emerald sidebar header, and matching Windows application icons. |
@@ -205,6 +205,16 @@ pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
 ```
 
 The test runner executes exclusive WPF tests first, followed by the complementary parallel suite. It writes timestamped results, diagnostics, and a summary under `TestResults/`. Desktop tests use native Windows behavior and need a suitable Windows desktop environment; automated passes do not replace manual application checks.
+
+In the default `TestResults/` folder, the runner keeps the three most recent Release runs with summaries for both stages. It skips incomplete runs and runs with extra top-level material or unexpected file types.
+
+After each default run, the runner cleans standalone files only when both creation and modification times are more than seven days old.
+
+- In `TestResults/` and `artifacts/`, it removes logs, TRX reports and compiled files from .NET projects’ Debug and Release output folders.
+- In `TestResults/`, it also removes dumps, images in render or evidence folders and verified `ci<number>.zip` test archives.
+- In `artifacts/`, it also removes known timing logs and generated Light/Dark UI images with size and DPI in the filename. It preserves archives, published builds, journal data, runtime and tool folders, and skips filesystem links.
+
+Keep permanent evidence in `TestResults/manual/`, `artifacts/manual/` or outside these trees. Custom results paths do not trigger cleanup. Preview both folders with `pwsh -File ./scripts/Remove-OldReleaseResults.ps1 -WhatIf`.
 
 The gate permits only the [explicitly quarantined Rules-view test](docs/rules-view-quarantine.md) to be skipped in parallel Desktop. Other skips and all test failures still fail the gate. A successful gate with this quarantine does not mean all acceptance coverage passed.
 

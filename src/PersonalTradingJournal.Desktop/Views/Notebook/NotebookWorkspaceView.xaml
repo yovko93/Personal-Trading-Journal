@@ -32,6 +32,11 @@
   <Style TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}"><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="34"/></Style>
   <Style TargetType="TextBox" BasedOn="{StaticResource PtjTextBoxStyle}"><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="34"/></Style>
   <Style TargetType="ComboBox" BasedOn="{StaticResource PtjComboBoxStyle}"><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="34"/></Style>
+  <Style x:Key="NoteExcerpt" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Style.Triggers><DataTrigger Binding="{Binding Preview}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+  </Style>
   <Style x:Key="QuietText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
   <!-- Notebook actions opt into these opaque teal state colors. -->
   <Style x:Key="NotebookActionButton" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
@@ -107,13 +112,24 @@
   </Style>
  </UserControl.Resources>
  <Grid x:Name="Root">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <WrapPanel x:Name="NotebookHeader" Margin="0,0,0,10">
-   <TextBlock Text="Ideas, research and lessons in one place." VerticalAlignment="Center" Margin="0,0,20,8" Style="{StaticResource QuietText}"/>
-   <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" MaxLength="256" Width="210" Margin="0,0,8,8" AutomationProperties.Name="Search notes">
-    <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchCommand}"/></TextBox.InputBindings>
-   </TextBox>
-   <Button Content="Search" Command="{Binding SearchCommand}" Margin="0,0,8,8"/>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,10">
+  <WrapPanel x:Name="NotebookHeader">
+   <WrapPanel.Style><Style TargetType="WrapPanel">
+    <Setter Property="DockPanel.Dock" Value="Left"/>
+    <Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=NarrowNavigation}" Value="Visible"><Setter Property="DockPanel.Dock" Value="Top"/></DataTrigger></Style.Triggers>
+   </Style></WrapPanel.Style>
+   <Grid Width="210" Margin="0,0,8,8">
+    <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" MaxLength="256" AutomationProperties.Name="Search notes">
+     <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchCommand}"/></TextBox.InputBindings>
+    </TextBox>
+    <TextBlock x:Name="SearchHint" Text="Search notes…" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False">
+     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource QuietText}">
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
+   </Grid>
    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
     <Button x:Name="NewNoteButton" Content="+ New note" Command="{Binding NewNoteCommand}" Click="RememberNoteCreationFocus" Style="{StaticResource PtjPrimaryButtonStyle}" AutomationProperties.Name="New blank note" AutomationProperties.HelpText="Create an Untitled blank note. Control N."/>
     <Button x:Name="NewNoteMenuButton" Style="{StaticResource PtjPrimaryButtonStyle}" Padding="8,6" Margin="2,0,0,0" IsEnabled="{Binding CanCreateNote}" interactions:EntityActionMenu.OpensContextMenu="True" ToolTip="New note from template" AutomationProperties.Name="New note templates">
@@ -129,9 +145,21 @@
      <Path Width="12" Height="12" Stretch="Uniform" Data="{StaticResource PtjIconChevron}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" RenderTransformOrigin="0.5,0.5"><Path.RenderTransform><RotateTransform Angle="90"/></Path.RenderTransform></Path>
     </Button>
    </StackPanel>
+   <!-- A slow write can be cancelled without resizing the editor or the lists. -->
+   <DockPanel x:Name="ActiveNotebookOperation" Visibility="{Binding IsWorkspaceBusy, Converter={StaticResource VisibleWhenTrue}}" Margin="8,0,0,8" VerticalAlignment="Center">
+    <Button x:Name="CancelNotebookOperation" DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel active Notebook operation" ToolTip="Stop active work; a completed change may already be saved.">
+     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+      <Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="34"/>
+     </Style></Button.Style>
+    </Button>
+    <TextBlock Text="Operation in progress…" Margin="0,0,8,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
+     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource QuietText}">
+      <Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=NarrowNavigation}" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
+   </DockPanel>
   </WrapPanel>
-  <StackPanel Grid.Row="1">
-   <Border x:Name="NotebookNotification" Padding="10" Margin="0,0,0,8" BorderThickness="1" CornerRadius="6" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Notification.AccessibleText}">
+   <Border x:Name="NotebookNotification" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Top" BorderThickness="1" CornerRadius="6" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Notification.AccessibleText}">
     <Border.Style><Style TargetType="Border">
      <Setter Property="Background" Value="{DynamicResource PtjInformationSurfaceBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource PtjInformationBrush}"/>
      <Style.Triggers>
@@ -147,13 +175,13 @@
      <Button x:Name="DismissNotebookNotification" Grid.Column="2" Content="×" Command="{Binding DismissNotificationCommand}" Style="{StaticResource NotebookToolButton}" Margin="8,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="Dismiss Notebook notification"/>
     </Grid>
    </Border>
-  </StackPanel>
-  <WrapPanel x:Name="NarrowNavigation" Grid.Row="2" Visibility="Collapsed" Margin="0,0,0,8">
+  </DockPanel>
+  <WrapPanel x:Name="NarrowNavigation" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,8">
    <Button Content="Organization" Click="ShowOrganization" Margin="0,0,8,0"/>
    <Button Content="Notes" Click="ShowNotes" Margin="0,0,8,0"/>
    <Button Content="Content" Click="ShowContent"/>
   </WrapPanel>
-  <Grid Grid.Row="3" x:Name="Panels">
+  <Grid Grid.Row="2" x:Name="Panels">
    <Grid.ColumnDefinitions><ColumnDefinition x:Name="OrganizationColumn" Width="210"/><ColumnDefinition x:Name="NotesColumn" Width="290"/><ColumnDefinition x:Name="ContentColumn" Width="*"/></Grid.ColumnDefinitions>
    <Border x:Name="OrganizationPanel" Style="{StaticResource PanelBorder}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -289,20 +317,45 @@
       <TextBlock Text="{Binding ListSummary}" Style="{StaticResource QuietText}" Margin="0,5,0,10"/>
       <ComboBox ItemsSource="{x:Static vm:NotebookWorkspaceViewModel.SortOptions}" DisplayMemberPath="Name" SelectedItem="{Binding Sort}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="Sort notes"/>
       <TextBlock Text="{Binding FilterSummary}" Style="{StaticResource QuietText}" Margin="0,6,0,4"/>
-      <ItemsControl ItemsSource="{Binding SelectedTagFilters}">
-       <ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,2,0,2" HorizontalContentAlignment="Left"
-           AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Remove this tag filter; do not change note assignments."><TextBlock Text="{Binding Name, StringFormat='× {0}'}" TextWrapping="Wrap"/></Button></DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.HelpText="Clear text and tags. Keep scope and sort."/>
+      <DockPanel LastChildFill="True">
+       <Menu DockPanel.Dock="Right" VerticalAlignment="Center" Background="Transparent" Visibility="{Binding HasExtraFilters, Converter={StaticResource VisibleWhenTrue}}">
+        <MenuItem Header="{Binding ExtraFilterLabel}" ItemsSource="{Binding MoreTagFilters}" AutomationProperties.Name="More selected tag filters">
+         <MenuItem.HeaderTemplate>
+          <DataTemplate>
+           <Border Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="6" Padding="8,4">
+            <TextBlock Text="{Binding}" Foreground="{DynamicResource PtjTextPrimaryBrush}" FontWeight="SemiBold"/>
+           </Border>
+          </DataTemplate>
+         </MenuItem.HeaderTemplate>
+         <MenuItem.ItemContainerStyle><Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+          <Setter Property="Header" Value="{Binding Name}"/>
+          <Setter Property="Command" Value="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+          <Setter Property="CommandParameter" Value="{Binding}"/>
+         </Style></MenuItem.ItemContainerStyle>
+        </MenuItem>
+       </Menu>
+       <ItemsControl ItemsSource="{Binding VisibleTagFilters}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.ToggleTagFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" MaxWidth="120" Margin="0,2,3,2" ToolTip="{Binding Name}"
+            AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Remove this tag filter"><TextBlock Text="{Binding Name, StringFormat='× {0}'}" TextTrimming="CharacterEllipsis"/></Button></DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </DockPanel>
+      <Button x:Name="ClearNoteFilters" Content="Clear filters" Command="{Binding ClearFiltersCommand}" Visibility="{Binding HasActiveFilters, Converter={StaticResource VisibleWhenTrue}}" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.HelpText="Clear text and tags. Keep scope and sort."/>
      </StackPanel>
      <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" Style="{StaticResource QuietText}" Margin="0,8,0,4"/>
      <ListBox x:Name="NoteList" Style="{StaticResource NotebookList}" Grid.Row="2" ItemsSource="{Binding Notes}" SelectedItem="{Binding SelectedNote}" IsEnabled="{Binding CanSelectNote}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Notes">
-      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource NoteRow}"><Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/></Style></ListBox.ItemContainerStyle>
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem" BasedOn="{StaticResource NoteRow}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+        <EventSetter Event="PreviewMouseLeftButtonDown" Handler="NoteRowMouseDown"/>
+        <EventSetter Event="PreviewKeyDown" Handler="NoteRowKeyDown"/>
+       </Style>
+      </ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate><DataTemplate><StackPanel>
        <DockPanel><Path DockPanel.Dock="Right" Data="{StaticResource PtjIconPin}" Width="14" Height="16" Stretch="Uniform" Fill="{DynamicResource PtjAccentBrush}" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1" Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding Item.IsPinned, Converter={StaticResource VisibleWhenTrue}}" ToolTip="Pinned note"/>
-        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" ToolTip="{Binding Title}"/>
+        <TextBlock Style="{x:Null}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" ToolTip="{Binding Title}"><Run Text="{Binding TitleMatch.Before, Mode=OneWay}"/><Run Text="{Binding TitleMatch.Match, Mode=OneWay}" FontWeight="Bold" TextDecorations="Underline" Foreground="{DynamicResource PtjAccentBrush}"/><Run Text="{Binding TitleMatch.After, Mode=OneWay}"/></TextBlock>
        </DockPanel>
-       <TextBlock Text="{Binding Preview}" Style="{StaticResource QuietText}" FontSize="13" LineHeight="19" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,5,0,5"/>
+       <TextBlock x:Name="SearchExcerpt" Style="{StaticResource NoteExcerpt}" FontSize="13" LineHeight="19" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,5,0,5" ToolTip="{Binding Preview}"><Run Text="{Binding PreviewMatch.Before, Mode=OneWay}"/><Run Text="{Binding PreviewMatch.Match, Mode=OneWay}" FontWeight="Bold" TextDecorations="Underline" Foreground="{DynamicResource PtjAccentBrush}"/><Run Text="{Binding PreviewMatch.After, Mode=OneWay}"/></TextBlock>
        <TextBlock Text="{Binding Updated}" Style="{StaticResource QuietText}" FontSize="11" Margin="0,2,0,4"/>
        <WrapPanel ToolTip="{Binding Tags}">
         <ItemsControl ItemsSource="{Binding TagChips}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -326,7 +379,7 @@
       <Grid>
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-        <TextBlock Text="{Binding Breadcrumb}" Style="{StaticResource QuietText}"/>
+        <TextBlock Text="{Binding Breadcrumb}" ToolTip="{Binding Breadcrumb}" Style="{StaticResource QuietText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
         <StackPanel x:Name="NoteSaveStatusGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding SaveState}">
@@ -392,7 +445,6 @@
       </Expander>
       <TextBlock Text="{Binding TagMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="LegacyReadOnlyNotice" Text="{Binding LegacyReadOnlyMessage}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,4"/>
-      <TextBlock Text="{Binding Metadata}" Style="{StaticResource QuietText}" Margin="0,2,0,6"/>
       <Border x:Name="MoveNotePicker" Visibility="Collapsed" Background="{DynamicResource PtjSurfaceElevatedBrush}" Padding="8" Margin="0,6" PreviewKeyDown="MoveNoteKeyDown">
        <StackPanel>
         <TextBlock Text="Move this note to folder" Style="{StaticResource QuietText}"/>
@@ -408,10 +460,29 @@
        </StackPanel>
       </Border>
       <TextBlock Text="{Binding ContentMessage}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
-      <StackPanel x:Name="DraftActions" Visibility="{Binding IsDirty, Converter={StaticResource VisibleWhenTrue}}">
-       <TextBlock Text="{Binding SaveState}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite"/>
-       <WrapPanel><Button Content="Save" Command="{Binding SaveCommand}" Margin="0,4,6,4" AutomationProperties.HelpText="Save or retry the canonical note write. Control S."/><Button Content="Discard" Command="{Binding DiscardCommand}" Margin="0,4,0,4"/></WrapPanel>
-      </StackPanel>
+      <!-- Keep the draft controls in the metadata row for the full edit session. -->
+      <WrapPanel>
+       <TextBlock Text="{Binding Metadata}" Style="{StaticResource QuietText}" Margin="0,2,12,6" VerticalAlignment="Center"/>
+       <StackPanel x:Name="DraftActions">
+        <StackPanel.Style><Style TargetType="StackPanel">
+         <Setter Property="Visibility" Value="Collapsed"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsEditing}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+          <DataTrigger Binding="{Binding IsDirty}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+         </Style.Triggers>
+        </Style></StackPanel.Style>
+       <WrapPanel>
+        <Button Content="Save as new note" Command="{Binding SaveRecoveryAsNewCommand}" Visibility="{Binding CanRecoverAsNew, Converter={StaticResource VisibleWhenTrue}}" Margin="0,4,6,4"/>
+        <Button Content="Save" Command="{Binding SaveCommand}" Margin="0,4,6,4" AutomationProperties.HelpText="Save or retry the canonical note write. Control S.">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+          <Style.Triggers><DataTrigger Binding="{Binding CanRecoverAsNew}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+        <Button Content="Discard" Command="{Binding DiscardCommand}" Margin="0,4,0,4"/>
+       </WrapPanel>
+       </StackPanel>
+      </WrapPanel>
+      <TextBlock Text="{Binding DraftFeedback}" Style="{StaticResource QuietText}" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock Text="{Binding RecoveryMessage}" Style="{StaticResource QuietText}" Margin="0,4,0,4"/>
       <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="SaveFeedback" Text="{Binding SaveFeedback}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite"/>
@@ -459,6 +530,7 @@
           <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextPrimaryBrush}"/>
           <TextBlock Text="{Binding Context}" Style="{StaticResource QuietText}" FontSize="11"/>
           <WrapPanel Margin="0,4,0,0">
+           <Button Content="Copy ID" Click="CopyLinkedId" Margin="0,0,6,0" AutomationProperties.Name="{Binding Label, StringFormat='Copy ID for {0}'}"/>
            <Button Content="Open details" Command="{Binding DataContext.OpenLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Label, StringFormat='Open details for {0}'}"/>
            <Button Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhenTrue}}" Content="Remove link" Command="{Binding DataContext.RemoveLinkedItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat='Remove link to {0}'}" AutomationProperties.HelpText="Remove only this reference. Keep the target and its screenshots.">
            <Button.Style>
@@ -497,17 +569,5 @@
     </ScrollViewer>
    </Border>
   </Grid>
-  <!-- Busy feedback must not move scope rows beneath a pointer while ListBox owns a press. -->
-  <DockPanel x:Name="ActiveNotebookOperation" Grid.Row="4" Visibility="{Binding IsWorkspaceBusy, Converter={StaticResource VisibleWhenTrue}}" Margin="0,8,0,0">
-   <Button x:Name="CancelNotebookOperation" DockPanel.Dock="Right" Content="Cancel operation" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel active Notebook operation" ToolTip="Stop active work; a completed change may already be saved.">
-   <Button.Style>
-       <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-           <Setter Property="Padding" Value="10,6" />
-                <Setter Property="MinHeight" Value="34" />
-       </Style>
-   </Button.Style>
-   </Button>
-   <TextBlock Text="Notebook operation in progress…" Style="{StaticResource QuietText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-  </DockPanel>
  </Grid>
 </UserControl>

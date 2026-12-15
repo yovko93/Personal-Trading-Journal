@@ -47,13 +47,17 @@ internal sealed class NotebookFake : INotebookService
             NotebookScope.Trash => Notes.Where(n => n.State == NotebookNoteState.Trashed),
             _ => active
         };
+        if (q.RelatedTo is { } target) filtered = filtered.Where(n => n.Links.Any(l => l.Kind == target.Kind && l.TargetId == target.TargetId));
         filtered = filtered.Where(n => (n.Title + "\n" + n.Document.PlainText).Contains(q.Search, StringComparison.OrdinalIgnoreCase) && q.TagIds.All(n.TagIds.Contains));
         filtered = q.Sort == NotebookSort.Title ? filtered.OrderBy(n => n.Title).ThenBy(n => n.Id) : filtered.OrderByDescending(n => n.UpdatedAtUtc).ThenBy(n => n.Id);
         var all = filtered.ToArray(); int start = q.Cursor is null ? 0 : int.Parse(q.Cursor);
-        return new([.. all.Skip(start).Take(q.Limit).Select(n => Row(n) with { Tags = [.. Tags.Where(t => n.TagIds.Contains(t.Id))] })], all.Length, start + q.Limit < all.Length ? (start + q.Limit).ToString() : null,
+        NotebookListItem WithTags(NotebookNoteSnapshot n) => Row(n) with { Tags = [.. Tags.Where(t => n.TagIds.Contains(t.Id))] };
+        var outside = q.Cursor is null && q.SelectedId is Guid id ? all.Skip(q.Limit).FirstOrDefault(n => n.Id == id) : null;
+        return new([.. all.Skip(start).Take(q.Limit).Select(WithTags)], all.Length, start + q.Limit < all.Length ? (start + q.Limit).ToString() : null,
             new([new(NotebookScope.AllNotes, null, active.Count()), new(NotebookScope.Pinned, null, active.Count(n => n.IsPinned)),
                 new(NotebookScope.Trash, null, Notes.Count(n => n.State == NotebookNoteState.Trashed))],
-                Catalog(new(NotebookCatalogKind.Folders)), Catalog(new(NotebookCatalogKind.Tags))));
+                Catalog(new(NotebookCatalogKind.Folders)), Catalog(new(NotebookCatalogKind.Tags))))
+            { SelectionOutsidePage = outside is null ? null : WithTags(outside) };
     }
     internal static NotebookListItem Row(NotebookNoteSnapshot n) => new(n.Id, n.Title, n.Document.PlainText[..Math.Min(100, n.Document.PlainText.Length)], n.State, n.IsPinned, n.FolderId, n.Version, n.UpdatedAtUtc, []);
     private NotebookCatalogPage Catalog(NotebookCatalogQuery q)
@@ -101,7 +105,7 @@ internal sealed class NotebookFake : INotebookService
             if (source.Version != delete.ExpectedVersion) return Task.FromResult(new NotebookWriteResult(NotebookWriteStatus.Conflict));
             Notes.Remove(source); return Task.FromResult(new NotebookWriteResult(NotebookWriteStatus.Success, DeletedNoteId: source.Id));
         }
-        if (c is CreateNotebookNote create) { n = Note(create.Title, create.FolderId) with { Document = NotebookTemplates.Create(create.Template) }; Notes.Add(n); }
+        if (c is CreateNotebookNote create) { n = Note(create.Title, create.FolderId) with { Document = NotebookTemplates.Create(create.Template), Links = create.InitialLink is { } link ? [link] : [] }; Notes.Add(n); }
         else
         {
             var id = c switch { ArchiveNotebookNote l => l.NoteId, UnarchiveNotebookNote l => l.NoteId, TrashNotebookNote l => l.NoteId, RestoreNotebookNote l => l.NoteId, AddNotebookLink l => l.NoteId, RemoveNotebookLink l => l.NoteId, SaveNotebookImageDraft d => d.NoteId, SaveNotebookDraft d => d.NoteId, MoveNotebookNote m => m.NoteId, AssignNotebookTag a => a.NoteId, RemoveNotebookTag r => r.NoteId, SetNotebookPin p => p.NoteId, _ => throw new InvalidOperationException() };

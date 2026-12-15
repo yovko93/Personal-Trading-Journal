@@ -44,38 +44,78 @@ public sealed partial class NotebookWorkspaceViewModel
         foreach (var name in new[] { nameof(LegacyReadOnlyMessage), nameof(ShowArchive), nameof(ShowUnarchive), nameof(ShowTrash), nameof(ShowRestore), nameof(ShowDuplicate), nameof(ShowDeletePermanently), nameof(CanInteract), nameof(CanSelectNote) }) OnPropertyChanged(name);
         foreach (var command in new[] { CreateTemplateCommand, ArchiveCommand, UnarchiveCommand, TrashCommand, RestoreCommand, DuplicateCommand, DeletePermanentlyCommand }) command?.NotifyCanExecuteChanged();
     }
-    private Task CreateFromTemplateAsync(NotebookTemplate template)
+    internal RelatedNotesViewModel RelatedNotesFor(NotebookTargetKind kind, Func<bool> hasPendingChanges,
+        Func<NotebookLink, Guid?, Task> navigate) => new(_service, kind, hasPendingChanges, navigate);
+
+    internal async Task OpenRelatedAsync(NotebookLink target, Guid? noteId)
+    {
+        var activation = _lifetime;
+        await LoadTask;
+        if (!ReferenceEquals(activation, _lifetime) || !_active || _disposed || IsBusy) return;
+        if (noteId is null)
+        {
+            await CreateFromTemplateAsync(target.Kind == NotebookTargetKind.Trade
+                ? NotebookTemplate.LessonLearned : NotebookTemplate.TradingIdea, target);
+            return;
+        }
+
+        await GuardedAsync(async () =>
+        {
+            ResetNoteFilters(null);
+            Panel = 2;
+            await ReadAsync(ct => ReadPageAsync(false, noteId, ct, findSelected: true));
+            if (_active && Note?.Id != noteId && SelectedNote is null)
+                ReportMessage("This note is no longer available.", NotebookNotificationKind.Warning);
+        });
+    }
+
+    private Task CreateFromTemplateAsync(NotebookTemplate template, NotebookLink? link = null)
     {
         var activation = _lifetime; long panel = _panelGeneration;
         var definition = NotebookTemplates.All.Single(x => x.Id == template);
-        var folder = Scope?.Scope == NotebookScope.Folder ? Scope.FolderId : null;
+        var folder = link is null && Scope?.Scope == NotebookScope.Folder ? Scope.FolderId : null;
         return RunNoteOperationAsync(async ct =>
         {
             var title = template == NotebookTemplate.BlankNote ? "Untitled" : definition.Name;
-            var result = await Task.Run(() => _service.ExecuteAsync(new CreateNotebookNote(folder, title, template), ct), ct);
+            if (link is not null)
+            {
+                title = $"{title} · {link.LastKnownLabel}";
+                if (title.Length > NotebookLimits.Title)
+                    title = title[..(char.IsHighSurrogate(title[NotebookLimits.Title - 1]) ? NotebookLimits.Title - 1 : NotebookLimits.Title)].TrimEnd();
+            }
+            var result = await Task.Run(() => _service.ExecuteAsync(new CreateNotebookNote(folder, title, template, link), ct), ct);
             if (!_active || _disposed || !ReferenceEquals(activation, _lifetime) || !PublishWrite(result.Status, "")) return;
             if (result.Note is not { } saved || saved.State != NotebookNoteState.Active || saved.Version != 1 || saved.Title != title ||
                 saved.FolderId != folder || saved.IsPinned || saved.Document.PlainText != NotebookTemplates.Create(template).PlainText ||
-                saved.Images.Length != 0 || saved.Links.Length != 0 || saved.TagIds.Length != 0)
+                saved.Images.Length != 0 || (link is null ? saved.Links.Length != 0 : !saved.Links.SequenceEqual([link])) || saved.TagIds.Length != 0)
             { ReportMessage("Creation could not be verified. Keep your draft and refresh before retrying.", NotebookNotificationKind.Error); return; }
             AcceptNoteDeparture(); ResetLinkPresentation(); _unavailable = null; Note = saved; InstallDraft(); SetEditing(true);
             ContentMessage = saved.Document.Blocks.Count == 0 ? "This note has no content." : "";
-            _publishing = true;
-            try
-            {
-                _filterIds.Clear(); PublishTags(); SearchText = ""; Sort = SortOptions[0];
-                Scope = Scopes.FirstOrDefault(s => folder is null ? s.Scope == NotebookScope.AllNotes : s.FolderId == folder);
-            }
-            finally { _publishing = false; }
+            ResetNoteFilters(folder);
             bool ownsPanel = panel == _panelGeneration && !ct.IsCancellationRequested;
             if (ownsPanel) Panel = 2;
             long completionPanel = _panelGeneration;
             if (!ct.IsCancellationRequested) await ReadPageAsync(false, saved.Id, ct, keepEditor: true);
             if (!_active || _disposed || !ReferenceEquals(activation, _lifetime) || Note?.Id != saved.Id) return;
+            if (link is not null && Current(ct)) await ResolveCurrentLinksAsync(ct);
             ReportMessage("Note created.", NotebookNotificationKind.Success);
             if (ownsPanel && completionPanel == _panelGeneration && !ct.IsCancellationRequested) NoteCreated?.Invoke(this, EventArgs.Empty);
         });
     }
+    private void ResetNoteFilters(Guid? folder)
+    {
+        _publishing = true;
+        try
+        {
+            _filterIds.Clear();
+            SearchText = "";
+            Sort = SortOptions[0];
+            Scope = Scopes.FirstOrDefault(s => folder is null ? s.Scope == NotebookScope.AllNotes : s.FolderId == folder);
+            PublishTags();
+        }
+        finally { _publishing = false; }
+    }
+
     private Task ChangeLifecycleAsync(NotebookNoteState? target)
     {
         var id = Note?.Id ?? _unavailable?.Id;

@@ -15,6 +15,63 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Notebook;
 
 public sealed class NotebookLinkTests
 {
+    [Fact]
+    public async Task LinkedCreationIsAtomicAndResultsMatchBothKindAndId()
+    {
+        await using var f = await Create();
+        var service = f.Service();
+        var id = await Seed(f);
+        var trade = new NotebookLink(NotebookTargetKind.Trade, id, "NQ");
+        var setup = new NotebookLink(NotebookTargetKind.TradingSetup, id, "Study");
+        var lesson = Success(await service.ExecuteAsync(new CreateNotebookNote(null, "Lesson", NotebookTemplate.LessonLearned, trade)));
+        var idea = Success(await service.ExecuteAsync(new CreateNotebookNote(null, "Idea", NotebookTemplate.TradingIdea, setup)));
+        Assert.Equal(trade, Assert.Single(lesson.Links));
+        Assert.Equal(lesson.Id, Assert.Single((await service.ListAsync(new(relatedTo: trade))).Items).Id);
+        Assert.Equal(idea.Id, Assert.Single((await service.ListAsync(new(relatedTo: setup))).Items).Id);
+        var invalid = await service.ExecuteAsync(new CreateNotebookNote(InitialLink: new(NotebookTargetKind.Trade, Guid.NewGuid(), "Missing")));
+        Assert.Equal(NotebookWriteStatus.UnavailableTarget, invalid.Status);
+        Assert.Equal(2, (await service.ListAsync(new())).FilteredCount);
+        Success(await service.ExecuteAsync(new TrashNotebookNote(lesson.Id, lesson.Version)));
+        Assert.Empty((await service.ListAsync(new(relatedTo: trade))).Items);
+    }
+
+    [Fact]
+    public async Task TradePickerPagesByOpeningTimeAndKeepsIdsOutOfLabels()
+    {
+        await using var f = await Create();
+        var first = await Seed(f);
+        await using var db = f.Context();
+        var source = await db.Trades.SingleAsync();
+        var newer = Guid.NewGuid();
+        var trade = Trade.Rehydrate(newer, source.TradingAccountId, source.InstrumentId, new(20, "USD"), null,
+            [new(newer, 1, f.Time.Now, ExecutionSide.Buy, 1, 100, 0, 0, null, null, null)], f.Time.Now, f.Time.Now);
+        db.Trades.Add(TradePersistenceMapper.ToRecord(trade));
+        db.TradeExecutions.AddRange(trade.Executions.Select(TradeExecutionPersistenceMapper.ToRecord));
+        db.TradeBrowse.Add(TradeBrowsePersistenceMapper.ToRecord(trade));
+        await db.SaveChangesAsync();
+        var page = await f.Service().ListLinkTargetsAsync(new(NotebookTargetKind.Trade, "", 1));
+        var latest = Assert.Single(page.Items);
+        Assert.Equal(newer, latest.Id);
+        Assert.DoesNotContain(newer.ToString(), latest.Label);
+        Assert.Contains("Research account", latest.Label);
+        var older = await f.Service().ListLinkTargetsAsync(new(NotebookTargetKind.Trade, "", 1, page.NextCursor));
+        Assert.Equal(first, Assert.Single(older.Items).Id);
+        Assert.Null(older.NextCursor);
+    }
+
+    [Fact]
+    public async Task SearchReturnsShortContextAtEndOfLongBody()
+    {
+        await using var f = await Create();
+        var note = await f.CreateNote();
+        var body = new NotebookDocument([NotebookNode.Paragraph(Guid.NewGuid(),
+            [NotebookNode.Run(Guid.NewGuid(), new string('a', 450) + " Пазарен сигнал")])]);
+        Success(await f.Service().ExecuteAsync(new SaveNotebookDraft(note.Id, note.Version, note.Title, body, [])));
+        var hit = Assert.Single((await f.Service().ListAsync(new(search: "пазарен"))).Items);
+        Assert.Contains("Пазарен сигнал", hit.Preview);
+        Assert.True(hit.Preview.Length < 180);
+    }
+
     private static async Task<Guid> Seed(NotebookFixture f, int setups = 1)
     {
         await using var db = f.Context(); var id = Guid.NewGuid(); var account = Guid.NewGuid(); var instrument = Guid.NewGuid();
