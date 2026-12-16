@@ -40,7 +40,7 @@
                     Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,6,8,6" />
             <Button x:Name="RemoveUnreadableCopy" Command="{Binding RemoveUnreadableCopyCommand}" Content="Remove unreadable copy"
                     Visibility="{Binding CanRemoveUnreadableCopy, Converter={StaticResource BoolVisibility}}"
-                    Style="{DynamicResource PtjCancelButtonStyle}" Margin="0,6,0,6" />
+                    Style="{DynamicResource PtjRemoveButtonStyle}" Margin="0,6,0,6" />
         </WrapPanel>
     </StackPanel>
 </UserControl>
