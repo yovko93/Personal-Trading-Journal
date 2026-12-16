@@ -17,13 +17,14 @@ public sealed partial class CalendarViewModel
     public IAsyncRelayCommand OpenInlineJournalCommand { get; private set; } = null!;
     public IRelayCommand CloseInlineJournalCommand { get; private set; } = null!;
 
-    private void InitializeDayJournal(IDailyJournalRepository? repository, IDialogService? dialogs, JournalPreferences? preferences)
+    private void InitializeDayJournal(IDailyJournalRepository? repository, IDialogService? dialogs, JournalPreferences? preferences,
+        JournalRecoveryStore? recovery)
     {
         // Separate from the retained standalone editor: opening a Calendar day must never
         // discard that page's draft. No History or duplicate Trade-context query in the modal.
         if (repository is not null && dialogs is not null)
             _dayJournalFactory = () => new JournalViewModel(repository, _accountReader, dialogs,
-                new JournalTradeContextViewModel(_dayReader, _accountReader), _timeProvider, preferences: preferences);
+                new JournalTradeContextViewModel(_dayReader, _accountReader), _timeProvider, preferences: preferences, recovery: recovery);
         OpenInlineJournalCommand = new AsyncRelayCommand(OpenInlineJournalAsync,
             () => CanOpenDayJournal && !HasInlineJournal && _dayJournalFactory is not null);
         CloseInlineJournalCommand = new RelayCommand(() => TryCloseInlineJournal(), () => HasInlineJournal);

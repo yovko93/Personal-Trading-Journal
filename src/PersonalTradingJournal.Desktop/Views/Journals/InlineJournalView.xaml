@@ -42,6 +42,7 @@
                         FontSize="16" Margin="0,0,8,4" AutomationProperties.Name="Cancel journal operation"
                         Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" Style="{DynamicResource PtjCancelButtonStyle}" />
             </WrapPanel>
+            <journals:JournalRecoveryView x:Name="RecoveryHost" />
             <StackPanel x:Name="InlineForm" Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}"
                         IsVisibleChanged="OnFormVisible" MaxWidth="760">
                 <Label Content="Journal _Account" Target="{Binding ElementName=InlineJournalAccount}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />

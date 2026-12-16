@@ -300,12 +300,14 @@ public sealed class JournalEditorActionTests
     [Fact]
     public async Task AutosaveDebouncesAndPreservesTypingWhileAWriteIsPending()
     {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var recovery = new JournalRecoveryStore(new PersonalTradingJournal.Infrastructure.Storage.LocalApplicationPaths(db.Root));
         var clock = new DraftClock();
         var store = new FakeDailyJournalRepository();
         var pending = new ControlledWrites(store);
         var accounts = new FakeTradingAccountReader();
         var vm = new JournalViewModel(pending, accounts, new FakeDialogService(),
-            new(new FakeTradingCalendarDayReader(), accounts), clock);
+            new(new FakeTradingCalendarDayReader(), accounts), clock, recovery: recovery);
         await vm.ActivateAsync();
         vm.OpenEditorCommand.Execute(null);
         vm.AutoSaveEnabled = true;
@@ -326,6 +328,12 @@ public sealed class JournalEditorActionTests
         Assert.True(vm.IsDirty);
         Assert.Equal("third", vm.Text);
         Assert.Equal("first", vm.SavedText);
+        await vm.RecoveryTask;
+        var copy = recovery.Open(command.TradingDate, null).Current;
+        Assert.NotNull(copy);
+        Assert.Equal("third", copy.Text);
+        Assert.Equal(vm.JournalId, copy.JournalId);
+        Assert.Equal(vm.Revision, copy.BaseRevision);
         clock.Tick();
         await vm.AutoSaveTask;
         Assert.True(vm.IsEditorOpen);
@@ -333,6 +341,7 @@ public sealed class JournalEditorActionTests
         Assert.Equal("third", vm.SavedText);
         Assert.Equal("second", vm.SavedReview.WentWell);
         Assert.Equal(2, store.Writes);
+        Assert.Null(recovery.Open(command.TradingDate, null).Current);
         vm.Deactivate();
     }
 
@@ -487,6 +496,7 @@ public sealed class JournalEditorActionTests
         public override DateTimeOffset GetUtcNow() => new(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            if (dueTime == TimeSpan.FromMilliseconds(500)) return new Alarm(callback, state);
             Assert.Equal(TimeSpan.FromSeconds(4), dueTime);
             return _alarm = new(callback, state);
         }

@@ -1,5 +1,19 @@
 # Daily Journal
 
+## Journal 1.3
+
+**Previous session focus** shows the last nonblank answer to “What will I do differently next trading day?” from a Completed Journal dated before the selected day. It follows the Account in the form. The general **All accounts** Journal has its own sequence. If there is no answer, the panel stays hidden. **View original** checks the source again and opens it for reading alongside the current fields. It leaves the editor, date and Trades in place and never inserts the answer.
+
+### Recover unsaved fields
+
+1. After an interruption, open the original date and Account in Journal or Calendar. For a new Calendar form, use **Add Journal** with the original Account filter. For an existing entry, open its saved card. A pending Account change stays with the original scope.
+2. Expand **Preview unsaved fields** to check the text and all three answers. For a Completed Journal, choose **Reopen review** first. **Restore fields** puts the values and the pending Account back in the form. Restoring alone writes nothing to the Journal database. Save explicitly or continue typing to resume normal draft auto-save.
+3. If the original was changed, moved, deleted or replaced, or the destination is occupied, copy any needed text from the read-only preview. **Discard copy** asks for confirmation and removes only the temporary fields. Closing the preview without choosing keeps it available.
+
+While editing, both forms periodically replace one local recovery copy per original date and Account, even with auto-save off. The first capture starts after half a second. A crash before a write finishes can lose the latest keystrokes. Windows protects the file under the current user profile in `PersonalTradingJournal/JournalRecovery`. An error here leaves manual saving available. A successful save, confirmed discard, return to the saved fields or deletion clears the corresponding copy. Typing during an auto-save starts a new copy against the saved entry.
+
+Temporary copies cannot be searched, analyzed or exported. [Complete backups and offline restore](backup-restore.md#journal-13) exclude them. Journal 1.3 adds no database migration or edit history.
+
 ## Journal 1.2
 
 **Find an entry.** Press **Ctrl+F** in Journal to expand Review History below the day's Trades and focus the search field. Search checks Journal text and all three answers before paging. It ignores case, including Cyrillic, and treats punctuation, `%` and `_` literally. Results show the first matching field, a short excerpt with the match highlighted and the last update in New York time. Without a search term, the excerpt comes from the first nonempty field.

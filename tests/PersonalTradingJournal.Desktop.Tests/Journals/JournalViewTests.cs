@@ -15,6 +15,7 @@ using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Desktop.Views.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Journals;
+using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
@@ -37,6 +38,25 @@ public sealed class JournalViewTests
         var dialogs = new FakeDialogService();
         var dateEditors = new[] { await CreateAsync("saved", dialogs), await CreateAsync("saved", dialogs) };
         var empty = await CreateAsync(null);
+        var recovery = new List<JournalViewModel>();
+        if (Environment.GetEnvironmentVariable("PTJ_JOURNAL_EDITOR_TEST_HOST") == "1")
+        {
+            var temp = Directory.CreateTempSubdirectory("PTJ-Recovery-Layout-");
+            try
+            {
+                var store = new JournalRecoveryStore(new LocalApplicationPaths(temp.FullName));
+                var slot = store.Open(new(2026, 9, 9), null);
+                Assert.True(slot.TryReplace(new(Guid.NewGuid(), null, null, null, "Pending", "", "", "")));
+                foreach (var _ in cases)
+                {
+                    var vm = await CreateAsync(null, recovery: store);
+                    vm.OpenEditorCommand.Execute(null);
+                    await vm.FocusTask;
+                    recovery.Add(vm);
+                }
+            }
+            finally { temp.Delete(recursive: true); }
+        }
         string longText = string.Join("\n", Enumerable.Range(1, 45).Select(i => $"Journal line {i}: full saved content remains readable without ellipsis."));
         var longNotes = new List<JournalViewModel>();
         foreach (var _ in cases) longNotes.Add(await CreateAsync(longText));
@@ -60,6 +80,7 @@ public sealed class JournalViewTests
                     CheckReviewLayout(reviews[i].Draft, theme, width, dpi, completed: false);
                     CheckReviewLayout(reviews[i].Completed, theme, width, dpi, completed: true);
                     CheckLongSavedNotes(longNotes[i], longText, theme, width, dpi);
+                    CheckRecoveryLayout(recovery[i], theme, width, dpi);
                 }
                 CheckDateInput(dateEditors[0], dialogs, "en-US");
                 CheckDateInput(dateEditors[1], dialogs, "bg-BG");
@@ -73,6 +94,32 @@ public sealed class JournalViewTests
                 using (CalendarStaTest.Timing("Journal fixture cleanup")) _themes.Clear();
             }
         });
+    }
+
+    private void CheckRecoveryLayout(JournalViewModel vm, string theme, int width, int dpi)
+    {
+        using var phase = CalendarStaTest.Phase($"Recovery {theme} {width} DIP / {dpi} DPI");
+        var (view, root) = Layout(vm, theme, width);
+        var inline = new InlineJournalView { DataContext = vm };
+        inline.Measure(new Size(width, double.PositiveInfinity));
+        inline.Arrange(new Rect(0, 0, width, inline.DesiredSize.Height));
+        inline.UpdateLayout();
+        foreach (var host in new UserControl[] { view, inline })
+        {
+            var banner = Assert.IsType<JournalRecoveryView>(host.FindName("RecoveryHost"));
+            var restore = Assert.IsType<Button>(banner.FindName("RestoreFields"));
+            Assert.Same(vm.RestoreFieldsCommand, restore.Command);
+            Assert.True(restore.IsEnabled);
+            Assert.InRange(restore.TranslatePoint(new Point(restore.ActualWidth, 0), host).X, 1, width);
+            var tools = Assert.Single(Descendants(host).OfType<JournalDraftToolsView>());
+            var focus = Assert.IsType<TextBlock>(tools.FindName("FocusAnswer"));
+            Assert.Equal("Wait for confirmation.", focus.Text);
+            Assert.InRange(focus.ActualWidth, 100, width);
+        }
+        Assert.True(((TextBox)view.FindName("JournalText")).IsReadOnly);
+        Assert.True(((TextBox)inline.FindName("InlineText")).IsReadOnly);
+        Render(root, theme, width, dpi, "recovery-");
+        vm.Deactivate();
     }
 
     private void CheckReviewLayout(JournalViewModel vm, string theme, int width, int dpi, bool completed)
@@ -413,12 +460,13 @@ public sealed class JournalViewTests
     }
 
     private static async Task<JournalViewModel> CreateAsync(string? text, FakeDialogService? dialogs = null,
-        bool draft = true, DailyReviewAnswers? review = null)
+        bool draft = true, DailyReviewAnswers? review = null, JournalRecoveryStore? recovery = null)
     {
         var accounts = new FakeTradingAccountReader();
         accounts.EnqueueResult([new AccountListItem(Guid.NewGuid(), "Archive account", TradingAccountType.Personal, null, null, "USD", null, false)]);
-        var vm = new JournalViewModel(new ReadRepository(text, draft, review), accounts, dialogs ?? new(),
-            new JournalTradeContextViewModel(new FakeTradingCalendarDayReader(), new FakeTradingAccountReader()), new FixedTimeProvider());
+        var vm = new JournalViewModel(new ReadRepository(text, draft, review, recovery is not null), accounts, dialogs ?? new(),
+            new JournalTradeContextViewModel(new FakeTradingCalendarDayReader(), new FakeTradingAccountReader()), new FixedTimeProvider(),
+            recovery: recovery);
         await vm.ActivateAsync();
         return vm;
     }
@@ -496,8 +544,12 @@ public sealed class JournalViewTests
         Environment.GetEnvironmentVariable("PTJ_JOURNAL_EDITOR_TEST_HOST") == "1"
             ? CalendarStaTest.RunAsync(action, scenario) : Host.Value;
 
-    private sealed class ReadRepository(string? text, bool draft = true, DailyReviewAnswers? review = null) : IDailyJournalRepository
+    private sealed class ReadRepository(string? text, bool draft, DailyReviewAnswers? review, bool focus)
+        : IDailyJournalRepository, IPreviousJournalFocusReader
     {
+        public Task<JournalFocus?> GetPreviousFocusAsync(DateOnly before, Guid? accountId, CancellationToken cancellationToken) =>
+            Task.FromResult<JournalFocus?>(focus ? new(Guid.NewGuid(), before.AddDays(-1), 1, "Wait for confirmation.") : null);
+
         public Task<DailyJournalWriteResult> DeleteAsync(DeleteDailyJournalCommand command, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

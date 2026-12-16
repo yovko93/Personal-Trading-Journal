@@ -8,7 +8,7 @@ using PersonalTradingJournal.Infrastructure.Persistence.Records;
 namespace PersonalTradingJournal.Infrastructure.Journals;
 
 /// <summary>Exact-scope reads and atomic, optimistic journal writes. Never reads Trade data.</summary>
-public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJournalDayReader
+public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJournalDayReader, IPreviousJournalFocusReader
 {
     private readonly IDbContextFactory<JournalDbContext> _contextFactory;
     private readonly TimeProvider _clock;
@@ -35,6 +35,22 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
             select new { Journal = journal, Account = account })
             .SingleOrDefaultAsync(cancellationToken);
         return result is null ? null : Details(result.Journal, result.Account);
+    }
+
+    public async Task<JournalFocus?> GetPreviousFocusAsync(DateOnly before, Guid? accountId,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateAccountId(accountId);
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        var answers = context.DailyJournals.AsNoTracking()
+            .Where(j => j.TradingAccountId == accountId && j.TradingDate < before && !j.IsDraft && j.NextTradingDay != "")
+            .OrderByDescending(j => j.TradingDate)
+            .Select(j => new JournalFocus(j.Id, j.TradingDate, j.Revision, j.NextTradingDay));
+        // SQLite trim does not recognize all Unicode whitespace. Stream only the answer until a match.
+        await foreach (var focus in answers.AsAsyncEnumerable().WithCancellation(cancellationToken))
+            if (!string.IsNullOrWhiteSpace(focus.Answer)) return focus;
+        return null;
     }
 
     public async Task<IReadOnlyList<DailyJournalDetails>> GetDayAsync(DateOnly tradingDate, Guid? accountId = null,

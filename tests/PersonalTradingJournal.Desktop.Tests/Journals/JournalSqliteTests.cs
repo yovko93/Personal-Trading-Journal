@@ -267,7 +267,7 @@ public sealed class JournalSqliteTests
             editor.SelectedAccount = editor.Accounts.Single(account => account.Id == accountId);
             await editor.LoadTask;
             editor.OpenEditorCommand.Execute(null);
-            await editor.TradeContext.LoadTask;
+            await Task.WhenAll(editor.TradeContext.LoadTask, editor.FocusTask);
             return editor;
         }
 
@@ -294,7 +294,7 @@ public sealed class JournalSqliteTests
             // Cancellation is not completion. Seal new opens, then drain ALL fixture-owned
             // SQLite connections (including superseded reads) before DI/pool/file teardown.
             await Connections.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            await Task.WhenAll(_editors.Select(editor => editor.LoadTask));
+            await Task.WhenAll(_editors.Select(editor => Task.WhenAll(editor.LoadTask, editor.FocusTask)));
             await Task.WhenAll(_tradeContexts.Select(tradeContext => tradeContext.LoadTask));
             await Provider.DisposeAsync();
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder

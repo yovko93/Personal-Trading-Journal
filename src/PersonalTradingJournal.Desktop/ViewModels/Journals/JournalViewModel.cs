@@ -42,13 +42,18 @@ public sealed partial class JournalViewModel : ObservableObject
 
     public JournalViewModel(IDailyJournalRepository repository, ITradingAccountReader accountReader,
         IDialogService dialogs, JournalTradeContextViewModel tradeContext, TimeProvider? timeProvider = null,
-        IDailyJournalHistoryReader? historyReader = null, JournalPreferences? preferences = null)
+        IDailyJournalHistoryReader? historyReader = null, JournalPreferences? preferences = null,
+        JournalRecoveryStore? recovery = null)
     {
         Preferences = preferences ?? new JournalPreferences();
+        _recovery = recovery;
+        RestoreFieldsCommand = new AsyncRelayCommand(RestoreFieldsAsync, CanRestoreFields);
+        DiscardCopyCommand = new RelayCommand(DiscardCopy, () => HasRecoveryCopy && !IsBusy);
         SaveTemplateCommand = new RelayCommand(SaveTemplate);
         RemoveTemplateCommand = new RelayCommand(RemoveTemplate);
         InsertTemplateCommand = new RelayCommand(InsertTemplate);
         _repository = repository;
+        ViewFocusSourceCommand = new AsyncRelayCommand(ViewFocusSourceAsync);
         _accountReader = accountReader;
         _dialogs = dialogs;
         _clock = timeProvider ?? TimeProvider.System;
@@ -109,10 +114,11 @@ public sealed partial class JournalViewModel : ObservableObject
             OnPropertyChanged();
             NotifyState();
             if (_loadTradeContext) _ = TradeContext.SetScopeAsync(SelectedTradingDate, value.Id);
+            ScheduleRecovery();
             ScheduleAutoSave();
         }
     }
-    public bool CanChooseEditorAccount => IsEditorOpen && CanReadContent && !IsBusy;
+    public bool CanChooseEditorAccount => IsEditorOpen && CanReadContent && !IsBusy && !HasRecoveryCopy;
 
     public DateTime? SelectedDate
     {
@@ -140,6 +146,7 @@ public sealed partial class JournalViewModel : ObservableObject
             if (!CanEdit || value is null || !SetProperty(ref _text, value)) return;
             _notice = null;
             NotifyState();
+            ScheduleRecovery();
             ScheduleAutoSave();
         }
     }
@@ -167,6 +174,7 @@ public sealed partial class JournalViewModel : ObservableObject
         if (!CanEdit || value is null || !SetProperty(ref field, value, name)) return;
         _notice = null;
         NotifyState();
+        ScheduleRecovery();
         ScheduleAutoSave();
     }
 
@@ -190,7 +198,7 @@ public sealed partial class JournalViewModel : ObservableObject
     public bool IsCompleted => IsExisting && !IsDraft;
     public long? Revision => _entry?.Revision;
     public bool IsLoading => _isLoading;
-    public bool IsSaving => _isSaving;
+    public bool IsSaving => _isSaving || _restoringFields;
     public bool IsBusy => IsLoading || IsSaving;
     public bool CanChangeScope => !IsSaving;
     public bool CanReadContent => _active && _hasLoaded && SelectedDate.HasValue && !IsLoading;
@@ -204,7 +212,7 @@ public sealed partial class JournalViewModel : ObservableObject
     public string EntryStateLabel => !IsExisting ? "No entry" : IsDraft ? "Draft" : "Completed";
     public string SavedText => _entry?.Text ?? "";
     public DailyReviewAnswers SavedReview => _entry?.Review ?? DailyReviewAnswers.Empty;
-    public bool CanEdit => IsEditorOpen && CanReadContent && EditorAccount.IsAvailable && (!IsBusy || _autoSaving);
+    public bool CanEdit => IsEditorOpen && CanReadContent && EditorAccount.IsAvailable && !HasRecoveryCopy && (!IsBusy || _autoSaving);
     public bool IsReadOnly => !CanEdit;
     public bool CanComplete => CanSave() && HasMeaningfulContent;
     public string CharacterCountText => $"{Text.Length:N0} / {DailyJournalEntry.MaximumTextLength:N0} characters";
@@ -224,7 +232,7 @@ public sealed partial class JournalViewModel : ObservableObject
     public string EmptyReviewText => _loadedAccount.Id is null
         ? "No All accounts journal for this date. Account-specific entries may appear in Review History."
         : $"No journal for this date in {_loadedAccount.Name}.";
-    public string StatusText => IsSaving
+    public string StatusText => _restoringFields ? "Checking recovery copy…" : IsSaving
         ? _saveCancellation?.IsCancellationRequested == true ? "Cancelling operation…" : _isDeleting ? "Deleting journal…" : "Saving…"
         : IsLoading ? "Loading journal…"
         : !SelectedDate.HasValue ? "Choose a journal date."
@@ -362,6 +370,7 @@ public sealed partial class JournalViewModel : ObservableObject
         _resetOnNextActivation |= resetOnNextActivation;
         _active = false;
         StopAutoSave();
+        StopRecovery();
         CancelLoad();
         TradeContext.Deactivate();
         if (resetOnNextActivation)
@@ -382,9 +391,14 @@ public sealed partial class JournalViewModel : ObservableObject
     {
         // Confirmation pumps a nested UI message loop. It must not race the pending timer.
         StopAutoSave();
-        if (!IsDirty || _dialogs.Confirm(new ConfirmationDialogRequest(
+        if (!IsDirty) return true;
+        if (_dialogs.Confirm(new ConfirmationDialogRequest(
             "Discard journal changes?", "Discard changes since the last save? Previously saved drafts are kept.",
-            "Discard changes", "Keep editing", isDestructive: true))) return true;
+            "Discard changes", "Keep editing", isDestructive: true)))
+        {
+            ClearRecovery();
+            return true;
+        }
         ScheduleAutoSave();
         return false;
     }
@@ -392,6 +406,7 @@ public sealed partial class JournalViewModel : ObservableObject
     private void ClearEntry(JournalAccountOption account)
     {
         StopAutoSave();
+        SetRecoverySlot(null);
         _isExplicitAdd = false;
         _expectedJournalId = null;
         _hasLoaded = _reloadRequired = false;
@@ -450,7 +465,8 @@ public sealed partial class JournalViewModel : ObservableObject
                 IReadOnlyList<AccountListItem> accounts = await _accountReader.GetAllAsync(cancellation.Token);
                 DailyJournalDetails? journal = date.HasValue && !newEntry
                     ? await _repository.GetAsync(date.Value, account.Id, cancellation.Token) : null;
-                return (accounts, journal);
+                var slot = date.HasValue ? _recovery?.Open(date.Value, account.Id) : null;
+                return (accounts, journal, slot);
             }, cancellation.Token);
             if (generation != _generation || cancellation.IsCancellationRequested || !_active) return;
             if (_expectedJournalId is { } expected && loaded.journal?.Entry.Id != expected)
@@ -464,6 +480,7 @@ public sealed partial class JournalViewModel : ObservableObject
             context = RestoreTradeScopeAsync(account);
             PublishAccounts(loaded.accounts, account, loaded.journal, preserveFilter: editorScope is not null);
             PublishEntry(loaded.journal?.Entry, AccountOption(account.Id));
+            SetRecoverySlot(loaded.slot);
             _hasLoaded = date.HasValue;
             _reloadRequired = false;
             if (!_loadedAccount.IsAvailable) _errorMessage = UnavailableAccountMessage;
@@ -624,6 +641,9 @@ public sealed partial class JournalViewModel : ObservableObject
                         _expectedJournalId = result.Journal.Entry.Id;
                         _isExplicitAdd = false;
                     }
+                    ClearRecovery();
+                    if (accountId != _loadedAccount.Id && _recovery is not null)
+                        SetRecoverySlot(await Task.Run(() => _recovery.Open(date, accountId)));
                     if (automatic) AcceptAutoSave(result.Journal.Entry);
                     else PublishEntry(result.Journal.Entry);
                     _isEditorOpen = automatic;
@@ -671,7 +691,11 @@ public sealed partial class JournalViewModel : ObservableObject
             _saveCancellation = null;
             _isSaving = _autoSaving = false;
             NotifyState();
-            if (automatic && IsDirty && _errorMessage is null) ScheduleAutoSave();
+            if (automatic && IsDirty && _errorMessage is null)
+            {
+                ScheduleRecovery(immediate: true);
+                ScheduleAutoSave();
+            }
         }
         if (!automatic && !_isEditorOpen && !committed) EditorClosed?.Invoke(this, EventArgs.Empty);
         // Notify only after the authoritative result and editor state are published. A late
@@ -710,6 +734,7 @@ public sealed partial class JournalViewModel : ObservableObject
             {
                 case DailyJournalWriteStatus.Deleted:
                     _expectedJournalId = null;
+                    if (_offered is null || _offered.JournalId == entry.Id) ClearRecovery();
                     _ = RestoreTradeScopeAsync(_loadedAccount);
                     PublishEntry(null);
                     _isEditorOpen = false;
@@ -803,6 +828,8 @@ public sealed partial class JournalViewModel : ObservableObject
 
     private void NotifyState()
     {
+        UpdateFocusScope();
+        NotifyRecovery();
         OnPropertyChanged(nameof(AutoSaveEnabled));
         OnPropertyChanged(nameof(AutoSaveLabel));
         OnPropertyChanged(nameof(IsDirty));

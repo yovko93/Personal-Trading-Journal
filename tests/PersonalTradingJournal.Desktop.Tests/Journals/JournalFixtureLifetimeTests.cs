@@ -30,6 +30,8 @@ public sealed class JournalFixtureLifetimeTests(ITestOutputHelper output)
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == account.Id);
             older = vm.TradeContext.LoadTask;
             await probe.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            // Only the deliberately held Trade reader should remain open at shutdown.
+            await vm.FocusTask;
             vm.Text = "Synthetic edited text";
             await vm.SaveCommand.ExecuteAsync(null);
             Assert.Contains("Nothing was moved or merged", vm.ErrorMessage);
@@ -37,7 +39,7 @@ public sealed class JournalFixtureLifetimeTests(ITestOutputHelper output)
             await vm.SaveCommand.ExecuteAsync(null);
             Assert.Contains("changed elsewhere", vm.ErrorMessage);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id is null);
-            await vm.TradeContext.LoadTask;
+            await Task.WhenAll(vm.TradeContext.LoadTask, vm.FocusTask);
             Assert.False(vm.SaveCommand.CanExecute(null));
             Assert.True(vm.IsEditorOpen); Assert.Equal("Synthetic edited text", vm.Text);
             Assert.NotSame(older, vm.TradeContext.LoadTask);

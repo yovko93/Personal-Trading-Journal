@@ -73,6 +73,7 @@
                 </WrapPanel>
                 <TextBlock x:Name="JournalStatus" Text="{Binding StatusText}" TextWrapping="Wrap"
                            Style="{DynamicResource JournalLabel}" AutomationProperties.LiveSetting="Polite" />
+                <journals:JournalRecoveryView x:Name="RecoveryHost" />
                 <Expander x:Name="ScopeHelp" Header="About Account scope" IsExpanded="False" Margin="0,6,0,0"
                           Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.Name="Help about exact Journal Account scope">
                     <TextBlock Text="{Binding ScopeMessage}" Style="{StaticResource JournalNote}" Margin="0,8,0,0" />

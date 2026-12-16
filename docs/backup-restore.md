@@ -1,5 +1,9 @@
 # Backup and restore
 
+## Journal 1.3
+
+[Journal recovery](daily-journal.md#journal-13) keeps unsaved fields in a Windows user-protected file under `JournalRecovery` in the active data directory. Complete backups and portable exports omit these files. An offline restore replaces the active directory, so save any recovered work you need before switching datasets. Existing archive and export formats are unchanged.
+
 ## Journal 1.1
 
 New **v25** portable exports contain only current `journals` rows. The numeric `revision` field detects conflicting writes. The `journalRevisions` collection has been removed. Complete backups from the previous schema (`20261211230514_AddTradeInitialRisk`) can still be checked and restored. On startup the upgrade permanently drops `DailyJournalRevisions` and keeps `DailyJournals`. Rolling back the schema only recreates an empty table.

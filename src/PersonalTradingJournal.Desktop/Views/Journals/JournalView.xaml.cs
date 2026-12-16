@@ -81,6 +81,7 @@ public partial class JournalView : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (!FreeformEditor.IsVisible || DataContext is not JournalViewModel { IsEditorOpen: true }) return;
+            if (DataContext is JournalViewModel { HasRecoveryCopy: true }) { RecoveryHost.BringIntoView(); return; }
             FreeformEditor.BringIntoView(new Rect(0, 0, FreeformEditor.ActualWidth, Math.Min(FreeformEditor.ActualHeight, 280)));
         }));
     }
