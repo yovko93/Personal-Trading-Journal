@@ -16,6 +16,89 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
 public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HistoryCannotRetargetAReplacementBetweenPreviewAndEditorRead(bool alreadySelected)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var date = new DateOnly(2026, 9, 9);
+        var original = (await db.Repository.CreateAsync(new(date, null, "Original"))).Journal!.Entry;
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            new FakeDialogService { ConfirmationResult = true }, db.CreateTradeContext(), new FixedTimeProvider(),
+            db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            if (!alreadySelected) vm.SelectedDate = date.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            await vm.ActivateAsync();
+            var history = vm.History!;
+            await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
+            Assert.Equal("Original", Assert.Single(history.Previews).Text);
+            Assert.Equal("Page 1 · 1 revision", history.RevisionPageText);
+            int editorRequests = 0;
+            history.EditorRequested += (_, _) => editorRequests++;
+            await db.Repository.DeleteAsync(new(original.Id, original.Revision));
+            var replacement = (await db.Repository.CreateAsync(new(date, null, "Replacement"))).Journal!.Entry;
+            history.OpenInEditorCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.Contains("moved or deleted", vm.ErrorMessage);
+            Assert.Equal("Journal unavailable", vm.StatusText);
+            Assert.Equal(1, editorRequests);
+            Assert.Null(vm.JournalId);
+            Assert.Empty(vm.Text);
+            Assert.False(vm.CanEdit || vm.OpenEditorCommand.CanExecute(null) || vm.DeleteCommand.CanExecute(null));
+            await vm.DeleteCommand.ExecuteAsync(null);
+            await vm.RefreshAsync();
+            Assert.Null(vm.JournalId);
+            Assert.False(vm.DeleteCommand.CanExecute(null));
+            var fresh = Assert.Single(history.Entries);
+            Assert.Equal(replacement.Id, fresh.Item.Id);
+            await history.OpenCommand.ExecuteAsync(fresh);
+            history.OpenInEditorCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.Equal(replacement.Id, vm.JournalId);
+            Assert.Equal(2, editorRequests);
+            Assert.Equal("Replacement", vm.Text);
+            Assert.True(vm.OpenEditorCommand.CanExecute(null));
+            Assert.Single(await db.Repository.GetHistoryAsync(replacement.Id));
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(21, 1)]
+    [InlineData(41, 2)]
+    public async Task RefreshClampsRevisionPageAfterExternalDeletionAndKeepsReviewOpen(int total, int lastPage)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var date = new DateOnly(2026, 9, 9);
+        var id = (await db.Repository.CreateAsync(new(date, null, "First"))).Journal!.Entry.Id;
+        for (int i = 1; i < total; i++)
+            await db.Repository.UpdateAsync(new(id, i, $"Revision {i + 1}", true));
+        var history = new JournalHistoryViewModel(db.Provider.GetRequiredService<IDailyJournalHistoryReader>(),
+            _ => true, db.Repository, new FakeDialogService());
+        try
+        {
+            await history.ActivateAsync(null);
+            await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
+            for (int i = 0; i < lastPage; i++) await history.NextRevisionsCommand.ExecuteAsync(null);
+            await history.ViewRevisionCommand.ExecuteAsync(Assert.Single(history.Revisions));
+            Assert.Equal(1, history.Snapshot!.Revision);
+            var writer = (IDailyJournalRevisionWriter)db.Repository;
+            Assert.Equal(DeleteJournalRevisionStatus.Deleted, await writer.DeleteRevisionAsync(new(id, 1, total)));
+            await history.RefreshAsync();
+            Assert.Null(history.Snapshot);
+            Assert.Equal(id, history.SelectedEntry!.Item.Id);
+            Assert.True(history.SelectedEntry.IsExpanded);
+            Assert.Equal($"Page {lastPage} · {total - 1} revisions", history.RevisionPageText);
+            Assert.Equal(20, history.Revisions.Count);
+            Assert.Equal(2, history.Revisions[^1].Item.Revision);
+            Assert.False(history.NextRevisionsCommand.CanExecute(null));
+            Assert.Equal(lastPage > 1, history.PreviousRevisionsCommand.CanExecute(null));
+        }
+        finally { history.Deactivate(); }
+    }
+
     [Fact]
     public async Task AllScopesHistoryOpensEditsAndDeletesOriginalAccountWithoutChangingOtherEntries()
     {

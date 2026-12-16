@@ -51,6 +51,9 @@ public sealed partial class CalendarViewModel
         InlineJournal = journal;
         _inlineJournalRowId = row?.Id;
         journal.JournalDataCommitted += OnInlineJournalCommitted;
+        // Add is intentionally blank even when a card already exists for the filter.
+        // Closing it returns to the real cards, never a fabricated "No entry" preview.
+        if (row is null) journal.NewFormClosed += OnNewFormClosed;
         NotifyInlineJournal();
         await journal.ActivateAsync(loadTradeContext: false, newEntry: row is null, expectedJournalId: row?.Id);
         if (!ReferenceEquals(InlineJournal, journal) || !_isActive) return;
@@ -134,6 +137,11 @@ public sealed partial class CalendarViewModel
         }
     }
 
+    private void OnNewFormClosed(object? sender, EventArgs e)
+    {
+        if (ReferenceEquals(sender, InlineJournal)) ReleaseInlineJournal();
+    }
+
     private void OnInlineJournalCommitted(object? sender, EventArgs e)
     {
         if (ReferenceEquals(sender, InlineJournal) && InlineJournal?.JournalId is null) ReleaseInlineJournal();
@@ -153,6 +161,7 @@ public sealed partial class CalendarViewModel
     {
         if (InlineJournal is not { } journal) return;
         journal.JournalDataCommitted -= OnInlineJournalCommitted;
+        journal.NewFormClosed -= OnNewFormClosed;
         journal.Deactivate(); // Cancels obsolete reads; their generation cannot publish to a new editor.
         InlineJournal = null;
         _inlineJournalRowId = null;

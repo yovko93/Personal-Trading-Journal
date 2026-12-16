@@ -25,7 +25,7 @@ public sealed class JournalEditorActionTests
     [InlineData(true, 0, true)]
     [InlineData(true, 1, true)]
     [InlineData(true, 2, true)]
-    public async Task SaveAndCancelPersistEveryFieldAndCollapseOnlyTheirEditor(bool inline, int answersFilled, bool draft)
+    public async Task CompletionAndDraftSavePersistEveryFieldAndCollapseOnlyTheirEditor(bool inline, int answersFilled, bool draft)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var accounts = db.Provider.GetRequiredService<ITradingAccountReader>();
@@ -164,7 +164,7 @@ public sealed class JournalEditorActionTests
             Assert.Equal(date, editor.SelectedDate);
             Assert.Null(editor.SelectedAccount.Id);
             Assert.Equal(0, source.Writes);
-            Assert.Null(dialogs.ConfirmationRequest); // Cancel/Draft save never asks to discard.
+            Assert.Null(dialogs.ConfirmationRequest); // Explicit saves never ask to discard.
             editor.CloseEditorCommand.Execute(null); // Keep editing.
             Assert.True(editor.IsEditorOpen);
             Assert.Equal(fields, new[] { editor.Text, editor.WentWell, editor.NeedsImprovement, editor.NextTradingDay });

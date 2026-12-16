@@ -14,6 +14,33 @@ public sealed class CalendarDayJournalsTests
     private static readonly DateOnly Date = new(2026, 10, 1);
 
     [Fact]
+    public async Task ClosingBlankAddReturnsToOriginalCardsEvenWhenBothAccountsAreOccupied()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid account = await AddAccount(db, "P 21");
+        await db.Repository.CreateAsync(new(Date, null, "Original"));
+        await db.Repository.CreateAsync(new(Date, account, "Other"));
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            var cards = vm.DayJournals;
+            var day = vm.DayDetails;
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            editor.EditorAccount = editor.Accounts.Single(a => a.Id == account);
+            editor.CloseEditorCommand.Execute(null);
+            Assert.Null(vm.InlineJournal);
+            Assert.Same(day, vm.DayDetails);
+            Assert.Same(cards, vm.DayJournals);
+            Assert.Equal(new[] { "Original", "Other" }, cards.Select(r => r.Text));
+            Assert.All(await ((IDailyJournalDayReader)db.Repository).GetDayAsync(Date), detail => Assert.Equal(1, detail.Entry.Revision));
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Fact]
     public async Task ExpansionFollowsExactRowAndRefreshHonorsDirtyGuardBeforeAnyListChange()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();

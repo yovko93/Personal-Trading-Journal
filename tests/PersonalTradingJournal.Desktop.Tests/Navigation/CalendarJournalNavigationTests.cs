@@ -148,7 +148,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task ShellRefreshesExactCalendarStatusAfterCompleteAndChangedCancelOnReturn()
+    public async Task ShellRefreshesExactCalendarStatusAfterCompletionAndReturnToDraft()
     {
         var repository = new CalendarNavigationJournalRepository();
         var journal = new JournalViewModel(repository, new FakeTradingAccountReader(), new FakeDialogService { ConfirmationResult = true },

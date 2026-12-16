@@ -18,7 +18,7 @@ public sealed class JournalCompletedCancelTests
     [InlineData(false, 1)] [InlineData(true, 1)]
     [InlineData(false, 2)] [InlineData(true, 2)]
     [InlineData(false, 3)] [InlineData(true, 3)]
-    public async Task CancelComparesEveryLoadedFieldAndOnlyChangedContentAppendsDraft(bool inline, int changedField)
+    public async Task ReturnToDraftComparesEveryLoadedFieldAndOnlyChangedContentAppendsDraft(bool inline, int changedField)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 10, 7);
@@ -80,7 +80,7 @@ public sealed class JournalCompletedCancelTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public async Task ChangedCompletedCancelRejectsConcurrentSaveAndPreservesAllLocalFields(bool inline)
+    public async Task ReturnToDraftRejectsConcurrentSaveAndPreservesAllLocalFields(bool inline)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 10, 7);

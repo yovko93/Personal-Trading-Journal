@@ -135,7 +135,7 @@
                                     AutomationProperties.Name="Continue editing saved Journal draft" />
                             <Button x:Name="ReopenJournalReview" Content="_Reopen review" Command="{Binding ReopenReviewCommand}" Margin="0,8,8,0"
                                     Visibility="{Binding IsCompleted, Converter={StaticResource BoolVisibility}}" Style="{DynamicResource JournalPrimaryButton}"
-                                    AutomationProperties.Name="Reopen completed daily review" ToolTip="Open for editing. Changes are saved only by Save Journal or Cancel/Draft." />
+                                    AutomationProperties.Name="Reopen completed daily review" ToolTip="Open for editing. Changes are saved only by Save changes or Return to draft." />
                         </WrapPanel>
                     </StackPanel>
                 </StackPanel>
@@ -150,7 +150,7 @@
                               DisplayMemberPath="Name" IsEnabled="{Binding CanChooseEditorAccount}" Style="{DynamicResource PtjComboBoxStyle}"
                               MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,12" FontSize="16"
                               AutomationProperties.Name="Journal Account for saving"
-                              AutomationProperties.HelpText="The form Account determines Save and Cancel/Draft. All accounts is a separate journal. The top filter does not change this selection. Changing an existing journal's Account moves it and its history after a successful save." />
+                              AutomationProperties.HelpText="The form Account determines where the Journal is saved. All accounts is a separate journal. The top filter does not change this selection. Moving an existing Journal and its history requires confirmation." />
                     <Label Content="Journal _text (required)" Target="{Binding ElementName=JournalText}" Padding="0,0,0,8"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <TextBox x:Name="JournalText" Style="{DynamicResource JournalTextBox}"
@@ -159,7 +159,7 @@
                              TextWrapping="Wrap" VerticalContentAlignment="Stretch" MinHeight="80" Height="120"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.Name="Daily journal text"
-                             AutomationProperties.HelpText="Plain text. Ctrl+S saves. Tab moves to the next control. Unsaved edits are protected when changing scope or page." />
+                              AutomationProperties.HelpText="Ctrl+S saves as Completed. Tab moves to the next control. Unsaved edits are protected when changing scope or page." />
                     <TextBlock x:Name="JournalTextError" Text="{Binding JournalTextValidation}" TextWrapping="Wrap"
                                Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Assertive" />
                     <TextBlock Text="{Binding CharacterCountText}" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -178,7 +178,7 @@
                              AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap" MinHeight="56" Height="72"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.Name="What went well?"
-                             AutomationProperties.HelpText="Optional answer. Save Journal completes the entry when Journal text contains meaningful text. Tab moves to the next control." />
+                             AutomationProperties.HelpText="Optional answer. Tab moves to the next control." />
                     <Label Content="What _needs improvement?" Target="{Binding ElementName=NeedsImprovementAnswer}" Margin="0,16,0,6" Padding="0"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <TextBox x:Name="NeedsImprovementAnswer" Style="{DynamicResource JournalTextBox}"
@@ -187,7 +187,7 @@
                              AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap" MinHeight="56" Height="72"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.Name="What needs improvement?"
-                             AutomationProperties.HelpText="Optional answer. Save Journal completes the entry when Journal text contains meaningful text. Tab moves to the next control." />
+                             AutomationProperties.HelpText="Optional answer. Tab moves to the next control." />
                     <Label Content="What will I _do differently next trading day?" Target="{Binding ElementName=NextTradingDayAnswer}" Margin="0,16,0,6" Padding="0"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <TextBox x:Name="NextTradingDayAnswer" Style="{DynamicResource JournalTextBox}"
@@ -196,26 +196,14 @@
                              AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap" MinHeight="56" Height="72"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.Name="What will I do differently next trading day?"
-                             AutomationProperties.HelpText="Optional answer. Save Journal completes the entry when Journal text contains meaningful text. Tab moves to the next control." />
+                             AutomationProperties.HelpText="Optional answer. Tab moves to the next control." />
                 </StackPanel>
             </Border>
             <TextBlock x:Name="JournalError" FontSize="16" Grid.Row="4" Text="{Binding ErrorMessage}" Margin="0,12,0,0"
                        Style="{StaticResource JournalErrorStyle}" AutomationProperties.LiveSetting="Assertive" />
             <WrapPanel Grid.Row="5" Margin="0,12,0,0">
-                <WrapPanel x:Name="JournalEditorActions" Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}">
-                <Button x:Name="SaveJournal" Content="_Save Journal" Command="{Binding SaveCommand}" Margin="0,0,8,8"
-                        Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}"
-                        Style="{DynamicResource PtjJournalSaveButtonStyle}" AutomationProperties.Name="Save Journal as Completed" ToolTip="Save all fields and mark Completed (Ctrl+S)" />
-                <Button x:Name="CloseJournalEditor" Content="_Cancel" Command="{Binding SaveDraftAndCloseCommand}" Margin="0,0,8,8" AutomationProperties.Name="Cancel — save as draft and close"
-                        AutomationProperties.HelpText="Save changes as Draft and close only the editor. An unchanged Completed review keeps its status and history. An empty new form creates no entry."
-                        ToolTip="Save as draft and close; unchanged Completed reviews close without saving" >
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-                                <Setter Property="FontSize" Value="16" />
-                            </Style>
-                        </Button.Style>
-                        </Button>
-                </WrapPanel>
+                <journals:JournalEditorActionsView x:Name="JournalEditorActions"
+                    Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}" />
                 <Button x:Name="RefreshJournal" FontSize="16" Content="_Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,8"
                         AutomationProperties.Name="Refresh journal and Review History"
                         ToolTip="Refresh this Journal and History. Replacing unsaved edits requires confirmation.">

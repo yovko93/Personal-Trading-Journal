@@ -87,8 +87,10 @@ public sealed class JournalViewTests
         var improvement = (TextBox)view.FindName("NeedsImprovementAnswer");
         var nextDay = (TextBox)view.FindName("NextTradingDayAnswer");
         var freeform = (TextBox)view.FindName("JournalText");
-        var save = (Button)view.FindName("SaveJournal");
-        var cancel = (Button)view.FindName("CloseJournalEditor");
+        var actions = (JournalEditorActionsView)view.FindName("JournalEditorActions");
+        var save = (Button)actions.FindName("SaveJournal");
+        var draft = (Button)actions.FindName("SaveDraft");
+        var cancel = (Button)actions.FindName("CloseJournalEditor");
         var reopen = (Button)view.FindName("ReopenJournalReview");
         Assert.Equal(new[] { vm.WentWell, vm.NeedsImprovement, vm.NextTradingDay }, new[] { wentWell.Text, improvement.Text, nextDay.Text });
         Assert.Equal(new[] { "What went well?", "What needs improvement?", "What will I do differently next trading day?" },
@@ -110,8 +112,13 @@ public sealed class JournalViewTests
         Assert.Single(Descendants(view).OfType<Button>(), b => ReferenceEquals(b.Command, vm.SaveCommand));
         Assert.Single(Descendants(view).OfType<Button>(), b => ReferenceEquals(b.Command, vm.SaveDraftAndCloseCommand));
         Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => ReferenceEquals(b.Command, vm.CompleteReviewCommand));
-        Assert.Same(vm.SaveDraftAndCloseCommand, cancel.Command);
-        Assert.Contains("save as draft and close", AutomationProperties.GetName(cancel));
+        Assert.Same(vm.SaveDraftAndCloseCommand, draft.Command);
+        Assert.Same(vm.CloseEditorCommand, cancel.Command);
+        var operation = (Button)view.FindName("CancelJournalOperation");
+        Assert.Same(vm.CancelOperationCommand, operation.Command);
+        Assert.Equal("Cancel operation", operation.Content);
+        Assert.Equal("Close", AutomationProperties.GetName(cancel));
+        Assert.Equal(Visibility.Collapsed, draft.Visibility);
         if (!completed)
         {
             JournalButtonAssertions.States(save, "Save");
@@ -119,10 +126,10 @@ public sealed class JournalViewTests
             JournalButtonAssertions.CallToAction((Button)view.FindName("AddJournal"));
             JournalButtonAssertions.CallToAction((Button)view.FindName("ContinueJournal"));
         }
-        Assert.Equal("Save Journal as Completed", AutomationProperties.GetName(save));
+        Assert.Equal(completed ? "Save changes" : "Complete Journal", AutomationProperties.GetName(save));
+        Assert.Equal("Ctrl+S", AutomationProperties.GetAcceleratorKey(save));
         Assert.Same(vm.ReopenReviewCommand, reopen.Command);
-        Assert.Equal(completed ? Visibility.Collapsed : Visibility.Visible, save.Visibility);
-        Assert.Equal(completed ? Visibility.Collapsed : Visibility.Visible, ((WrapPanel)view.FindName("JournalEditorActions")).Visibility);
+        Assert.Equal(completed ? Visibility.Collapsed : Visibility.Visible, actions.Visibility);
         Assert.Equal(completed ? Visibility.Visible : Visibility.Collapsed, reopen.Visibility);
         Assert.True(completed ? reopen.IsEnabled : save.IsEnabled);
         Assert.Equal(completed ? Visibility.Collapsed : Visibility.Visible, ((Border)view.FindName("ReviewEditor")).Visibility);
@@ -150,6 +157,11 @@ public sealed class JournalViewTests
             Assert.Equal(improvement.Text, vm.NeedsImprovement);
             Assert.Equal(nextDay.Text, vm.NextTradingDay);
             Assert.True(vm.IsDirty);
+            Assert.Equal(Visibility.Visible, draft.Visibility);
+            Assert.Equal("Save draft & close", draft.Content);
+            Assert.Equal("Discard changes", cancel.Content);
+            Assert.Equal(cancel.Content, AutomationProperties.GetName(cancel));
+            JournalButtonAssertions.States(draft, "Draft");
             Assert.False(vm.CanComplete); // Answers alone cannot complete; unsaved protection still covers them.
             DateTime? date = vm.SelectedDate;
             ((DatePicker)view.FindName("JournalDate")).SelectedDate = date!.Value.AddDays(1);
@@ -161,7 +173,7 @@ public sealed class JournalViewTests
         if (!completed) scroller.ScrollToVerticalOffset(wentWell.TranslatePoint(new Point(), view).Y - 48);
         Flush();
         Render(root, theme, width, dpi, completed ? "review-completed-" : "review-draft-");
-        (completed ? reopen : cancel).BringIntoView();
+        (completed ? (FrameworkElement)reopen : actions).BringIntoView();
         Flush();
         // WPF layout can differ by subpixel floating-point error at the viewport edge.
         Assert.InRange((completed ? reopen : cancel).TranslatePoint(new Point(), root).Y, -0.1, root.ActualHeight - (completed ? reopen : cancel).ActualHeight + 0.1);
@@ -175,12 +187,20 @@ public sealed class JournalViewTests
             vm.ReopenReviewCommand.Execute(null); Flush();
             Assert.True(vm.IsCompleted && vm.CanEdit);
             Assert.Equal(Visibility.Visible, save.Visibility);
-            Assert.Equal(Visibility.Visible, ((WrapPanel)view.FindName("JournalEditorActions")).Visibility);
+            Assert.Equal(Visibility.Visible, actions.Visibility);
             Assert.True(save.IsEnabled && cancel.IsEnabled && !freeform.IsReadOnly);
-            Assert.Contains("unchanged Completed", AutomationProperties.GetHelpText(cancel));
+            Assert.Equal("Save changes", save.Content);
+            Assert.Equal("Close", cancel.Content);
+            string original = vm.Text;
+            vm.Text = "Changed"; Flush();
+            Assert.Equal(Visibility.Visible, draft.Visibility);
+            Assert.Equal("Return to draft", draft.Content);
+            Assert.Equal("Discard changes", cancel.Content);
+            vm.Text = original; Flush();
+            Assert.Equal(Visibility.Collapsed, draft.Visibility);
             cancel.Command.Execute(null); Flush();
             Assert.True(vm.IsCompleted && vm.IsReadOnly);
-            Assert.Equal(Visibility.Collapsed, ((WrapPanel)view.FindName("JournalEditorActions")).Visibility);
+            Assert.Equal(Visibility.Collapsed, actions.Visibility);
         }
         vm.Deactivate();
     }
@@ -232,7 +252,7 @@ public sealed class JournalViewTests
             Assert.True(formAccount.Focusable && formAccount.IsEnabled);
             Assert.InRange(formAccount.ActualWidth, 200, width);
             Assert.True(formAccount.TranslatePoint(new Point(0, formAccount.ActualHeight), view).Y < editor.TranslatePoint(new Point(), view).Y);
-            var save = (Button)view.FindName("SaveJournal");
+            var save = (Button)((JournalEditorActionsView)view.FindName("JournalEditorActions")).FindName("SaveJournal");
             var reload = (Button)view.FindName("RefreshJournal");
             Assert.Null(view.FindName("ReloadJournal"));
             Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => b.Content?.ToString()?.Contains("Reload") == true);
@@ -252,7 +272,8 @@ public sealed class JournalViewTests
             Assert.Equal("Journal Account scope", AutomationProperties.GetName(account));
             Assert.Same(vm.SaveCommand, save.Command);
             Assert.Same(vm.ReloadCommand, reload.Command);
-            Assert.Contains(view.InputBindings.OfType<KeyBinding>(), b => b.Key == Key.S && b.Modifiers == ModifierKeys.Control);
+            var shortcut = Assert.Single(view.InputBindings.OfType<KeyBinding>(), b => b.Key == Key.S && b.Modifiers == ModifierKeys.Control);
+            Assert.Same(vm.SaveCommand, shortcut.Command);
             Assert.Equal(ScrollBarVisibility.Auto, editor.VerticalScrollBarVisibility);
             Assert.Equal(ScrollBarVisibility.Disabled, ((ScrollViewer)view.FindName("JournalScroller")).HorizontalScrollBarVisibility);
             var datePosition = date.TranslatePoint(new Point(), root);
@@ -355,7 +376,7 @@ public sealed class JournalViewTests
         Assert.Same(vm.OpenEditorCommand, ((Button)view.FindName("AddJournal")).Command);
         Assert.Equal("New draft — not saved", ((TextBlock)view.FindName("JournalStatus")).Text);
         Assert.Empty(editor.Text);
-        var save = (Button)view.FindName("SaveJournal");
+        var save = (Button)((JournalEditorActionsView)view.FindName("JournalEditorActions")).FindName("SaveJournal");
         Assert.True(save.IsEnabled); // An explicit attempt explains the minimum-content validation.
         save.Command.Execute(null);
         Flush();
@@ -370,7 +391,7 @@ public sealed class JournalViewTests
             Flush();
         }
         Assert.Equal(DailyJournalEntry.MaximumTextLength + 1, vm.Text.Length);
-        Assert.False(((Button)view.FindName("SaveJournal")).IsEnabled);
+        Assert.False(save.IsEnabled);
         Assert.Contains("kept", ((TextBlock)view.FindName("JournalError")).Text);
         Assert.Equal(Visibility.Visible, ((TextBlock)view.FindName("JournalError")).Visibility);
         Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting((TextBlock)view.FindName("JournalError")));

@@ -13,7 +13,7 @@ public sealed class JournalDraftCloseTests
     [InlineData(true, "")]
     [InlineData(false, " \t")]
     [InlineData(true, "...🙂")]
-    public async Task EmptyNewCancelWritesNothingButNonemptyDraftIsNotDiscarded(bool inline, string text)
+    public async Task EmptyNewCloseWritesNothingButExplicitDraftSavePreservesAllText(bool inline, string text)
     {
         var repository = new FakeDailyJournalRepository();
         var dialogs = new FakeDialogService();

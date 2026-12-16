@@ -16,7 +16,7 @@ public sealed class JournalReviewViewModelTests
     private static readonly DailyReviewAnswers Ready = new("I followed my plan.", "Improve patience.", "Wait for confirmation.");
 
     [Fact]
-    public async Task AnswersAloneCannotCompleteButCancelPreservesThemAsDraft()
+    public async Task AnswersAloneCannotCompleteButExplicitDraftSavePreservesThem()
     {
         var repository = new Repository();
         var vm = Create(repository);

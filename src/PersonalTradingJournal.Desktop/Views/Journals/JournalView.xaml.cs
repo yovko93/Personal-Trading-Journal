@@ -17,9 +17,23 @@ public partial class JournalView : UserControl
     public JournalView()
     {
         InitializeComponent();
+        DataContextChanged += OnJournalChanged;
         JournalDate.Language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
         JournalDate.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnDateTextChanged));
     }
+
+    private void OnJournalChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is JournalViewModel { History: { } previous })
+            WeakEventManager<JournalHistoryViewModel, EventArgs>.RemoveHandler(
+                previous, nameof(previous.EditorRequested), OnEditorRequested);
+        if (e.NewValue is JournalViewModel { History: { } current })
+            WeakEventManager<JournalHistoryViewModel, EventArgs>.AddHandler(
+                current, nameof(current.EditorRequested), OnEditorRequested);
+    }
+
+    // History can be several screens below both the loaded entry and a stale-link error.
+    private void OnEditorRequested(object? sender, EventArgs e) => JournalScroller.ScrollToHome();
 
     // DatePicker commits its SelectedDate on Enter/focus loss. Until then, a typed
     // different/invalid date must not allow saving against the old bound date.
@@ -35,7 +49,13 @@ public partial class JournalView : UserControl
 
     private void OnEditorVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is not true) return;
+        if (e.NewValue is not true)
+        {
+            // Collapsing a long form otherwise leaves the saved entry above the viewport.
+            if (IsVisible && DataContext is JournalViewModel { IsEditorOpen: false })
+                JournalScroller.ScrollToHome();
+            return;
+        }
         // The retained page may have been scrolled deep into history. After the newly
         // opened form is laid out, reveal its actions and text rather than that old offset.
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>

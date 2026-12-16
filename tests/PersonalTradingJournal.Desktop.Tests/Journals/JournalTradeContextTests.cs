@@ -16,6 +16,90 @@ public sealed class JournalTradeContextTests
     private static readonly DateOnly Day = new(2026, 9, 9);
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfirmedRefreshRestoresLoadedAccountAndRejectsLateTargetTrades(bool pendingTarget)
+    {
+        var a = Account("Original");
+        var b = Account("Target");
+        var accounts = new AccountsReader { Items = [a, b] };
+        var repository = new JournalRepository
+        {
+            ReadHandler = (_, account, _) => Task.FromResult<DailyJournalDetails?>(Details("Saved", account))
+        };
+        var reader = RowsReader();
+        var context = new JournalTradeContextViewModel(reader, accounts);
+        var dialogs = new FakeDialogService();
+        var vm = Journal(repository, context, accounts, dialogs);
+        vm.SelectedAccount = new(a.Id, a.Name);
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        var bStarted = Signal();
+        var aStarted = Signal();
+        var bResult = ResultSignal();
+        var aResult = ResultSignal();
+        reader.Handler = (query, _) =>
+        {
+            if (query.TradingAccountId == b.Id) { bStarted.TrySetResult(); return bResult.Task; }
+            aStarted.TrySetResult();
+            return aResult.Task;
+        };
+        var oldRows = TradingCalendarDayDetails.Create(Day, [Row(Day, b.Id, "EUR", 9m, 8m)]);
+        vm.EditorAccount = vm.Accounts.Single(x => x.Id == b.Id);
+        var old = context.LoadTask;
+        await Wait(bStarted.Task);
+        var targetToken = reader.Calls.Last().Token;
+        if (!pendingTarget)
+        {
+            bResult.SetResult(oldRows);
+            await Wait(old);
+            Assert.Equal(8m, Assert.Single(context.Summaries).Amount);
+        }
+        Assert.False(await vm.RefreshAsync());
+        Assert.Same(old, context.LoadTask);
+        Assert.Equal(b.Id, vm.EditorAccount.Id);
+        dialogs.ConfirmationResult = true;
+        var refresh = vm.RefreshAsync();
+        await Wait(aStarted.Task);
+        Assert.True(context.IsLoading);
+        Assert.Empty(context.Rows);
+        Assert.Empty(context.Summaries);
+        if (pendingTarget) Assert.True(targetToken.IsCancellationRequested);
+        aResult.SetResult(TradingCalendarDayDetails.Create(Day, [Row(Day, a.Id, "USD", 4m, 3m)]));
+        await Wait(refresh);
+        if (pendingTarget) bResult.SetResult(oldRows);
+        await Wait(old);
+        Assert.Equal(a.Id, vm.EditorAccount.Id);
+        Assert.Equal(a.Id, Assert.Single(context.Rows).Trade.TradingAccountId);
+        Assert.Equal(3m, Assert.Single(context.Summaries).Amount);
+        Assert.Contains(a.Name, context.ScopeLabel);
+        Assert.False(vm.IsDirty);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task FailedRefreshLeavesTargetTradesWithThePreservedDraft()
+    {
+        var target = Account("Target");
+        var accounts = new AccountsReader { Items = [target] };
+        var repository = new JournalRepository();
+        var context = new JournalTradeContextViewModel(RowsReader(), accounts);
+        var vm = Journal(repository, context, accounts, new FakeDialogService { ConfirmationResult = true });
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        vm.EditorAccount = vm.Accounts.Single(x => x.Id == target.Id);
+        vm.Text = "Keep this";
+        await context.LoadTask;
+        repository.ReadHandler = (_, _, _) => throw new IOException("Synthetic failure");
+        await vm.RefreshAsync();
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.Equal("Keep this", vm.Text);
+        Assert.Equal(target.Id, vm.EditorAccount.Id);
+        Assert.Equal(target.Id, Assert.Single(context.Rows).Trade.TradingAccountId);
+        vm.Deactivate();
+    }
+
+    [Theory]
     [InlineData(2026, 3, 8, 23)]
     [InlineData(2026, 11, 1, 25)]
     public async Task ScopeUsesExactAccountAndNewYorkDateIncludingDst(int year, int month, int day, int hours)

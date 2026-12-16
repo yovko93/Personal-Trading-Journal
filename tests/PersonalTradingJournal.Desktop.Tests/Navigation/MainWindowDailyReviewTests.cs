@@ -1,4 +1,6 @@
+using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Domain.Journals;
 using PersonalTradingJournal.Desktop.Tests.DailyReview;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 
@@ -84,6 +86,25 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task DailyReviewCitationDoesNotOpenReplacementAtSameDateAndAccount()
+    {
+        var review = new ReviewFixture();
+        var f = CreateFixture(dailyReview: review.Vm);
+        using var main = f.Main;
+        main.NavigateCommand.Execute(NavigationDestination.DailyReview);
+        await review.Vm.LoadTask;
+        var source = ReviewFixture.Evidence(new(ReviewFixture.Day)).Journals.Single(j => j.TradingAccountId is null);
+        var other = new DailyJournalEntry(source.TradingDate, null, "Replacement", ReviewFixture.Now);
+        f.JournalRepository.Read = (_, _, _) => Task.FromResult<DailyJournalDetails?>(new(other, DailyJournalAccountState.AllAccounts, null));
+        await review.Vm.OpenJournalAsync!(source);
+        Assert.Equal(NavigationDestination.Journal, main.CurrentDestination);
+        Assert.Contains("moved or deleted", f.Journal.ErrorMessage);
+        Assert.Null(f.Journal.JournalId);
+        Assert.Empty(f.Journal.Text);
+        Assert.False(f.Journal.DeleteCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task DailyReviewJournalNavigationKeepsExactScopeAndStandaloneUnsavedGuard()
     {
         var review = new ReviewFixture();
@@ -92,7 +113,13 @@ public sealed partial class MainWindowViewModelTests
         await review.Vm.LoadTask;
         var journals = ReviewSnapshot.Read(ReviewFixture.Saved(ReviewFixture.Evidence(new(ReviewFixture.Day)), citeAll: true))
             .Statements.SelectMany(s => s.Citations).Where(c => c.HasJournal).Select(c => c.Journal!).ToArray();
-        await review.Vm.OpenJournalCommand.ExecuteAsync(journals.Single(j => j.Source.TradingAccountId is null));
+        var global = journals.Single(j => j.Source.TradingAccountId is null);
+        var source = global.Source;
+        var entry = DailyJournalEntry.Rehydrate(source.JournalId, source.TradingDate, null, source.Text, true,
+            source.Revision, source.CreatedAtUtc, source.UpdatedAtUtc, source.Answers);
+        f.JournalRepository.Read = (_, _, _) => Task.FromResult<DailyJournalDetails?>(new(entry, DailyJournalAccountState.AllAccounts, null));
+        await review.Vm.OpenJournalCommand.ExecuteAsync(global);
+        Assert.Equal(source.JournalId, f.Journal.JournalId);
         Assert.Equal(NavigationDestination.Journal, f.Main.CurrentDestination);
         Assert.Equal(ReviewFixture.Day.ToDateTime(TimeOnly.MinValue), f.Journal.SelectedDate);
         Assert.Null(f.Journal.SelectedAccount.Id);

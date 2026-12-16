@@ -25,7 +25,7 @@ public sealed class JournalFixtureLifetimeTests(ITestOutputHelper output)
             await db.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
             var source = (await db.Repository.CreateAsync(new(date, null, "Original"))).Journal!.Entry;
             await db.Repository.CreateAsync(new(date, account.Id, "Occupied"));
-            var vm = await db.OpenEditorAsync(date);
+            var vm = await db.OpenEditorAsync(date, dialogs: new TestDoubles.FakeDialogService { ConfirmationResult = true });
             probe.Arm();
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == account.Id);
             older = vm.TradeContext.LoadTask;

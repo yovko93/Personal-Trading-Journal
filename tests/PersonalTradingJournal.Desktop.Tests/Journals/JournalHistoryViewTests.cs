@@ -272,6 +272,12 @@ public sealed class JournalHistoryViewTests
         Assert.False(atBoundary.Handled);
         scroller.ScrollToVerticalOffset(history.TranslatePoint(new Point(), scroller).Y + scroller.VerticalOffset); Flush();
         Capture(root, theme, width, dpi, "page-history");
+        double beforeVeto = scroller.VerticalOffset;
+        Assert.True(beforeVeto > 0);
+        vm.History.OpenInEditorCommand.Execute(null);
+        Flush();
+        Assert.Equal(beforeVeto, scroller.VerticalOffset);
+        Assert.Equal("unsaved local draft", vm.Text);
         last.BringIntoView(new Rect(0, last.ActualHeight - 20, last.ActualWidth, 20)); Flush();
         Capture(root, theme, width, dpi, "page-revision-end");
         var selected = vm.History.SelectedEntry;

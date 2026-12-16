@@ -123,7 +123,8 @@ public sealed class JournalHistoryViewModel : ObservableObject
             AsyncRelayCommandOptions.AllowConcurrentExecutions);
         OpenInEditorCommand = new RelayCommand(() =>
         {
-            if (_selectedEntry is { } row && _entries.Any(r => ReferenceEquals(r, row))) _open(row.Item);
+            if (_selectedEntry is { } row && _entries.Any(r => ReferenceEquals(r, row)) && _open(row.Item))
+                EditorRequested?.Invoke(this, EventArgs.Empty);
         }, () => _active && HasSelectedEntry);
         PreviousRevisionsCommand = new AsyncRelayCommand(() => ChangeRevisionPageAsync(-1),
             () => _active && !_previewLoading && !_deleting && !IsRevisionLoading && _revisionPage > 1);
@@ -161,9 +162,10 @@ public sealed class JournalHistoryViewModel : ObservableObject
     public string? PreviewStatus => _previewLoading ? "Loading current review…" : _previewError
         ?? (_preview is null ? null : $"Current content · Revision {_preview.Entry.Revision}");
     public string? DeleteStatus => _deleting ? "Deleting revision…" : _deleteMessage;
-    public string PageText => $"Page {_page} · {_total} reviews";
-    public string Heading => $"Review History · {_total} reviews";
-    public string RevisionPageText => $"Page {_revisionPage} · {_revisionTotal} revisions";
+    private string ReviewCount => _total == 1 ? "1 review" : $"{_total} reviews";
+    public string PageText => $"Page {_page} · {ReviewCount}";
+    public string Heading => $"Review History · {ReviewCount}";
+    public string RevisionPageText => $"Page {_revisionPage} · {_revisionTotal} {(_revisionTotal == 1 ? "revision" : "revisions")}";
     public string StatusText => IsLoading ? "Loading reviews…" : _error ?? (_entries.Count == 0
         ? _accountId is null ? "No saved reviews in any Account scope." : "No saved reviews in this Account scope."
         : _accountId is null ? "All account scopes. Open a review in its original Account scope." : "Open a review or browse revisions.");
@@ -180,6 +182,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
     public IAsyncRelayCommand NextCommand { get; }
     public IAsyncRelayCommand<JournalHistoryRow> OpenCommand { get; }
     public IRelayCommand OpenInEditorCommand { get; }
+    public event EventHandler<EventArgs>? EditorRequested;
     public IAsyncRelayCommand PreviousRevisionsCommand { get; }
     public IAsyncRelayCommand NextRevisionsCommand { get; }
     public IAsyncRelayCommand<JournalRevisionRow> ViewRevisionCommand { get; }
@@ -328,11 +331,22 @@ public sealed class JournalHistoryViewModel : ObservableObject
         Notify();
         try
         {
-            var result = await Task.Run(() => _reader.BrowseRevisionsAsync(journalId, page, RevisionPageSize, cancellation.Token), cancellation.Token);
-            if (!_active || generation != _revisionGeneration || cancellation.IsCancellationRequested) return;
-            _revisions = result.Items.Select(i => new JournalRevisionRow(i,
-                i.Revision == (_preview?.Entry.Revision ?? _selectedEntry.Item.Revision))).ToArray();
-            _revisionTotal = result.TotalCount;
+            while (true)
+            {
+                var result = await Task.Run(() => _reader.BrowseRevisionsAsync(journalId, page, RevisionPageSize, cancellation.Token), cancellation.Token);
+                if (!_active || generation != _revisionGeneration || cancellation.IsCancellationRequested) return;
+                _revisionTotal = result.TotalCount;
+                int lastPage = Math.Max(1, (int)Math.Ceiling(_revisionTotal / (double)RevisionPageSize));
+                if (page > lastPage)
+                {
+                    // Another editor may have removed the last row of this page.
+                    page = _revisionPage = lastPage;
+                    continue;
+                }
+                _revisions = result.Items.Select(i => new JournalRevisionRow(i,
+                    i.Revision == (_preview?.Entry.Revision ?? _selectedEntry.Item.Revision))).ToArray();
+                break;
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
@@ -487,8 +501,6 @@ public sealed class JournalHistoryViewModel : ObservableObject
             if (result == DeleteJournalRevisionStatus.Deleted)
             {
                 if (_viewingRevision == row.Item.Revision) ClearSnapshot();
-                _revisionTotal = Math.Max(0, _revisionTotal - 1);
-                _revisionPage = Math.Min(_revisionPage, Math.Max(1, (_revisionTotal + RevisionPageSize - 1) / RevisionPageSize));
                 await (RevisionLoadTask = LoadRevisionsAsync());
                 _deleteMessage = "Revision deleted. Current journal content and state are unchanged.";
             }

@@ -103,8 +103,9 @@ public sealed class JournalHistoryViewModelTests
     public async Task HistoryOpenHonorsEditorsDirtyTextAndAnswersGuardAndIgnoresObsoleteRow()
     {
         var reader = new JournalHistoryTestReader();
-        reader.Add(Day.AddDays(-1));
-        var repository = new Repository();
+        var target = reader.Add(Day.AddDays(-1));
+        var repository = new Repository { Entry = DailyJournalEntry.Rehydrate(target.Id, target.TradingDate, null,
+            "", true, 1, JournalHistoryTestReader.Now, JournalHistoryTestReader.Now) };
         var dialogs = new FakeDialogService();
         var vm = new JournalViewModel(repository, new FakeTradingAccountReader(), dialogs,
             new(new FakeTradingCalendarDayReader(), new FakeTradingAccountReader()), new Clock(), reader);
@@ -170,7 +171,8 @@ public sealed class JournalHistoryViewModelTests
         delayed.SetResult(new([old], 1, 1, 20));
         await Wait(first);
         Assert.Equal(returnToAll ? 2 : 1, vm.Entries.Count);
-        Assert.Equal($"Review History · {(returnToAll ? 2 : 1)} reviews", vm.Heading);
+        Assert.Equal(returnToAll ? "Review History · 2 reviews" : "Review History · 1 review", vm.Heading);
+        Assert.Equal(returnToAll ? "Page 1 · 2 reviews" : "Page 1 · 1 review", vm.PageText);
         Assert.Equal(account, vm.Entries[^1].Item.AccountId);
         vm.Deactivate();
     }
@@ -527,7 +529,10 @@ public sealed class JournalHistoryViewModelTests
             throw new NotSupportedException();
 
         public int Writes { get; private set; }
-        public Task<DailyJournalDetails?> GetAsync(DateOnly tradingDate, Guid? tradingAccountId = null, CancellationToken cancellationToken = default) => Task.FromResult<DailyJournalDetails?>(null);
+        public DailyJournalEntry? Entry { get; init; }
+        public Task<DailyJournalDetails?> GetAsync(DateOnly tradingDate, Guid? tradingAccountId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<DailyJournalDetails?>(Entry?.TradingDate == tradingDate && Entry.TradingAccountId == tradingAccountId
+                ? new(Entry, DailyJournalAccountState.AllAccounts, null) : null);
         public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DailyJournalWriteResult> CreateAsync(CreateDailyJournalCommand command, CancellationToken cancellationToken = default) { Writes++; throw new NotSupportedException(); }
         public Task<DailyJournalWriteResult> UpdateAsync(UpdateDailyJournalCommand command, CancellationToken cancellationToken = default) { Writes++; throw new NotSupportedException(); }
