@@ -69,6 +69,7 @@ public sealed class ReviewEvidencePresentationTests
         var trade = original.Trades.Single(t => t.PricingCurrency == "EUR");
         var evidence = original with { Trades = [trade] };
         var display = new ReviewEvidencePresentation(evidence, DailyReviewStatisticsCalculator.Calculate(evidence));
+        Assert.StartsWith("1 closed Trade ·", display.Counts);
         Assert.Empty(display.CoverageSummary);
         var metric = Assert.Single(display.Metrics);
         Assert.Empty(metric.Coverage);

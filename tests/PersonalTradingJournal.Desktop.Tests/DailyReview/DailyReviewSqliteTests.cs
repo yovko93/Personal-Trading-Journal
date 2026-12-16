@@ -182,7 +182,7 @@ public sealed class DailyReviewSqliteTests
         account.Deactivate(ReviewFixture.Now.AddHours(1));
         await database.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
         var date = ReviewFixture.Day;
-        var global = (await database.Repository.CreateAsync(new(date, null, "All accounts reflection"))).Journal!.Entry;
+        var global = (await database.Repository.CreateAsync(new(date, null, "All accounts reflection", IsDraft: false))).Journal!.Entry;
         var scoped = (await database.Repository.CreateAsync(new(date, account.Id, "Original scoped text"))).Journal!.Entry;
         var reader = database.Provider.GetRequiredService<IDailyReviewEvidenceReader>();
         var history = database.Provider.GetRequiredService<ICoachingAnalysisRepository>();
@@ -200,19 +200,23 @@ public sealed class DailyReviewSqliteTests
         {
             await vm.ActivateAsync();
             Assert.Equal(2, vm.Current!.Journals.Count);
+            Assert.EndsWith("2 Journal entries · 1 Draft · 1 Completed", vm.Current.Counts);
             Assert.Empty(vm.Current.Trades);
             Assert.Single(vm.Analyses);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);
             await vm.LoadTask;
             Assert.Equal(scoped.Id, Assert.Single(vm.Current!.Journals).Source.JournalId);
+            Assert.EndsWith("1 Journal entry · 1 Draft · 0 Completed", vm.Current.Counts);
             Assert.Empty(vm.Analyses); // Exact history cannot inherit the aggregate analysis.
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id is null);
             await vm.LoadTask;
             await database.Repository.DeleteAsync(new(scoped.Id, scoped.Revision));
             await vm.RefreshCommand.ExecuteAsync(null);
             Assert.Equal(global.Id, Assert.Single(vm.Current!.Journals).Source.JournalId);
+            Assert.EndsWith("1 Journal entry · 0 Draft · 1 Completed", vm.Current.Counts);
             await vm.OpenAnalysisCommand.ExecuteAsync(vm.Analyses.Single());
             Assert.Equal(2, vm.Snapshot!.Evidence.Journals.Count);
+            Assert.EndsWith("2 Journal entries · 1 Draft · 1 Completed", vm.Snapshot.Evidence.Counts);
             Assert.Contains(vm.Snapshot.Evidence.Journals, j => j.Source.Text == "Original scoped text" && j.Source.JournalId == scoped.Id);
             Assert.Contains("unknown", vm.Snapshot.Metadata);
             await vm.DeleteAnalysisCommand.ExecuteAsync(vm.Analyses.Single());

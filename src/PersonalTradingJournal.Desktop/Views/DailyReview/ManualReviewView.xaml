@@ -30,7 +30,8 @@
   <TextBlock Text="{Binding Message}" Style="{StaticResource Body}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Manual review status" />
   <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" AutomationProperties.Name="Local review operation in progress" />
   <StackPanel Visibility="{Binding HasPending, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
-   <TextBlock Text="{Binding PendingScope}" Style="{StaticResource Body}" FontWeight="SemiBold" AutomationProperties.Name="Frozen pending review scope" />
+   <TextBlock Text="{Binding PendingScope}" Style="{StaticResource Body}" FontWeight="SemiBold"
+              AutomationProperties.Name="Frozen pending review scope" AutomationProperties.HelpText="{Binding PendingScope}" />
    <TextBlock Text="{Binding Size}" Style="{StaticResource Body}" />
    <Expander Header="Exact prompt preview" Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.Name="Exact prompt preview">
     <TextBox Text="{Binding Prompt, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="240" AutomationProperties.Name="Exact prepared ChatGPT prompt" Style="{DynamicResource PtjTextBoxStyle}" />

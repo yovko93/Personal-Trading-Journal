@@ -38,6 +38,25 @@ public sealed class ManualReviewWorkspaceTests
         Assert.Equal(1, clipboard.Reads); Assert.Equal(2, clipboard.Writes);
     }
 
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("{}")]
+    [InlineData("""{"content":{"untrustedJournalObservations":[{}]}}""")]
+    [InlineData("""{"content":{"untrustedJournalObservations":[{"isDraft":"false"}]}}""")]
+    public async Task UnreadableJournalCountsNeverInventAZeroOrDiscardPendingWork(string evidence)
+    {
+        var request = new ManualReviewRequest(ManualReviewKind.Daily, ReviewFixture.Day, null, "All accounts");
+        var store = new Store { Draft = new(Guid.NewGuid(), 1, request, ReviewFixture.Now, evidence, "Frozen prompt", "Pending text") };
+        var vm = new ManualReviewViewModel(store, request.Kind, () => request, new FakeDialogService(), new Clip(), () => Task.CompletedTask);
+        await vm.LoadAsync();
+        Assert.Contains("Journal counts unavailable", vm.PendingScope);
+        Assert.DoesNotContain("0 Draft", vm.PendingScope);
+        Assert.Equal("Frozen prompt", vm.Prompt);
+        Assert.Equal("Pending text", vm.ResponseText);
+        Assert.True(vm.DiscardCommand.CanExecute(null));
+        Assert.Equal(0, store.Prepares + store.Saves);
+    }
+
     [Fact]
     public async Task PendingOperationSuppressesDoubleClickAndCancellationRetainsState()
     {

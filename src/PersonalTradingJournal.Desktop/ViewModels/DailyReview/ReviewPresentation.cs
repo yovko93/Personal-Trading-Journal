@@ -7,6 +7,7 @@ using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Desktop.Formatting;
+using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Application.TradingPlans;
 using PersonalTradingJournal.Desktop.ViewModels.TradingPlans;
 
@@ -100,10 +101,10 @@ public sealed record ReviewTradeRow(DailyReviewTradeEvidence Source, bool CanNav
 
 public sealed record ReviewJournalRow(DailyReviewJournalEvidence Source, bool CanNavigate = false)
 {
-    public string AccountLabel => (Source.TradingAccountId is null ? "All accounts" : Source.AccountName ?? "Unavailable account") +
+    public string AccountLabel => (Source.TradingAccountId is null ? JournalAccountOption.General : Source.AccountName ?? "Unavailable account") +
         (Source.AccountState == DailyJournalAccountState.Inactive ? " (inactive)" : Source.AccountState == DailyJournalAccountState.Unavailable ? " (unavailable)" : "");
     public string Heading => $"{Source.TradingDate:dd MMM yyyy} · New York · {AccountLabel} · {(Source.IsDraft ? "Draft" : "Completed")}";
-    public string Identity => $"Journal {Source.JournalId} · Account {Source.TradingAccountId?.ToString() ?? "null (All accounts)"} · {Source.AccountState}";
+    public string Identity => $"Journal {Source.JournalId} · Account {Source.TradingAccountId?.ToString() ?? JournalAccountOption.General} · {Source.AccountState}";
     public string Details => JsonSerializer.Serialize(Source, ReviewSnapshot.JsonOptions);
     public IReadOnlyList<ReviewText> Fields => [new("Journal text", Field(Source.Text)),
         new("What went well?", Field(Source.Answers.WentWell)), new("What needs improvement?", Field(Source.Answers.NeedsImprovement)),
@@ -111,12 +112,42 @@ public sealed record ReviewJournalRow(DailyReviewJournalEvidence Source, bool Ca
     private static string Field(string text) => string.IsNullOrEmpty(text) ? "(Empty field)" : text;
 }
 
+internal readonly record struct ReviewJournalCounts(int Total, int Drafts)
+{
+    public string Summary => Total == 0 ? "No Journal entries"
+        : $"{Total} Journal {(Total == 1 ? "entry" : "entries")} · {Drafts} Draft · {Total - Drafts} Completed";
+
+    // A prepared prompt may be older than the current selection. Read only the saved status flags.
+    public static string ForPrompt(string evidenceJson)
+    {
+        try
+        {
+            using var packet = JsonDocument.Parse(evidenceJson);
+            var journals = packet.RootElement.GetProperty("content").GetProperty("untrustedJournalObservations");
+            int drafts = journals.EnumerateArray().Count(j => j.GetProperty("isDraft").GetBoolean());
+            return new ReviewJournalCounts(journals.GetArrayLength(), drafts).Summary;
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return "Journal counts unavailable. Check the exact prompt preview.";
+        }
+    }
+}
+
 /// <summary>Presentation only. Historical statistics are supplied from the snapshot, never recalculated.</summary>
 public sealed class ReviewEvidencePresentation(DailyReviewEvidence evidence, DailyReviewStatistics statistics, bool canNavigate = false)
 {
+    private readonly ReviewJournalCounts _journalCounts = new(evidence.Journals.Count, evidence.Journals.Count(j => j.IsDraft));
     public ReviewPreparation Preparation { get; } = new(evidence.Preparation);
-    public string Counts => (statistics.Population.Closed.Count == 0 ? "No closed trades" : $"{statistics.Population.Closed.Count} closed Trades") +
-        $" · {evidence.Journals.Count} Journal entries (user-written observations)";
+    public string Counts => (statistics.Population.Closed.Count switch
+    {
+        0 => "No closed trades",
+        1 => "1 closed Trade",
+        int count => $"{count} closed Trades"
+    }) + $" · {_journalCounts.Summary}";
+    public string DraftNotice => _journalCounts.Drafts > 0
+        ? "Saved drafts, including auto-saved entries, are part of this review. The prompt excludes unsaved edits and recovery copies."
+        : "";
     public string CoverageSummary => string.Join(" ", new[]
     {
         statistics.Currencies.Any(c => c.Net.Unavailable.Count > 0) ? "Some Net results are unavailable. See the affected Account summaries below." : "",

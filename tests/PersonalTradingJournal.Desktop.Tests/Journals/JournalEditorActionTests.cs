@@ -1,12 +1,21 @@
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Calendar;
+using PersonalTradingJournal.Application.DailyReview;
+using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
+using PersonalTradingJournal.Application.PeriodReviews;
+using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
+using PersonalTradingJournal.Desktop.Tests.DailyReview;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
+using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
+using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Journals;
+using PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
+using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
@@ -488,6 +497,77 @@ public sealed class JournalEditorActionTests
         Assert.Null(vm.JournalId);
         Assert.True(vm.IsDirty);
         vm.Deactivate();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DailyPromptKeepsAutoSavedDraftCountsAfterCompletionScopeChangeAndRestart(bool exactAccount)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var clock = new DraftClock();
+        var day = new DateOnly(2026, 10, 4);
+        var paths = new LocalApplicationPaths(db.Root);
+        var account = new TradingAccount("Demo", TradingAccountType.Personal, null, null, "USD", 0m, clock.GetUtcNow());
+        await db.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
+        await db.Repository.CreateAsync(new(day, null, "General observation", IsDraft: false));
+        var accounts = db.Provider.GetRequiredService<ITradingAccountReader>();
+        var editor = new JournalViewModel(db.Repository, accounts, new FakeDialogService(), db.CreateTradeContext(), clock);
+        var reader = db.Provider.GetRequiredService<IDailyReviewEvidenceReader>();
+        var history = db.Provider.GetRequiredService<ICoachingAnalysisRepository>();
+        var clipboard = new ManualReviewWorkspaceTests.Clip();
+        DailyReviewViewModel Review() => new(reader, history, accounts, new FakeDialogService(), clock,
+            manualReviews: new ManualReviewService(paths, reader, db.Provider.GetRequiredService<IPeriodComparisonEvidenceReader>(),
+                history, db.Provider.GetRequiredService<IPeriodReviewRepository>(), clock), clipboard: clipboard);
+
+        var vm = Review();
+        try
+        {
+            editor.SelectedAccount = new(account.Id, account.Name);
+            await editor.ActivateAsync();
+            editor.OpenEditorCommand.Execute(null);
+            editor.AutoSaveEnabled = true;
+            editor.Text = "Saved by timer";
+            await vm.ActivateAsync();
+            if (exactAccount)
+            {
+                vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);
+                await vm.LoadTask;
+            }
+            Assert.Empty(vm.Current!.DraftNotice);
+            clock.Tick();
+            await editor.AutoSaveTask;
+            Assert.True(editor.IsDraft && !editor.IsDirty);
+            var recovery = new JournalRecoveryStore(paths).Open(day, account.Id);
+            Assert.True(recovery.TryReplace(new(Guid.NewGuid(), editor.JournalId, editor.Revision, account.Id, "Private recovery", "", "", "")));
+            await vm.RefreshCommand.ExecuteAsync(null);
+            string expected = exactAccount ? "1 Journal entry · 1 Draft · 0 Completed" : "2 Journal entries · 1 Draft · 1 Completed";
+            Assert.EndsWith(expected, vm.Current!.Counts);
+            Assert.NotEmpty(vm.Current.DraftNotice);
+            await vm.Manual!.PrepareCommand.ExecuteAsync(null);
+            Assert.True(vm.Manual.HasPending, vm.Manual.Message);
+            Assert.EndsWith(expected, vm.Manual.PendingScope);
+            var prompt = vm.Manual.Prompt;
+            Assert.Contains("Saved by timer", prompt);
+            Assert.DoesNotContain("Private recovery", prompt);
+            Assert.Equal(!exactAccount, prompt.Contains("General observation"));
+            await editor.SaveCommand.ExecuteAsync(null);
+            await vm.RefreshCommand.ExecuteAsync(null);
+            Assert.Empty(vm.Current!.DraftNotice);
+            Assert.Contains("0 Draft", vm.Current.Counts);
+            vm.SelectedDate = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            await vm.LoadTask;
+            Assert.Empty(vm.Current!.Journals);
+            Assert.EndsWith(expected, vm.Manual.PendingScope);
+            vm.Deactivate();
+            vm = Review();
+            await vm.ActivateAsync();
+            Assert.Contains("0 Draft · 2 Completed", vm.Current!.Counts);
+            Assert.EndsWith(expected, vm.Manual!.PendingScope);
+            Assert.Equal(prompt, vm.Manual.Prompt);
+            Assert.Equal(0, clipboard.Reads + clipboard.Writes);
+        }
+        finally { vm.Deactivate(); editor.Deactivate(); }
     }
 
     private sealed class DraftClock : TimeProvider

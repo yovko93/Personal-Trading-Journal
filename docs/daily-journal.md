@@ -1,5 +1,13 @@
 # Daily Journal
 
+## Journal 1.7
+
+Before preparing a [Daily Review](daily-review.md#journal-entries-in-daily-review), check **Draft** and **Completed** for the selected New York date and Account. Saved drafts count even when auto-save wrote them. Unsaved changes and temporary recovery copies stay out of the review. To include recovered text, save it in Journal or Calendar and refresh Daily Review.
+
+**In this prompt** shows the counts at preparation time. For example, completing a draft in Calendar changes the current totals on refresh. The existing prompt still contains the draft, even after a restart. Check **Exact prompt preview** before copying it.
+
+In Journal, opening read-only Trade Details moves keyboard focus to **Back to Journal**. Press **Esc** to return to the same entry and position in the Trades table.
+
 ## Journal 1.6
 
 Choose a period under **Trade context** to update the table of closed Trades, the count and the totals for each currency. Both periods use New York time.

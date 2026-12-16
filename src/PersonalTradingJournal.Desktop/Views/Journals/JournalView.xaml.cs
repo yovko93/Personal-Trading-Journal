@@ -60,8 +60,14 @@ public partial class JournalView : UserControl
             _pageOffset = JournalScroller.VerticalOffset;
             _tableOffset = DayTrades.ContextScroller.HorizontalOffset;
             TradeDetails.DetailScroller.ScrollToHome();
-            TradeDetails.BackToJournal.Focus();
             JournalScroller.IsEnabled = false;
+            // The overlay can become visible before its button can take keyboard focus.
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (TradeDetails.BackToJournal is { IsVisible: true, IsEnabled: true } back &&
+                    !TradeDetails.IsKeyboardFocusWithin)
+                    back.Focus();
+            }, DispatcherPriority.Loaded);
             return;
         }
 

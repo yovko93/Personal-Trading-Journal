@@ -157,7 +157,9 @@
             <Border x:Name="ScopeSummary" Style="{DynamicResource PtjCardStyle}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock x:Name="SelectedScopeHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" Text="{Binding ScopeHeading}" />
-                    <TextBlock x:Name="ScopeCounts" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" Text="{Binding Current.Counts}" />
+                    <TextBlock x:Name="ScopeCounts" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" Text="{Binding Current.Counts}"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="JournalDraftNotice" Style="{StaticResource Message}" Text="{Binding Current.DraftNotice}" />
                     <TextBlock x:Name="ScopeCoverage" Style="{StaticResource Message}" Text="{Binding Current.CoverageSummary}" />
                     <manual:ManualReviewView DataContext="{Binding Manual}" />
                 </StackPanel>

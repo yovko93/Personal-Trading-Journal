@@ -177,8 +177,11 @@ public sealed class JournalViewTests
         var details = (JournalTradeDetailsView)view.FindName("TradeDetails");
         var back = (Button)details.FindName("BackToJournal");
         Assert.Same(vm.TradeContext.CloseTradeCommand, back.Command);
+        bool focusedWhenVisible = false;
+        back.GotFocus += (_, _) => focusedWhenVisible = back.IsVisible && back.IsEnabled;
         foreach (bool escape in new[] { false, true })
         {
+            focusedWhenVisible = false;
             open.Focus();
             page.ScrollToBottom();
             table.ScrollToHorizontalOffset(12);
@@ -187,8 +190,12 @@ public sealed class JournalViewTests
             Assert.True(y > 0 && x > 0);
             open.Command.Execute(open.CommandParameter);
             trace.Pump(() => vm.TradeContext.ViewTradeCommand.ExecutionTask!);
+            Flush();
             Assert.True(details.IsVisible && back.IsEnabled);
             Assert.False(page.IsEnabled);
+            Assert.True(focusedWhenVisible);
+            var focused = FocusManager.GetFocusedElement(FocusManager.GetFocusScope(details));
+            Assert.Same(back, focused);
             Assert.DoesNotContain(Descendants(details), item => item is TextBox);
             var labels = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
             Assert.Contains("Test description", labels);
@@ -199,7 +206,7 @@ public sealed class JournalViewTests
             if (escape)
             {
                 var key = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-                back.RaiseEvent(key);
+                focused.RaiseEvent(key);
                 Assert.True(key.Handled);
             }
             else
