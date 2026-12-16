@@ -2,7 +2,7 @@
 
 ## Journal 1.1
 
-**Upgrade notice.** On first startup, migration `20261216112525_RemoveJournalRevisions` permanently drops the old edit history. Each current entry keeps its ID, date, Account, text, answers, status and timestamps. The numeric concurrency token prevents stale updates and deletions. It cannot retrieve earlier content. Review History lists saved entries. There is no version browser or undo after saving. Existing backups, exports and saved analyses may still contain older text. See [backup compatibility](backup-restore.md#journal-11).
+**Upgrade notice.** On first startup, migration `20261216112525_RemoveJournalRevisions` permanently drops the old edit history. Each current entry keeps its ID, date, Account, text, answers, status and timestamps. The numeric concurrency token prevents stale updates and deletions. It cannot retrieve earlier content. Review History lists saved entries. A Rules assessment that cites an edited or deleted Journal stays readable and marks its earlier source as unavailable. There is no version browser or undo after saving. Existing backups, exports and saved analyses may still contain older text. See [backup compatibility](backup-restore.md#journal-11).
 
 ### Writing in Journal and Calendar
 

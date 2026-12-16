@@ -114,7 +114,7 @@ public sealed partial class TradingRulePersistenceTests
     }
 
     [Fact]
-    public async Task EmptyDayAssessmentAndDeletedJournalRevisionRemainReadable()
+    public async Task DayAssessmentRemainsReadableWithoutRetainingOrRetargetingEarlierJournalContent()
     {
         await using var f = await Fixture.Create(); var date = new DateOnly(2026, 11, 1);
         var rule = await f.Rule(Definition(applicability: TradingRuleApplicability.NewYorkDay));
@@ -122,13 +122,26 @@ public sealed partial class TradingRulePersistenceTests
         Assert.Null(await f.Assessments.GetLatestAsync(rule.RuleId, target)); // Not assessed is absence.
         var repository = f.Get<IDailyJournalRepository>();
         var journal = (await repository.CreateAsync(new(date, null, "Synthetic"))).Journal!.Entry;
-        var assessment = Assess(rule, target, null, new TradingRuleEvidenceReference(TradingRuleEvidenceKind.Journal, journal.Id, 1));
+        var original = new TradingRuleEvidenceReference(TradingRuleEvidenceKind.Journal, journal.Id, journal.Revision);
+        var assessment = Assess(rule, target, null, original);
         Assert.True(await f.Assessments.TryAppendAsync(assessment, 1, null));
-        await repository.UpdateAsync(new(journal.Id, 1, "New text"));
         Assert.Equal(TradingRuleSourceState.Available, Assert.Single((await f.Reader.ReadAssessmentAsync(assessment.Id))!.Evidence).State);
-        await repository.DeleteAsync(new(journal.Id, 2));
-        Assert.Equal(TradingRuleSourceState.Unavailable, Assert.Single((await f.Reader.ReadAssessmentAsync(assessment.Id))!.Evidence).State);
-        Assert.Equal(journal.Id, (await f.Assessments.GetLatestAsync(rule.RuleId, target))!.EvidenceReferences[0].SourceId);
+
+        var edited = (await repository.UpdateAsync(new(journal.Id, journal.Revision, "New text"))).Journal!.Entry;
+        var earlier = (await f.Reader.ReadAssessmentAsync(assessment.Id))!;
+        Assert.Equal(original, Assert.Single(earlier.Evidence).Reference);
+        Assert.Equal(TradingRuleSourceState.Unavailable, earlier.Evidence[0].State);
+        Assert.Equal(assessment.Explanation, earlier.Assessment.Explanation);
+        Assert.False(await f.Assessments.TryAppendAsync(Assess(rule, target, assessment.Id, original), 1, assessment.Id));
+
+        var current = new TradingRuleEvidenceReference(TradingRuleEvidenceKind.Journal, edited.Id, edited.Revision);
+        var correction = Assess(rule, target, assessment.Id, current);
+        Assert.True(await f.Assessments.TryAppendAsync(correction, 1, assessment.Id));
+        Assert.Equal(TradingRuleSourceState.Available, Assert.Single((await f.Reader.ReadAssessmentAsync(correction.Id))!.Evidence).State);
+        Assert.Equal(DailyJournalWriteStatus.Deleted, (await repository.DeleteAsync(new(edited.Id, edited.Revision))).Status);
+        Assert.Equal(TradingRuleSourceState.Unavailable, Assert.Single((await f.Reader.ReadAssessmentAsync(correction.Id))!.Evidence).State);
+        Assert.Equal(original, Assert.Single((await f.Reader.ReadAssessmentAsync(assessment.Id))!.Evidence).Reference);
+        Assert.Equal(current, Assert.Single((await f.Assessments.GetLatestAsync(rule.RuleId, target))!.EvidenceReferences));
         await using var db = f.Context(); Assert.Empty(await db.Trades.ToArrayAsync());
     }
 }
