@@ -12,7 +12,9 @@ Journal and Calendar use the same editor actions. Closing the editor leaves Cale
 | **Discard changes** | Asks before restoring the loaded fields and Account. **Keep editing** preserves the form. Neither choice writes a revision. |
 | **Close** | Closes an unchanged form without writing. Selecting an Account alone in a blank new form creates nothing. Journal returns to the original scope and Calendar closes its blank Add form to reveal the saved cards. |
 
-Changing the Account of a saved entry counts as an edit. Both save paths ask you to confirm the source, destination, resulting status and move of the entire revision history. The destination must be free on that date. Declining keeps the form open. The History filter never moves an entry.
+Changing the Account of a saved entry counts as an edit. Both save paths ask you to confirm the source, destination, resulting status and move of the entire revision history. The destination must be free on that date. Declining keeps the form open. The History filter never moves an entry. If a save or deletion detects a newer revision, changing the destination cannot clear that conflict. Refresh the source before trying again.
+
+In Calendar, **Refresh Journals** keeps **Add Journal** separate from saved cards. If the form has edits, **Keep editing** preserves them and **Discard changes** returns to a blank form. To edit an existing entry, open its card. After the first save, refresh follows the saved Journal ID. If someone deletes it and creates a replacement, open the new card explicitly.
 
 When Refresh, discard or deletion restores the original Account, Trade context clears the previous totals and reads the restored Account's Trades. If the Journal read fails, the local draft and its Trade scope stay together. Leaving Journal after confirming discard ends the editing session, including when you return through a review link.
 
@@ -22,7 +24,9 @@ Opening a History row for editing or following a Daily, Weekly or Monthly Review
 
 ### Journal 1.0 verification (2026-12-16)
 
-The Release build completed with zero warnings and errors. Across targeted runs, **691 distinct tests passed** (54 Domain, 13 Application, 80 Infrastructure and 544 Desktop). These include SQLite replacement and revision tests, delayed Trade reads, review navigation and WPF checks in both themes at normal and high DPI. Two Daily Review cases initially could not access a synthetic key in the sandbox. Both passed separately in an isolated Windows test profile.
+The Release build completed with zero warnings and errors. Across targeted runs, **696 distinct tests passed** (54 Domain, 13 Application, 80 Infrastructure and 549 Desktop). These include SQLite replacement and revision tests, delayed Trade reads, review navigation and WPF checks in both themes at normal and high DPI. Two Daily Review cases initially could not access a synthetic key in the sandbox. Both passed separately in an isolated Windows test profile.
+
+Five new SQLite cases reproduced three issues before the fixes and passed afterward. They cover refreshing Add with an occupied Account, refreshing a newly saved Draft or Completed entry after replacement, and a delete conflict after a rejected move.
 
 A manual Windows walkthrough used the Release executable with an isolated data root, two synthetic Accounts and one Trade. An old History link could not edit a replacement at the same date and Account. Its warning appeared in view after the scroll fix. Removing the only revision on page two and refreshing returned the open review to page one with 20 revisions.
 

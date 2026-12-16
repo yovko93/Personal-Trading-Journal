@@ -13,6 +13,82 @@ public sealed class CalendarDayJournalsTests
 {
     private static readonly DateOnly Date = new(2026, 10, 1);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshKeepsAddSeparateFromAnOccupiedCardEvenAfterACollision(bool attemptSave)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var saved = (await db.Repository.CreateAsync(new(Date, null, "Existing draft"))).Journal!.Entry;
+        var dialogs = new FakeDialogService();
+        var vm = Create(db, dialogs: dialogs);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            if (attemptSave)
+            {
+                editor.Text = "New text";
+                await editor.SaveCommand.ExecuteAsync(null);
+                Assert.False(editor.SaveCommand.CanExecute(null));
+                await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+                Assert.Equal("New text", editor.Text);
+                dialogs.ConfirmationResult = true;
+            }
+
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Same(editor, vm.DetachedInlineJournal);
+            Assert.True(editor.IsEditorOpen);
+            Assert.Null(editor.JournalId);
+            Assert.Empty(editor.Text);
+            Assert.False(editor.DeleteCommand.CanExecute(null));
+            Assert.Equal(saved.Id, Assert.Single(vm.DayJournals).Id);
+            editor.Text = "Still a new entry";
+            await editor.SaveDraftAndCloseCommand.ExecuteAsync(null);
+            Assert.Equal("Still a new entry", editor.Text);
+            Assert.Equal("Existing draft", (await db.Repository.GetAsync(Date))!.Entry.Text);
+            Assert.Single(await db.Repository.GetHistoryAsync(saved.Id));
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavedAddDoesNotFollowAReplacementOnRefresh(bool draft)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            editor.Text = "Original";
+            await (draft ? editor.SaveDraftAndCloseCommand : editor.SaveCommand).ExecuteAsync(null);
+            await vm.JournalLoadTask;
+            var original = Assert.Single(vm.DayJournals).Details.Entry;
+            Assert.Same(editor, Assert.Single(vm.DayJournals).ExpandedJournal);
+            await db.Repository.DeleteAsync(new(original.Id, original.Revision));
+            var replacement = (await db.Repository.CreateAsync(new(Date, null, "Replacement"))).Journal!.Entry;
+
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Null(vm.InlineJournal);
+            Assert.Equal(original.Id, editor.JournalId);
+            Assert.False(editor.DeleteCommand.CanExecute(null));
+            var card = Assert.Single(vm.DayJournals);
+            Assert.Equal(replacement.Id, card.Id);
+            Assert.False(card.IsExpanded);
+            await vm.OpenDayJournalCommand.ExecuteAsync(card);
+            Assert.Equal(replacement.Id, vm.InlineJournal!.JournalId);
+            Assert.Equal("Replacement", vm.InlineJournal.Text);
+        }
+        finally { vm.Deactivate(); }
+    }
+
     [Fact]
     public async Task ClosingBlankAddReturnsToOriginalCardsEvenWhenBothAccountsAreOccupied()
     {

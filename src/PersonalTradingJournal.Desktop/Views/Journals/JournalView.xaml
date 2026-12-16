@@ -151,7 +151,7 @@
                               MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,12" FontSize="16"
                               AutomationProperties.Name="Journal Account for saving"
                               AutomationProperties.HelpText="The form Account determines where the Journal is saved. All accounts is a separate journal. The top filter does not change this selection. Moving an existing Journal and its history requires confirmation." />
-                    <Label Content="Journal _text (required)" Target="{Binding ElementName=JournalText}" Padding="0,0,0,8"
+                    <Label Content="Journal _text (required to complete)" Target="{Binding ElementName=JournalText}" Padding="0,0,0,8"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <TextBox x:Name="JournalText" Style="{DynamicResource JournalTextBox}"
                              Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

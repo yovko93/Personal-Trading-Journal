@@ -23,6 +23,7 @@ public sealed class JournalViewModel : ObservableObject
     private JournalAccountOption _selectedAccount = AllAccounts;
     private JournalAccountOption _editorAccount = AllAccounts, _loadedAccount = AllAccounts;
     private bool _targetCollision;
+    private bool _isExplicitAdd;
     private Guid? _expectedJournalId;
     private DateTime? _selectedDate;
     private DailyJournalEntry? _entry;
@@ -220,6 +221,7 @@ public sealed class JournalViewModel : ObservableObject
         : IsLoading ? "Loading journal…"
         : !SelectedDate.HasValue ? "Choose a journal date."
         : !_hasLoaded && _errorMessage is not null ? "Journal unavailable"
+        : _isExplicitAdd && _targetCollision ? "An entry already exists for this date and Account."
         : _reloadRequired ? "Refresh required before saving. Your text has been kept, along with your review answers."
         : IsDirty ? "Unsaved changes"
         : _notice ?? (!_hasLoaded ? "Select Refresh to load this journal."
@@ -335,7 +337,8 @@ public sealed class JournalViewModel : ObservableObject
         }
         _active = true;
         _isEditorOpen = false;
-        return LoadTask = Task.WhenAll(LoadAsync(newEntry: newEntry), context, history);
+        _isExplicitAdd = newEntry;
+        return LoadTask = Task.WhenAll(LoadAsync(), context, history);
     }
 
     public bool TryLeave() => !IsSaving && ConfirmDiscard();
@@ -367,6 +370,7 @@ public sealed class JournalViewModel : ObservableObject
 
     private void ClearEntry(JournalAccountOption account)
     {
+        _isExplicitAdd = false;
         _expectedJournalId = null;
         _hasLoaded = _reloadRequired = false;
         _isEditorOpen = false;
@@ -397,12 +401,12 @@ public sealed class JournalViewModel : ObservableObject
     {
         if (!_active || IsBusy || !ConfirmDiscard()) return false;
         await (LoadTask = Task.WhenAll(
-            LoadAsync(_targetCollision && _entry is null ? EditorAccount : _loadedAccount),
+            LoadAsync(!_isExplicitAdd && _targetCollision && _entry is null ? EditorAccount : _loadedAccount),
             History?.RefreshAsync() ?? Task.CompletedTask));
         return true;
     }
 
-    private async Task LoadAsync(JournalAccountOption? editorScope = null, bool newEntry = false)
+    private async Task LoadAsync(JournalAccountOption? editorScope = null)
     {
         CancelLoad();
         long generation = _generation;
@@ -410,6 +414,8 @@ public sealed class JournalViewModel : ObservableObject
         _loadCancellation = cancellation;
         DateOnly? date = SelectedDate is { } selected ? DateOnly.FromDateTime(selected) : null;
         JournalAccountOption account = editorScope ?? SelectedAccount;
+        // Refresh can reload Account choices, but Calendar Add must never adopt an occupied card.
+        bool newEntry = _isExplicitAdd;
         Task context = Task.CompletedTask;
         _isLoading = true;
         _errorMessage = _notice = null;
@@ -586,6 +592,12 @@ public sealed class JournalViewModel : ObservableObject
                 case DailyJournalWriteStatus.Updated:
                 case DailyJournalWriteStatus.Unchanged:
                     if (result.Journal is null) throw new InvalidOperationException("A saved journal result is required.");
+                    if (_isExplicitAdd)
+                    {
+                        // The form now belongs to this saved card, even if its scope is later reused.
+                        _expectedJournalId = result.Journal.Entry.Id;
+                        _isExplicitAdd = false;
+                    }
                     PublishEntry(result.Journal.Entry);
                     _isEditorOpen = false;
                     _reloadRequired = false;
@@ -595,7 +607,9 @@ public sealed class JournalViewModel : ObservableObject
                 case DailyJournalWriteStatus.AlreadyExists:
                     _reloadRequired = true;
                     _targetCollision = true;
-                    _errorMessage = "A journal was created for this date and account elsewhere. Your text has been kept, along with your review answers. Refresh to read it before saving.";
+                    _errorMessage = _isExplicitAdd
+                        ? "A Journal was already created for this date and Account. Your fields are kept. Choose another Account or open the existing card to edit it."
+                        : "A journal was created for this date and account elsewhere. Your text has been kept, along with your review answers. Refresh to read it before saving.";
                     break;
                 case DailyJournalWriteStatus.AccountScopeOccupied:
                     _targetCollision = true;
@@ -654,6 +668,8 @@ public sealed class JournalViewModel : ObservableObject
         using var cancellation = new CancellationTokenSource();
         _saveCancellation = cancellation;
         _isSaving = _isDeleting = true;
+        _targetCollision = false; // A delete conflict belongs to the source, regardless of the pending move.
+        _completionAttempted = false;
         _errorMessage = _notice = null;
         bool committed = false;
         NotifyState();

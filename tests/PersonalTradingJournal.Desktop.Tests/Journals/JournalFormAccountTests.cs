@@ -250,8 +250,10 @@ public sealed class JournalFormAccountTests
         finally { calendar.TryCloseInlineJournal(); calendar.Deactivate(); }
     }
 
-    [Fact]
-    public async Task RevisionConflictAfterTargetCollisionCannotBeClearedByChangingTheFormAccount()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RevisionConflictAfterTargetCollisionCannotBeClearedByChangingTheFormAccount(bool delete)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         Guid account = await AccountAsync(db);
@@ -262,10 +264,11 @@ public sealed class JournalFormAccountTests
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Contains("Nothing was moved or merged", vm.ErrorMessage);
         await db.Repository.UpdateAsync(new(source.Id, source.Revision, "Newer", true));
-        await vm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("changed elsewhere", vm.ErrorMessage);
+        await (delete ? vm.DeleteCommand : vm.SaveCommand).ExecuteAsync(null);
+        Assert.Contains(delete ? "Nothing was deleted" : "changed elsewhere", vm.ErrorMessage);
         vm.EditorAccount = vm.Accounts.Single(a => a.Id is null);
         Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(vm.DeleteCommand.CanExecute(null));
         Assert.True(vm.IsEditorOpen); AssertFields(vm);
         Assert.Equal("Newer", (await db.Repository.GetAsync(Date))!.Entry.Text);
     }
