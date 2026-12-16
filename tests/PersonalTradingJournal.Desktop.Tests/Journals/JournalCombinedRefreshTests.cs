@@ -9,7 +9,7 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 public sealed class JournalCombinedRefreshTests
 {
     [Fact]
-    public async Task HistoryRefreshUpdatesSelectedJournalOpenReviewAndSnapshotWithoutChangingScopeOrValidPage()
+    public async Task HistoryRefreshUpdatesSelectedJournalOpenReviewWithoutChangingScopeOrValidPage()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         DateOnly date = new(2026, 10, 1);
@@ -23,9 +23,7 @@ public sealed class JournalCombinedRefreshTests
             var history = vm.History!;
             await history.NextCommand.ExecuteAsync(null);
             await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
-            await history.ViewRevisionCommand.ExecuteAsync(history.Revisions[0]);
             var opened = history.SelectedEntry!.Item.Id;
-            var snapshot = history.Snapshot!;
             vm.OpenEditorCommand.Execute(null); vm.Text = "Local draft";
             var selected = (await db.Repository.GetAsync(date))!.Entry;
             await db.Repository.UpdateAsync(new(selected.Id, selected.Revision, "Latest", false));
@@ -33,7 +31,7 @@ public sealed class JournalCombinedRefreshTests
             await db.Repository.UpdateAsync(new(old.Id, old.Revision, "Fresh preview", false));
             var rows = history.Entries;
             await history.RefreshCommand.ExecuteAsync(null); // Veto leaves every displayed section untouched.
-            Assert.Same(rows, history.Entries); Assert.Same(snapshot, history.Snapshot);
+            Assert.Same(rows, history.Entries);
             Assert.Equal("Local draft", vm.Text); Assert.True(vm.IsEditorOpen);
             await vm.SaveCommand.ExecuteAsync(null);
             Assert.Contains("changed elsewhere", vm.ErrorMessage);
@@ -44,12 +42,10 @@ public sealed class JournalCombinedRefreshTests
             Assert.Equal("Page 2 · 11 reviews", history.PageText);
             Assert.Equal(opened, history.SelectedEntry!.Item.Id);
             Assert.Equal("Fresh preview", Assert.Single(history.Previews).Text);
-            Assert.Equal(snapshot.Text, history.Snapshot!.Text); // Prior immutable revision remains prior content.
-            Assert.Equal(2, history.Revisions.Count);
             await db.Repository.DeleteAsync(new(old.Id, old.Revision + 1));
             await history.RefreshCommand.ExecuteAsync(null);
             Assert.Equal("Page 1 · 10 reviews", history.PageText);
-            Assert.Null(history.SelectedEntry); Assert.Null(history.Snapshot);
+            Assert.Null(history.SelectedEntry);
             Assert.Equal(2, (await db.Repository.GetAsync(date))!.Entry.Revision); // Refresh never writes.
         }
         finally { vm.Deactivate(); }

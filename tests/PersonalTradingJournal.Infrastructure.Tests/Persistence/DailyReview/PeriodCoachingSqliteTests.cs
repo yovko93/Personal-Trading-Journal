@@ -49,7 +49,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         Assert.Equal(exact ? 1 : 2, submitted.Sources.Count(s => s.Period == "current" && s.Kind == PeriodCoachingSourceKind.Journal));
         await using var verify = await db.ContextFactory.CreateDbContextAsync();
         Assert.Equal(3, await verify.Trades.CountAsync()); Assert.Equal(2, await verify.DailyJournals.CountAsync());
-        Assert.Equal(2, await verify.DailyJournalRevisions.CountAsync()); Assert.Equal(0, await verify.CoachingAnalyses.CountAsync());
+        Assert.Equal(0, await verify.CoachingAnalyses.CountAsync());
         Assert.All(await verify.DailyJournals.ToListAsync(), j => Assert.Equal("Later observation", j.Text));
         // Restart-style fresh repository read sees current data, but cannot rewrite the response's original packet.
         var refreshed = await db.ServiceProvider.GetRequiredService<IPeriodComparisonEvidenceReader>().ReadComparisonAsync(query);

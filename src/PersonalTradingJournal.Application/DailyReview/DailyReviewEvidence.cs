@@ -58,7 +58,7 @@ public sealed record DailyReviewTradeEvidence(Guid TradeId, DailyReviewReference
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DailyReviewPlaybookEvidence? Playbook = null);
 
-/// <summary>Current persisted fields, unchanged, with the durable Journal revision. No entry is an
+/// <summary>Current persisted fields, unchanged, with the Journal concurrency token. No entry is an
 /// absent item; an existing entry can have empty fields. All accounts retains null and individual IDs.</summary>
 public sealed record DailyReviewJournalEvidence(Guid JournalId, DateOnly TradingDate, Guid? TradingAccountId,
     string? AccountName, DailyJournalAccountState AccountState, string Text, DailyReviewAnswers Answers,

@@ -81,8 +81,6 @@ public sealed partial class MainWindowViewModelTests
         await vm.History.OpenCommand.ExecuteAsync(vm.History.Entries[0]);
         vm.History.OpenInEditorCommand.Execute(null); // Read-only viewing no longer retargets the editor.
         await vm.LoadTask;
-        await vm.History.NextRevisionsCommand.ExecuteAsync(null);
-        await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[0]);
         vm.OpenEditorCommand.Execute(null);
         vm.Text = "Unsaved note retained on veto";
         vm.NextTradingDay = "Retained answer";
@@ -91,7 +89,6 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(NavigationDestination.Journal, main.CurrentDestination);
         Assert.Equal(selected, vm.SelectedDate);
         Assert.StartsWith("Page 2", vm.History.PageText);
-        Assert.NotNull(vm.History.Snapshot);
         Assert.True(vm.IsEditorOpen && vm.IsDirty);
         Assert.Equal("Retained answer", vm.NextTradingDay);
         fixture.Dialogs.ConfirmationResult = true;
@@ -105,10 +102,7 @@ public sealed partial class MainWindowViewModelTests
         Assert.Null(vm.SelectedAccount.Id);
         Assert.False(vm.IsEditorOpen || vm.IsDirty);
         Assert.Null(vm.History.SelectedEntry);
-        Assert.Null(vm.History.Snapshot);
-        Assert.Empty(vm.History.Revisions);
         Assert.StartsWith("Page 1", vm.History.PageText);
-        Assert.StartsWith("Page 1", vm.History.RevisionPageText);
         Assert.Equal(todayExists ? "Completed" : "No entry", vm.EntryStateLabel);
         Assert.Equal(!todayExists, vm.OpenEditorCommand.CanExecute(null));
         Assert.Equal(today, repository.ReadCalls.Last().Date);

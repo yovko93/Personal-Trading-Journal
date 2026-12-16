@@ -110,6 +110,7 @@ public sealed class RestorePreflightService : IRestorePreflightService
             if (compatibility == BackupSchemaCompatibility.RequiresStagedMigration)
                 compatibility = manifest!.DatabaseSchema.AppliedMigrations[^1] switch
                 {
+                    "20261211230514_AddTradeInitialRisk" => BackupSchemaCompatibility.VerifiedBeforeJournalHistoryRemoval,
                     "20261204134350_AddRuleTitles" => BackupSchemaCompatibility.VerifiedBeforeInitialRisk,
                     "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,
                     "20261122212516_RetirePlaybook" => BackupSchemaCompatibility.VerifiedBeforeSetupImages,
@@ -213,7 +214,7 @@ public sealed class RestorePreflightService : IRestorePreflightService
                 command.CommandText = "SELECT COUNT(*) FROM " + table; return (long)command.ExecuteScalar()!; }
             long periodCount = Count("PeriodReviews");
             var summary = new RestorePreflightSummary(manifest.CreatedAtUtc, manifest.ArchiveVersion, migrations[^1], migrations.Length,
-                Count("TradingAccounts"), Count("Trades"), Count("DailyJournals"), Count("DailyJournalRevisions"), checked(Count("CoachingAnalyses") + periodCount),
+                Count("TradingAccounts"), Count("Trades"), Count("DailyJournals"), checked(Count("CoachingAnalyses") + periodCount),
                 Count("TradeScreenshots"), expected.Count, payloads.Sum(p => p.SizeBytes), archiveBytes, archiveHash,
                 [RestorePreflightWarning.UnencryptedSensitiveData, RestorePreflightWarning.AiCredentialsExcluded, RestorePreflightWarning.RevalidationRequired], periodCount);
             token.ThrowIfCancellationRequested();

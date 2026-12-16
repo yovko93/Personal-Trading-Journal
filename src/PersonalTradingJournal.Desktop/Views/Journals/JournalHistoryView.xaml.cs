@@ -8,6 +8,8 @@ public partial class JournalHistoryView : UserControl
     public JournalHistoryView()
     {
         InitializeComponent();
+        HistoryFrom.Language = HistoryThrough.Language = System.Windows.Markup.XmlLanguage.GetLanguage(
+            System.Globalization.CultureInfo.CurrentCulture.IetfLanguageTag);
         SizeChanged += (_, e) => SetValue(IsCompactProperty, e.NewSize.Width < 720);
     }
 

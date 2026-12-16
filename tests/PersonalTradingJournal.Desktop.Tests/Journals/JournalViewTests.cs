@@ -505,7 +505,6 @@ public sealed class JournalViewTests
             // Persisted fixtures include legacy answers-only Completed entries; reads rehydrate rather than create.
             Task.FromResult(text is null ? null : new DailyJournalDetails(DailyJournalEntry.Rehydrate(Guid.NewGuid(), date, accountId, text, draft, 1,
                 FixedTimeProvider.FixedUtcNow, FixedTimeProvider.FixedUtcNow, review ?? DailyReviewAnswers.Empty), DailyJournalAccountState.AllAccounts, null));
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DailyJournalWriteResult> CreateAsync(CreateDailyJournalCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DailyJournalWriteResult> UpdateAsync(UpdateDailyJournalCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

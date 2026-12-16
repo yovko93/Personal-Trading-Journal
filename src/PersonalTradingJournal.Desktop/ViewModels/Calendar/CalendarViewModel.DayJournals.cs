@@ -35,7 +35,7 @@ public sealed class CalendarJournalEntry(DailyJournalDetails details) : Observab
     public string ActionAccessibleName => ActionLabel + ": " + Description;
     public string DeleteAccessibleName => "Delete Journal: " + Description;
     public string Text => Details.Entry.Text;
-    public string Description => $"{Details.Entry.TradingDate:yyyy-MM-dd} · {AccountLabel} · {StateLabel} · Revision {Details.Entry.Revision}";
+    public string Description => $"{Details.Entry.TradingDate:yyyy-MM-dd} · {AccountLabel} · {StateLabel}";
 }
 
 public sealed partial class CalendarViewModel

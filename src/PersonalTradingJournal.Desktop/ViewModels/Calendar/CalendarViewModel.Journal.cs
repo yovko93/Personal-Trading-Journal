@@ -16,7 +16,7 @@ public sealed partial class CalendarDayCell
     public string JournalAccessibleDescription => JournalCount > 1
         ? $"{JournalCount} Daily Journals across all Account scopes: {DraftJournalCount} Draft, {JournalCount - DraftJournalCount} Completed."
         : JournalStatus is { } status
-        ? $"Daily Journal {JournalStatusText.ToLowerInvariant()}, revision {status.Revision}, " +
+        ? $"Daily Journal {JournalStatusText.ToLowerInvariant()}, " +
             (status.TradingAccountId is null ? "in the explicit All accounts journal scope." : $"in Account scope {status.TradingAccountId}.")
         : _journalStatusLoaded ? "No Daily Journal for this date in the current Account scope." : "";
 

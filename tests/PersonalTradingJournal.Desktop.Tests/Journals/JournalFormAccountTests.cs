@@ -44,7 +44,7 @@ public sealed class JournalFormAccountTests
             var request = dialogs.ConfirmationRequest!;
             Assert.Contains("All accounts", request.Message);
             Assert.Contains("P 21", request.Message);
-            Assert.Contains("all its revisions", request.Message);
+            Assert.DoesNotContain("revision", request.Message);
             Assert.Contains(draft ? "Draft" : "Completed", request.Message);
             Assert.True(vm.IsEditorOpen && vm.IsDirty);
             Assert.Equal(target, vm.EditorAccount.Id);
@@ -60,7 +60,6 @@ public sealed class JournalFormAccountTests
             Assert.Equal(0, commits);
             Assert.Null(await db.Repository.GetAsync(date, target));
             Assert.Equal(original.Id, (await db.Repository.GetAsync(date))!.Entry.Id);
-            Assert.False(Assert.Single(await db.Repository.GetHistoryAsync(original.Id)).IsDraft);
             Assert.Equal("Completed", Assert.Single(calendar.DayJournals).StateLabel);
         }
         finally { calendar.Deactivate(); }
@@ -92,7 +91,6 @@ public sealed class JournalFormAccountTests
         await vm.LoadTask;
         Assert.Equal(original.Id, vm.JournalId);
         Assert.Equal("Existing", vm.SavedText);
-        Assert.Single(await db.Repository.GetHistoryAsync(original.Id));
     }
 
     [Theory]
@@ -162,14 +160,12 @@ public sealed class JournalFormAccountTests
         await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
         Assert.True(vm.IsEditorOpen); AssertFields(vm); Assert.Equal(account, vm.EditorAccount.Id);
         Assert.Contains("Nothing was moved or merged", vm.ErrorMessage);
-        Assert.Single(await db.Repository.GetHistoryAsync(source.Id));
         await db.Repository.DeleteAsync(new(target.Id, target.Revision));
         await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
         Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen);
         Assert.Null(await db.Repository.GetAsync(Date));
         var moved = (await db.Repository.GetAsync(Date, account))!.Entry;
         Assert.Equal(source.Id, moved.Id); Assert.True(moved.IsDraft); Assert.Equal(2, moved.Revision);
-        Assert.Equal(2, (await db.Repository.GetHistoryAsync(source.Id)).Count);
         var fresh = await db.OpenEditorAsync(Date, account, new FakeDialogService { ConfirmationResult = true });
         Assert.Equal(account, fresh.EditorAccount.Id);
         await db.Repository.UpdateAsync(new(source.Id, 2, "Newer", true));
@@ -236,7 +232,6 @@ public sealed class JournalFormAccountTests
             Assert.Equal("Close", vm.CloseLabel);
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.True(vm.IsCompleted); Assert.False(vm.IsEditorOpen);
-            Assert.Single(await db.Repository.GetHistoryAsync(entry.Id));
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
             vm.WentWell = "Changed";

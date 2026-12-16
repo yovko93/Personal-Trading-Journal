@@ -457,8 +457,6 @@ public sealed partial class MainWindowViewModelTests
             return read?.Invoke(tradingDate, tradingAccountId, cancellationToken) ?? Task.FromResult<DailyJournalDetails?>(null);
         }
 
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId,
-            CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<DailyJournalRevision>>([]);
 
         public Task<DailyJournalWriteResult> CreateAsync(CreateDailyJournalCommand command,
             CancellationToken cancellationToken = default)

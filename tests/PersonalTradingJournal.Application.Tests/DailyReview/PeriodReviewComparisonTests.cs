@@ -200,7 +200,7 @@ public sealed class PeriodReviewComparisonTests
         var result = PeriodReviewComparisonCalculator.Calculate(pair); Assert.Equal(PeriodEvidenceStatus.Ready, result.Status);
         return Assert.IsType<PeriodReviewComparison>(result.Comparison);
     }
-    private static PeriodReviewEvidence Evidence(PeriodReviewQuery q, params DailyReviewTradeEvidence[] trades) => new(q, trades, [], [], [], [], [], []);
+    private static PeriodReviewEvidence Evidence(PeriodReviewQuery q, params DailyReviewTradeEvidence[] trades) => new(q, trades, [], [], [], [], []);
     private static PeriodComparisonEvidence Pair(DailyReviewTradeEvidence[] p, DailyReviewTradeEvidence[] c) =>
         new(Evidence(Previous, p), Evidence(Current, c), PeriodSourceConsistency.SingleReadTransaction);
     private static DailyReviewTradeEvidence Trade(PeriodReviewQuery q, decimal gross, Guid? account = null, string currency = "USD", bool missing = false)

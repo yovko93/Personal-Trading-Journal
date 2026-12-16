@@ -103,7 +103,7 @@ public sealed record ReviewJournalRow(DailyReviewJournalEvidence Source, bool Ca
     public string AccountLabel => (Source.TradingAccountId is null ? "All accounts" : Source.AccountName ?? "Unavailable account") +
         (Source.AccountState == DailyJournalAccountState.Inactive ? " (inactive)" : Source.AccountState == DailyJournalAccountState.Unavailable ? " (unavailable)" : "");
     public string Heading => $"{Source.TradingDate:dd MMM yyyy} · New York · {AccountLabel} · {(Source.IsDraft ? "Draft" : "Completed")}";
-    public string Identity => $"Journal {Source.JournalId} · Account {Source.TradingAccountId?.ToString() ?? "null (All accounts)"} · {Source.AccountState} · revision {Source.Revision}";
+    public string Identity => $"Journal {Source.JournalId} · Account {Source.TradingAccountId?.ToString() ?? "null (All accounts)"} · {Source.AccountState}";
     public string Details => JsonSerializer.Serialize(Source, ReviewSnapshot.JsonOptions);
     public IReadOnlyList<ReviewText> Fields => [new("Journal text", Field(Source.Text)),
         new("What went well?", Field(Source.Answers.WentWell)), new("What needs improvement?", Field(Source.Answers.NeedsImprovement)),

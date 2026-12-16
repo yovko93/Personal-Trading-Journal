@@ -59,7 +59,7 @@ public sealed partial class JournalViewModelTests
         var confirmation = Assert.Single(dialogs.Requests);
         Assert.Contains("2026-09-09", confirmation.Message);
         Assert.Contains("All accounts", confirmation.Message);
-        Assert.Contains("ALL revision history", confirmation.Message);
+        Assert.Contains("permanently deleted", confirmation.Message);
         Assert.Contains("permanently", confirmation.Message);
         Assert.True(confirmation.IsDestructive);
         dialogs.ConfirmResult = true;

@@ -201,7 +201,6 @@ public sealed class CoachingAnalysisRepositoryTests
         Assert.Null(await repository.GetAsync(first.Summary.Id));
         Assert.Equal(second, await repository.GetAsync(second.Summary.Id));
         Assert.Equal(journal.Entry.Text, (await journals.GetAsync(Day))!.Entry.Text);
-        Assert.Single(await journals.GetHistoryAsync(journal.Entry.Id));
         Assert.Equal(1, (await repository.BrowseAsync(new(Day, new()))).TotalCount);
     }
 

@@ -1,5 +1,7 @@
 # Weekly and Monthly Review — M19.1–M19.7
 
+From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses use only the current entry for each date and Account. Existing saved analyses keep their original evidence.
+
 ## Shared preparation — packet v4
 
 Local verification: **404 focused feature tests passed**; the final complete Release gate passed **4,876/4,876**, zero failures/skips, after the documented migration/schema corrections. Build/EF/whitespace pass. Automated renders and synthetic restarts do not establish human keyboard/Narrator, live-app or matching-CI acceptance; those remain pending. M21.10 remains paused.
@@ -143,7 +145,7 @@ These are the existing tokenizer's decoded-message/schema estimates, not live Gr
 
 ### v2 projection and immutable local snapshot
 
-* `PeriodCoachingPacket.Json` retains every original local source, execution, Journal revision, frozen Playbook association, assessment/correction, calculated metric and contributing membership, plus the exact `providerProjection`. Local complete snapshots are bounded at **2 MiB**, with **10,000 source records** and the existing calculation limits. Individual unaggregated sources remain bounded at **256 KiB**. This local-storage limit is distinct from the unchanged provider budget; it accommodates both selected and prior periods without putting repeated memberships on the wire.
+* `PeriodCoachingPacket.Json` retains every original local source, execution, current Journal, frozen Playbook association, assessment/correction, calculated metric and contributing membership, plus the exact `providerProjection`. Local complete snapshots are bounded at **2 MiB**, with **10,000 source records** and the existing calculation limits. Individual unaggregated sources remain bounded at **256 KiB**. This local-storage limit is distinct from the unchanged provider budget; it accommodates both selected and prior periods without putting repeated memberships on the wire.
 * `ProviderJson` is the only period payload supplied to either provider. Its version/identity bind the complete local snapshot, projection policy, selected examples and coverage. Both adapters use the dedicated period v2 schema. Daily Review is unchanged.
 * Every closed Trade and excluded activity record contributes to complete calculated population/coverage and exact Account/currency statistics. Gross/strict Net metrics retain nulls, known-subset labels, coverage, means and extremes. No FX or economic recalculation is introduced. Comparison changes retain missing-baseline/coverage statuses. Breakdown membership counts are supplied; detailed breakdown metrics and memberships stay local.
 * Rule summaries preserve exact revision, lifecycle/version status, Trade/day target, scope, denominator, compliant/violation/Cannot-evaluate/not-assessed counts, manual/automatic origin counts and unavailable/changed-source counts. Assessment examples identify whether they are effective for current coverage; an older correction is not presented as the latest assessment. Mistake frequencies retain Account boundaries and are observations, not causes.

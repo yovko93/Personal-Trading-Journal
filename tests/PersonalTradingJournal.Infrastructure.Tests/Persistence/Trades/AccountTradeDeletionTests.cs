@@ -113,7 +113,6 @@ public sealed class AccountTradeDeletionTests
         Assert.Single(await context.TradingSetups.ToArrayAsync());
         Assert.Single(await context.TradingMistakes.ToArrayAsync());
         Assert.Single(await context.DailyJournals.ToArrayAsync());
-        Assert.Single(await context.DailyJournalRevisions.ToArrayAsync());
         Assert.Equal(saved, await history.GetAsync(saved.Summary.Id));
         Assert.Empty((await evidenceReader.GetAsync(new(new(2026, 10, 2), g.Account))).Trades);
         Assert.Null(await db.ServiceProvider.GetRequiredService<ITradeDetailReader>().GetByIdAsync(g.Trade));

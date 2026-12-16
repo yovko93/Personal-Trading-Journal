@@ -40,7 +40,6 @@ public sealed class JournalDbContext : DbContext
     public DbSet<CoachingAnalysisRecord> CoachingAnalyses => Set<CoachingAnalysisRecord>();
     public DbSet<PeriodReviewRecord> PeriodReviews => Set<PeriodReviewRecord>();
 
-    public DbSet<DailyJournalRevisionRecord> DailyJournalRevisions => Set<DailyJournalRevisionRecord>();
 
     public DbSet<TradingSetupRecord> TradingSetups => Set<TradingSetupRecord>();
 
@@ -131,7 +130,6 @@ public sealed class JournalDbContext : DbContext
         modelBuilder.ApplyConfiguration(new DailyJournalRecordConfiguration());
         modelBuilder.ApplyConfiguration(new CoachingAnalysisRecordConfiguration());
         modelBuilder.ApplyConfiguration(new PeriodReviewRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new DailyJournalRevisionRecordConfiguration());
         modelBuilder.ApplyConfiguration(new TradingSetupRecordConfiguration());
         modelBuilder.ApplyConfiguration(new TradingMistakeRecordConfiguration());
         modelBuilder.ApplyConfiguration(new TradeRecordConfiguration());

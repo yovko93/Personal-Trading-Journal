@@ -24,7 +24,7 @@ public sealed class DailyReviewWorkspaceTests
         var row = Assert.Single(display.Journals);
         Assert.Contains("All accounts", row.Heading);
         Assert.DoesNotContain("Revision", row.Heading);
-        Assert.Contains("revision 3", row.Identity);
+        Assert.DoesNotContain("revision", row.Identity, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("null", row.Heading);
         Assert.DoesNotContain(journal.JournalId.ToString(), row.Heading);
         Assert.Contains(journal.JournalId.ToString(), row.Identity);

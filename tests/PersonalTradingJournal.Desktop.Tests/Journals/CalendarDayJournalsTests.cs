@@ -49,7 +49,6 @@ public sealed class CalendarDayJournalsTests
             await editor.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.Equal("Still a new entry", editor.Text);
             Assert.Equal("Existing draft", (await db.Repository.GetAsync(Date))!.Entry.Text);
-            Assert.Single(await db.Repository.GetHistoryAsync(saved.Id));
         }
         finally { vm.Deactivate(); }
     }
@@ -389,16 +388,14 @@ public sealed class CalendarDayJournalsTests
             Assert.Same(rows, vm.DayJournals); Assert.Same(editor, vm.InlineJournal);
             Assert.Contains("P 21", dialogs.ConfirmationRequest!.Message);
             Assert.Contains("2026-10-01", dialogs.ConfirmationRequest.Message);
-            Assert.Contains("ALL revision history", dialogs.ConfirmationRequest.Message);
+            Assert.Contains("permanently deleted", dialogs.ConfirmationRequest.Message);
             Assert.Contains("unsaved", dialogs.ConfirmationRequest.Message);
             Assert.True(dialogs.ConfirmationRequest.IsDestructive);
             if (expanded) { Assert.Equal("Unsaved local text", editor!.Text); Assert.Equal("Unsaved answer", editor.WentWell); }
-            Assert.Single(await db.Repository.GetHistoryAsync(scoped.Id));
             dialogs.ConfirmationResult = true;
             await vm.DeleteDayJournalCommand.ExecuteAsync(row);
             Assert.Equal(global.Id, Assert.Single(vm.DayJournals).Id);
             Assert.Null(await db.Repository.GetAsync(Date, account));
-            Assert.Empty(await db.Repository.GetHistoryAsync(scoped.Id));
             Assert.NotNull(await db.Repository.GetAsync(Date));
             Assert.Equal("✓", Cell(vm).JournalIndicatorText); Assert.Equal(1, Cell(vm).JournalCount);
             Assert.Null(vm.InlineJournal); Assert.Equal(Date, vm.SelectedDate); Assert.Null(vm.SelectedAccount.Id);
@@ -427,7 +424,6 @@ public sealed class CalendarDayJournalsTests
             Assert.NotNull(vm.DayJournalError);
             Assert.Contains("Refresh", vm.DayJournalError);
             Assert.Equal("Concurrent", (await db.Repository.GetAsync(Date))!.Entry.Text);
-            Assert.Equal(2, (await db.Repository.GetHistoryAsync(saved.Id)).Count);
             if (expanded) { Assert.Equal("Keep edits", vm.InlineJournal!.Text); Assert.True(row.IsExpanded); }
             else Assert.Null(vm.InlineJournal);
         }

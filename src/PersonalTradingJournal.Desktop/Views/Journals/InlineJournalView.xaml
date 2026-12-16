@@ -49,7 +49,8 @@
                           DisplayMemberPath="Name" IsEnabled="{Binding CanChooseEditorAccount}" Style="{DynamicResource PtjComboBoxStyle}"
                           MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,12" FontSize="16"
                           AutomationProperties.Name="Journal Account for saving"
-                          AutomationProperties.HelpText="Choose the Account for the completed Journal or draft. All accounts is a separate journal. Calendar filters and Trade data stay unchanged. Changing an existing journal's Account moves it and its history after saving." />
+                          AutomationProperties.HelpText="Choose the Account for the completed Journal or draft. All accounts is a separate journal. Calendar filters and Trade data stay unchanged. Changing an existing journal's Account requires confirmation before saving." />
+                <journals:JournalDraftToolsView Margin="0,0,0,8" />
                 <Label Content="Journal _text (required to complete)" Target="{Binding ElementName=InlineText}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                 <TextBox x:Name="InlineText" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource PtjTextBoxStyle}" Height="120" FontSize="16" MinWidth="0" MinHeight="56" TextWrapping="Wrap" AcceptsReturn="True" AcceptsTab="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsReadOnly="{Binding IsReadOnly}" IsEnabled="{Binding CanReadContent}"
                          AutomationProperties.Name="Day Journal text"

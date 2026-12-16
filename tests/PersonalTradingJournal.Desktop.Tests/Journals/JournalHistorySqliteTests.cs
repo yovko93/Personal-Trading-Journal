@@ -16,6 +16,48 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
 public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task ApplyingAndResettingFiltersDoesNotReplaceTheOpenDraft()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var day = new DateOnly(2026, 6, 1);
+        await db.Repository.CreateAsync(new(day, null, "Focus", true));
+        await db.Repository.CreateAsync(new(day.AddDays(1), null, "Focus", false));
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            new FakeDialogService(), db.CreateTradeContext(), new FixedTimeProvider(),
+            db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            await vm.ActivateAsync();
+            var history = vm.History!;
+            await history.LoadTask;
+            vm.OpenEditorCommand.Execute(null);
+            vm.Text = "Local draft";
+            history.Search = "FOCUS";
+            history.Status = 2;
+            history.From = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            history.Through = day.ToDateTime(TimeOnly.MinValue);
+            await history.ApplyCommand.ExecuteAsync(null);
+            Assert.Contains("start date", history.StatusText);
+            Assert.Equal(2, history.Entries.Count);
+            history.Through = history.From;
+            await history.ApplyCommand.ExecuteAsync(null);
+            Assert.Equal(day.AddDays(1), Assert.Single(history.Entries).Item.TradingDate);
+            await history.OpenCommand.ExecuteAsync(history.Entries[0]);
+            Assert.Equal("Focus", Assert.Single(history.Previews).Text);
+            await history.ResetFiltersCommand.ExecuteAsync(null);
+            Assert.False(history.HasSelectedEntry);
+            Assert.Empty(history.Search);
+            Assert.Null(history.From);
+            Assert.Null(history.Through);
+            Assert.Equal(0, history.Status);
+            Assert.Equal(2, history.Entries.Count);
+            Assert.True(vm.IsEditorOpen && vm.IsDirty);
+            Assert.Equal("Local draft", vm.Text);
+        }
+        finally { vm.Deactivate(); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -34,7 +76,6 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             var history = vm.History!;
             await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
             Assert.Equal("Original", Assert.Single(history.Previews).Text);
-            Assert.Equal("Page 1 · 1 revision", history.RevisionPageText);
             int editorRequests = 0;
             history.EditorRequested += (_, _) => editorRequests++;
             await db.Repository.DeleteAsync(new(original.Id, original.Revision));
@@ -60,43 +101,8 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Equal(2, editorRequests);
             Assert.Equal("Replacement", vm.Text);
             Assert.True(vm.OpenEditorCommand.CanExecute(null));
-            Assert.Single(await db.Repository.GetHistoryAsync(replacement.Id));
         }
         finally { vm.Deactivate(); }
-    }
-
-    [Theory]
-    [InlineData(21, 1)]
-    [InlineData(41, 2)]
-    public async Task RefreshClampsRevisionPageAfterExternalDeletionAndKeepsReviewOpen(int total, int lastPage)
-    {
-        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
-        var date = new DateOnly(2026, 9, 9);
-        var id = (await db.Repository.CreateAsync(new(date, null, "First"))).Journal!.Entry.Id;
-        for (int i = 1; i < total; i++)
-            await db.Repository.UpdateAsync(new(id, i, $"Revision {i + 1}", true));
-        var history = new JournalHistoryViewModel(db.Provider.GetRequiredService<IDailyJournalHistoryReader>(),
-            _ => true, db.Repository, new FakeDialogService());
-        try
-        {
-            await history.ActivateAsync(null);
-            await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
-            for (int i = 0; i < lastPage; i++) await history.NextRevisionsCommand.ExecuteAsync(null);
-            await history.ViewRevisionCommand.ExecuteAsync(Assert.Single(history.Revisions));
-            Assert.Equal(1, history.Snapshot!.Revision);
-            var writer = (IDailyJournalRevisionWriter)db.Repository;
-            Assert.Equal(DeleteJournalRevisionStatus.Deleted, await writer.DeleteRevisionAsync(new(id, 1, total)));
-            await history.RefreshAsync();
-            Assert.Null(history.Snapshot);
-            Assert.Equal(id, history.SelectedEntry!.Item.Id);
-            Assert.True(history.SelectedEntry.IsExpanded);
-            Assert.Equal($"Page {lastPage} · {total - 1} revisions", history.RevisionPageText);
-            Assert.Equal(20, history.Revisions.Count);
-            Assert.Equal(2, history.Revisions[^1].Item.Revision);
-            Assert.False(history.NextRevisionsCommand.CanExecute(null));
-            Assert.Equal(lastPage > 1, history.PreviousRevisionsCommand.CanExecute(null));
-        }
-        finally { history.Deactivate(); }
     }
 
     [Fact]
@@ -140,8 +146,6 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Equal("P21 original", Assert.Single(vm.History.Previews).Text);
             Assert.Same(rows, vm.History.Entries);
             Assert.Equal(page, vm.History.PageText);
-            await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[0]);
-            Assert.Equal("P21 original", vm.History.Snapshot!.Text);
             vm.History.OpenInEditorCommand.Execute(null); // Explicit editing can be vetoed.
             Assert.Null(vm.SelectedAccount.Id);
             Assert.Equal("Unsaved All accounts text", vm.Text);
@@ -155,8 +159,6 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Equal("P21 original", vm.Text);
             await vm.History.OpenCommand.ExecuteAsync(vm.History.Entries.Single(r => r.Item.Id == scoped.Id));
             Assert.Equal(scoped.Id, vm.History.SelectedEntry!.Item.Id);
-            await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[0]);
-            Assert.Equal("P21 original", vm.History.Snapshot!.Text);
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "P21 revised";
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
@@ -170,7 +172,6 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Null(vm.ErrorMessage);
             Assert.Null(await db.Repository.GetAsync(date, p21.Id));
             Assert.Equal("Global", (await db.Repository.GetAsync(date))!.Entry.Text);
-            Assert.Single(await db.Repository.GetHistoryAsync(global.Id));
             Assert.Equal("Other", (await db.Repository.GetAsync(date, other.Id))!.Entry.Text);
             Assert.Empty(vm.History.Entries);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id is null);
@@ -191,13 +192,13 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
         internal IReadOnlyCollection<string> Observations => _observations.ToArray();
 
         public async Task<JournalHistoryPage<JournalHistoryItem>> BrowseAsync(Guid? accountId, int page = 1,
-            int pageSize = 20, CancellationToken cancellationToken = default)
+            int pageSize = 20, CancellationToken cancellationToken = default, JournalHistoryFilter? filter = null)
         {
             int call = Interlocked.Increment(ref _calls);
             Observe($"entry; scope={(accountId.HasValue ? "account" : "all")}; page={page}; size={pageSize}");
             try
             {
-                var result = await reader.BrowseAsync(accountId, page, pageSize, cancellationToken);
+                var result = await reader.BrowseAsync(accountId, page, pageSize, cancellationToken, filter);
                 Observe($"returned; rows={result.Items.Count}; total={result.TotalCount}");
                 return result;
             }
@@ -224,16 +225,10 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             }
         }
 
-        public Task<JournalHistoryPage<JournalRevisionItem>> BrowseRevisionsAsync(Guid journalId, int page = 1,
-            int pageSize = 20, CancellationToken cancellationToken = default) =>
-            reader.BrowseRevisionsAsync(journalId, page, pageSize, cancellationToken);
-
-        public Task<DailyJournalRevision?> GetRevisionAsync(Guid journalId, long revision, CancellationToken cancellationToken = default) =>
-            reader.GetRevisionAsync(journalId, revision, cancellationToken);
     }
 
     [Fact]
-    public async Task CommittedDeletionClearsHistorySnapshotAndCalendarStatusAndStaleDeletionKeepsDraft()
+    public async Task CommittedDeletionClearsHistorySelectionAndCalendarStatusAndStaleDeletionKeepsDraft()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var dialogs = new FakeDialogService { ConfirmationResult = true };
@@ -251,8 +246,6 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             var row = Assert.Single(vm.History!.Entries);
             await vm.History.OpenCommand.ExecuteAsync(row);
             await vm.LoadTask;
-            await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[0]);
-            Assert.NotNull(vm.History.Snapshot);
             await db.Repository.UpdateAsync(new(row.Item.Id, 2, "Other writer", true));
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "Local text";
@@ -260,17 +253,14 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.True(vm.IsEditorOpen && vm.IsDirty);
             Assert.Equal("Local text", vm.Text);
             Assert.NotNull(vm.ErrorMessage);
-            Assert.Equal(3, (await db.Repository.GetHistoryAsync(row.Item.Id)).Count);
             await vm.ReloadCommand.ExecuteAsync(null); // Explicit discard; now revision 3 is reviewed.
             await vm.DeleteCommand.ExecuteAsync(null);
             Assert.Null(vm.ErrorMessage);
             Assert.False(vm.IsExisting || vm.IsEditorOpen || vm.IsDirty);
             Assert.Empty(vm.History.Entries);
             Assert.Null(vm.History.SelectedEntry);
-            Assert.Null(vm.History.Snapshot);
             var status = db.Provider.GetRequiredService<IDailyJournalStatusReader>();
             Assert.Empty(await status.GetAsync(row.Item.TradingDate, row.Item.TradingDate, null));
-            Assert.Empty(await db.Repository.GetHistoryAsync(row.Item.Id));
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "Recreated review";
             await vm.SaveCommand.ExecuteAsync(null);
@@ -280,7 +270,7 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task EditorSaveCompleteReopenRefreshesHistoryWhileViewingOldSnapshotsNeverWrites()
+    public async Task EditorSaveCompleteReopenRefreshesHistoryWhilePreviewDoesNotOverwriteEdits()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var reader = db.Provider.GetRequiredService<IDailyJournalHistoryReader>();
@@ -305,22 +295,15 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             await vm.CompleteReviewCommand.ExecuteAsync(null);
             Assert.False(Assert.Single(vm.History.Entries).Item.IsDraft);
             Assert.False(vm.History.SelectedEntry!.Item.IsDraft);
-            Assert.Equal(1, vm.History.Revisions[0].Item.Revision);
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             Assert.False(Assert.Single(vm.History.Entries).Item.IsDraft);
-            Assert.Equal(1, vm.History.Revisions[0].Item.Revision);
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "new unsaved text";
             vm.NextTradingDay = "new unsaved answer";
-            await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions.Single(r => r.Item.Revision == 1));
-            Assert.Equal("  freeform\r\n", vm.History.Snapshot!.Text);
-            Assert.False(vm.History.Snapshot.IsDraft);
-            Assert.Equal(new DailyReviewAnswers("I waited", "My patience", "Follow the plan"), vm.History.Snapshot.Review);
+            Assert.Contains(vm.History.Previews, p => p.Text.Contains("freeform"));
             Assert.Equal("new unsaved text", vm.Text);
             Assert.Equal("new unsaved answer", vm.NextTradingDay);
             Assert.True(vm.IsDirty);
-            vm.History.CloseViewCommand.Execute(null);
-            Assert.Null(vm.History.Snapshot);
             Assert.Equal(row.Item.Id, vm.History.SelectedEntry!.Item.Id);
             Assert.Equal("new unsaved text", vm.Text);
             Assert.Equal("new unsaved answer", vm.NextTradingDay);
@@ -328,15 +311,13 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             var account = vm.SelectedAccount;
             vm.History.CloseReviewCommand.Execute(null);
             Assert.Null(vm.History.SelectedEntry);
-            Assert.Empty(vm.History.Revisions);
             Assert.Equal(date, vm.SelectedDate);
             Assert.Same(account, vm.SelectedAccount);
             Assert.Equal("new unsaved text", vm.Text);
             Assert.Equal("new unsaved answer", vm.NextTradingDay);
             Assert.Equal(1, vm.Revision);
-            Assert.Single(await db.Repository.GetHistoryAsync(row.Item.Id));
             await using var context = await db.ContextFactory.CreateDbContextAsync();
-            Assert.Equal(1, await context.DailyJournalRevisions.CountAsync());
+            Assert.Equal(1, await context.DailyJournals.CountAsync());
             Assert.Empty(await context.Trades.ToArrayAsync());
         }
         finally { vm.Deactivate(); await vm.LoadTask; }
@@ -344,7 +325,7 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task HistoryOpenFreshLatestDoesNotRestoreSnapshotOrBypassRevisionConflict()
+    public async Task HistoryOpenFreshLatestDoesNotBypassRevisionConflict()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         DateOnly day = new(2026, 10, 5);
@@ -373,12 +354,9 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             await vm.History.OpenCommand.ExecuteAsync(vm.History.Entries[0]); // The same row now closes.
             Assert.False(vm.History.HasSelectedEntry);
             await vm.History.OpenCommand.ExecuteAsync(vm.History.Entries[0]); // Reopening must still preserve the conflict.
-            await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[^1]);
-            Assert.Equal("first", vm.History.Snapshot!.Text);
             Assert.Equal("local draft", vm.Text);
             Assert.False(vm.SaveCommand.CanExecute(null));
             Assert.Equal("external third", (await db.Repository.GetAsync(day))!.Entry.Text);
-            Assert.Equal(3, (await db.Repository.GetHistoryAsync(created.Id)).Count);
         }
         finally { vm.Deactivate(); await vm.LoadTask; }
         vm.OpenEditorCommand.Execute(null);

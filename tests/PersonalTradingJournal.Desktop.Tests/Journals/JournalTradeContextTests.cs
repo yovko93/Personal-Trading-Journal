@@ -588,7 +588,5 @@ public sealed class JournalTradeContextTests
             Updates.Enqueue(command);
             throw new NotSupportedException();
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

@@ -10,6 +10,36 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Migrations;
 
 public sealed partial class InitialMigrationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemovingJournalRevisionsPreservesCurrentFieldsAndConcurrencyToken(bool draft)
+    {
+        RunWithMigratedDatabase((_, options) =>
+        {
+            using var db = new JournalDbContext(options);
+            var id = Guid.NewGuid();
+            db.Database.ExecuteSqlInterpolated($"""
+                INSERT INTO DailyJournals (Id,TradingDate,Text,WentWell,NeedsImprovement,NextTradingDay,IsDraft,Revision,CreatedAtUtc,UpdatedAtUtc)
+                VALUES ({id},'2026-10-10','Текущ запис','One','Two','Three',{draft},7,{CreatedAtUtc.UtcDateTime},{CreatedAtUtc.UtcDateTime});
+                INSERT INTO DailyJournalRevisions (JournalId,Revision,Text,IsDraft,SavedAtUtc)
+                VALUES ({id},1,'Obsolete',1,{CreatedAtUtc.UtcDateTime}), ({id},7,'Текущ запис',{draft},{CreatedAtUtc.UtcDateTime});
+                """);
+            db.Database.OpenConnection();
+            var connection = (SqliteConnection)db.Database.GetDbConnection();
+            Assert.Equal(2, ReadRowCount(connection, "DailyJournalRevisions"));
+            db.Database.Migrate();
+            Assert.DoesNotContain("DailyJournalRevisions", ReadTableNames(connection));
+            var current = db.DailyJournals.AsNoTracking().Single();
+            Assert.Equal(id, current.Id);
+            Assert.Equal(7, current.Revision);
+            Assert.Equal(draft, current.IsDraft);
+            Assert.Equal(new DateOnly(2026, 10, 10), current.TradingDate);
+            Assert.Equal(new[] { "Текущ запис", "One", "Two", "Three" },
+                new[] { current.Text, current.WentWell, current.NeedsImprovement, current.NextTradingDay });
+        }, "20261211230514_AddTradeInitialRisk");
+    }
+
     [Fact]
     public void ReviewMigrationBackfillsCurrentAndHistoryWithoutChangingLegacyContentStateOrScope()
     {
@@ -69,16 +99,9 @@ public sealed partial class InitialMigrationTests
                 // Even a historical completed row with no structured answers remains readable.
                 Assert.Equal(DailyReviewAnswers.Empty, DailyJournalPersistenceMapper.ToDomain(record).Review);
             });
-            var history = context.DailyJournalRevisions.AsNoTracking().ToArray();
-            Assert.Equal(4, history.Length);
-            Assert.All(history, record =>
-            {
-                Assert.Equal("", record.WentWell);
-                Assert.Equal("", record.NeedsImprovement);
-                Assert.Equal("", record.NextTradingDay);
-            });
-            Assert.Equal(2, history.Count(r => r.Text == "First draft" && r.IsDraft && r.Revision == 1));
-            Assert.Equal(1, history.Count(r => !r.IsDraft && r.Revision == 2 && r.JournalId == completedId));
+            using var legacy = connection.CreateCommand();
+            legacy.CommandText = "SELECT COUNT(*) FROM DailyJournalRevisions WHERE length(WentWell || NeedsImprovement || NextTradingDay) = 0";
+            Assert.Equal(4L, legacy.ExecuteScalar());
 
             context.GetService<IMigrator>().Migrate(DailyJournalsMigrationId);
 

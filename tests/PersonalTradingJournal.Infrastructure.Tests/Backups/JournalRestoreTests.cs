@@ -138,7 +138,7 @@ public sealed class JournalRestoreTests
         Assert.Equal("synthetic orphan", await File.ReadAllTextAsync(Path.Combine(result.RetainedDirectoryPath!, "original", "orphan.txt")));
         Assert.Equal(old, LogicalFingerprint(Path.Combine(result.RetainedDirectoryPath!, "original", "journal.db")));
         var recovery = await new RestorePreflightService().InspectAsync(result.RecoveryArchivePath!, target.Root);
-        Assert.True(recovery.Validated); Assert.Equal(1, recovery.Summary!.TradeCount); Assert.Equal(2, recovery.Summary.JournalRevisionCount);
+        Assert.True(recovery.Validated); Assert.Equal(1, recovery.Summary!.TradeCount);
         Assert.Equal(1, recovery.Summary.AnalysisCount); Assert.False(File.Exists(JournalDataSession.StatePath(target.Paths)));
         Assert.DoesNotContain(target.Root, result.ToString()); Assert.DoesNotContain(source.Root, result.ToString());
         await using var restarted = new ServiceCollection().AddPersistence(target.Paths).BuildServiceProvider();
@@ -470,7 +470,7 @@ public sealed class JournalRestoreTests
     private static string LogicalFingerprint(string file)
     {
         using var db = Open(file); using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (string table in new[] { "TradingAccounts", "Instruments", "Trades", "TradeExecutions", "TradeScreenshots", "DailyJournals", "DailyJournalRevisions", "CoachingAnalyses" })
+        foreach (string table in new[] { "TradingAccounts", "Instruments", "Trades", "TradeExecutions", "TradeScreenshots", "DailyJournals", "CoachingAnalyses" })
         {
             using var command = db.CreateCommand(); command.CommandText = "SELECT * FROM " + table + " ORDER BY 1,2;";
             using var rows = command.ExecuteReader(); while (rows.Read())

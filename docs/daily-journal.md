@@ -1,5 +1,21 @@
 # Daily Journal
 
+## Journal 1.1
+
+**Upgrade notice.** On first startup, migration `20261216112525_RemoveJournalRevisions` permanently drops the old edit history. Each current entry keeps its ID, date, Account, text, answers, status and timestamps. The numeric concurrency token prevents stale updates and deletions. It cannot retrieve earlier content. Review History lists saved entries. There is no version browser or undo after saving. Existing backups, exports and saved analyses may still contain older text. See [backup compatibility](backup-restore.md#journal-11).
+
+### Writing in Journal and Calendar
+
+* **Auto-save drafts** is on by default. After four seconds without typing, a changed draft with text or answers saves in its original Account. Typing can continue during the write. Calendar updates the marker and refreshes the saved card when the editor closes.
+* Use an explicit save to complete a review, change a Completed entry or switch the form Account. **Discard changes** goes back to the last successful save, including an auto-save. Turn off auto-save before typing if you want to decide when to persist a draft.
+* Expand **Question templates** to name and save a set of prompts or select an existing one. **Insert questions** appends the visible questions to Journal text and leaves the three answer fields intact. Replacing and deleting templates ask for confirmation. Both editors share these settings locally. The file `PersonalTradingJournal.Preferences/journal-preferences.json` in the local profile stores prompts and the auto-save choice. Backups and exports exclude it.
+
+### Finding entries and missed days
+
+In **Review History**, choose an Account at the top and optionally set **From**, **Through** and **Status**. **Search** or Enter matches literal text in the journal and all three answers, ignoring case. Date bounds are inclusive. **Clear filters** resets the search, date range and status while keeping the Account and any open draft.
+
+**Check last 30 days** uses the selected Account independently of the search filters. It covers the 30 full New York calendar dates through yesterday, using the same close dates as Journal's Trade context. Only dates with closed Trades count. The streak counts consecutive such dates with a Completed entry, starting at the most recent. Missing dates include draft-only days. For All accounts, one Completed entry in any scope covers the date.
+
 ## Journal 1.0
 
 Journal and Calendar use the same editor actions. Closing the editor leaves Calendar's day dialog open.
@@ -9,18 +25,20 @@ Journal and Calendar use the same editor actions. Closing the editor leaves Cale
 | **Complete Journal** or **Ctrl+S** | Saves all four fields as Completed. Journal text must contain a letter or digit. Answers are optional. |
 | **Save draft & close** | Saves partial work, including answers without Journal text. Available when a new entry or draft has changes. |
 | **Reopen review** | Opens a saved Completed entry for editing without changing its state. **Save changes** or **Ctrl+S** keeps it Completed. **Return to draft** saves edits as Draft and closes the editor. |
-| **Discard changes** | Asks before restoring the loaded fields and Account. **Keep editing** preserves the form. Neither choice writes a revision. |
+| **Discard changes** | Asks before restoring the loaded fields and Account. **Keep editing** preserves the form. Discard only reverts changes since the last successful save. |
 | **Close** | Closes an unchanged form without writing. Selecting an Account alone in a blank new form creates nothing. Journal returns to the original scope and Calendar closes its blank Add form to reveal the saved cards. |
 
-Changing the Account of a saved entry counts as an edit. Both save paths ask you to confirm the source, destination, resulting status and move of the entire revision history. The destination must be free on that date. Declining keeps the form open. The History filter never moves an entry. If a save or deletion detects a newer revision, changing the destination cannot clear that conflict. Refresh the source before trying again.
+Changing the Account of a saved entry counts as an edit. Both save paths ask you to confirm the source, destination and resulting status. The destination must be free on that date. Declining keeps the form open. The History filter never moves an entry. If a save or deletion detects a newer save, changing the destination cannot clear that conflict. Refresh the source before trying again.
 
 In Calendar, **Refresh Journals** keeps **Add Journal** separate from saved cards. If the form has edits, **Keep editing** preserves them and **Discard changes** returns to a blank form. To edit an existing entry, open its card. After the first save, refresh follows the saved Journal ID. If someone deletes it and creates a replacement, open the new card explicitly.
 
 When Refresh, discard or deletion restores the original Account, Trade context clears the previous totals and reads the restored Account's Trades. If the Journal read fails, the local draft and its Trade scope stay together. Leaving Journal after confirming discard ends the editing session, including when you return through a review link.
 
-Opening a History row for editing or following a Daily, Weekly or Monthly Review link checks the Journal ID during the final read. **Open in editor** scrolls to the selected review or a visible **Journal unavailable** message. If the entry moved or was deleted, refresh History and select a current row. **Keep editing** preserves the scroll position. Saving or closing the form brings the compact entry back into view. A replacement at the same date and Account cannot be edited or deleted through the old link. Refresh also returns to the last available revision page after external deletions.
+Opening a History row for editing or following a Daily, Weekly or Monthly Review link checks the Journal ID during the final read. **Open in editor** scrolls to the selected review or a visible **Journal unavailable** message. If the entry moved or was deleted, refresh History and select a current row. **Keep editing** preserves the scroll position. Saving or closing the form brings the compact entry back into view. A replacement at the same date and Account cannot be edited or deleted through the old link. Refresh also returns to the last available page of entries after external deletions.
 
 **Cancel operation** requests cancellation of a pending read or write. A completed write remains committed. This action is separate from **Discard changes**.
+
+The following dated notes describe earlier releases. References to browsing, moving or deleting revisions apply only to versions before 1.1.
 
 ### Journal 1.0 verification (2026-12-16)
 

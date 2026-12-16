@@ -151,13 +151,13 @@ public sealed class PeriodReport
             if (source.Kind == PeriodCoachingSourceKind.Journal)
             {
                 var j = c.Deserialize<DailyReviewJournalEvidence>(JsonOptions)!; var row = new ReviewJournalRow(j);
-                return new($"{side} · Journal · {row.Heading} · revision {j.Revision}", string.Join("\n\n", row.Fields.Select(f => f.Heading + "\n" + f.Text)), Journal: j);
+                return new($"{side} · Journal · {row.Heading}", string.Join("\n\n", row.Fields.Select(f => f.Heading + "\n" + f.Text)), Journal: j);
             }
             if (source.Kind == PeriodCoachingSourceKind.JournalRevision)
             {
                 var revision = c.GetProperty("revision").GetProperty("revision");
                 string account = Id(c, "tradingAccountId") is null ? "All accounts" : S(c, "accountName");
-                return new($"{side} · Journal revision {S(revision, "revision")} · {DateOnly.Parse(S(c, "tradingDate")):dd MMM yyyy} · New York · {account}",
+                return new($"{side} · Archived Journal evidence · {DateOnly.Parse(S(c, "tradingDate")):dd MMM yyyy} · New York · {account}",
                     JournalText(revision));
             }
             if (source.Kind == PeriodCoachingSourceKind.PlaybookAssociation)
@@ -209,9 +209,11 @@ public sealed class PeriodReport
             Cards = [Card("Strengths", response.Strengths), Card("Areas for Improvement", response.AreasForImprovement), Card("Mistakes Observed", response.MistakesObserved), Card("Progress", response.ProgressVersusPreviousPeriod), new("Action Plan", response.ActionPlan.InsufficientEvidence ? "Evidence insufficient" : "At most three measurable next steps", plan)],
         };
     }
+    // Only older saved analyses can cite an individual edit.
+    private sealed record LegacyJournalEvidence(string Text, Domain.Journals.DailyReviewAnswers? Review);
     private static string JournalText(JsonElement r)
     {
-        var revision = r.Deserialize<PersonalTradingJournal.Application.Journals.DailyJournalRevision>(JsonOptions)
+        var revision = r.Deserialize<LegacyJournalEvidence>(JsonOptions)
             ?? throw new InvalidDataException();
         return $"Journal text\n{revision.Text}\n\nWhat went well?\n{revision.Review?.WentWell ?? "Not recorded"}\n\nWhat needs improvement?\n{revision.Review?.NeedsImprovement ?? "Not recorded"}\n\nNext trading day\n{revision.Review?.NextTradingDay ?? "Not recorded"}";
     }

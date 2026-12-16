@@ -67,7 +67,6 @@ public partial class JournalView : UserControl
 
     // This page owns vertical scrolling. Let a bounded editor scroll its text first,
     // but do not let a disabled or exhausted inner TextBox viewer swallow the wheel.
-    // Revision text grows with the page; no nested revision/list viewport is needed.
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (e.Handled || e.Delta == 0 || (Keyboard.Modifiers & ModifierKeys.Shift) != 0) return;

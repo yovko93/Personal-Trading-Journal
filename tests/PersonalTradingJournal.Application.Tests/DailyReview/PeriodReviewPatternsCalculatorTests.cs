@@ -169,7 +169,7 @@ public sealed class PeriodReviewPatternsCalculatorTests
     private static TradingRuleRevision Rule() => TradingRuleRevision.Create(Guid.NewGuid(), new("Principle"), Audit);
     private static TradingRuleAssessmentTarget Target(DailyReviewTradeEvidence t) => TradingRuleAssessmentTarget.ForTrade(t.TradeId, t.Account.Id);
     private static PeriodReviewEvidence Evidence(DailyReviewTradeEvidence[] trades, TradingRuleRevision[] rules, TradingRuleAssessmentDetails[] assessments)
-        => new(new(ReviewPeriodKind.Week, Day), trades, [], [], [], rules, assessments, []);
+        => new(new(ReviewPeriodKind.Week, Day), trades, [], [], rules, assessments, []);
     private static PeriodReviewPatterns Calculate(PeriodReviewEvidence e)
     {
         var result = PeriodReviewPatternsCalculator.Calculate(e); Assert.Equal(PeriodPatternsStatus.Ready, result.Status); return result.Patterns!;

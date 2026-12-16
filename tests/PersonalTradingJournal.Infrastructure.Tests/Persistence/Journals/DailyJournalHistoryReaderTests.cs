@@ -10,6 +10,31 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Journals;
 public sealed partial class DailyJournalRepositoryTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task HistoryFiltersSearchAllFieldsLiterallyAcrossPages(int field)
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var repo = GetRepository(db);
+        var account = await SeedAccountAsync(db, "Search", true);
+        string Field(int n) => n == field ? "ТЕСТ_100% точно" : "other";
+        var answers = new DailyReviewAnswers(Field(1), Field(2), Field(3));
+        for (int i = 0; i < 13; i++)
+            await repo.CreateAsync(new(TradingDate.AddDays(i), account, Field(0), i == 0, answers));
+        await repo.CreateAsync(new(TradingDate, null, Field(0), false, answers));
+        var reader = new DailyJournalHistoryReader(db.ContextFactory);
+        var filter = new JournalHistoryFilter(" тест_100% ", TradingDate, TradingDate.AddDays(11), false);
+        var page = await reader.BrowseAsync(account, 2, 10, filter: filter);
+        Assert.Equal(11, page.TotalCount);
+        Assert.Equal(TradingDate.AddDays(1), Assert.Single(page.Items).TradingDate);
+        Assert.Equal(12, (await reader.BrowseAsync(null, filter: filter)).TotalCount);
+        Assert.Empty((await reader.BrowseAsync(account, filter: filter with { Search = "тест_10%" })).Items);
+        await Assert.ThrowsAsync<ArgumentException>(() => reader.BrowseAsync(null, filter: filter with { Through = TradingDate.AddDays(-1) }));
+    }
+
+    [Theory]
     [InlineData(9)]
     [InlineData(10)]
     [InlineData(11)]
@@ -88,48 +113,6 @@ public sealed partial class DailyJournalRepositoryTests
     }
 
     [Fact]
-    public async Task RevisionPagesAndSingleSnapshotPreserveExactAnswersStateAndAuditWithoutWrites()
-    {
-        await using var db = await ReaderTestDatabase.CreateAsync();
-        var repository = GetRepository(db);
-        var clock = new JournalTestClock(CreatedAtUtc);
-        repository = new DailyJournalRepository(db.ContextFactory, clock);
-        var first = (await repository.CreateAsync(new(TradingDate, null, "  first\r\n", true, new("draft", "", "")))).Journal!.Entry;
-        for (int i = 2; i <= 23; i++)
-        {
-            clock.Advance(TimeSpan.FromSeconds(1));
-            await repository.UpdateAsync(new(first.Id, i - 1, $" text {(i == 23 ? 22 : i)}\n", i != 22, CompleteReview));
-        }
-        // A save interceptor and SQL recording prove history reads issue SELECTs only,
-        // and page projections do not retrieve the four potentially large text fields.
-        var probe = new HistoryReadProbe();
-        var factory = await InterceptingFactory.CreateAsync(db, probe);
-        var reader = new DailyJournalHistoryReader(factory);
-        var entries = await reader.BrowseAsync(null);
-        var page = await reader.BrowseRevisionsAsync(first.Id);
-        var tail = await reader.BrowseRevisionsAsync(first.Id, 2);
-        Assert.Equal(23, page.TotalCount);
-        Assert.Equal(23, page.Items[0].Revision);
-        Assert.Equal(3, tail.Items.Count);
-        Assert.Equal(1, tail.Items[^1].Revision);
-        Assert.All(probe.Sql, sql => { Assert.StartsWith("SELECT", sql); Assert.DoesNotContain("\"Text\"", sql); Assert.DoesNotContain("\"WentWell\"", sql); });
-        Assert.Equal(6, probe.Sql.Count); // Two bounded queries per metadata page, not per row.
-        var completed = await reader.GetRevisionAsync(first.Id, 22);
-        var original = await reader.GetRevisionAsync(first.Id, 1);
-        Assert.False(completed!.IsDraft);
-        Assert.Equal(CompleteReview, completed.Review);
-        Assert.Equal(" text 22\n", completed.Text);
-        Assert.Equal("  first\r\n", original!.Text);
-        Assert.Equal(new DailyReviewAnswers("draft", "", ""), original.Review);
-        Assert.Equal(CreatedAtUtc, original.SavedAtUtc);
-        Assert.Null(await reader.GetRevisionAsync(first.Id, 99));
-        Assert.Null(await reader.GetRevisionAsync(Guid.NewGuid(), 1));
-        Assert.Equal(23, (await repository.GetAsync(TradingDate))!.Entry.Revision);
-        Assert.Equal(23, (await repository.GetHistoryAsync(first.Id)).Count);
-        Assert.Single(entries.Items);
-    }
-
-    [Fact]
     public async Task HistoryUnavailableAccountRetainsExactOrphanScope()
     {
         await using var db = await ReaderTestDatabase.CreateAsync();
@@ -154,7 +137,7 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(2, all.TotalCount);
         Assert.Contains(all.Items, r => r.AccountId is null);
         Assert.Contains(all.Items, r => r.AccountId == missing && r.AccountName is null && r.AccountState == DailyJournalAccountState.Unavailable);
-        Assert.Equal("historic", (await reader.GetRevisionAsync(entry.Id, 1))!.Text);
+        Assert.Equal("historic", (await repository.GetAsync(TradingDate, missing))!.Entry.Text);
     }
 
     [Fact]
@@ -167,13 +150,9 @@ public sealed partial class DailyJournalRepositoryTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.BrowseAsync(null, cancellationToken: cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.BrowseRevisionsAsync(entry.Id, cancellationToken: cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.GetRevisionAsync(entry.Id, 1, cancellation.Token));
         await Assert.ThrowsAsync<ArgumentException>(() => reader.BrowseAsync(Guid.Empty));
-        await Assert.ThrowsAsync<ArgumentException>(() => reader.BrowseRevisionsAsync(Guid.Empty));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reader.BrowseAsync(null, pageSize: 51));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reader.GetRevisionAsync(entry.Id, 0));
-        Assert.Single(await repository.GetHistoryAsync(entry.Id));
+        Assert.Equal(entry.Revision, (await repository.GetAsync(TradingDate))!.Entry.Revision);
     }
 
     private sealed class HistoryReadProbe : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor

@@ -35,14 +35,12 @@ public sealed record PeriodReviewQuery
 public enum PeriodEvidenceStatus { Ready, LimitExceeded }
 public enum RuleCoverageOutcome { NotAssessed, Compliant, ConfirmedViolation, CannotEvaluate }
 public sealed record PeriodRuleCoverage(RuleCoverageOutcome Outcome, TradingRuleAssessmentDetails? Latest);
-public sealed record PeriodJournalRevision(Guid JournalId, DailyJournalRevision Revision);
 
 /// <summary>A disconnected, current read snapshot, not an historical database reconstruction.</summary>
 public sealed record PeriodReviewEvidence(PeriodReviewQuery Query,
     IReadOnlyList<DailyReviewTradeEvidence> ClosedTrades,
     IReadOnlyList<DailyReviewTradeEvidence> ActivityContext,
     IReadOnlyList<DailyReviewJournalEvidence> Journals,
-    IReadOnlyList<PeriodJournalRevision> JournalRevisions,
     IReadOnlyList<TradingRuleRevision> ApplicableRules,
     IReadOnlyList<TradingRuleAssessmentDetails> Assessments,
     IReadOnlyList<TradingRuleAssessmentDetails> UnattributedTradeAssessments,

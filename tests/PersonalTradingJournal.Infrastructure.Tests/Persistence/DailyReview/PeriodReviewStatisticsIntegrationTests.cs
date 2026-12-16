@@ -53,7 +53,6 @@ public sealed partial class DailyReviewEvidenceReaderTests
             if (scope is null)
             {
                 Assert.Equal(journal.Id, Assert.Single(period.Evidence.Journals).JournalId);
-                Assert.Single(period.Evidence.JournalRevisions);
                 Assert.Equal(partial.Id, Assert.Single(period.Population.ExcludedOpenActivity.TradeIds));
             }
         }

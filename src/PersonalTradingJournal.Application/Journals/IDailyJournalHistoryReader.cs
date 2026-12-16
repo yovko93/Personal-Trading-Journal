@@ -5,15 +5,20 @@ namespace PersonalTradingJournal.Application.Journals;
 public interface IDailyJournalHistoryReader
 {
     Task<JournalHistoryPage<JournalHistoryItem>> BrowseAsync(Guid? accountId, int page = 1, int pageSize = 20,
-        CancellationToken cancellationToken = default);
-    Task<JournalHistoryPage<JournalRevisionItem>> BrowseRevisionsAsync(Guid journalId, int page = 1, int pageSize = 20,
-        CancellationToken cancellationToken = default);
-    Task<DailyJournalRevision?> GetRevisionAsync(Guid journalId, long revision, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, JournalHistoryFilter? filter = null);
 }
+
+public sealed record JournalHistoryFilter(string Search = "", DateOnly? From = null, DateOnly? Through = null, bool? IsDraft = null);
+
+public interface IJournalActivityReader
+{
+    Task<JournalActivity> ReadActivityAsync(Guid? accountId, DateOnly through, CancellationToken cancellationToken);
+}
+
+public sealed record JournalActivity(int TradingDays, int Streak, IReadOnlyList<DateOnly> Missing);
 
 public sealed record JournalHistoryItem(Guid Id, DateOnly TradingDate, Guid? AccountId,
     string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc);
-public sealed record JournalRevisionItem(Guid JournalId, long Revision, bool IsDraft, DateTimeOffset SavedAtUtc);
 public sealed record JournalHistoryPage<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize)
 {
     public bool HasNext => (long)Page * PageSize < TotalCount;

@@ -134,7 +134,8 @@ public sealed partial class CalendarViewModel : ObservableObject
         IDailyJournalRepository? journalRepository = null,
         PersonalTradingJournal.Desktop.Dialogs.IDialogService? journalDialogs = null,
         IDailyJournalDayReader? journalDayReader = null,
-        PersonalTradingJournal.Desktop.Dialogs.IRuleAssessmentDialog? ruleAssessments = null)
+        PersonalTradingJournal.Desktop.Dialogs.IRuleAssessmentDialog? ruleAssessments = null,
+        PersonalTradingJournal.Desktop.ViewModels.Journals.JournalPreferences? journalPreferences = null)
     {
         _reader = reader;
         AssessDayRulesCommand = new RelayCommand(() =>
@@ -150,7 +151,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         _logger = logger ?? NullLogger<CalendarViewModel>.Instance;
         _journalStatusReader = journalStatusReader;
         _dayJournalReader = journalDayReader ?? journalRepository as IDailyJournalDayReader;
-        InitializeDayJournal(journalRepository, journalDialogs);
+        InitializeDayJournal(journalRepository, journalDialogs, journalPreferences);
         DateOnly today = Today;
         _month = new(today.Year, today.Month, 1);
         SetGrid(new TradingCalendarQuery(_month.Year, _month.Month));

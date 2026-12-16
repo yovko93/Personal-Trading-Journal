@@ -97,7 +97,6 @@ public static class PersistenceServiceCollectionExtensions
         services.AddTransient<WriteTradingRuleUseCase>();
         services.AddTransient<RecordTradingRuleAssessmentUseCase>();
         services.AddTransient<IDailyJournalRepository, DailyJournalRepository>();
-        services.AddTransient<IDailyJournalRevisionWriter, DailyJournalRepository>();
         services.AddTransient<IDailyJournalHistoryReader, DailyJournalHistoryReader>();
         services.AddTransient<IDailyJournalStatusReader, DailyJournalStatusReader>();
         services.AddTransient<IDailyJournalDayReader, DailyJournalRepository>();

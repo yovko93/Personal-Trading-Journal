@@ -77,7 +77,6 @@ public sealed partial class DailyReviewEvidenceReaderTests
             foreach (var j in await writer.DailyJournals.ToListAsync())
             {
                 j.Text = "After"; j.Revision++;
-                writer.DailyJournalRevisions.Add(DailyJournalPersistenceMapper.ToRevision(DailyJournalPersistenceMapper.ToDomain(j)));
             }
             await writer.SaveChangesAsync();
             Assert.True(await rules.TryAppendAsync(rule.Revise(1, new("After"), Close), 1)); committed = true;
@@ -87,7 +86,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         foreach (var e in new[] { result.Evidence!.Previous, result.Evidence.Current })
         {
             Assert.Equal(Audit, Assert.Single(e.ClosedTrades).UpdatedAtUtc);
-            Assert.Equal("Before", Assert.Single(e.Journals).Text); Assert.Single(e.JournalRevisions);
+            Assert.Equal("Before", Assert.Single(e.Journals).Text);
             Assert.Equal(1, Assert.Single(e.ApplicableRules).Revision);
         }
         int reads = observer.Sql.Count;
@@ -98,7 +97,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         foreach (var e in new[] { after.Previous, after.Current })
         {
             Assert.Equal(Audit.AddDays(1), e.ClosedTrades[0].UpdatedAtUtc); Assert.Equal("After", e.Journals[0].Text);
-            Assert.Equal(2, e.JournalRevisions.Count); Assert.Equal(2, e.ApplicableRules[0].Revision);
+            Assert.Equal(2, e.ApplicableRules[0].Revision);
         }
     }
 

@@ -145,12 +145,6 @@ public static class PeriodCoachingPacketBuilder
                         e.Query.Scope.AccountId is { } account && account != j.TradingAccountId) throw new ArgumentException();
                     Add("journal:" + j.JournalId.ToString("N") + ":" + j.Revision.ToString(CultureInfo.InvariantCulture), PeriodCoachingSourceKind.Journal, period, j);
                 }
-                foreach (var revision in e.JournalRevisions)
-                {
-                    var parent = e.Journals.Single(j => j.JournalId == revision.JournalId);
-                    Add("journal-revision:" + revision.JournalId.ToString("N") + ":" + revision.Revision.Revision.ToString(CultureInfo.InvariantCulture),
-                        PeriodCoachingSourceKind.JournalRevision, period, new { parent.TradingDate, parent.TradingAccountId, parent.AccountName, Revision = revision });
-                }
                 foreach (var rule in e.ApplicableRules)
                     Add("rule:" + rule.RuleId.ToString("N") + ":" + rule.Revision.ToString(CultureInfo.InvariantCulture), PeriodCoachingSourceKind.RuleRevision, period, rule);
                 foreach (var a in e.Assessments) Add("assessment:" + a.Assessment.Id.ToString("N"), PeriodCoachingSourceKind.Assessment, period, a);

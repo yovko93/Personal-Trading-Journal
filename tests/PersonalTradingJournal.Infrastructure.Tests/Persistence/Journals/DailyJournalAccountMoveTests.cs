@@ -7,7 +7,7 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Journals;
 public sealed partial class DailyJournalRepositoryTests
 {
     [Fact]
-    public async Task AccountMovePreservesIdentityHistoryAndMonotonicRevisionAndFreesOriginalScope()
+    public async Task AccountMovePreservesIdentityAndMonotonicRevisionAndFreesOriginalScope()
     {
         await using var database = await ReaderTestDatabase.CreateAsync();
         var repository = GetRepository(database);
@@ -23,9 +23,8 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(DailyJournalAccountState.Inactive, moved.Journal.AccountState);
         Assert.Null(await repository.GetAsync(TradingDate));
         Assert.Equal(original.Entry.Id, (await repository.GetAsync(TradingDate, account))!.Entry.Id);
-        Assert.Collection(await repository.GetHistoryAsync(original.Entry.Id),
-            r => { Assert.Equal(1, r.Revision); Assert.Equal("Original", r.Text); },
-            r => { Assert.Equal(2, r.Revision); Assert.Equal("Moved", r.Text); Assert.Equal(CompleteReview, r.Review); });
+        Assert.Equal("Moved", moved.Journal.Entry.Text);
+        Assert.Equal(CompleteReview, moved.Journal.Entry.Review);
 
         var returned = await repository.UpdateAsync(new(original.Entry.Id, 2, "Moved", true,
             CompleteReview, ReopenCompleted: true, TargetScope: new(null)));
@@ -55,8 +54,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(DailyJournalWriteStatus.AccountScopeOccupied, result.Status);
         Assert.Equal("Source", (await repository.GetAsync(TradingDate, source))!.Entry.Text);
         Assert.Equal(occupied.Entry.Id, (await repository.GetAsync(TradingDate, target))!.Entry.Id);
-        Assert.Single(await repository.GetHistoryAsync(original.Entry.Id));
-        Assert.Single(await repository.GetHistoryAsync(occupied.Entry.Id));
     }
 
     [Fact]
@@ -71,7 +68,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(DailyJournalWriteStatus.Conflict,
             (await repository.UpdateAsync(new(original.Entry.Id, 1, "Stale", true, TargetScope: new(Guid.NewGuid())))).Status);
         Assert.Equal("Newer", (await repository.GetAsync(TradingDate))!.Entry.Text);
-        Assert.Equal(2, (await repository.GetHistoryAsync(original.Entry.Id)).Count);
         Assert.Throws<ArgumentException>(() => new DailyJournalAccountScope(Guid.Empty));
     }
 
@@ -93,6 +89,5 @@ public sealed partial class DailyJournalRepositoryTests
         else await Assert.ThrowsAsync<InvalidOperationException>(() => writer.UpdateAsync(command));
         Assert.Null(await reader.GetAsync(TradingDate, account));
         Assert.Equal("Original", (await reader.GetAsync(TradingDate))!.Entry.Text);
-        Assert.Single(await reader.GetHistoryAsync(original.Entry.Id));
     }
 }

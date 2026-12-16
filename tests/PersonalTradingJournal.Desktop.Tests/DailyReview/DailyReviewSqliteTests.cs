@@ -218,7 +218,6 @@ public sealed class DailyReviewSqliteTests
             await vm.DeleteAnalysisCommand.ExecuteAsync(vm.Analyses.Single());
             Assert.Empty(vm.Analyses);
             Assert.Equal("All accounts reflection", (await database.Repository.GetAsync(date))!.Entry.Text);
-            Assert.Single(await database.Repository.GetHistoryAsync(global.Id));
             await using var db = await database.ContextFactory.CreateDbContextAsync();
             Assert.Empty(await db.Trades.AsNoTracking().ToArrayAsync());
             Assert.Empty(await db.CoachingAnalyses.AsNoTracking().ToArrayAsync());

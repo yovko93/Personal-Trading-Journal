@@ -18,7 +18,7 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 public sealed class JournalHistoryViewTests
 {
     [Fact]
-    public async Task CompiledHistoryPagesAndSnapshotsWrapInBothThemesAndRemainReadOnlyAtHighDpi()
+    public async Task CompiledHistoryPagesAndPreviewsWrapInBothThemesAndRemainReadOnlyAtHighDpi()
     {
         var reader = new JournalHistoryTestReader();
         reader.Add(new(2026, 10, 5), revision: 23);
@@ -26,11 +26,9 @@ public sealed class JournalHistoryViewTests
         reader.Items[1] = reader.Items[1] with { AccountName = "P 21" };
         reader.Add(new(2026, 10, 3), Guid.NewGuid());
         reader.Items[2] = reader.Items[2] with { AccountName = null, AccountState = DailyJournalAccountState.Unavailable };
-        var vm = new JournalHistoryViewModel(reader, _ => true, new HistoryRepositoryProbe(reader),
-            new FakeDialogService());
+        var vm = new JournalHistoryViewModel(reader, _ => true, new HistoryRepositoryProbe(reader));
         await vm.ActivateAsync(null);
         await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        await vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
         var pagedReviews = new List<JournalHistoryViewModel>();
         Guid archivedAccount = Guid.NewGuid();
         var pagedReader = new JournalHistoryTestReader();
@@ -52,8 +50,8 @@ public sealed class JournalHistoryViewTests
             var longReader = new JournalHistoryTestReader();
             var item = longReader.Add(new(2026, 10, 5));
             string text = string.Join("\n", Enumerable.Range(1, 45).Select(i => $"Line {i}: exact historical content, wrapping at narrow widths."));
-            longReader.Snapshots[0] = new(item.Id, 1, text, true, JournalHistoryTestReader.Now, new(text, text, text));
-            var page = new JournalViewModel(new EmptyRepository(), new FakeTradingAccountReader(), new FakeDialogService(),
+            longReader.Entries[item.Id] = Domain.Journals.DailyJournalEntry.Rehydrate(item.Id, item.TradingDate, null, text, true, 1, JournalHistoryTestReader.Now, JournalHistoryTestReader.Now, new(text, text, text));
+            var page = new JournalViewModel(new HistoryRepositoryProbe(longReader), new FakeTradingAccountReader(), new FakeDialogService(),
                 new(new FakeTradingCalendarDayReader(), new FakeTradingAccountReader()), new JournalHistoryViewModelTests.Clock(), longReader);
             await page.ActivateAsync();
             await page.History!.LoadTask; // Editor activation and the independent History read have separate completion.
@@ -61,7 +59,6 @@ public sealed class JournalHistoryViewTests
             await page.LoadTask;
             page.OpenEditorCommand.Execute(null);
             page.Text = "unsaved local draft";
-            await page.History.ViewRevisionCommand.ExecuteAsync(page.History.Revisions[0]);
             journalPages.Add(page);
         }
         await OnSta(() =>
@@ -81,7 +78,13 @@ public sealed class JournalHistoryViewTests
                 root.Arrange(new Rect(0, 0, width, 720));
                 root.UpdateLayout();
                 CheckHistoryTable(view, root, vm, width);
-                Assert.Equal(20, ((ItemsControl)Review(view).FindName("HistoryRevisions")).Items.Count);
+                foreach (string name in new[] { "HistoryFrom", "HistoryThrough" })
+                {
+                    var picker = (DatePicker)view.FindName(name);
+                    Assert.Same(view.FindResource("JournalDatePicker"), picker.Style);
+                    Assert.InRange(picker.TranslatePoint(new Point(picker.ActualWidth, 0), root).X, 0, width);
+                }
+                Assert.Null(Review(view).FindName("HistoryRevisions"));
                 Assert.Equal(3, ((ItemsControl)view.FindName("HistoryEntries")).Items.Count);
                 var labels = Descendants(view).OfType<TextBlock>().Where(t => t.Name == "EntryAccount").ToArray();
                 Assert.Equal(vm.Entries.Select(e => e.ScopeText), labels.Select(t => t.Text));
@@ -89,33 +92,14 @@ public sealed class JournalHistoryViewTests
                 Assert.Contains(labels, t => t.Text.Contains("P 21") && t.Text.Contains("inactive"));
                 Assert.Contains(labels, t => t.Text.Contains("unavailable"));
                 Assert.All(labels, t => Assert.Equal(t.Text, t.ToolTip));
-                foreach (string name in new[] { "RevisionText", "RevisionWentWell", "RevisionNeedsImprovement", "RevisionNextTradingDay" })
-                {
-                    var text = (TextBox)Review(view).FindName(name);
-                    Assert.True(text.IsReadOnly);
-                    Assert.True(text.Focusable);
-                    Assert.Equal(BindingMode.OneWay, BindingOperations.GetBinding(text, TextBox.TextProperty)!.Mode);
-                    Assert.Contains("read-only", AutomationProperties.GetName(text));
-                    Assert.InRange(text.ActualWidth, 100, width);
-                    Assert.NotNull(text.Foreground);
-                }
-                Assert.Equal("  text 23\r\n", ((TextBox)Review(view).FindName("RevisionText")).Text);
-                var buttons = Descendants(view).OfType<Button>().Where(b => b.Content?.ToString() is "Open review" or "Close review" or "View revision" or "Close revision").ToArray();
-                Assert.Equal(23, buttons.Length);
+                Assert.Null(Review(view).FindName("RevisionText"));
+                Assert.Same(vm.ApplyCommand, ((Button)view.FindName("ApplyHistoryFilters")).Command);
+                var buttons = Descendants(view).OfType<Button>().Where(b => b.Name == "OpenReview").ToArray();
+                Assert.Equal(3, buttons.Length);
                 Assert.All(buttons, b => { Assert.True(b.Focusable); Assert.True(b.IsEnabled); Assert.InRange(b.TranslatePoint(new Point(b.ActualWidth, 0), root).X, 0, width); Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(b))); });
                 var open = buttons.First(b => b.Content.ToString() == "Open review");
                 var editor = (Button)Review(view).FindName("OpenInEditor");
-                var revision = buttons.First(b => b.Content.ToString() == "View revision");
-                JournalButtonAssertions.SemanticStates(editor, "Edit");
-                JournalButtonAssertions.SemanticStates(revision, "View");
-                var closeRevision = Assert.Single(buttons, b => Equals(b.Content, "Close revision"));
-                JournalExpansionAssertions.State(closeRevision, true);
-                JournalExpansionAssertions.State(revision, false);
-                Assert.Equal(((SolidColorBrush)open.Background).Color, ((SolidColorBrush)revision.Background).Color);
-                var actionColors = new[] { editor.Background, revision.Background,
-                    resources["PtjAccentBrush"], resources["PtjJournalSaveBrush"], resources["PtjJournalDraftBrush"], resources["PtjDangerBrush"] }
-                    .Select(b => ((SolidColorBrush)b).Color).ToArray();
-                Assert.Equal(actionColors.Length, actionColors.Distinct().Count());
+                Assert.Same(vm.OpenInEditorCommand, editor.Command);
                 var previews = (ItemsControl)Review(view).FindName("CurrentPreviews");
                 Assert.Equal(4, previews.Items.Count);
                 Assert.True(previews.TranslatePoint(new Point(), root).Y >= editor.TranslatePoint(new Point(0, editor.ActualHeight), root).Y);
@@ -125,13 +109,6 @@ public sealed class JournalHistoryViewTests
                     Assert.Equal(TextTrimming.CharacterEllipsis, t.TextTrimming);
                     Assert.InRange(t.TranslatePoint(new Point(t.ActualWidth, 0), root).X, 0, width);
                 });
-                var deletes = Descendants(view).OfType<Button>().Where(b => b.Content?.ToString() == "Delete revision").ToArray();
-                Assert.Equal(20, deletes.Length);
-                Assert.False(deletes[0].IsEnabled);
-                Assert.True(ToolTipService.GetShowOnDisabled(deletes[0]));
-                Assert.Contains("protected", deletes[0].ToolTip.ToString());
-                Assert.All(deletes.Skip(1), b => Assert.True(b.IsEnabled));
-                Assert.All(deletes, b => { Assert.True(b.Focusable); Assert.InRange(b.TranslatePoint(new Point(b.ActualWidth, 0), root).X, 0, width); });
                 Assert.Same(vm.OpenCommand, open.Command);
                 Assert.Same(vm.Entries[1], open.CommandParameter);
                 var bitmap = new RenderTargetBitmap(width * dpi / 96, 720 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
@@ -145,8 +122,6 @@ public sealed class JournalHistoryViewTests
                     using var output = File.Create(Path.Combine(path, $"journal-history-{theme}-{width}-{dpi}.png"));
                     encoder.Save(output);
                 }
-                revision.BringIntoView(); Flush(); root.UpdateLayout();
-                Capture(root, theme, width, dpi, "history-revision-actions");
                 ((ScrollViewer)root.Child).Content = null;
                 CheckFullPage(journalPages[pageIndex++], resources, theme, width, dpi);
                 foreach (var paged in pagedReviews) CheckPagedTable(paged, resources, theme, width, dpi);
@@ -183,113 +158,12 @@ public sealed class JournalHistoryViewTests
         Assert.True(answers.TranslatePoint(new Point(0, answers.ActualHeight), page).Y <= history.TranslatePoint(new Point(), page).Y);
         var reviewView = Review(historyView);
         Assert.Null(reviewView.FindName("CloseRevisionView"));
-        var close = Assert.Single(Descendants(reviewView).OfType<Button>(), b => Equals(b.Content, "Close revision"));
-        JournalExpansionAssertions.State(close, true);
         Assert.Null(reviewView.FindName("CloseOpenedReview"));
         var closeReview = Assert.Single(Descendants(historyView).OfType<Button>(), b => Equals(b.Content, "Close review"));
         JournalExpansionAssertions.State(closeReview, true);
         var openedReview = (StackPanel)reviewView.FindName("OpenedReview");
-        // This render tree has no native PresentationSource, so IsVisible is false
-        // even for its root. Check bound visibility, arranged size and reachability.
         Assert.Equal(Visibility.Visible, openedReview.Visibility);
-        Assert.Equal(Visibility.Visible, closeReview.Visibility);
-        Assert.InRange(closeReview.ActualHeight, 20, 80);
-        Assert.InRange(closeReview.ActualWidth, 80, width);
-        Assert.True(closeReview.IsEnabled);
-        Assert.True(closeReview.Focusable);
-        Assert.True(KeyboardNavigation.GetIsTabStop(closeReview));
-        Assert.Same(vm.History!.OpenCommand, closeReview.Command);
-        Assert.NotSame(close.Command, closeReview.Command);
-        foreach (var closeButton in new[] { close, closeReview })
-        {
-            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionTextBrush"]).Color, ((SolidColorBrush)closeButton.Foreground).Color);
-            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionTextBrush"]).Color, ((SolidColorBrush)closeButton.BorderBrush).Color);
-            Assert.Equal(((SolidColorBrush)resources["PtjCloseActionBrush"]).Color, ((SolidColorBrush)closeButton.Background).Color);
-            Assert.NotNull(closeButton.Template.FindName("FocusIndicator", closeButton));
-            JournalButtonAssertions.SemanticStates(closeButton, "Close");
-        }
-        Assert.Contains("Close review:", AutomationProperties.GetName(closeReview));
-        Assert.InRange(closeReview.TranslatePoint(new Point(), root).X, 0, width);
-        Assert.InRange(closeReview.TranslatePoint(new Point(closeReview.ActualWidth, 0), root).X, 0, width);
-        closeReview.BringIntoView(); Flush(); root.UpdateLayout();
-        Assert.InRange(closeReview.TranslatePoint(new Point(), scroller).Y, -0.1, scroller.ViewportHeight + 0.1);
-        Assert.InRange(closeReview.TranslatePoint(new Point(0, closeReview.ActualHeight), scroller).Y, -0.1, scroller.ViewportHeight + 0.1);
-        Capture(root, theme, width, dpi, "opened-review-actions");
-        Assert.All(Descendants(historyView).OfType<TextBlock>().Where(t => t.Text.Contains("UTC", StringComparison.Ordinal)), t =>
-        {
-            Assert.DoesNotContain("UTC+0", t.Text);
-            Assert.Contains("New York", t.Text);
-        });
-        Assert.True(close.IsEnabled);
-        Assert.True(close.Focusable);
-        Assert.Same(vm.History!.ViewRevisionCommand, close.Command);
-        // Lists have no independent vertical viewport. Read-only text grows fully,
-        // leaving one page scrollbar rather than a clipped nested 150-DIP box.
-        Assert.DoesNotContain(Descendants(historyView).OfType<ScrollViewer>(), s => s.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled);
-        var last = (TextBox)reviewView.FindName("RevisionNextTradingDay");
-        Assert.True(last.ActualHeight > 150);
-        Assert.True(double.IsPositiveInfinity(last.MaxHeight));
-        Assert.Equal(vm.History!.Snapshot!.Review!.NextTradingDay, last.Text);
-        Assert.True(KeyboardNavigation.GetIsTabStop(last));
-        last.BringIntoView(new Rect(0, last.ActualHeight - 20, last.ActualWidth, 20));
-        Flush();
-        root.UpdateLayout();
-        Assert.InRange(last.TranslatePoint(new Point(0, last.ActualHeight), scroller).Y, 0, scroller.ViewportHeight + 0.1);
-        Assert.True(scroller.VerticalOffset > 0);
-
-        scroller.ScrollToHome(); Flush();
-        var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
-        SyntheticKeyboardState.WithShift(false, () => last.RaiseEvent(wheel)); Flush();
-        double forwardedOffset = scroller.VerticalOffset;
-        Assert.True(wheel.Handled);
-        Assert.True(forwardedOffset > 0);
-        scroller.ScrollToHome(); Flush();
-        scroller.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent }); Flush();
-        Assert.Equal(scroller.VerticalOffset, forwardedOffset); // Exactly one step, same direction.
-        double before = scroller.VerticalOffset;
-        scroller.PageDown(); Flush();
-        Assert.True(scroller.VerticalOffset > before); // Keyboard/page and scrollbar path.
-        var input = (TextBox)page.FindName("JournalText");
-        input.Text = string.Join("\n", Enumerable.Range(1, 80).Select(i => $"Local draft line {i}"));
-        Flush(); root.UpdateLayout();
-        var inner = Assert.Single(Descendants(input).OfType<ScrollViewer>());
-        Assert.True(inner.ScrollableHeight > 0);
-        inner.ScrollToHome(); scroller.ScrollToHome(); Flush();
-        var content = (ScrollContentPresenter)inner.Template.FindName("PART_ScrollContentPresenter", inner);
-        var withinEditor = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
-        content.RaiseEvent(withinEditor);
-        Assert.False(withinEditor.Handled); // Inner text can still scroll normally.
-        Assert.Equal(0, scroller.VerticalOffset);
-        inner.ScrollToEnd(); Flush();
-        var exhaustedEditor = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
-        content.RaiseEvent(exhaustedEditor); Flush();
-        Assert.True(exhaustedEditor.Handled);
-        Assert.True(scroller.VerticalOffset > 0);
-        input.Text = "unsaved local draft"; Flush(); root.UpdateLayout();
-        scroller.ScrollToEnd(); Flush();
-        var atBoundary = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
-        last.RaiseEvent(atBoundary);
-        Assert.False(atBoundary.Handled);
-        scroller.ScrollToVerticalOffset(history.TranslatePoint(new Point(), scroller).Y + scroller.VerticalOffset); Flush();
-        Capture(root, theme, width, dpi, "page-history");
-        double beforeVeto = scroller.VerticalOffset;
-        Assert.True(beforeVeto > 0);
-        vm.History.OpenInEditorCommand.Execute(null);
-        Flush();
-        Assert.Equal(beforeVeto, scroller.VerticalOffset);
-        Assert.Equal("unsaved local draft", vm.Text);
-        last.BringIntoView(new Rect(0, last.ActualHeight - 20, last.ActualWidth, 20)); Flush();
-        Capture(root, theme, width, dpi, "page-revision-end");
-        var selected = vm.History.SelectedEntry;
-        close.BringIntoView(); Flush(); root.UpdateLayout();
-        JournalExpansionAssertions.Click(close);
-        Flush(); root.UpdateLayout();
-        Assert.Null(vm.History.Snapshot);
-        Assert.Same(selected, vm.History.SelectedEntry);
-        Assert.Equal("View revision", close.Content);
-        JournalExpansionAssertions.State(close, false);
-        Assert.Same(close, FocusManager.GetFocusedElement(page));
-        Assert.Equal(Visibility.Visible, openedReview.Visibility); // Close view leaves the review browser open.
+        Assert.Null(reviewView.FindName("RevisionText"));
         Assert.True(closeReview.IsEnabled);
         Assert.True(vm.IsEditorOpen);
         Assert.Equal("unsaved local draft", vm.Text);
@@ -300,7 +174,7 @@ public sealed class JournalHistoryViewTests
         closeReview.BringIntoView(); Flush(); root.UpdateLayout();
         // This detached render has no native PresentationSource (Focus() returns false).
         // Model the pointer/keyboard focus transfer before invoking OnClick, then verify
-        // collapse retains that row rather than the removed revision button.
+        // collapse retains that row rather than a detached element.
         FocusManager.SetFocusedElement(page, closeReview);
         JournalExpansionAssertions.Click(closeReview);
         Flush(); root.UpdateLayout();
@@ -309,7 +183,6 @@ public sealed class JournalHistoryViewTests
         Assert.Same(closeReview, FocusManager.GetFocusedElement(page));
         Assert.Empty(Descendants(historyView).OfType<JournalReviewView>()); // The inline view is removed, not left as a footer.
         Assert.True(scroller.ExtentHeight < openExtent);
-        Assert.Empty(vm.History.Revisions);
         Assert.Equal(pageText, vm.History.PageText);
         Assert.Equal(date, vm.SelectedDate);
         Assert.Same(account, vm.SelectedAccount);
@@ -353,7 +226,6 @@ public sealed class JournalHistoryViewTests
         var date = Part<TextBlock>("EntryDate");
         var account = Part<TextBlock>("EntryAccount");
         var state = Part<TextBlock>("EntryStatus");
-        var revision = Part<TextBlock>("EntryRevision");
         var open = Part<Button>("OpenReview");
         var header = (Grid)view.FindName("HistoryColumns");
         Assert.Equal(width < 720 ? Visibility.Collapsed : Visibility.Visible, header.Visibility);
@@ -381,8 +253,8 @@ public sealed class JournalHistoryViewTests
         Assert.Equal(Colors.Transparent, ((SolidColorBrush)row.Background).Color);
         if (width >= 720)
         {
-            Assert.Equal(new[] { "Date (New York)", "Account", "Status", "Revision", "Action" }, header.Children.OfType<TextBlock>().Select(t => t.Text));
-            FrameworkElement[] values = [date, account, state, revision, open];
+            Assert.Equal(new[] { "Date (New York)", "Account", "Status", "Action" }, header.Children.OfType<TextBlock>().Select(t => t.Text));
+            FrameworkElement[] values = [date, account, state, open];
             var labels = header.Children.OfType<TextBlock>().ToArray();
             for (int i = 0; i < values.Length; i++)
                 Assert.Equal(labels[i].TranslatePoint(new Point(), root).X, values[i].TranslatePoint(new Point(), root).X, 1);
@@ -392,8 +264,6 @@ public sealed class JournalHistoryViewTests
         else
         {
             Assert.True(account.TranslatePoint(new Point(), row).Y > date.TranslatePoint(new Point(), row).Y);
-            Assert.True(state.TranslatePoint(new Point(state.ActualWidth, 0), row).X <= revision.TranslatePoint(new Point(), row).X);
-            Assert.Equal("Revision 23", revision.Text);
         }
         var footer = (WrapPanel)view.FindName("HistoryPaging");
         Assert.Equal(HorizontalAlignment.Right, footer.HorizontalAlignment);
@@ -449,17 +319,6 @@ public sealed class JournalHistoryViewTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(Path.Combine(path, $"journal-{name}-{theme}-{width}-{dpi}.png"));
         encoder.Save(output);
-    }
-
-    private sealed class EmptyRepository : IDailyJournalRepository
-    {
-        public Task<DailyJournalWriteResult> DeleteAsync(DeleteDailyJournalCommand command, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<DailyJournalDetails?> GetAsync(DateOnly date, Guid? account = null, CancellationToken cancellationToken = default) => Task.FromResult<DailyJournalDetails?>(null);
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<DailyJournalWriteResult> CreateAsync(CreateDailyJournalCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<DailyJournalWriteResult> UpdateAsync(UpdateDailyJournalCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)

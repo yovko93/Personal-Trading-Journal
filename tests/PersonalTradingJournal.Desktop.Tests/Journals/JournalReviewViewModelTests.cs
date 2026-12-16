@@ -593,7 +593,5 @@ public sealed class JournalReviewViewModelTests
                 entry.TradingDate, entry.Id, command.Review);
             return Task.FromResult(new DailyJournalWriteResult(changed ? DailyJournalWriteStatus.Updated : DailyJournalWriteStatus.Unchanged, Journal));
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("M14.4 does not provide history navigation.");
     }
 }

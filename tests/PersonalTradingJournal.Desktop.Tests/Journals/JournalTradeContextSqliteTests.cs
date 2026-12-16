@@ -25,6 +25,26 @@ public sealed class JournalTradeContextSqliteTests
     private static readonly DateTimeOffset ClosingTime = new(2026, 10, 4, 16, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task CoverageCountsOnlyDaysWithClosedTradesAndSkipsDaysWithoutTrades()
+    {
+        await using var db = await JournalTestDatabase.CreateAsync();
+        var (account, instrument) = await SeedReferencesAsync(db);
+        foreach (int days in new[] { -30, -5, -2, 0 })
+            await db.Provider.GetRequiredService<ITradeStore>().AddAsync(ClosedTrade(account.Id, instrument.Id, ClosingTime.AddDays(days), 8m));
+        await db.Repository.CreateAsync(new(TradingDate, account.Id, "Today", false));
+        await db.Repository.CreateAsync(new(TradingDate.AddDays(-2), account.Id, "Draft", true));
+        await db.Repository.CreateAsync(new(TradingDate.AddDays(-2), null, "All", false));
+        var reader = Assert.IsAssignableFrom<IJournalActivityReader>(db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        var activity = await reader.ReadActivityAsync(account.Id, TradingDate, default);
+        Assert.Equal(3, activity.TradingDays);
+        Assert.Equal(1, activity.Streak);
+        Assert.Equal(new[] { TradingDate.AddDays(-2), TradingDate.AddDays(-5) }, activity.Missing);
+        var all = await reader.ReadActivityAsync(null, TradingDate, default);
+        Assert.Equal(2, all.Streak);
+        Assert.Equal(TradingDate.AddDays(-5), Assert.Single(all.Missing));
+    }
+
+    [Fact]
     public async Task CommittedTradeInsertCorrectionAndDeletionRefreshContextWithoutSavingOrDiscardingJournalDraft()
     {
         await using JournalTestDatabase database = await JournalTestDatabase.CreateAsync();
@@ -76,7 +96,6 @@ public sealed class JournalTradeContextSqliteTests
         Assert.Equivalent(savedBefore, await ReadJournalsAsync(database), strict: true);
         Assert.Equal("Saved journal", (await database.Repository.GetAsync(TradingDate, account.Id))!.Entry.Text);
         Assert.Single(savedBefore.Entries);
-        Assert.Single(savedBefore.Revisions);
 
         void AssertDraft()
         {
@@ -166,7 +185,6 @@ public sealed class JournalTradeContextSqliteTests
             Assert.Equal(euros.Id, Assert.Single(tradeContext.Rows).Trade.Id);
             Assert.Equivalent(before, await ReadAllAsync(database), strict: true);
             Assert.Empty(before.Journals.Entries);
-            Assert.Empty(before.Journals.Revisions);
         }
         finally
         {
@@ -222,7 +240,6 @@ public sealed class JournalTradeContextSqliteTests
         Assert.Empty(tradeContext.Summaries);
         Assert.Equivalent(snapshot, await ReadAllAsync(database), strict: true);
         Assert.Empty(snapshot.Journals.Entries);
-        Assert.Empty(snapshot.Journals.Revisions);
     }
 
     [Fact]
@@ -269,7 +286,6 @@ public sealed class JournalTradeContextSqliteTests
         Assert.Empty(tradeContext.Summaries);
         Assert.Equivalent(before, await ReadAllAsync(database), strict: true);
         Assert.Empty(before.Journals.Entries);
-        Assert.Empty(before.Journals.Revisions);
     }
 
     private static async Task<(TradingAccount Account, Instrument Instrument)> SeedReferencesAsync(
@@ -326,8 +342,7 @@ public sealed class JournalTradeContextSqliteTests
     private static async Task<JournalSnapshot> ReadJournalsAsync(JournalTestDatabase database)
     {
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
-        return new(await context.DailyJournals.AsNoTracking().OrderBy(row => row.Id).ToArrayAsync(),
-            await context.DailyJournalRevisions.AsNoTracking().OrderBy(row => row.JournalId).ThenBy(row => row.Revision).ToArrayAsync());
+        return new(await context.DailyJournals.AsNoTracking().OrderBy(row => row.Id).ToArrayAsync());
     }
 
     private static async Task<ReadSnapshot> ReadAllAsync(JournalTestDatabase database)
@@ -343,7 +358,7 @@ public sealed class JournalTradeContextSqliteTests
             await context.TradeMistakes.AsNoTracking().OrderBy(row => row.Id).ToArrayAsync());
     }
 
-    private sealed record JournalSnapshot(DailyJournalRecord[] Entries, DailyJournalRevisionRecord[] Revisions);
+    private sealed record JournalSnapshot(DailyJournalRecord[] Entries);
     private sealed record ReadSnapshot(JournalSqliteTests.TradeDataSnapshot Trades, JournalSnapshot Journals,
         TradingAccountRecord[] Accounts, InstrumentRecord[] Instruments, TradingSetupRecord[] Setups,
         TradingMistakeRecord[] Mistakes, TradeMistakeRecord[] Assignments);

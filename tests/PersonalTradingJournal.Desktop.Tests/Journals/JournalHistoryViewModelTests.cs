@@ -11,6 +11,69 @@ public sealed class JournalHistoryViewModelTests
     private static readonly DateOnly Day = new(2026, 10, 5);
 
     [Fact]
+    public async Task ExactScopeCurrentPreviewIsBoundedAndDoesNotChangeAggregatePageOrEditor()
+    {
+        var reader = new JournalHistoryTestReader();
+        Guid account = Guid.NewGuid();
+        for (int i = 0; i < 20; i++) reader.Add(new DateOnly(2026, 10, 7).AddDays(-i), i % 2 == 0 ? null : account, 3);
+        var repository = new HistoryRepositoryProbe(reader);
+        int edits = 0;
+        var vm = new JournalHistoryViewModel(reader, _ => { edits++; return true; }, repository);
+        await vm.ActivateAsync(null);
+        await vm.NextCommand.ExecuteAsync(null);
+        var rows = vm.Entries;
+        var row = rows.First(r => r.Item.AccountId == account);
+        string longText = new('x', 500);
+        reader.Entries[row.Item.Id] = DailyJournalEntry.Rehydrate(row.Item.Id, row.Item.TradingDate, account,
+            longText, true, 3, JournalHistoryTestReader.Now, JournalHistoryTestReader.Now, new("One\nTwo\nThree\nFour", "", "Next"));
+        await vm.OpenCommand.ExecuteAsync(row);
+        Assert.Equal((row.Item.TradingDate, account), repository.Reads.Single());
+        Assert.Same(rows, vm.Entries);
+        Assert.Equal("Page 2 · 20 reviews", vm.PageText);
+        Assert.Equal(0, edits);
+        Assert.Equal(3, vm.Previews.Count);
+        Assert.Equal(new string('x', 240) + "…", vm.Previews[0].Text);
+        Assert.Equal("One\nTwo\nThree…", vm.Previews[1].Text);
+        Assert.Equal("Next", vm.Previews[2].Text);
+        vm.CloseReviewCommand.Execute(null);
+        Assert.Empty(vm.Previews);
+        Assert.Same(rows, vm.Entries);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task LatePreviewCannotPopulateAnotherRowOrChangeFilter()
+    {
+        var reader = new JournalHistoryTestReader();
+        var first = reader.Add(new(2026, 10, 7), Guid.NewGuid());
+        reader.Add(new(2026, 10, 6), revision: 2);
+        var pending = new TaskCompletionSource<DailyJournalDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken token = default;
+        var repository = new HistoryRepositoryProbe(reader);
+        var stale = repository.Details(first.TradingDate, first.AccountId);
+        repository.Read = (date, account, ct) =>
+        {
+            if (account != first.AccountId) return Task.FromResult(repository.Details(date, account));
+            token = ct; started.TrySetResult(); return pending.Task;
+        };
+        var vm = new JournalHistoryViewModel(reader, _ => true, repository);
+        await vm.ActivateAsync(null);
+        var list = vm.Entries;
+        Task old = vm.OpenCommand.ExecuteAsync(list[0]);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await vm.OpenCommand.ExecuteAsync(list[1]);
+        Assert.True(token.IsCancellationRequested);
+        pending.SetResult(stale);
+        await old;
+        Assert.Contains("text 2", vm.Previews[0].Text);
+        Assert.Same(list[1], vm.SelectedEntry);
+        Assert.Same(list, vm.Entries);
+        Assert.Equal("Page 1 · 2 reviews", vm.PageText);
+        vm.Deactivate();
+    }
+
+    [Fact]
     public async Task AggregatePageAndEditorAreUnaffectedByViewingSwitchingAndClosingScopedRows()
     {
         var reader = new JournalHistoryTestReader();
@@ -27,12 +90,7 @@ public sealed class JournalHistoryViewModelTests
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.Same(vm, row.Review);
         Assert.Equal("Close review", row.ActionLabel);
-        await vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
-        Assert.Equal(row.Item.Id, vm.Snapshot!.JournalId);
-        vm.CloseViewCommand.Execute(null);
         Assert.Same(row, vm.SelectedEntry);
-        Assert.Equal("Close review", row.ActionLabel); // Close view is not Close review.
-        Assert.Null(vm.Snapshot);
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.False(row.IsExpanded);
         Assert.Equal("Open review", row.ActionLabel);
@@ -55,7 +113,7 @@ public sealed class JournalHistoryViewModelTests
     }
 
     [Fact]
-    public async Task PagesScopesAndRevisionPagesAreBoundedAndDoNotEagerlyReadText()
+    public async Task PagesAndScopesAreBoundedAndDoNotEagerlyReadText()
     {
         var reader = new JournalHistoryTestReader();
         var account = Guid.NewGuid();
@@ -78,22 +136,8 @@ public sealed class JournalHistoryViewModelTests
         Assert.Equal(scoped.Id, Assert.Single(vm.Entries).Item.Id);
         Assert.Contains("inactive", vm.Entries[0].ScopeText);
         await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        Assert.Equal(20, vm.Revisions.Count);
-        Assert.Equal(23, vm.Revisions[0].Item.Revision);
-        await vm.NextRevisionsCommand.ExecuteAsync(null);
-        Assert.Equal(3, vm.Revisions.Count);
-        Assert.False(vm.NextRevisionsCommand.CanExecute(null));
-        Assert.Equal(0, reader.SnapshotReads);
-        await vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[^1]);
-        Assert.Equal("  text 1\r\n", vm.Snapshot!.Text);
-        Assert.Contains("UTC-4", vm.SnapshotDescription);
-        Assert.Contains("New York", vm.SnapshotDescription);
-        Assert.Contains("Read-only", vm.SnapshotDescription);
-        Assert.Equal(new DailyReviewAnswers("well", "improve", "next"), vm.Snapshot.Review);
         await vm.SetScopeAsync(null);
-        Assert.Null(vm.Snapshot);
         Assert.Null(vm.SelectedEntry);
-        Assert.Empty(vm.Revisions);
         Assert.Contains("Page 1", vm.PageText);
         Assert.Equal("Review History · 44 reviews", vm.Heading);
         vm.Deactivate();
@@ -122,7 +166,6 @@ public sealed class JournalHistoryViewModelTests
         Assert.Equal("local unsaved text", vm.Text);
         Assert.Equal("local answer", vm.WentWell);
         Assert.Same(row, vm.History.SelectedEntry);
-        Assert.NotEmpty(vm.History.Revisions);
         dialogs.ConfirmationResult = true;
         vm.History.OpenInEditorCommand.Execute(null);
         await vm.LoadTask;
@@ -130,7 +173,6 @@ public sealed class JournalHistoryViewModelTests
         Assert.Equal(row.Item.TradingDate, DateOnly.FromDateTime(vm.SelectedDate!.Value));
         Assert.Equal(row, vm.History.SelectedEntry);
         vm.Text = "new local draft";
-        await vm.History.ViewRevisionCommand.ExecuteAsync(vm.History.Revisions[0]);
         Assert.Equal("new local draft", vm.Text);
         Assert.Equal(0, repository.Writes);
         await vm.History.RefreshAsync(); // Background metadata refresh, not the user-requested combined Refresh.
@@ -178,63 +220,6 @@ public sealed class JournalHistoryViewModelTests
     }
 
     [Fact]
-    public async Task LateRevisionPageCannotReplaceNewSelectedReview()
-    {
-        var started = Signal();
-        var delayed = new TaskCompletionSource<JournalHistoryPage<JournalRevisionItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var reader = new JournalHistoryTestReader();
-        var old = reader.Add(Day);
-        var current = reader.Add(Day.AddDays(-1));
-        CancellationToken token = default;
-        reader.Revisions = (id, page, ct) =>
-        {
-            if (id == old.Id) { token = ct; started.TrySetResult(); return delayed.Task; }
-            return Task.FromResult(new JournalHistoryPage<JournalRevisionItem>([new(id, 1, true, JournalHistoryTestReader.Now)], 1, page, 20));
-        };
-        var vm = new JournalHistoryViewModel(reader, _ => true);
-        await vm.ActivateAsync(null);
-        Task first = vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        await Wait(started.Task);
-        await vm.OpenCommand.ExecuteAsync(vm.Entries[1]);
-        Assert.True(token.IsCancellationRequested);
-        delayed.SetResult(new([new(old.Id, 10, false, JournalHistoryTestReader.Now)], 1, 1, 20));
-        await Wait(first);
-        Assert.Equal(current.Id, vm.SelectedEntry!.Item.Id);
-        Assert.Equal(current.Id, Assert.Single(vm.Revisions).Item.JournalId);
-        vm.Deactivate();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LateSnapshotCannotReplaceNewSelectionOrInactivePage(bool leave)
-    {
-        var reader = new JournalHistoryTestReader();
-        var entry = reader.Add(Day, revision: 2);
-        var started = Signal();
-        var delayed = new TaskCompletionSource<DailyJournalRevision?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationToken token = default;
-        reader.Snapshot = (id, revision, ct) =>
-        {
-            if (revision == 2) { token = ct; started.TrySetResult(); return delayed.Task; }
-            return Task.FromResult<DailyJournalRevision?>(reader.Snapshots.Single(r => r.JournalId == id && r.Revision == revision));
-        };
-        var vm = new JournalHistoryViewModel(reader, _ => true);
-        await vm.ActivateAsync(null);
-        await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        Task first = vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
-        await Wait(started.Task);
-        if (leave) vm.Deactivate();
-        else await vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[1]);
-        Assert.True(token.IsCancellationRequested);
-        delayed.SetResult(reader.Snapshots.Single(r => r.JournalId == entry.Id && r.Revision == 2));
-        await Wait(first);
-        if (leave) Assert.Null(vm.Snapshot);
-        else Assert.Equal(1, vm.Snapshot!.Revision);
-        vm.Deactivate();
-    }
-
-    [Fact]
     public async Task EmptyErrorsAndCancelledReadsHaveExplicitRecoveryWithoutScopeFallback()
     {
         var reader = new JournalHistoryTestReader();
@@ -265,45 +250,6 @@ public sealed class JournalHistoryViewModelTests
     }
 
     internal sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => JournalHistoryTestReader.Now; }
-    [Fact]
-    public async Task RevisionFailuresMissingSnapshotsAndPageChangesHaveSafeRecovery()
-    {
-        var reader = new JournalHistoryTestReader();
-        for (int i = 0; i < 21; i++) reader.Add(Day.AddDays(-i), revision: 2);
-        var vm = new JournalHistoryViewModel(reader, _ => true);
-        await vm.ActivateAsync(null);
-        reader.Revisions = (_, _, _) => throw new InvalidOperationException("injected");
-        await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        Assert.Contains("Refresh history", vm.RevisionStatusText);
-        Assert.Empty(vm.Revisions);
-        reader.Revisions = null;
-        await vm.RefreshCommand.ExecuteAsync(null);
-        var revision = vm.Revisions[0];
-        reader.Snapshot = (_, _, _) => Task.FromResult<DailyJournalRevision?>(null);
-        await vm.ViewRevisionCommand.ExecuteAsync(revision);
-        Assert.Contains("unavailable", vm.SnapshotStatusText);
-        Assert.False(vm.HasSnapshot);
-        reader.Snapshot = (_, _, _) => throw new InvalidOperationException("injected");
-        await vm.ViewRevisionCommand.ExecuteAsync(revision);
-        Assert.False(revision.IsExpanded);
-        Assert.Null(vm.SnapshotStatusText); // First click closes the unavailable snapshot.
-        await vm.ViewRevisionCommand.ExecuteAsync(revision);
-        Assert.Contains("retry", vm.SnapshotStatusText);
-        reader.Snapshot = null;
-        await vm.ViewRevisionCommand.ExecuteAsync(revision);
-        Assert.False(revision.IsExpanded);
-        await vm.ViewRevisionCommand.ExecuteAsync(revision);
-        Assert.True(vm.HasSnapshot);
-        await vm.NextCommand.ExecuteAsync(null);
-        await vm.NextCommand.ExecuteAsync(null);
-        Assert.Single(vm.Entries);
-        Assert.Empty(vm.Revisions);
-        Assert.Null(vm.SelectedEntry);
-        Assert.False(vm.HasSnapshot);
-        await vm.ViewRevisionCommand.ExecuteAsync(revision); // Disconnected old revision cannot reappear.
-        Assert.False(vm.HasSnapshot);
-        vm.Deactivate();
-    }
     [Theory]
     [InlineData(9)]
     [InlineData(10)]
@@ -336,76 +282,7 @@ public sealed class JournalHistoryViewModelTests
     }
 
     [Fact]
-    public async Task CloseViewRetainsReviewPageScopeAndRevisionPageAndRejectsPendingSnapshot()
-    {
-        var reader = new JournalHistoryTestReader();
-        Guid account = Guid.NewGuid();
-        for (int i = 0; i < 11; i++) reader.Add(Day.AddDays(-i), account, 23);
-        var vm = new JournalHistoryViewModel(reader, _ => true);
-        await vm.ActivateAsync(account);
-        await vm.NextCommand.ExecuteAsync(null);
-        var selected = Assert.Single(vm.Entries);
-        await vm.OpenCommand.ExecuteAsync(selected);
-        await vm.NextRevisionsCommand.ExecuteAsync(null);
-        await vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
-        Assert.True(vm.CloseViewCommand.CanExecute(null));
-        vm.CloseViewCommand.Execute(null);
-        Assert.False(vm.HasRevisionView);
-        Assert.Null(vm.Snapshot);
-        Assert.Same(selected, vm.SelectedEntry);
-        Assert.Equal(account, vm.SelectedEntry!.Item.AccountId);
-        Assert.Equal("Page 2 · 11 reviews", vm.PageText);
-        Assert.Equal("Page 2 · 23 revisions", vm.RevisionPageText);
-        Assert.Equal(3, vm.Revisions.Count);
-        var started = Signal();
-        var pending = new TaskCompletionSource<DailyJournalRevision?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationToken token = default;
-        reader.Snapshot = (_, _, ct) => { token = ct; started.TrySetResult(); return pending.Task; };
-        Task load = vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
-        await Wait(started.Task);
-        vm.CloseViewCommand.Execute(null);
-        Assert.True(token.IsCancellationRequested);
-        pending.SetResult(reader.Snapshots.First(r => r.JournalId == selected.Item.Id));
-        await Wait(load);
-        Assert.False(vm.HasRevisionView);
-        Assert.Same(selected, vm.SelectedEntry);
-        Assert.Equal(2, reader.SnapshotReads); // Close adds no reads or writes.
-        vm.Deactivate();
-    }
-
-    [Theory]
-    [InlineData("2026-03-08T06:59:59Z", "2026-03-08T01:59:59", "UTC-5", "en-US")]
-    [InlineData("2026-03-08T07:00:00Z", "2026-03-08T03:00:00", "UTC-4", "en-US")]
-    [InlineData("2026-11-01T05:30:00Z", "2026-11-01T01:30:00", "UTC-4", "en-US")]
-    [InlineData("2026-11-01T06:30:00Z", "2026-11-01T01:30:00", "UTC-5", "en-US")]
-    [InlineData("2026-03-08T06:59:59Z", "2026-03-08T01:59:59", "UTC-5", "bg-BG")]
-    [InlineData("2026-03-08T07:00:00Z", "2026-03-08T03:00:00", "UTC-4", "bg-BG")]
-    [InlineData("2026-11-01T05:30:00Z", "2026-11-01T01:30:00", "UTC-4", "bg-BG")]
-    [InlineData("2026-11-01T06:30:00Z", "2026-11-01T01:30:00", "UTC-5", "bg-BG")]
-    public void RevisionTimesUseConciseCultureAwareNewYorkClockAndActualDstOffset(
-        string utc, string clock, string offset, string cultureName)
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            var culture = CultureInfo.GetCultureInfo(cultureName);
-            CultureInfo.CurrentCulture = culture;
-            var instant = DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture).AddTicks(1234567);
-            var item = new JournalRevisionItem(Guid.NewGuid(), 2, false, instant);
-            var row = new JournalRevisionRow(item);
-            var expectedClock = DateTime.ParseExact(clock, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-            Assert.Equal(expectedClock.ToString("G", culture) + " " + offset + " · New York", row.SavedAtText);
-            Assert.Contains(row.SavedAtText, row.Description);
-            Assert.Contains(row.SavedAtText, row.ViewAccessibleName);
-            Assert.DoesNotContain("UTC+0", row.SavedAtText);
-            Assert.DoesNotContain("1234567", row.SavedAtText);
-            Assert.Equal(instant, row.Item.SavedAtUtc); // Presentation never mutates the audit instant.
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
-    }
-
-    [Fact]
-    public async Task CloseReviewDiffersFromCloseViewAndPreservesDirtyEditorDateScopeAndPage()
+    public async Task CloseReviewPreservesDirtyEditorDateScopeAndPage()
     {
         var reader = new JournalHistoryTestReader();
         for (int i = 0; i < 11; i++) reader.Add(Day.AddDays(-i), revision: 23);
@@ -423,17 +300,9 @@ public sealed class JournalHistoryViewModelTests
         vm.WentWell = "local well";
         vm.NeedsImprovement = "local improve";
         vm.NextTradingDay = "local next";
-        await history.NextRevisionsCommand.ExecuteAsync(null);
-        await history.ViewRevisionCommand.ExecuteAsync(history.Revisions[0]);
-        await history.ViewRevisionCommand.ExecuteAsync(history.Revisions[0]);
         Assert.Same(row, history.SelectedEntry);
-        Assert.Equal(3, history.Revisions.Count);
-        await history.ViewRevisionCommand.ExecuteAsync(history.Revisions[0]);
         await history.OpenCommand.ExecuteAsync(row);
         Assert.False(history.HasSelectedEntry);
-        Assert.Null(history.Snapshot);
-        Assert.Empty(history.Revisions);
-        Assert.False(history.HasRevisionView);
         Assert.False(history.CloseReviewCommand.CanExecute(null));
         Assert.Equal("Page 2 · 11 reviews", history.PageText);
         Assert.Same(row, Assert.Single(history.Entries));
@@ -447,66 +316,22 @@ public sealed class JournalHistoryViewModelTests
         vm.Deactivate();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CloseReviewCancelsPendingRevisionOrSnapshotWithoutChangingAccountPage(bool snapshot)
-    {
-        var reader = new JournalHistoryTestReader();
-        Guid account = Guid.NewGuid();
-        for (int i = 0; i < 11; i++) reader.Add(Day.AddDays(-i), account);
-        var vm = new JournalHistoryViewModel(reader, _ => true);
-        await vm.ActivateAsync(account);
-        await vm.NextCommand.ExecuteAsync(null);
-        var row = Assert.Single(vm.Entries);
-        var started = Signal();
-        var revisionResult = new TaskCompletionSource<JournalHistoryPage<JournalRevisionItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var snapshotResult = new TaskCompletionSource<DailyJournalRevision?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationToken token = default;
-        Task pending;
-        if (snapshot)
-        {
-            await vm.OpenCommand.ExecuteAsync(row);
-            reader.Snapshot = (_, _, ct) => { token = ct; started.TrySetResult(); return snapshotResult.Task; };
-            pending = vm.ViewRevisionCommand.ExecuteAsync(vm.Revisions[0]);
-        }
-        else
-        {
-            reader.Revisions = (_, _, ct) => { token = ct; started.TrySetResult(); return revisionResult.Task; };
-            pending = vm.OpenCommand.ExecuteAsync(row);
-        }
-        await Wait(started.Task);
-        await vm.OpenCommand.ExecuteAsync(row);
-        Assert.True(token.IsCancellationRequested);
-        if (snapshot) snapshotResult.SetResult(reader.Snapshots.First(r => r.JournalId == row.Item.Id));
-        else revisionResult.SetResult(new([new(row.Item.Id, 1, true, JournalHistoryTestReader.Now)], 1, 1, 20));
-        await Wait(pending);
-        Assert.Null(vm.SelectedEntry);
-        Assert.Empty(vm.Revisions);
-        Assert.Null(vm.Snapshot);
-        Assert.False(vm.IsBusy);
-        Assert.False(row.IsExpanded);
-        Assert.Equal("Open review", row.ActionLabel);
-        Assert.Equal("Page 2 · 11 reviews", vm.PageText);
-        Assert.Equal(account, Assert.Single(vm.Entries).Item.AccountId);
-        vm.Deactivate();
-    }
-
     [Fact]
     public async Task FailedReviewReadKeepsToggleExpandedUntilClosedAndRefreshReattachesOnlySelectedRow()
     {
         var reader = new JournalHistoryTestReader();
         reader.Add(Day); reader.Add(Day.AddDays(-1), Guid.NewGuid());
-        var vm = new JournalHistoryViewModel(reader, _ => true);
+        var repository = new HistoryRepositoryProbe(reader);
+        var vm = new JournalHistoryViewModel(reader, _ => true, repository);
         await vm.ActivateAsync(null);
         var row = vm.Entries[1];
-        reader.Revisions = (_, _, _) => throw new InvalidOperationException("Synthetic read failure");
+        repository.Read = (_, _, _) => throw new InvalidOperationException("Synthetic read failure");
         await vm.OpenCommand.ExecuteAsync(row);
-        Assert.Contains("could not be loaded", vm.RevisionStatusText);
+        Assert.Contains("could not be loaded", vm.PreviewStatus);
         Assert.True(row.IsExpanded); Assert.Equal("Close review", row.ActionLabel);
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.False(row.IsExpanded); Assert.False(vm.HasSelectedEntry);
-        reader.Revisions = null;
+        repository.Read = null;
         await vm.OpenCommand.ExecuteAsync(row);
         await vm.RefreshAsync();
         var refreshed = vm.Entries.Single(r => r.Item.Id == row.Item.Id);
@@ -533,7 +358,6 @@ public sealed class JournalHistoryViewModelTests
         public Task<DailyJournalDetails?> GetAsync(DateOnly tradingDate, Guid? tradingAccountId = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<DailyJournalDetails?>(Entry?.TradingDate == tradingDate && Entry.TradingAccountId == tradingAccountId
                 ? new(Entry, DailyJournalAccountState.AllAccounts, null) : null);
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DailyJournalWriteResult> CreateAsync(CreateDailyJournalCommand command, CancellationToken cancellationToken = default) { Writes++; throw new NotSupportedException(); }
         public Task<DailyJournalWriteResult> UpdateAsync(UpdateDailyJournalCommand command, CancellationToken cancellationToken = default) { Writes++; throw new NotSupportedException(); }
     }

@@ -65,7 +65,6 @@ public sealed class DailyJournalStatusReaderTests
 
         await repository.UpdateAsync(new(created.Entry.Id, 2, "Journal", true, CompleteAnswers));
         Assert.Equal(new DailyJournalStatus(created.Entry.Id, GridStart, true, 3), Assert.Single(await reader.GetAsync(GridStart, GridStart)));
-        Assert.Equal(3, (await repository.GetHistoryAsync(created.Entry.Id)).Count);
     }
 
     [Fact]
@@ -91,7 +90,6 @@ public sealed class DailyJournalStatusReaderTests
         Assert.Equal(1, factory.CreatedContexts);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(42, await context.DailyJournals.CountAsync());
-        Assert.Equal(42, await context.DailyJournalRevisions.CountAsync());
         Assert.Empty(await context.Trades.ToArrayAsync());
     }
 
@@ -142,7 +140,6 @@ public sealed class DailyJournalStatusReaderTests
         Assert.Equal(new DailyJournalStatus(created.Entry.Id, GridStart, true, 1), Assert.Single(await reader.GetAsync(GridStart, GridStart)));
         Assert.Equal(2, factory.CreatedContexts);
         Assert.Equal("Keep", Assert.IsType<DailyJournalDetails>(await repository.GetAsync(GridStart)).Entry.Text);
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
     }
 
     private static async Task<Guid> SeedAccountAsync(ReaderTestDatabase database, string name, bool isActive)

@@ -32,7 +32,7 @@ public sealed class PortableExportTests
         var service = f.Services.GetRequiredService<IPortableExportService>(); Assert.False(Directory.Exists(Output(f)));
         var result = await service.CreateAsync(Output(f)); Assert.True(result.Succeeded, result.ToString()); Assert.Equal(2, result.Rows); // Rules and principles concurrency singletons, no user records.
         using var document = Read(f); var root = document.RootElement;
-        Assert.Equal(24, root.GetProperty("version").GetInt32()); Assert.False(root.GetProperty("restorableBackup").GetBoolean());
+        Assert.Equal(25, root.GetProperty("version").GetInt32()); Assert.False(root.GetProperty("restorableBackup").GetBoolean());
         Assert.Equal("metadata-only", root.GetProperty("screenshotContent").GetString());
         foreach (var table in PortableExportSchema.Tables) Assert.Equal(table.Name is "tradingRuleCatalogState" or "dailyTradingPrincipleState" ? 1 : 0, root.GetProperty("tables").GetProperty(table.Name).GetArrayLength());
         Assert.Equal(0, root.GetProperty("tables").GetProperty("tradingRuleCatalogState")[0].GetProperty("version").GetInt64());
@@ -89,7 +89,7 @@ public sealed class PortableExportTests
         int risk = Array.IndexOf(tradesCsv[0], "initialRisk");
         Assert.Equal(new[] { "200.25", "null" }, tradesCsv.Skip(1).Select(row => row[risk]).Order(StringComparer.Ordinal));
         Assert.Equal(2, tables.GetProperty("screenshots").GetArrayLength()); Assert.Empty(Directory.GetDirectories(Output(f)));
-        Assert.Equal(2, tables.GetProperty("journals").GetArrayLength()); Assert.Equal(3, tables.GetProperty("journalRevisions").GetArrayLength());
+        Assert.Equal(2, tables.GetProperty("journals").GetArrayLength()); Assert.False(tables.TryGetProperty("journalRevisions", out _));
         Assert.Contains(tables.GetProperty("journals").EnumerateArray(), j => j.GetProperty("tradingAccountId").ValueKind == JsonValueKind.Null);
         Assert.All(tables.GetProperty("journals").EnumerateArray(), j => Assert.Equal("2026-11-01", j.GetProperty("tradingDateNewYork").GetString()));
         foreach (var execution in tables.GetProperty("executions").EnumerateArray())

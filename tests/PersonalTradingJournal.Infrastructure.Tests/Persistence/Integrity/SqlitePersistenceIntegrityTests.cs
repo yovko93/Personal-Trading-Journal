@@ -74,7 +74,6 @@ public sealed class SqlitePersistenceIntegrityTests
             typeof(TradovateImportedExecutionRecord),
             typeof(TopstepImportedRowRecord),
             typeof(DailyJournalRecord),
-            typeof(DailyJournalRevisionRecord),
             typeof(CoachingAnalysisRecord),
             typeof(PeriodReviewRecord),
             typeof(TradingPlanRecord),
@@ -176,8 +175,6 @@ public sealed class SqlitePersistenceIntegrityTests
             typeof(TradeRecord), isRequired: true, DeleteBehavior.Cascade);
         AssertForeignKey(model, typeof(DailyJournalRecord), nameof(DailyJournalRecord.TradingAccountId),
             typeof(TradingAccountRecord), isRequired: false, DeleteBehavior.Restrict);
-        AssertForeignKey(model, typeof(DailyJournalRevisionRecord), nameof(DailyJournalRevisionRecord.JournalId),
-            typeof(DailyJournalRecord), isRequired: true, DeleteBehavior.Restrict);
         var ruleRevisionKey = Assert.Single(foreignKeys, f =>
             f.DeclaringEntityType.ClrType == typeof(TradingRuleAssessmentRecord) &&
             f.PrincipalEntityType.ClrType == typeof(TradingRuleRevisionRecord));
@@ -204,7 +201,7 @@ public sealed class SqlitePersistenceIntegrityTests
         AssertForeignKey(model, typeof(NotebookTagAssignmentRecord), nameof(NotebookTagAssignmentRecord.TagId), typeof(NotebookTagRecord), true, DeleteBehavior.Restrict);
         AssertForeignKey(model, typeof(AccountPayoutRecord), nameof(AccountPayoutRecord.AccountId), typeof(TradingAccountRecord), true, DeleteBehavior.Restrict);
         AssertForeignKey(model, typeof(SetupExampleRecord), nameof(SetupExampleRecord.SetupId), typeof(TradingSetupRecord), true, DeleteBehavior.Cascade);
-        Assert.Equal(25, foreignKeys.Count);
+        Assert.Equal(24, foreignKeys.Count);
 
         IForeignKey[] cascades = foreignKeys
             .Where(foreignKey =>

@@ -95,7 +95,6 @@ public sealed class JournalCalendarSqliteTests
             Assert.Equivalent(before, await database.ReadTradeDataAsync(), strict: true);
             var saved = Assert.IsType<DailyJournalDetails>(await database.Repository.GetAsync(saturday));
             Assert.Null(saved.Entry.TradingAccountId);
-            Assert.Equal(new[] { false, true, false, true }, (await database.Repository.GetHistoryAsync(saved.Entry.Id)).Select(r => r.IsDraft));
 
             void AssertRetainedScope()
             {

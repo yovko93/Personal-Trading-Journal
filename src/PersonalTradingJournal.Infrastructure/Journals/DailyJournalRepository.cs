@@ -8,7 +8,7 @@ using PersonalTradingJournal.Infrastructure.Persistence.Records;
 namespace PersonalTradingJournal.Infrastructure.Journals;
 
 /// <summary>Exact-scope reads and atomic, optimistic journal writes. Never reads Trade data.</summary>
-public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJournalRevisionWriter, IDailyJournalDayReader
+public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJournalDayReader
 {
     private readonly IDbContextFactory<JournalDbContext> _contextFactory;
     private readonly TimeProvider _clock;
@@ -35,19 +35,6 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
             select new { Journal = journal, Account = account })
             .SingleOrDefaultAsync(cancellationToken);
         return result is null ? null : Details(result.Journal, result.Account);
-    }
-
-    public async Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId,
-        CancellationToken cancellationToken = default)
-    {
-        ValidateId(journalId);
-        cancellationToken.ThrowIfCancellationRequested();
-        await using JournalDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.DailyJournalRevisions.AsNoTracking()
-            .Where(r => r.JournalId == journalId).OrderBy(r => r.Revision)
-            .Select(r => new DailyJournalRevision(r.JournalId, r.Revision, r.Text, r.IsDraft, r.SavedAtUtc,
-                new DailyReviewAnswers(r.WentWell, r.NeedsImprovement, r.NextTradingDay)))
-            .ToArrayAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<DailyJournalDetails>> GetDayAsync(DateOnly tradingDate, Guid? accountId = null,
@@ -87,7 +74,6 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
 
         DailyJournalRecord record = DailyJournalPersistenceMapper.ToRecord(entry);
         context.DailyJournals.Add(record);
-        context.DailyJournalRevisions.Add(DailyJournalPersistenceMapper.ToRevision(entry));
         await context.SaveChangesAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken);
@@ -130,7 +116,6 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
         record.IsDraft = entry.IsDraft;
         record.Revision = entry.Revision;
         record.UpdatedAtUtc = entry.UpdatedAtUtc;
-        context.DailyJournalRevisions.Add(DailyJournalPersistenceMapper.ToRevision(entry));
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -171,42 +156,12 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
         if (record is null) return new(DailyJournalWriteStatus.NotFound, null);
         if (record.Revision != command.ExpectedRevision) return new(DailyJournalWriteStatus.Conflict, null);
 
-        // Keep the restrictive FK. Delete snapshots explicitly within the writer transaction;
-        // cancellation or a failed parent delete rolls back the entire removal.
-        await context.DailyJournalRevisions.Where(r => r.JournalId == record.Id).ExecuteDeleteAsync(cancellationToken);
         context.DailyJournals.Remove(record);
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(DailyJournalWriteStatus.Conflict, null); }
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken);
         return new(DailyJournalWriteStatus.Deleted, null);
-    }
-
-    public async Task<DeleteJournalRevisionStatus> DeleteRevisionAsync(DeleteJournalRevisionCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        ValidateId(command.JournalId);
-        if (command.Revision < 1) throw new ArgumentOutOfRangeException(nameof(command.Revision));
-        if (command.ExpectedCurrentRevision < 1) throw new ArgumentOutOfRangeException(nameof(command.ExpectedCurrentRevision));
-        cancellationToken.ThrowIfCancellationRequested();
-        await using JournalDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var journal = await context.DailyJournals.AsNoTracking().SingleOrDefaultAsync(
-            j => j.Id == command.JournalId, cancellationToken);
-        if (journal is null) return DeleteJournalRevisionStatus.NotFound;
-        if (journal.Revision != command.ExpectedCurrentRevision) return DeleteJournalRevisionStatus.Conflict;
-        // Preserve the current-state snapshot and monotonic root revision. Gaps in older history
-        // are allowed; future saves increment the root token, never a snapshot count or maximum.
-        if (command.Revision == journal.Revision) return DeleteJournalRevisionStatus.CurrentRevisionProtected;
-        var snapshot = await context.DailyJournalRevisions.SingleOrDefaultAsync(
-            r => r.JournalId == command.JournalId && r.Revision == command.Revision, cancellationToken);
-        if (snapshot is null) return DeleteJournalRevisionStatus.NotFound;
-        context.DailyJournalRevisions.Remove(snapshot);
-        await context.SaveChangesAsync(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        await transaction.CommitAsync(cancellationToken);
-        return DeleteJournalRevisionStatus.Deleted;
     }
 
     private static void ValidateId(Guid id)
