@@ -2,14 +2,18 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Accounts;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Desktop.Dialogs;
+using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Domain.Journals;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Journals;
 
-public sealed record JournalAccountOption(Guid? Id, string Name, bool IsAvailable = true);
+public sealed record JournalAccountOption(Guid? Id, string Name, bool IsAvailable = true)
+{
+    public const string General = "General journal";
+    public string JournalName => Id is null ? General : Name;
+}
 
 /// <summary>A shared draft and review editor for one New York date and one exact Account scope.</summary>
 public sealed partial class JournalViewModel : ObservableObject
@@ -43,7 +47,7 @@ public sealed partial class JournalViewModel : ObservableObject
     public JournalViewModel(IDailyJournalRepository repository, ITradingAccountReader accountReader,
         IDialogService dialogs, JournalTradeContextViewModel tradeContext, TimeProvider? timeProvider = null,
         IDailyJournalHistoryReader? historyReader = null, JournalPreferences? preferences = null,
-        JournalRecoveryStore? recovery = null)
+        JournalRecoveryStore? recovery = null, IReviewClipboard? clipboard = null)
     {
         Preferences = preferences ?? new JournalPreferences();
         _recovery = recovery;
@@ -59,11 +63,16 @@ public sealed partial class JournalViewModel : ObservableObject
         _accountReader = accountReader;
         _dialogs = dialogs;
         _clock = timeProvider ?? TimeProvider.System;
+        _clipboard = clipboard ?? new Views.DailyReview.WpfReviewClipboard();
+        PreviousDayCommand = DayCommand(-1);
+        TodayCommand = DayCommand(0);
+        NextDayCommand = DayCommand(1);
+        OpenSelectedAccountCommand = new RelayCommand(OpenSelectedAccount, CanOpenSelectedAccount);
+        CopyFieldsCommand = new RelayCommand(CopyFields, () => CanCopyFields);
         TradeContext = tradeContext;
         History = historyReader is null ? null : new JournalHistoryViewModel(historyReader, OpenFromHistory, repository, _clock,
             (date, account) => TryOpenScope(date, account.Id, account.Name));
-        _selectedDate = TradingTimePolicy.ConvertUtcToTradingTime(
-            _clock.GetUtcNow()).Date;
+        _selectedDate = TodayInNewYork;
         SaveCommand = new AsyncRelayCommand(SaveAsync, CanSave);
         SaveDraftAndCloseCommand = new AsyncRelayCommand(SaveDraftAndCloseAsync, CanSave);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, CanDelete);
@@ -207,9 +216,10 @@ public sealed partial class JournalViewModel : ObservableObject
     public bool IsEditorOpen => _isEditorOpen;
     public bool ShowCompactReview => CanReadContent && !IsEditorOpen;
     public bool ShowEmptyReview => ShowCompactReview && !IsExisting;
-    public bool ShowContinueReview => IsExisting && IsDraft;
+    public bool ShowContinueReview => ShowCompactReview && IsExisting && IsDraft;
+    public bool ShowReopenReview => ShowCompactReview && IsCompleted;
     public bool HasHistory => History is not null;
-    public string EntryHeading => SelectedTradingDate?.ToString("yyyy-MM-dd") + " · " + (IsEditorOpen ? EditorAccount.Name : _loadedAccount.Name);
+    public string EntryHeading => $"{SelectedDateHeading} · {CurrentJournalName}";
     public string SelectedDateHeading => SelectedTradingDate?.ToString("dd MMM yyyy", CultureInfo.CurrentCulture) ?? "Choose a date";
     public string EntryStateLabel => !IsExisting ? "No entry" : IsDraft ? "Draft" : "Completed";
     public string SavedText => _entry?.Text ?? "";
@@ -223,16 +233,16 @@ public sealed partial class JournalViewModel : ObservableObject
             ? "Journal text cannot exceed 100,000 UTF-16 code units. Your text has been kept; shorten it before saving."
             : ReviewLengthError ?? (_completionAttempted && !HasMeaningfulContent ? CompletionError : _errorMessage);
     public string ScopeMessage => IsEditorOpen
-        ? "The Account inside this form determines where it is saved. All accounts is a separate journal. Dates use New York trading time. The top Account filter only filters Review History while the form is open. Moving an existing journal requires an empty target date/Account scope."
+        ? "General journal is separate from each Account’s Journal. The form Account controls saving and Trades. The top filter changes History while editing. Moving a saved Journal requires an empty destination and confirmation."
         : _loadedAccount.Id != SelectedAccount.Id
-        ? $"The Journal and Trade context are for {_loadedAccount.Name}. Selected Account is {SelectedAccount.Name}. Dates use New York trading time."
+        ? $"The Journal and Trade context are for {_loadedAccount.JournalName}. Open the selected Journal to switch to {SelectedAccount.JournalName}."
         : SelectedAccount.Id is null
-        ? "This date's All accounts journal is separate from each account's journal. Review History has its own Account filter. Continue draft and View Journal select the entry's original scope. Dates use New York trading time."
+        ? "General journal is separate from each Account’s Journal. All accounts includes every Account in Trades and History."
         : !SelectedAccount.IsAvailable
             ? "This account is unavailable. Its journal keeps its original account scope and cannot be saved."
             : $"Journal for {SelectedAccount.Name}. Dates use New York trading time.";
     public string EmptyReviewText => _loadedAccount.Id is null
-        ? "No All accounts journal for this date. Account-specific entries may appear in Review History."
+        ? "No entry in General journal for this date. Account-specific entries may appear in Review History."
         : $"No journal for this date in {_loadedAccount.Name}.";
     public string StatusText => _restoringFields ? "Checking recovery copy…" : IsSaving
         ? _saveCancellation?.IsCancellationRequested == true ? "Cancelling operation…" : _isDeleting ? "Deleting journal…" : "Saving…"
@@ -339,7 +349,7 @@ public sealed partial class JournalViewModel : ObservableObject
             // Set only after the shell's departure guard succeeds. Inline Calendar activation
             // never requests this reset, and a vetoed departure never deactivates the page.
             _resetOnNextActivation = _preserveOnNextActivation = false;
-            _selectedDate = TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).Date;
+            _selectedDate = TodayInNewYork;
             _selectedAccount = AllAccounts;
             _hasDateInputError = false;
             OnPropertyChanged(nameof(SelectedDate));
@@ -612,7 +622,7 @@ public sealed partial class JournalViewModel : ObservableObject
         if (IsExisting && EditorAccount.Id != _loadedAccount.Id &&
             !_dialogs.Confirm(new ConfirmationDialogRequest("Move Journal?",
                 $"Move the Journal for {SelectedTradingDate:yyyy-MM-dd} from " +
-                $"“{_loadedAccount.Name}” to “{EditorAccount.Name}” and save it as {(isDraft ? "Draft" : "Completed")}?",
+                $"“{_loadedAccount.JournalName}” to “{EditorAccount.JournalName}” and save it as {(isDraft ? "Draft" : "Completed")}?",
                 "Move and save", "Keep editing"))) return;
         using var cancellation = new CancellationTokenSource();
         _saveCancellation = cancellation;
@@ -724,7 +734,7 @@ public sealed partial class JournalViewModel : ObservableObject
         if (!CanDelete() || _entry is not { } entry) return;
         StopAutoSave();
         if (!_dialogs.Confirm(new ConfirmationDialogRequest("Delete Journal permanently?",
-            $"Delete the journal for New York date {entry.TradingDate:yyyy-MM-dd}, Account scope: {_loadedAccount.Name}? " +
+            $"Delete the journal for New York date {entry.TradingDate:yyyy-MM-dd}, Account scope: {_loadedAccount.JournalName}? " +
             "The entry will be permanently deleted and cannot be recovered. " +
             "Any unsaved text and answers in this editor will also be discarded. A new entry may then be created for this same date and scope.",
             "Delete Journal", "Keep Journal", isDestructive: true))) { ScheduleAutoSave(); return; }
@@ -811,6 +821,7 @@ public sealed partial class JournalViewModel : ObservableObject
         OnPropertyChanged(nameof(NextTradingDay));
         OnPropertyChanged(nameof(SavedText));
         OnPropertyChanged(nameof(SavedReview));
+        OnPropertyChanged(nameof(SavedFields));
         OnPropertyChanged(nameof(EditorAccount));
     }
 
@@ -843,6 +854,7 @@ public sealed partial class JournalViewModel : ObservableObject
     {
         UpdateFocusScope();
         NotifyRecovery();
+        NotifyWorkspace();
         OnPropertyChanged(nameof(AutoSaveEnabled));
         OnPropertyChanged(nameof(AutoSaveLabel));
         OnPropertyChanged(nameof(IsDirty));
@@ -853,6 +865,7 @@ public sealed partial class JournalViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowCompactReview));
         OnPropertyChanged(nameof(ShowEmptyReview));
         OnPropertyChanged(nameof(ShowContinueReview));
+        OnPropertyChanged(nameof(ShowReopenReview));
         OnPropertyChanged(nameof(EntryHeading));
         OnPropertyChanged(nameof(SelectedDateHeading));
         OnPropertyChanged(nameof(EntryStateLabel));

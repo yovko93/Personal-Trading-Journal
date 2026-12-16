@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Common.Time;
+using PersonalTradingJournal.Domain.Journals;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Journals;
 
@@ -57,7 +58,7 @@ public sealed class JournalHistoryRow : ObservableObject
     public string StateText => Item.IsDraft ? "Draft" : "Completed";
     public string ScopeText => Item.AccountState switch
     {
-        DailyJournalAccountState.AllAccounts => "All accounts",
+        DailyJournalAccountState.AllAccounts => JournalAccountOption.General,
         DailyJournalAccountState.Inactive => $"{Item.AccountName} (inactive)",
         DailyJournalAccountState.Unavailable => "Account unavailable — scope retained",
         _ => Item.AccountName ?? "Account unavailable",
@@ -68,6 +69,15 @@ public sealed class JournalHistoryRow : ObservableObject
 
 public sealed record JournalFieldPreview(string Label, string Text)
 {
+    public static IEnumerable<JournalFieldPreview> NonEmpty(string text, DailyReviewAnswers review) =>
+        new[]
+        {
+            new JournalFieldPreview("Journal text", text),
+            new JournalFieldPreview("What went well?", review.WentWell),
+            new JournalFieldPreview("What needs improvement?", review.NeedsImprovement),
+            new JournalFieldPreview("What will I do differently next trading day?", review.NextTradingDay)
+        }.Where(p => !string.IsNullOrWhiteSpace(p.Text));
+
     // Bounded plain-text excerpt; the view additionally limits wrapped text to three lines.
     public static string Excerpt(string text)
     {
@@ -210,13 +220,9 @@ public sealed class JournalHistoryViewModel : ObservableObject
     public bool HasSelectedEntry => _selectedEntry is not null;
     public bool IsLoading => _loading;
     public bool IsBusy => _loading || _previewLoading;
-    public IReadOnlyList<JournalFieldPreview> Previews => _preview is null ? [] : new[]
-    {
-        new JournalFieldPreview("Journal text", _preview.Entry.Text),
-        new JournalFieldPreview("What went well?", _preview.Entry.Review.WentWell),
-        new JournalFieldPreview("What needs improvement?", _preview.Entry.Review.NeedsImprovement),
-        new JournalFieldPreview("What will I do differently next trading day?", _preview.Entry.Review.NextTradingDay)
-    }.Where(p => !string.IsNullOrWhiteSpace(p.Text)).Select(p => p with { Text = JournalFieldPreview.Excerpt(p.Text) }).ToArray();
+    public IReadOnlyList<JournalFieldPreview> Previews => _preview is null ? [] :
+        JournalFieldPreview.NonEmpty(_preview.Entry.Text, _preview.Entry.Review)
+            .Select(p => p with { Text = JournalFieldPreview.Excerpt(p.Text) }).ToArray();
     public string? PreviewStatus => _previewLoading ? "Loading current review…" : _previewError
         ?? (_preview is null ? null : "Current content");
     private string ReviewCount => _total == 1 ? "1 review" : $"{_total} reviews";

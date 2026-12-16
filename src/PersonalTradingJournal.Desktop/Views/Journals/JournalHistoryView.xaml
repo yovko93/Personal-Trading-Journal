@@ -94,6 +94,8 @@
                     <Button Content="Check last 30 days" VerticalAlignment="Bottom" Command="{Binding ActivityCommand}" Style="{StaticResource JournalButton}" Margin="0,0,8,6"
                             ToolTip="Check completed reviews on days with closed Trades for the selected Account, independent of search and date filters." />
                 </WrapPanel>
+                <TextBlock Text="Check last 30 days uses closed Trades from 00:00 to 00:00 the next day in New York."
+                           Style="{StaticResource JournalCaption}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Activity}" TextWrapping="Wrap" Style="{StaticResource JournalNote}" AutomationProperties.LiveSetting="Polite" />
                 <ItemsControl x:Name="MissingDates" ItemsSource="{Binding MissingDays}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

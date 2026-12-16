@@ -227,7 +227,7 @@ public sealed class CalendarDayJournalsTests
             await db.Repository.CreateAsync(new(Date, other, "Other saved text"));
             vm.OnJournalCommitted(); await vm.JournalLoadTask;
             Assert.Equal(3, vm.DayJournals.Count); Assert.Equal(3, Cell(vm).JournalCount);
-            Assert.Equal(new[] { "All accounts", "Other (inactive)", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
+            Assert.Equal(new[] { "General journal", "Other (inactive)", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
             Assert.Equal(new[] { "Global saved text", "Other saved text", "P21 saved text" }, vm.DayJournals.Select(r => r.Text));
             await vm.OpenDayJournalCommand.ExecuteAsync(vm.DayJournals.Single(r => r.Id == first.Id));
             var editor = vm.InlineJournal!;

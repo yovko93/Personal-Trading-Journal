@@ -61,6 +61,7 @@
                        Foreground="{DynamicResource PtjTextSecondaryBrush}" />
             <WrapPanel Margin="0,4,0,8">
                 <TextBlock x:Name="ContextCount" Text="{Binding CountText}" VerticalAlignment="Center" Margin="0,0,16,4"
+                           Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}"
                            Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
                 <Button x:Name="RefreshContext" Content="Refresh Trades" Command="{Binding RefreshCommand}" Margin="0,0,8,4"
                         Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" AutomationProperties.Name="Refresh Journal Trade context"
@@ -75,13 +76,15 @@
                         </Button>
             </WrapPanel>
             <TextBlock x:Name="ContextStatus" Text="{Binding StatusText}" TextWrapping="Wrap"
+                       Visibility="{Binding ShowStatus, Converter={StaticResource BoolVisibility}}"
                        Foreground="{DynamicResource PtjTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock x:Name="ContextError" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+            <TextBlock x:Name="ContextError" Text="{Binding ErrorMessage}" TextWrapping="Wrap" Style="{StaticResource JournalNote}"
                        Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Assertive" />
             <TextBlock x:Name="ContextEmpty" Text="No closed Trades for this date and account scope. You can still save a Journal entry."
                        TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource PtjTextSecondaryBrush}"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolVisibility}}" />
-            <ItemsControl x:Name="ContextSummaries" ItemsSource="{Binding Summaries}" Margin="0,8">
+            <ItemsControl x:Name="ContextSummaries" ItemsSource="{Binding Summaries}" Margin="0,8"
+                          Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <StackPanel Margin="0,0,20,8" AutomationProperties.Name="{Binding Description}" ToolTip="{Binding Description}">
@@ -92,58 +95,61 @@
                     </StackPanel>
                 </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ScrollViewer x:Name="ContextScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                          Visibility="{Binding HasResult, Converter={StaticResource BoolVisibility}}"
-                          interactions:NestedTableWheelRouting.ForwardVerticalWheel="True"
-                          AutomationProperties.Name="Closed Trades, read-only; scroll horizontally for more columns">
-                <StackPanel x:Name="ContextTable" MinWidth="1010" Width="{Binding ViewportWidth, ElementName=ContextScroller}"
-                            Grid.IsSharedSizeScope="True">
-                    <Grid x:Name="ContextHeader" Margin="8,0,8,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="132" /><ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="JournalTradeAccount" MinWidth="100" MaxWidth="160" />
-                            <ColumnDefinition Width="150" /><ColumnDefinition Width="56" /><ColumnDefinition Width="96" />
-                            <ColumnDefinition Width="*" MinWidth="140" /><ColumnDefinition Width="1.2*" MinWidth="160" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Time (New York)" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="1" Text="Instrument" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="2" Text="Account" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="3" Text="Net P&amp;L" TextAlignment="Center" Margin="8,0" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="4" Text="Size" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="5" Text="Direction" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="6" Text="Setup" Style="{StaticResource ContextHeaderText}" />
-                        <TextBlock Grid.Column="7" Text="Trading Mistakes" Style="{StaticResource ContextHeaderText}" />
-                    </Grid>
-                    <ItemsControl x:Name="ContextRows" ItemsSource="{Binding Rows}">
-                        <ItemsControl.ItemTemplate><DataTemplate>
-                            <journals:JournalTradeContextRow Style="{StaticResource ContextRow}">
-                                <Grid x:Name="ContextRowGrid">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="132" /><ColumnDefinition Width="100" />
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="JournalTradeAccount" MinWidth="100" MaxWidth="160" />
-                                        <ColumnDefinition Width="150" /><ColumnDefinition Width="56" /><ColumnDefinition Width="96" />
-                                        <ColumnDefinition Width="*" MinWidth="140" /><ColumnDefinition Width="1.2*" MinWidth="160" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding ClosingTime}" ToolTip="{Binding ClosingTimeDescription}"
-                                               AutomationProperties.Name="{Binding ClosingTimeDescription}" Style="{StaticResource ContextCellText}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding InstrumentText}" ToolTip="{Binding InstrumentText}" Style="{StaticResource ContextCellText}" />
-                                    <TextBlock Grid.Column="2" Text="{Binding AccountText}" ToolTip="{Binding AccountText}"
-                                               MaxWidth="152" HorizontalAlignment="Left" Style="{StaticResource ContextCellText}" />
-                                    <StackPanel Grid.Column="3" Margin="8,0" ToolTip="{Binding NetDescription}" AutomationProperties.HelpText="{Binding NetDescription}">
-                                        <TextBlock Text="{Binding AmountText}" TextAlignment="Center" Style="{StaticResource ContextAmount}" />
-                                        <TextBlock Text="Estimated" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource PtjTextSecondaryBrush}"
-                                                   Visibility="{Binding IsEstimated, Converter={StaticResource BoolVisibility}}" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="4" Text="{Binding SizeText}" Style="{StaticResource ContextCellText}" />
-                                    <TextBlock Grid.Column="5" Text="{Binding Trade.Direction}" Style="{StaticResource ContextCellText}" />
-                                    <TextBlock Grid.Column="6" Text="{Binding SetupText}" ToolTip="{Binding SetupText}" Style="{StaticResource ContextCellText}" />
-                                    <TextBlock Grid.Column="7" Text="{Binding MistakesText}" ToolTip="{Binding MistakesText}" Style="{StaticResource ContextCellText}" />
-                                </Grid>
-                            </journals:JournalTradeContextRow>
-                        </DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
+            <Expander x:Name="TradeDetailsTable" Header="Closed Trades" IsExpanded="False" HorizontalContentAlignment="Stretch"
+                      Foreground="{DynamicResource PtjTextPrimaryBrush}" Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}">
+                <ScrollViewer x:Name="ContextScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                              Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}"
+                              interactions:NestedTableWheelRouting.ForwardVerticalWheel="True"
+                              AutomationProperties.Name="Closed Trades, read-only; scroll horizontally for more columns">
+                    <StackPanel x:Name="ContextTable" MinWidth="1010" Width="{Binding ViewportWidth, ElementName=ContextScroller}"
+                                Grid.IsSharedSizeScope="True">
+                        <Grid x:Name="ContextHeader" Margin="8,0,8,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="132" /><ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="JournalTradeAccount" MinWidth="100" MaxWidth="160" />
+                                <ColumnDefinition Width="150" /><ColumnDefinition Width="56" /><ColumnDefinition Width="96" />
+                                <ColumnDefinition Width="*" MinWidth="140" /><ColumnDefinition Width="1.2*" MinWidth="160" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Time (New York)" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="1" Text="Instrument" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="2" Text="Account" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="3" Text="Net P&amp;L" TextAlignment="Center" Margin="8,0" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="4" Text="Size" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="5" Text="Direction" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="6" Text="Setup" Style="{StaticResource ContextHeaderText}" />
+                            <TextBlock Grid.Column="7" Text="Trading Mistakes" Style="{StaticResource ContextHeaderText}" />
+                        </Grid>
+                        <ItemsControl x:Name="ContextRows" ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <journals:JournalTradeContextRow Style="{StaticResource ContextRow}">
+                                    <Grid x:Name="ContextRowGrid">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="132" /><ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="JournalTradeAccount" MinWidth="100" MaxWidth="160" />
+                                            <ColumnDefinition Width="150" /><ColumnDefinition Width="56" /><ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="*" MinWidth="140" /><ColumnDefinition Width="1.2*" MinWidth="160" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding ClosingTime}" ToolTip="{Binding ClosingTimeDescription}"
+                                                   AutomationProperties.Name="{Binding ClosingTimeDescription}" Style="{StaticResource ContextCellText}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding InstrumentText}" ToolTip="{Binding InstrumentText}" Style="{StaticResource ContextCellText}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding AccountText}" ToolTip="{Binding AccountText}"
+                                                   MaxWidth="152" HorizontalAlignment="Left" Style="{StaticResource ContextCellText}" />
+                                        <StackPanel Grid.Column="3" Margin="8,0" ToolTip="{Binding NetDescription}" AutomationProperties.HelpText="{Binding NetDescription}">
+                                            <TextBlock Text="{Binding AmountText}" TextAlignment="Center" Style="{StaticResource ContextAmount}" />
+                                            <TextBlock Text="Estimated" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource PtjTextSecondaryBrush}"
+                                                       Visibility="{Binding IsEstimated, Converter={StaticResource BoolVisibility}}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="4" Text="{Binding SizeText}" Style="{StaticResource ContextCellText}" />
+                                        <TextBlock Grid.Column="5" Text="{Binding Trade.Direction}" Style="{StaticResource ContextCellText}" />
+                                        <TextBlock Grid.Column="6" Text="{Binding SetupText}" ToolTip="{Binding SetupText}" Style="{StaticResource ContextCellText}" />
+                                        <TextBlock Grid.Column="7" Text="{Binding MistakesText}" ToolTip="{Binding MistakesText}" Style="{StaticResource ContextCellText}" />
+                                    </Grid>
+                                </journals:JournalTradeContextRow>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Expander>
         </StackPanel>
     </Border>
 </UserControl>

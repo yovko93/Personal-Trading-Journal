@@ -79,12 +79,13 @@ public sealed class InlineJournalViewTests
                     Assert.Same(vm.OpenDayJournalCommand, button.Command);
                     var row = Assert.IsType<CalendarJournalEntry>(button.CommandParameter);
                     Assert.Contains(row, vm.DayJournals);
+                    Assert.Equal(row.Details.Entry.IsDraft ? "Continue Journal" : "Open Journal", button.Content);
                     Assert.Equal(row.ActionAccessibleName, System.Windows.Automation.AutomationProperties.GetName(button));
                     JournalExpansionAssertions.State(button, false);
                     Assert.True(button.Focusable && button.IsEnabled);
                     Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), entries).X, 1, entries.ActualWidth);
                 }
-                Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "All accounts");
+                Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "General journal");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "P 21");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "Draft");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "Completed");
@@ -98,6 +99,9 @@ public sealed class InlineJournalViewTests
                 Assert.Same(vm.InlineJournal, inline.DataContext);
                 var formAccount = (ComboBox)inline.FindName("InlineJournalAccount");
                 Assert.Same(vm.InlineJournal!.EditorAccount, formAccount.SelectedItem);
+                Assert.Equal("JournalName", formAccount.DisplayMemberPath);
+                Assert.Contains(Descendants(form).OfType<TextBlock>(), block => block.Text == "Reflection");
+                Assert.Same(vm.InlineJournal.CopyFieldsCommand, ((Button)((JournalEditorActionsView)inline.FindName("InlineEditorActions")).FindName("CopyAllFields")).Command);
                 Assert.True(formAccount.Focusable && formAccount.IsEnabled);
                 Assert.InRange(formAccount.ActualWidth, 150, width);
                 Assert.True(formAccount.TranslatePoint(new Point(0, formAccount.ActualHeight), inline).Y < ((TextBox)inline.FindName("InlineText")).TranslatePoint(new Point(), inline).Y);
@@ -234,15 +238,22 @@ public sealed class InlineJournalViewTests
 
     private static void CheckCardDeletes(ItemsControl entries, CalendarViewModel vm)
     {
-        var buttons = Descendants(entries).OfType<Button>().Where(b => b.Name == "DeleteCardJournal").ToArray();
+        var buttons = Descendants(entries).OfType<Button>().Where(b => b.Name == "JournalCardMenu").ToArray();
         Assert.Equal(3, buttons.Length);
         foreach (var button in buttons)
         {
-            var row = Assert.IsType<CalendarJournalEntry>(button.CommandParameter);
-            Assert.Same(vm.DeleteDayJournalCommand, button.Command);
-            Assert.Equal(row.DeleteAccessibleName, System.Windows.Automation.AutomationProperties.GetName(button));
+            var row = Assert.IsType<CalendarJournalEntry>(button.DataContext);
+            Assert.Contains(row.Description, System.Windows.Automation.AutomationProperties.GetName(button));
+            Assert.True(Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(button));
+            var menu = button.ContextMenu!;
+            menu.PlacementTarget = button;
+            Flush();
+            var delete = Assert.Single(menu.Items.OfType<MenuItem>());
+            Assert.Same(row, delete.CommandParameter);
+            Assert.Same(vm.DeleteDayJournalCommand, delete.Command);
+            Assert.Equal(row.DeleteAccessibleName, System.Windows.Automation.AutomationProperties.GetName(delete));
             Assert.True(button.Focusable && button.IsEnabled);
-            Assert.Equal(((SolidColorBrush)button.FindResource("PtjDangerBrush")).Color, ((SolidColorBrush)button.Background).Color);
+            Assert.Equal("Delete Journal", delete.Header);
             var panel = Assert.IsType<WrapPanel>(VisualTreeHelper.GetParent(button));
             Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), panel).X, 1, panel.ActualWidth);
             Assert.InRange(button.TranslatePoint(new Point(0, button.ActualHeight), panel).Y, 1, panel.ActualHeight);

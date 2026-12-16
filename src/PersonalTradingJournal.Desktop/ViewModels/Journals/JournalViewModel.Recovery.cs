@@ -24,8 +24,17 @@ public sealed partial class JournalViewModel
     public bool CanRemoveUnreadableCopy => CanRetryRecovery && _slot!.CanRemoveUnreadable;
     public string RecoveryHint => EditorAccount.Id == _loadedAccount.Id
         ? "A temporary recovery copy stays on this PC until you save or discard changes, even with auto-save off."
-        : $"Until you save the Account change, look for the recovery copy under “{_loadedAccount.Name}” on {SelectedTradingDate:dd MMM yyyy}.";
-    public string? RecoveryError { get => _recoveryError; private set => SetProperty(ref _recoveryError, value); }
+        : $"Until you save the Account change, look for the recovery copy under “{_loadedAccount.JournalName}” on {SelectedTradingDate:dd MMM yyyy}.";
+    public string? RecoveryError
+    {
+        get => _recoveryError;
+        private set
+        {
+            if (!SetProperty(ref _recoveryError, value)) return;
+            OnPropertyChanged(nameof(CanCopyFields));
+            CopyFieldsCommand.NotifyCanExecuteChanged();
+        }
+    }
     public string? RecoveryPreview => _offered is not { } copy ? null :
         $"Journal text\n{copy.Text}\n\nWhat went well?\n{copy.WentWell}\n\nWhat needs improvement?\n{copy.NeedsImprovement}" +
         $"\n\nWhat will I do differently next trading day?\n{copy.NextTradingDay}";
@@ -37,7 +46,7 @@ public sealed partial class JournalViewModel
     public string? RecoveryMessage => _offered is not { } copy ? null :
         !MatchesLoadedEntry(copy) ? "The Journal or Account has changed. You can copy the unsaved fields below before discarding them." :
         IsCompleted && !IsEditorOpen ? "Unsaved changes found. Choose Reopen review before restoring them." :
-        $"Unsaved fields found for {SelectedTradingDate:dd MMM yyyy} · {AccountOption(copy.TargetAccount).Name}. " +
+        $"Unsaved fields found for {SelectedTradingDate:dd MMM yyyy} · {AccountOption(copy.TargetAccount).JournalName}. " +
         "Restore them in the editor or discard the temporary copy. Your saved Journal stays unchanged.";
 
     private void SetRecoverySlot(JournalRecoveryStore.Slot? slot)
@@ -88,7 +97,7 @@ public sealed partial class JournalViewModel
         // A file that was inaccessible at open belongs to an unknown session. Leave it alone
         // and warn before Calendar can release the editor, including for a collapsed card.
         if (_slot is not { Unreadable: true } && TryClearRecovery()) return null;
-        return $"The temporary recovery copy for {SelectedTradingDate:dd MMM yyyy} · {_loadedAccount.Name} could not be removed. " +
+        return $"The temporary recovery copy for {SelectedTradingDate:dd MMM yyyy} · {_loadedAccount.JournalName} could not be removed. " +
             "It may appear again. Check file access and review the copy before discarding it.";
     }
 
@@ -180,7 +189,7 @@ public sealed partial class JournalViewModel
                 }
             }
             if (remove && !_dialogs.Confirm(new("Remove unreadable recovery copy?",
-                $"Permanently remove the unsaved copy for {date:dd MMM yyyy} · {_loadedAccount.Name}? " +
+                $"Permanently remove the unsaved copy for {date:dd MMM yyyy} · {_loadedAccount.JournalName}? " +
                 "You cannot undo this. The saved Journal and current editor fields stay unchanged.",
                 "Remove copy", "Keep copy", isDestructive: true))) return;
             var (removed, latest) = await Task.Run(() =>

@@ -149,7 +149,7 @@ public sealed class JournalViewTests
 
     private void CheckReviewLayout(JournalViewModel vm, string theme, int width, int dpi, bool completed)
     {
-        using var phase = CalendarStaTest.Phase($"Daily Review {theme} {width} DIP / {dpi} DPI completed={completed}");
+        using var phase = CalendarStaTest.Phase($"Reflection {theme} {width} DIP / {dpi} DPI completed={completed}");
         Assert.False(vm.IsEditorOpen);
         if (!completed) vm.OpenEditorCommand.Execute(null);
         var (view, root) = Layout(vm, theme, width);
@@ -164,6 +164,9 @@ public sealed class JournalViewTests
         var draft = (Button)actions.FindName("SaveDraft");
         var cancel = (Button)actions.FindName("CloseJournalEditor");
         var reopen = (Button)view.FindName("ReopenJournalReview");
+        Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("AddJournal")).Visibility);
+        Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("ContinueJournal")).Visibility);
+        Assert.Contains(Descendants((Border)view.FindName("ReviewEditor")).OfType<TextBlock>(), block => block.Text == "Reflection");
         Assert.Equal(new[] { vm.WentWell, vm.NeedsImprovement, vm.NextTradingDay }, new[] { wentWell.Text, improvement.Text, nextDay.Text });
         Assert.Equal(new[] { "What went well?", "What needs improvement?", "What will I do differently next trading day?" },
             new[] { wentWell, improvement, nextDay }.Select(AutomationProperties.GetName));
@@ -289,9 +292,24 @@ public sealed class JournalViewTests
             var compact = (Border)view.FindName("CompactJournal");
             Assert.Equal(((SolidColorBrush)root.Resources["PtjJournalReviewSurfaceBrush"]).Color, ((SolidColorBrush)compact.Background).Color);
             Assert.Equal(((SolidColorBrush)root.Resources["PtjJournalReviewBorderBrush"]).Color, ((SolidColorBrush)compact.BorderBrush).Color);
-            var add = (Button)view.FindName("AddJournal");
-            Assert.True(add.IsEnabled && add.Focusable && add.IsVisible == view.IsVisible);
-            Assert.Same(vm.OpenEditorCommand, add.Command);
+            var resume = (Button)view.FindName("ContinueJournal");
+            Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("AddJournal")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("ReopenJournalReview")).Visibility);
+            Assert.Equal(Visibility.Visible, resume.Visibility);
+            Assert.True(resume.IsEnabled && resume.Focusable);
+            Assert.Same(vm.OpenEditorCommand, resume.Command);
+            var menu = (Button)view.FindName("JournalMenu");
+            Assert.True(Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(menu));
+            menu.ContextMenu.PlacementTarget = menu;
+            Flush();
+            var delete = Assert.Single(menu.ContextMenu.Items.OfType<MenuItem>());
+            Assert.Same(vm.DeleteCommand, delete.Command);
+            Assert.Equal("Delete Journal · General journal", delete.Header);
+            Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("JournalStatus")).Visibility);
+            Assert.Equal("General journal", ((TextBlock)view.FindName("JournalTarget")).Text);
+            Assert.Same(vm.TodayCommand, ((Button)view.FindName("Today")).Command);
+            Assert.Same(vm.PreviousDayCommand, ((Button)view.FindName("PreviousDay")).Command);
+            Assert.Same(vm.NextDayCommand, ((Button)view.FindName("NextDay")).Command);
             Assert.Equal("Draft", ((TextBlock)view.FindName("EntryState")).Text);
             var dateHeading = (TextBlock)view.FindName("SelectedJournalDate");
             Assert.Equal(vm.SelectedDate!.Value.ToString("dd MMM yyyy", CultureInfo.CurrentCulture), dateHeading.Text);
@@ -303,6 +321,7 @@ public sealed class JournalViewTests
             Assert.NotEmpty(notes);
             Assert.All(notes, note =>
             {
+                Assert.Null(note.ToolTip);
                 Assert.Equal(16, note.FontSize);
                 Assert.Equal(24, note.LineHeight);
                 Assert.Equal(760, note.MaxWidth);
@@ -310,9 +329,10 @@ public sealed class JournalViewTests
                 Assert.Equal(TextTrimming.None, note.TextTrimming);
                 Assert.Equal(((SolidColorBrush)root.Resources["PtjTextPrimaryBrush"]).Color, ((SolidColorBrush)note.Foreground).Color);
             });
-            Assert.InRange(add.TranslatePoint(new Point(), root).X + add.ActualWidth, 1, width);
+            Assert.InRange(resume.TranslatePoint(new Point(), root).X + resume.ActualWidth, 1, width);
+            Assert.DoesNotContain(Descendants(compact).OfType<TextBlock>(), t => t.Text == "What went well?");
             Render(root, theme, width, dpi, "compact-");
-            add.Command.Execute(null);
+            resume.Command.Execute(null);
             Flush(); root.UpdateLayout();
             Assert.Equal(Visibility.Visible, ((Border)view.FindName("FreeformEditor")).Visibility);
             Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("CompactJournal")).Visibility);
@@ -321,6 +341,8 @@ public sealed class JournalViewTests
             var editor = (TextBox)view.FindName("JournalText");
             var formAccount = (ComboBox)view.FindName("EditorJournalAccount");
             Assert.Same(vm.EditorAccount, formAccount.SelectedItem);
+            Assert.Equal("JournalName", formAccount.DisplayMemberPath);
+            Assert.Equal("Name", account.DisplayMemberPath);
             Assert.True(formAccount.Focusable && formAccount.IsEnabled);
             Assert.InRange(formAccount.ActualWidth, 200, width);
             Assert.True(formAccount.TranslatePoint(new Point(0, formAccount.ActualHeight), view).Y < editor.TranslatePoint(new Point(), view).Y);
@@ -402,6 +424,9 @@ public sealed class JournalViewTests
         Flush();
         Assert.True(vm.HasDateInputError);
         Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(((Button)view.FindName("NextDay")).IsEnabled);
+        Assert.False(((Button)view.FindName("PreviousDay")).IsEnabled);
+        Assert.False(((Button)view.FindName("Today")).IsEnabled);
         Assert.Equal(applied, vm.SelectedDate);
         input.Text = applied.AddDays(1).ToString("d", CultureInfo.CurrentCulture);
         Flush();
@@ -437,6 +462,10 @@ public sealed class JournalViewTests
             Assert.Equal("No entry", ((TextBlock)emptyView.FindName("EntryState")).Text);
             Assert.Equal(Visibility.Visible, ((Border)emptyView.FindName("CompactJournal")).Visibility);
             var add = (Button)emptyView.FindName("AddJournal");
+            Assert.Equal(Visibility.Visible, add.Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)emptyView.FindName("ContinueJournal")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)emptyView.FindName("ReopenJournalReview")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)emptyView.FindName("JournalMenu")).Visibility);
             Assert.True(add.IsEnabled && add.Focusable);
             Assert.InRange(add.TranslatePoint(new Point(add.ActualWidth, 0), emptyRoot).X, 0, width);
             Render(emptyRoot, theme, width, dpi, "no-entry-");
@@ -446,7 +475,7 @@ public sealed class JournalViewTests
         var editor = (TextBox)view.FindName("JournalText");
         Assert.Equal("No entry", ((TextBlock)view.FindName("EntryState")).Text);
         Assert.Same(vm.OpenEditorCommand, ((Button)view.FindName("AddJournal")).Command);
-        Assert.Equal("New draft — not saved", ((TextBlock)view.FindName("JournalStatus")).Text);
+        Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("JournalStatus")).Visibility);
         Assert.Empty(editor.Text);
         var save = (Button)((JournalEditorActionsView)view.FindName("JournalEditorActions")).FindName("SaveJournal");
         Assert.True(save.IsEnabled); // An explicit attempt explains the minimum-content validation.
@@ -465,6 +494,9 @@ public sealed class JournalViewTests
         Assert.Equal(DailyJournalEntry.MaximumTextLength + 1, vm.Text.Length);
         Assert.False(save.IsEnabled);
         Assert.Contains("kept", ((TextBlock)view.FindName("JournalError")).Text);
+        var copy = (Button)((JournalEditorActionsView)view.FindName("JournalEditorActions")).FindName("CopyAllFields");
+        Assert.Same(vm.CopyFieldsCommand, copy.Command);
+        Assert.True(copy.IsEnabled);
         Assert.Equal(Visibility.Visible, ((TextBlock)view.FindName("JournalError")).Visibility);
         Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting((TextBlock)view.FindName("JournalError")));
         vm.Deactivate();

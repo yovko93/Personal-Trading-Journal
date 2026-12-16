@@ -172,7 +172,7 @@ public sealed class JournalFocusAndRecoveryTests
         var editor = await OpenEditor(db);
         await editor.ReopenReviewCommand.ExecuteAsync(null);
         editor.EditorAccount = editor.Accounts.Single(a => a.Id == account.Id);
-        Assert.Contains("All accounts", editor.RecoveryHint);
+        Assert.Contains("General journal", editor.RecoveryHint);
         editor.NeedsImprovement = Plan;
         await editor.RecoveryTask;
         editor.Deactivate();
@@ -304,6 +304,7 @@ public sealed class JournalFocusAndRecoveryTests
         Assert.NotNull(editor.RecoveryError);
         Assert.True(editor.CanEdit);
         editor.Text = "Still writable";
+        Assert.True(editor.CopyFieldsCommand.CanExecute(null));
         await editor.SaveCommand.ExecuteAsync(null);
         Assert.Equal("Still writable", (await db.Repository.GetAsync(Day))!.Entry.Text);
         editor.Deactivate();

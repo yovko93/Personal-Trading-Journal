@@ -39,10 +39,12 @@ public sealed class JournalFormAccountTests
             vm.JournalDataCommitted += (_, _) => commits++;
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
+            Assert.Equal("Delete Journal · General journal", vm.DeleteMenuLabel);
+            Assert.Equal("Save to P 21 (inactive)", vm.JournalTarget);
             Assert.Equal("Discard changes", vm.CloseLabel);
             await (draft ? vm.SaveDraftAndCloseCommand : vm.SaveCommand).ExecuteAsync(null);
             var request = dialogs.ConfirmationRequest!;
-            Assert.Contains("All accounts", request.Message);
+            Assert.Contains("General journal", request.Message);
             Assert.Contains("P 21", request.Message);
             Assert.DoesNotContain("revision", request.Message);
             Assert.Contains(draft ? "Draft" : "Completed", request.Message);
@@ -84,7 +86,7 @@ public sealed class JournalFormAccountTests
         Assert.Null(dialogs.ConfirmationRequest);
         Assert.True(vm.ShowEmptyReview);
         Assert.Null(vm.EditorAccount.Id);
-        Assert.Contains("All accounts", vm.EmptyReviewText);
+        Assert.Contains("General journal", vm.EmptyReviewText);
         Assert.Contains("All accounts", vm.TradeContext.ScopeLabel);
         Assert.Null(await db.Repository.GetAsync(Date));
         vm.SelectedAccount = vm.Accounts.Single(a => a.Id == target);
@@ -123,6 +125,17 @@ public sealed class JournalFormAccountTests
             Assert.Equal(account, vm.EditorAccount.Id);
             Assert.Contains($"Journal and Trade context are for {vm.EditorAccount.Name}", vm.ScopeMessage);
             Assert.Equal(account, Assert.Single(vm.History!.Entries).Item.AccountId);
+            Assert.Equal("P 21 (inactive)", vm.JournalTarget);
+            Assert.Equal("All accounts", vm.SelectedAccount.Name);
+            Assert.Equal("Open General journal", vm.SelectedAccountLink);
+            Assert.True(vm.OpenSelectedAccountCommand.CanExecute(null));
+            vm.OpenSelectedAccountCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.Equal("General journal", vm.JournalTarget);
+            Assert.True(vm.ShowEmptyReview);
+            Assert.False(vm.ShowSelectedAccountLink);
+            Assert.Contains("All accounts", vm.TradeContext.ScopeLabel);
+            Assert.Equal(entry.Id, (await db.Repository.GetAsync(Date, account))!.Entry.Id);
         }
         finally { vm.Deactivate(); }
     }

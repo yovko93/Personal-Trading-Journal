@@ -25,13 +25,13 @@ public sealed class CalendarJournalEntry(DailyJournalDetails details) : Observab
     public Guid? AccountId => Details.Entry.TradingAccountId;
     public string AccountLabel => Details.AccountState switch
     {
-        DailyJournalAccountState.AllAccounts => "All accounts",
+        DailyJournalAccountState.AllAccounts => JournalAccountOption.General,
         DailyJournalAccountState.Inactive => $"{Details.AccountName} (inactive)",
         DailyJournalAccountState.Unavailable => $"Unavailable account ({AccountId})",
         _ => Details.AccountName ?? "Unavailable account",
     };
     public string StateLabel => Details.Entry.IsDraft ? "Draft" : "Completed";
-    public string ActionLabel => IsExpanded ? "Close Journal" : "Open Journal";
+    public string ActionLabel => IsExpanded ? "Close Journal" : Details.Entry.IsDraft ? "Continue Journal" : "Open Journal";
     public string ActionAccessibleName => ActionLabel + ": " + Description;
     public string DeleteAccessibleName => "Delete Journal: " + Description;
     public string Text => Details.Entry.Text;

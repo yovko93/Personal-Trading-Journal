@@ -66,6 +66,7 @@ public sealed partial class JournalViewModel
         _savedReview = entry.Review;
         OnPropertyChanged(nameof(SavedText));
         OnPropertyChanged(nameof(SavedReview));
+        OnPropertyChanged(nameof(SavedFields));
     }
 
     private string _templateName = "", _questions = "";

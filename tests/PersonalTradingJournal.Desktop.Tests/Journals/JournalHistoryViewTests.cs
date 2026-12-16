@@ -91,7 +91,7 @@ public sealed class JournalHistoryViewTests
                 Assert.Equal(3, ((ItemsControl)view.FindName("HistoryEntries")).Items.Count);
                 var labels = Descendants(view).OfType<TextBlock>().Where(t => t.Name == "EntryAccount").ToArray();
                 Assert.Equal(vm.Entries.Select(e => e.ScopeText), labels.Select(t => t.Text));
-                Assert.Contains(labels, t => t.Text == "All accounts");
+                Assert.Contains(labels, t => t.Text == "General journal");
                 Assert.Contains(labels, t => t.Text.Contains("P 21") && t.Text.Contains("inactive"));
                 Assert.Contains(labels, t => t.Text.Contains("unavailable"));
                 Assert.All(labels, t => Assert.Equal(t.Text, t.ToolTip));

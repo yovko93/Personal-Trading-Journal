@@ -36,10 +36,12 @@ public sealed class JournalTradeContextViewModel : ObservableObject
     public string CountText => HasResult ? $"{ClosedTradeCount} closed {(ClosedTradeCount == 1 ? "Trade" : "Trades")}"
         : "Closed Trade count unavailable";
     public string ScopeLabel => _date is { } date
-        ? $"{date:yyyy-MM-dd} New York · {_accountLabel}" : $"Choose a date · {_accountLabel}";
+        ? $"{date:yyyy-MM-dd} · {_accountLabel} · Closed 00:00–00:00 next day, New York" : $"Choose a date · {_accountLabel}";
     public bool IsLoading => _isLoading;
     public bool IsEmpty => HasResult && Rows.Count == 0;
     public bool HasResult => _hasResult;
+    public bool HasTrades => HasResult && Rows.Count > 0;
+    public bool ShowStatus => !HasResult && ErrorMessage is null;
     public string? ErrorMessage => _errorMessage;
     public string StatusText => IsLoading ? "Loading closed Trades…"
         : !_date.HasValue ? "Choose a journal date to see its closed Trades."
@@ -176,6 +178,8 @@ public sealed class JournalTradeContextViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLoading));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasResult));
+        OnPropertyChanged(nameof(HasTrades));
+        OnPropertyChanged(nameof(ShowStatus));
         OnPropertyChanged(nameof(ErrorMessage));
         OnPropertyChanged(nameof(StatusText));
         RefreshCommand.NotifyCanExecuteChanged();

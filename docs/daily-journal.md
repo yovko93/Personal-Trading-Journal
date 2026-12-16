@@ -1,5 +1,23 @@
 # Daily Journal
 
+## Journal 1.5
+
+**Navigate by day.** Use the arrows beside the date or select **Today** for the current date in New York. Finish entering a valid date first. Changing days uses the Account filter and asks before discarding unsaved changes. **Keep editing** leaves the current date, fields and Trades in place.
+
+**Choose a Journal.** **General journal** is a separate entry for the day. **All accounts** includes every Account in Trades and History. In Journal, the header shows the current entry and one action for it.
+
+| Entry | Action |
+| --- | --- |
+| No entry | **Add Journal** opens a blank form. |
+| Draft | **Continue Journal** opens the saved fields. |
+| Completed | **Reopen review** allows editing. The saved status stays Completed until you explicitly save a change. |
+
+While editing, **Journal Account** determines the save destination. Changing the top filter updates History and leaves the form alone. If you save in B with A selected above, the page shows B and its Trades. Choose **Open A** beside the filter to return to A for the same date. **More actions → Delete Journal** always asks before deleting the saved entry in its original Account.
+
+**Reflection** contains the three optional questions in Journal and Calendar. Saved entries hide blank answers. **Ctrl+S** saves as Completed. If a save, validation or recovery error occurs, choose **Copy all fields** to put the current Journal text and all three answers on the Windows clipboard before refreshing. This is an explicit action and leaves the editor and saved entry unchanged.
+
+**Trade context** shows totals by currency above a collapsible **Closed Trades** table. On a day without closed Trades, you can still write a Journal. The table and **Check last 30 days** group closes from midnight in New York up to the next midnight. [Calendar](trading-calendar.md#read-only-data-and-financial-semantics-m131) starts the next trading day at 18:00. Journal 1.5 changes the display and keeps both date boundaries and existing entries intact.
+
 ## Journal 1.4
 
 Journal and Calendar show the original date and Account where you can recover unsaved fields while a move is pending.
@@ -12,7 +30,7 @@ Journal and Calendar show the original date and Account where you can recover un
 
 ## Journal 1.3
 
-**Previous session focus** shows the last nonblank answer to “What will I do differently next trading day?” from a Completed Journal dated before the selected day. It follows the Account in the form. The general **All accounts** Journal has its own sequence. If there is no answer, the panel stays hidden. **View original** checks the source again and opens it for reading alongside the current fields. It leaves the editor, date and Trades in place and never inserts the answer.
+**Previous session focus** shows the last nonblank answer to “What will I do differently next trading day?” from a Completed Journal dated before the selected day. It follows the Account in the form. **General journal** has its own sequence. If there is no answer, the panel stays hidden. **View original** checks the source again and opens it for reading alongside the current fields. It leaves the editor, date and Trades in place and never inserts the answer.
 
 ### Recover unsaved fields
 

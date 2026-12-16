@@ -53,6 +53,8 @@ public sealed class JournalTradeContextViewTests
             Assert.Equal(Visibility.Visible, ((TextBlock)emptyView.FindName("ContextEmpty")).Visibility);
             Assert.Empty(((ItemsControl)emptyView.FindName("ContextRows")).Items);
             Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
+            foreach (var name in new[] { "ContextCount", "ContextStatus", "ContextSummaries", "ContextScroller", "TradeDetailsTable" })
+                Assert.Equal(Visibility.Collapsed, ((FrameworkElement)emptyView.FindName(name)).Visibility);
             var (errorView, _) = Layout(failed, "Dark", 480);
             Assert.Equal(Visibility.Collapsed, ((TextBlock)errorView.FindName("ContextEmpty")).Visibility);
             Assert.NotEmpty(((TextBlock)errorView.FindName("ContextError")).Text);
@@ -68,6 +70,13 @@ public sealed class JournalTradeContextViewTests
     {
         using var phase = CalendarStaTest.Phase($"Journal context {theme} {width} DIP / {dpi} DPI");
         var (view, outer) = Layout(vm, theme, width);
+        var expander = (Expander)view.FindName("TradeDetailsTable");
+        Assert.False(expander.IsExpanded);
+        Assert.Equal(Visibility.Visible, expander.Visibility);
+        Assert.Contains("00:00–00:00", vm.ScopeLabel);
+        Assert.Equal(Visibility.Visible, ((ItemsControl)view.FindName("ContextSummaries")).Visibility);
+        expander.IsExpanded = true;
+        outer.UpdateLayout();
         var rows = (ItemsControl)view.FindName("ContextRows");
         var header = (Grid)view.FindName("ContextHeader");
         var table = (StackPanel)view.FindName("ContextTable");
