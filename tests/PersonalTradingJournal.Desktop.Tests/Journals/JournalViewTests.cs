@@ -25,7 +25,7 @@ public sealed class JournalViewTests
 {
     // Owned only by this test's STA and released before that dispatcher shuts down.
     // The application shares styles between page instances too; reparsing the same
-    // resource XML for all 23 detached views adds work unrelated to their assertions.
+    // resource XML for all detached views adds work unrelated to their assertions.
     private readonly Dictionary<string, ResourceDictionary> _themes = new();
 
     [Fact]
@@ -39,12 +39,14 @@ public sealed class JournalViewTests
         var dateEditors = new[] { await CreateAsync("saved", dialogs), await CreateAsync("saved", dialogs) };
         var empty = await CreateAsync(null);
         var recovery = new List<JournalViewModel>();
+        var unreadable = new List<JournalViewModel>();
         if (Environment.GetEnvironmentVariable("PTJ_JOURNAL_EDITOR_TEST_HOST") == "1")
         {
             var temp = Directory.CreateTempSubdirectory("PTJ-Recovery-Layout-");
             try
             {
-                var store = new JournalRecoveryStore(new LocalApplicationPaths(temp.FullName));
+                var paths = new LocalApplicationPaths(temp.FullName);
+                var store = new JournalRecoveryStore(paths);
                 var slot = store.Open(new(2026, 9, 9), null);
                 Assert.True(slot.TryReplace(new(Guid.NewGuid(), null, null, null, "Pending", "", "", "")));
                 foreach (var _ in cases)
@@ -53,6 +55,14 @@ public sealed class JournalViewTests
                     vm.OpenEditorCommand.Execute(null);
                     await vm.FocusTask;
                     recovery.Add(vm);
+                }
+                File.WriteAllBytes(Assert.Single(Directory.GetFiles(Path.Combine(paths.DataDirectory, "JournalRecovery"), "*.dpapi")), [1, 2, 3]);
+                foreach (var _ in cases)
+                {
+                    var vm = await CreateAsync(null, recovery: store);
+                    vm.OpenEditorCommand.Execute(null);
+                    await vm.FocusTask;
+                    unreadable.Add(vm);
                 }
             }
             finally { temp.Delete(recursive: true); }
@@ -81,6 +91,7 @@ public sealed class JournalViewTests
                     CheckReviewLayout(reviews[i].Completed, theme, width, dpi, completed: true);
                     CheckLongSavedNotes(longNotes[i], longText, theme, width, dpi);
                     CheckRecoveryLayout(recovery[i], theme, width, dpi);
+                    CheckRecoveryLayout(unreadable[i], theme, width, dpi, unreadable: true);
                 }
                 CheckDateInput(dateEditors[0], dialogs, "en-US");
                 CheckDateInput(dateEditors[1], dialogs, "bg-BG");
@@ -96,7 +107,7 @@ public sealed class JournalViewTests
         });
     }
 
-    private void CheckRecoveryLayout(JournalViewModel vm, string theme, int width, int dpi)
+    private void CheckRecoveryLayout(JournalViewModel vm, string theme, int width, int dpi, bool unreadable = false)
     {
         using var phase = CalendarStaTest.Phase($"Recovery {theme} {width} DIP / {dpi} DPI");
         var (view, root) = Layout(vm, theme, width);
@@ -107,6 +118,20 @@ public sealed class JournalViewTests
         foreach (var host in new UserControl[] { view, inline })
         {
             var banner = Assert.IsType<JournalRecoveryView>(host.FindName("RecoveryHost"));
+            if (unreadable)
+            {
+                var retry = Assert.IsType<Button>(banner.FindName("RetryRecovery"));
+                var remove = Assert.IsType<Button>(banner.FindName("RemoveUnreadableCopy"));
+                Assert.Same(vm.RetryRecoveryCommand, retry.Command);
+                Assert.Same(vm.RemoveUnreadableCopyCommand, remove.Command);
+                foreach (var button in new[] { retry, remove })
+                {
+                    Assert.True(button.IsEnabled);
+                    Assert.InRange(button.ActualWidth, 50, width);
+                    Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), host).X, 1, width);
+                }
+                continue;
+            }
             var restore = Assert.IsType<Button>(banner.FindName("RestoreFields"));
             Assert.Same(vm.RestoreFieldsCommand, restore.Command);
             Assert.True(restore.IsEnabled);
@@ -116,9 +141,9 @@ public sealed class JournalViewTests
             Assert.Equal("Wait for confirmation.", focus.Text);
             Assert.InRange(focus.ActualWidth, 100, width);
         }
-        Assert.True(((TextBox)view.FindName("JournalText")).IsReadOnly);
-        Assert.True(((TextBox)inline.FindName("InlineText")).IsReadOnly);
-        Render(root, theme, width, dpi, "recovery-");
+        Assert.Equal(!unreadable, ((TextBox)view.FindName("JournalText")).IsReadOnly);
+        Assert.Equal(!unreadable, ((TextBox)inline.FindName("InlineText")).IsReadOnly);
+        Render(root, theme, width, dpi, unreadable ? "unreadable-" : "recovery-");
         vm.Deactivate();
     }
 

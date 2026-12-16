@@ -19,7 +19,7 @@ public sealed class JournalHistoryRow : ObservableObject
             JournalHistoryField.NextTradingDay => "Next trading day",
             _ => "Journal text"
         };
-        string term = search.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+        string term = search[..JournalHistoryExcerpt.VisibleLength(search)].Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
         int match = term.Length == 0 ? -1 : excerpt.Text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
         if (match < 0) BeforeMatch = excerpt.Text;
         else

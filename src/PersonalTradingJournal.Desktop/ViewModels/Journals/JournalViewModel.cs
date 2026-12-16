@@ -49,6 +49,8 @@ public sealed partial class JournalViewModel : ObservableObject
         _recovery = recovery;
         RestoreFieldsCommand = new AsyncRelayCommand(RestoreFieldsAsync, CanRestoreFields);
         DiscardCopyCommand = new RelayCommand(DiscardCopy, () => HasRecoveryCopy && !IsBusy);
+        RetryRecoveryCommand = new AsyncRelayCommand(() => CheckRecoveryAsync(remove: false), () => CanRetryRecovery && !IsBusy);
+        RemoveUnreadableCopyCommand = new AsyncRelayCommand(() => CheckRecoveryAsync(remove: true), () => CanRemoveUnreadableCopy && !IsBusy);
         SaveTemplateCommand = new RelayCommand(SaveTemplate);
         RemoveTemplateCommand = new RelayCommand(RemoveTemplate);
         InsertTemplateCommand = new RelayCommand(InsertTemplate);
@@ -304,7 +306,9 @@ public sealed partial class JournalViewModel : ObservableObject
     {
         if (IsSaving || accountId == Guid.Empty) return false;
         bool sameScope = SelectedTradingDate == date && (_hasLoaded ? _loadedAccount.Id : SelectedAccount.Id) == accountId;
-        if (sameScope && (expectedJournalId is null || JournalId == expectedJournalId))
+        // An active form can point at a pending move while History still shows its source.
+        if (sameScope && (!_active || !IsEditorOpen || EditorAccount.Id == accountId) &&
+            (expectedJournalId is null || JournalId == expectedJournalId))
         {
             _resetOnNextActivation = false; // An explicit scope request takes precedence over default page entry.
             // Targeted Calendar navigation may revisit an inactive editor. Do not silently
@@ -391,15 +395,18 @@ public sealed partial class JournalViewModel : ObservableObject
     {
         // Confirmation pumps a nested UI message loop. It must not race the pending timer.
         StopAutoSave();
-        if (!IsDirty) return true;
-        if (_dialogs.Confirm(new ConfirmationDialogRequest(
+        if (!IsDirty && !_retryDiscard) return true;
+        if (IsDirty && !_dialogs.Confirm(new ConfirmationDialogRequest(
             "Discard journal changes?", "Discard changes since the last save? Previously saved drafts are kept.",
             "Discard changes", "Keep editing", isDestructive: true)))
         {
-            ClearRecovery();
-            return true;
+            ScheduleAutoSave();
+            return false;
         }
-        ScheduleAutoSave();
+        if (TryClearRecovery()) return true;
+        // The user explicitly declined to save. Leave the timer stopped until another edit.
+        _dialogs.ShowInformation(new("Changes kept in the editor",
+            "The temporary recovery copy could not be removed. Close any program using the file, check folder access and try again."));
         return false;
     }
 
@@ -620,6 +627,7 @@ public sealed partial class JournalViewModel : ObservableObject
         DateOnly date = DateOnly.FromDateTime(SelectedDate!.Value);
         Guid? accountId = EditorAccount.Id;
         bool committed = false;
+        string? cleanupWarning = null;
         NotifyState();
         try
         {
@@ -641,7 +649,7 @@ public sealed partial class JournalViewModel : ObservableObject
                         _expectedJournalId = result.Journal.Entry.Id;
                         _isExplicitAdd = false;
                     }
-                    ClearRecovery();
+                    cleanupWarning = ClearRecoveryAfterCommit();
                     if (accountId != _loadedAccount.Id && _recovery is not null)
                         SetRecoverySlot(await Task.Run(() => _recovery.Open(date, accountId)));
                     if (automatic) AcceptAutoSave(result.Journal.Entry);
@@ -697,6 +705,8 @@ public sealed partial class JournalViewModel : ObservableObject
                 ScheduleAutoSave();
             }
         }
+        if (!automatic && cleanupWarning is not null)
+            _dialogs.ShowInformation(new("Journal saved", cleanupWarning));
         if (!automatic && !_isEditorOpen && !committed) EditorClosed?.Invoke(this, EventArgs.Empty);
         // Notify only after the authoritative result and editor state are published. A late
         // cancellation cannot retract a commit, and UI subscribers are not part of the transaction.
@@ -726,6 +736,7 @@ public sealed partial class JournalViewModel : ObservableObject
         _completionAttempted = false;
         _errorMessage = _notice = null;
         bool committed = false;
+        string? cleanupWarning = null;
         NotifyState();
         try
         {
@@ -734,7 +745,8 @@ public sealed partial class JournalViewModel : ObservableObject
             {
                 case DailyJournalWriteStatus.Deleted:
                     _expectedJournalId = null;
-                    if (_offered is null || _offered.JournalId == entry.Id) ClearRecovery();
+                    if (_offered is null || _offered.JournalId == entry.Id)
+                        cleanupWarning = ClearRecoveryAfterCommit();
                     _ = RestoreTradeScopeAsync(_loadedAccount);
                     PublishEntry(null);
                     _isEditorOpen = false;
@@ -765,6 +777,7 @@ public sealed partial class JournalViewModel : ObservableObject
         }
         if (committed)
         {
+            if (cleanupWarning is not null) _dialogs.ShowInformation(new("Journal deleted", cleanupWarning));
             JournalDataCommitted?.Invoke(this, EventArgs.Empty);
             if (History is not null) await History.RefreshAsync();
         }

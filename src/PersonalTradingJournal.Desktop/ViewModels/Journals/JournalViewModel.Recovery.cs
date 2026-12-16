@@ -10,14 +10,21 @@ public sealed partial class JournalViewModel
     private JournalRecoveryStore.Slot? _slot;
     private RecoveryCopy? _offered;
     private CancellationTokenSource? _pendingRecovery;
-    private bool _restoringFields, _captureRequested;
+    private bool _restoringFields, _captureRequested, _retryDiscard;
     private string? _recoveryError;
 
     public IAsyncRelayCommand RestoreFieldsCommand { get; }
     public IRelayCommand DiscardCopyCommand { get; }
+    public IAsyncRelayCommand RetryRecoveryCommand { get; }
+    public IAsyncRelayCommand RemoveUnreadableCopyCommand { get; }
     public Task RecoveryTask { get; private set; } = Task.CompletedTask;
     public bool HasRecoveryCopy => _offered is not null && CanReadContent;
     public bool RecoveryEnabled => _slot is { Unreadable: false };
+    public bool CanRetryRecovery => CanReadContent && _slot is { Unreadable: true };
+    public bool CanRemoveUnreadableCopy => CanRetryRecovery && _slot!.CanRemoveUnreadable;
+    public string RecoveryHint => EditorAccount.Id == _loadedAccount.Id
+        ? "A temporary recovery copy stays on this PC until you save or discard changes, even with auto-save off."
+        : $"Until you save the Account change, look for the recovery copy under “{_loadedAccount.Name}” on {SelectedTradingDate:dd MMM yyyy}.";
     public string? RecoveryError { get => _recoveryError; private set => SetProperty(ref _recoveryError, value); }
     public string? RecoveryPreview => _offered is not { } copy ? null :
         $"Journal text\n{copy.Text}\n\nWhat went well?\n{copy.WentWell}\n\nWhat needs improvement?\n{copy.NeedsImprovement}" +
@@ -36,10 +43,15 @@ public sealed partial class JournalViewModel
     private void SetRecoverySlot(JournalRecoveryStore.Slot? slot)
     {
         StopRecovery();
+        _retryDiscard = false;
         _slot = slot;
         _offered = slot?.Current;
-        RecoveryError = slot?.Unreadable == true
-            ? "Cannot read the local recovery copy. Save your changes manually." : null;
+        RecoveryError = slot switch
+        {
+            { CanRemoveUnreadable: true } => "The recovery copy cannot be decoded. Retry under the original Windows user or remove the unreadable copy. Save changes manually in the meantime.",
+            { Unreadable: true } => "Cannot access the recovery copy. Check folder access or close any program using the file, then retry. Save changes manually in the meantime.",
+            _ => null
+        };
         if (_isExplicitAdd && _offered?.JournalId is not null)
         {
             // A blank Calendar Add form never adopts or discards the saved card's work.
@@ -55,8 +67,13 @@ public sealed partial class JournalViewModel
     {
         OnPropertyChanged(nameof(HasRecoveryCopy));
         OnPropertyChanged(nameof(RecoveryMessage));
+        OnPropertyChanged(nameof(RecoveryHint));
+        OnPropertyChanged(nameof(CanRetryRecovery));
+        OnPropertyChanged(nameof(CanRemoveUnreadableCopy));
         RestoreFieldsCommand.NotifyCanExecuteChanged();
         DiscardCopyCommand.NotifyCanExecuteChanged();
+        RetryRecoveryCommand.NotifyCanExecuteChanged();
+        RemoveUnreadableCopyCommand.NotifyCanExecuteChanged();
     }
 
     private void StopRecovery()
@@ -66,24 +83,36 @@ public sealed partial class JournalViewModel
         _captureRequested = false;
     }
 
-    private void ClearRecovery()
+    private string? ClearRecoveryAfterCommit()
+    {
+        // A file that was inaccessible at open belongs to an unknown session. Leave it alone
+        // and warn before Calendar can release the editor, including for a collapsed card.
+        if (_slot is not { Unreadable: true } && TryClearRecovery()) return null;
+        return $"The temporary recovery copy for {SelectedTradingDate:dd MMM yyyy} · {_loadedAccount.Name} could not be removed. " +
+            "It may appear again. Check file access and review the copy before discarding it.";
+    }
+
+    private bool TryClearRecovery()
     {
         StopRecovery();
-        if (_slot is null || _slot.Unreadable) return;
-        if (!_slot.TryReplace(null))
+        if (_slot is null || _slot.Unreadable) return true;
+        if (!_slot.TryReplace(null, allowSuperseded: _offered is null))
         {
-            RecoveryError = "The temporary copy could not be removed. Check folder access or refresh to check for another editor.";
-            return;
+            _retryDiscard = IsEditorOpen && !IsDirty && _offered is null;
+            RecoveryError = "The temporary copy could not be removed. Check file access and try again, or refresh to check for another editor.";
+            return false;
         }
+        _retryDiscard = false;
         _offered = null;
         OnPropertyChanged(nameof(RecoveryPreview));
         RecoveryError = null;
+        return true;
     }
 
     private void ScheduleRecovery(bool immediate = false)
     {
         if (_slot is not { Unreadable: false } slot || _offered is not null) return;
-        if (!IsDirty) { ClearRecovery(); return; }
+        if (!IsDirty) { TryClearRecovery(); return; }
         _captureRequested = true;
         if (_pendingRecovery is null) RecoveryTask = CaptureAsync(slot, immediate);
     }
@@ -118,8 +147,61 @@ public sealed partial class JournalViewModel
         if (!HasRecoveryCopy || IsBusy || !_dialogs.Confirm(new ConfirmationDialogRequest(
             "Discard recovery copy?", "Permanently remove these unsaved fields? Your saved Journal stays unchanged.",
             "Discard copy", "Keep copy", isDestructive: true))) return;
-        ClearRecovery();
+        TryClearRecovery();
         NotifyState();
+    }
+
+    private async Task CheckRecoveryAsync(bool remove)
+    {
+        if (!CanRetryRecovery || IsBusy || _slot is not { } slot || _recovery is null ||
+            SelectedTradingDate is not { } date || (remove && !CanRemoveUnreadableCopy)) return;
+        bool resumeAutoSave = _pendingAutoSave is not null;
+        StopAutoSave();
+        var source = _loadedAccount.Id;
+        _restoringFields = true;
+        NotifyState();
+        try
+        {
+            if (remove && _isExplicitAdd)
+            {
+                // A blank form cannot identify the owner of unreadable fields on an occupied day.
+                try
+                {
+                    if (await Task.Run(() => _repository.GetAsync(date, source)) is not null)
+                    {
+                        RecoveryError = "Open the saved Journal card to check its recovery copy. Nothing was removed.";
+                        return;
+                    }
+                }
+                catch (Exception)
+                {
+                    RecoveryError = "Could not check the saved Journal. Nothing was removed. Try again.";
+                    return;
+                }
+            }
+            if (remove && !_dialogs.Confirm(new("Remove unreadable recovery copy?",
+                $"Permanently remove the unsaved copy for {date:dd MMM yyyy} · {_loadedAccount.Name}? " +
+                "You cannot undo this. The saved Journal and current editor fields stay unchanged.",
+                "Remove copy", "Keep copy", isDestructive: true))) return;
+            var (removed, latest) = await Task.Run(() =>
+                (!remove || slot.TryRemoveUnreadable(), _recovery.Open(date, source)));
+            if (IsDirty && latest.Current is not null)
+            {
+                // Never offer a second draft over the form or let its next capture overwrite that draft.
+                RecoveryError = "A readable copy was found. Save or discard your current changes, then retry to preview it.";
+                return;
+            }
+            SetRecoverySlot(latest);
+            if (!removed && latest.Unreadable)
+                RecoveryError = "The copy changed or could not be removed. " + RecoveryError;
+            if (IsDirty) ScheduleRecovery(immediate: true);
+        }
+        finally
+        {
+            _restoringFields = false;
+            NotifyState();
+            if (resumeAutoSave) ScheduleAutoSave();
+        }
     }
 
     private bool CanRestoreFields() => HasRecoveryCopy && !IsBusy && !IsDirty && !HasDateInputError && !_reloadRequired &&
@@ -161,7 +243,7 @@ public sealed partial class JournalViewModel
             RecoveryError = null;
             NotifyContent();
             OnPropertyChanged(nameof(RecoveryPreview));
-            if (!IsDirty) ClearRecovery();
+            if (!IsDirty) TryClearRecovery();
             if (_loadTradeContext) _ = TradeContext.SetScopeAsync(date, target.Id);
             // Restoring is local. The next edit can restart normal draft auto-save.
         }

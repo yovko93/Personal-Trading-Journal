@@ -76,10 +76,7 @@ public sealed class JournalFocusAndRecoveryTests
         var paths = new LocalApplicationPaths(db.Root);
         var dialogs = new FakeDialogService();
         await db.Repository.CreateAsync(new(Day.AddDays(-1), null, "Previous", false, new("", "", Plan)));
-        var calendar = new CalendarViewModel(db.Provider.GetRequiredService<ITradingCalendarReader>(), new FixedTimeProvider(),
-            db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
-            journalStatusReader: db.Provider.GetRequiredService<IDailyJournalStatusReader>(),
-            journalRepository: db.Repository, journalDialogs: dialogs, journalRecovery: new(paths));
+        var calendar = CreateCalendar(db, dialogs);
         async Task<JournalViewModel> Open(bool inline)
         {
             if (!inline) return await OpenEditor(db, dialogs);
@@ -175,6 +172,7 @@ public sealed class JournalFocusAndRecoveryTests
         var editor = await OpenEditor(db);
         await editor.ReopenReviewCommand.ExecuteAsync(null);
         editor.EditorAccount = editor.Accounts.Single(a => a.Id == account.Id);
+        Assert.Contains("All accounts", editor.RecoveryHint);
         editor.NeedsImprovement = Plan;
         await editor.RecoveryTask;
         editor.Deactivate();
@@ -210,11 +208,7 @@ public sealed class JournalFocusAndRecoveryTests
         editor.Text = "Unsent";
         await editor.RecoveryTask;
         editor.Deactivate();
-        var calendar = new CalendarViewModel(db.Provider.GetRequiredService<ITradingCalendarReader>(), new FixedTimeProvider(),
-            db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
-            journalStatusReader: db.Provider.GetRequiredService<IDailyJournalStatusReader>(),
-            journalRepository: db.Repository, journalDialogs: new FakeDialogService { ConfirmationResult = true },
-            journalRecovery: new(new LocalApplicationPaths(db.Root)));
+        var calendar = CreateCalendar(db, new() { ConfirmationResult = true });
         try
         {
             await calendar.ActivateAsync();
@@ -314,6 +308,257 @@ public sealed class JournalFocusAndRecoveryTests
         Assert.Equal("Still writable", (await db.Repository.GetAsync(Day))!.Entry.Text);
         editor.Deactivate();
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LockedCopyVetoesDiscardUntilRetryEvenAfterRevertingTheFields(bool revert)
+    {
+        await using var db = await Database.CreateAsync();
+        await db.Repository.CreateAsync(new(Day, null, "Saved"));
+        var dialogs = new FakeDialogService { ConfirmationResult = true };
+        var vm = await OpenEditor(db, dialogs);
+        vm.Text = "Unsaved";
+        await vm.RecoveryTask;
+        var file = RecoveryFile(db);
+        using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (revert) vm.Text = "Saved";
+            else vm.AutoSaveEnabled = true;
+            vm.SelectedDate = vm.SelectedDate!.Value.AddDays(1);
+            Assert.Equal(Day.ToDateTime(TimeOnly.MinValue), vm.SelectedDate);
+            Assert.False(await vm.RefreshAsync());
+            vm.CloseEditorCommand.Execute(null);
+            Assert.True(vm.IsEditorOpen);
+            Assert.False(vm.TryLeave());
+            Assert.NotNull(vm.RecoveryError);
+            Assert.NotNull(dialogs.InformationRequest);
+            Assert.Equal(revert ? "Saved" : "Unsaved", vm.Text);
+            await vm.AutoSaveTask;
+            Assert.Equal("Saved", (await db.Repository.GetAsync(Day))!.Entry.Text);
+        }
+        vm.CloseEditorCommand.Execute(null);
+        Assert.False(vm.IsEditorOpen);
+        Assert.Null(vm.RecoveryError);
+        Assert.False(File.Exists(file));
+        vm.Deactivate();
+        var reopened = await OpenEditor(db);
+        Assert.False(reopened.HasRecoveryCopy);
+        Assert.Equal("Saved", reopened.Text);
+        reopened.Deactivate();
+    }
+
+    [Theory]
+    [InlineData("close")]
+    [InlineData("save")]
+    [InlineData("delete")]
+    public async Task CalendarGuardsDayCloseAndReportsCleanupSeparatelyFromCommittedWrites(string action)
+    {
+        await using var db = await Database.CreateAsync();
+        await db.Repository.CreateAsync(new(Day, null, "Saved"));
+        var dialogs = new FakeDialogService { ConfirmationResult = true };
+        var calendar = CreateCalendar(db, dialogs);
+        try
+        {
+            await calendar.ActivateAsync();
+            await calendar.SelectDayCommand.ExecuteAsync(calendar.Weeks.SelectMany(w => w.Days).Single(d => d.Date == Day));
+            var card = Assert.Single(calendar.DayJournals);
+            await calendar.OpenDayJournalCommand.ExecuteAsync(card);
+            var editor = calendar.InlineJournal!;
+            editor.Text = "My changes";
+            await editor.RecoveryTask;
+            var file = RecoveryFile(db);
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (action == "close")
+                {
+                    Assert.False(calendar.TryCloseDayDialog());
+                    Assert.Same(editor, calendar.InlineJournal);
+                    Assert.Equal("My changes", editor.Text);
+                    Assert.Equal("Saved", (await db.Repository.GetAsync(Day))!.Entry.Text);
+                }
+                else if (action == "save")
+                {
+                    await editor.SaveCommand.ExecuteAsync(null);
+                    await calendar.JournalLoadTask;
+                    Assert.Equal("Journal saved", dialogs.InformationRequest?.Title);
+                    Assert.Equal("My changes", (await db.Repository.GetAsync(Day))!.Entry.Text);
+                    Assert.False(editor.IsDirty);
+                }
+                else
+                {
+                    await calendar.DeleteDayJournalCommand.ExecuteAsync(card);
+                    Assert.Equal("Journal deleted", dialogs.InformationRequest?.Title);
+                    Assert.Null(calendar.InlineJournal);
+                    Assert.Empty(calendar.DayJournals);
+                    Assert.Null(await db.Repository.GetAsync(Day));
+                }
+                Assert.Null(editor.ErrorMessage);
+                Assert.Contains("temporary recovery copy", dialogs.InformationRequest!.Message);
+            }
+            Assert.True(calendar.TryCloseDayDialog());
+            if (action == "close") Assert.False(File.Exists(file));
+        }
+        finally { calendar.Deactivate(); }
+    }
+
+    [Fact]
+    public async Task CalendarProtectsUnreadableSavedCardFromBlankAddAndWarnsWhenDeletingTheCollapsedCard()
+    {
+        await using var db = await Database.CreateAsync();
+        await db.Repository.CreateAsync(new(Day, null, "Saved"));
+        var editor = await OpenEditor(db);
+        editor.Text = Plan;
+        await editor.RecoveryTask;
+        editor.Deactivate();
+        var file = RecoveryFile(db);
+        File.WriteAllBytes(file, [1, 2, 3]);
+        var dialogs = new FakeDialogService { ConfirmationResult = true };
+        var calendar = CreateCalendar(db, dialogs);
+        try
+        {
+            await calendar.ActivateAsync();
+            await calendar.SelectDayCommand.ExecuteAsync(calendar.Weeks.SelectMany(w => w.Days).Single(d => d.Date == Day));
+            await calendar.AddDayJournalCommand.ExecuteAsync(null);
+            var blank = calendar.InlineJournal!;
+            await blank.RemoveUnreadableCopyCommand.ExecuteAsync(null);
+            Assert.Null(dialogs.ConfirmationRequest);
+            Assert.Contains("saved Journal card", blank.RecoveryError);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(file));
+            Assert.True(calendar.TryCloseInlineJournal());
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                await calendar.DeleteDayJournalCommand.ExecuteAsync(Assert.Single(calendar.DayJournals));
+                Assert.Null(await db.Repository.GetAsync(Day));
+                Assert.Empty(calendar.DayJournals);
+                Assert.Equal("Journal deleted", dialogs.InformationRequest?.Title);
+                Assert.Contains("temporary recovery copy", dialogs.InformationRequest!.Message);
+            }
+            Assert.True(File.Exists(file));
+        }
+        finally { calendar.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfirmedRemovalOfUnreadableCopyRestartsProtectionAtOriginalAccount(bool editBeforeRemoval)
+    {
+        await using var db = await Database.CreateAsync();
+        var target = await AddAccount(db);
+        await db.Repository.CreateAsync(new(Day, null, "Saved"));
+        var store = new JournalRecoveryStore(new LocalApplicationPaths(db.Root));
+        Assert.True(store.Open(Day, null).TryReplace(new(Guid.NewGuid(), null, null, null, "Old", "", "", "")));
+        var file = RecoveryFile(db);
+        File.WriteAllBytes(file, [1, 2, 3]);
+        var dialogs = new FakeDialogService();
+        var vm = await OpenEditor(db, dialogs);
+        Assert.True(vm.CanRemoveUnreadableCopy);
+        await vm.RetryRecoveryCommand.ExecuteAsync(null);
+        await vm.RemoveUnreadableCopyCommand.ExecuteAsync(null);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(file));
+        Assert.NotNull(dialogs.ConfirmationRequest);
+        if (editBeforeRemoval)
+        {
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == target.Id);
+            vm.Text = Plan;
+        }
+        dialogs.ConfirmationResult = true;
+        await vm.RemoveUnreadableCopyCommand.ExecuteAsync(null);
+        Assert.False(vm.CanRetryRecovery);
+        Assert.True(vm.RecoveryEnabled);
+        if (!editBeforeRemoval)
+        {
+            Assert.False(File.Exists(file));
+            vm.Text = Plan;
+        }
+        await vm.RecoveryTask;
+        Assert.Null(vm.RecoveryError);
+        var copy = store.Open(Day, null).Current!;
+        Assert.Equal(Plan, copy.Text);
+        Assert.Equal(editBeforeRemoval ? target.Id : (Guid?)null, copy.TargetAccount);
+        Assert.Null(store.Open(Day, target.Id).Current);
+        Assert.Equal("Saved", (await db.Repository.GetAsync(Day))!.Entry.Text);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task RetryAfterSharingViolationPreservesBothTheReadableCopyAndNewEdits()
+    {
+        await using var db = await Database.CreateAsync();
+        var store = new JournalRecoveryStore(new LocalApplicationPaths(db.Root));
+        var copy = new RecoveryCopy(Guid.NewGuid(), null, null, null, Plan, "", "", "");
+        Assert.True(store.Open(Day, null).TryReplace(copy));
+        JournalViewModel vm;
+        using (File.Open(RecoveryFile(db), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            vm = await OpenEditor(db);
+            Assert.True(vm.RetryRecoveryCommand.CanExecute(null));
+            Assert.False(vm.RemoveUnreadableCopyCommand.CanExecute(null));
+            vm.Text = "Current fields";
+            await vm.RetryRecoveryCommand.ExecuteAsync(null);
+            Assert.False(vm.CanRemoveUnreadableCopy);
+        }
+        await vm.RetryRecoveryCommand.ExecuteAsync(null);
+        Assert.Equal("Current fields", vm.Text);
+        Assert.True(vm.CanEdit);
+        Assert.False(vm.HasRecoveryCopy);
+        Assert.Equal(copy, store.Open(Day, null).Current);
+        vm.Text = "";
+        await vm.RetryRecoveryCommand.ExecuteAsync(null);
+        Assert.True(vm.HasRecoveryCopy);
+        Assert.Contains(Plan, vm.RecoveryPreview);
+        Assert.False(vm.CanRetryRecovery);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task ConfirmationCannotRemoveChangedUnreadableOrNewlyReadableCopy()
+    {
+        await using var db = await Database.CreateAsync();
+        var store = new JournalRecoveryStore(new LocalApplicationPaths(db.Root));
+        var copy = new RecoveryCopy(Guid.NewGuid(), null, null, null, Plan, "", "", "");
+        Assert.True(store.Open(Day, null).TryReplace(copy));
+        var file = RecoveryFile(db);
+        var original = File.ReadAllBytes(file);
+        File.WriteAllBytes(file, []);
+        var vm = await OpenEditor(db, new() { ConfirmationResult = true });
+        File.WriteAllBytes(file, [3, 2, 1]);
+        await vm.RemoveUnreadableCopyCommand.ExecuteAsync(null);
+        Assert.Equal(new byte[] { 3, 2, 1 }, File.ReadAllBytes(file));
+        Assert.True(vm.CanRemoveUnreadableCopy);
+        File.WriteAllBytes(file, original);
+        await vm.RemoveUnreadableCopyCommand.ExecuteAsync(null);
+        Assert.Equal(copy, store.Open(Day, null).Current);
+        Assert.True(vm.HasRecoveryCopy);
+        Assert.False(vm.CanRemoveUnreadableCopy);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task DiscardCanLeaveWhenAnotherEditorReplacedTheLocalCopy()
+    {
+        await using var db = await Database.CreateAsync();
+        var vm = await OpenEditor(db, new() { ConfirmationResult = true });
+        vm.Text = Plan;
+        await vm.RecoveryTask;
+        var store = new JournalRecoveryStore(new LocalApplicationPaths(db.Root));
+        var peer = store.Open(Day, null);
+        var newer = peer.Current! with { Stamp = Guid.NewGuid(), Text = "Newer" };
+        Assert.True(peer.TryReplace(newer));
+        Assert.True(vm.TryLeave());
+        Assert.Equal(newer, store.Open(Day, null).Current);
+        vm.Deactivate();
+    }
+
+    private static CalendarViewModel CreateCalendar(Database db, FakeDialogService dialogs) =>
+        new(db.Provider.GetRequiredService<ITradingCalendarReader>(), new FixedTimeProvider(),
+            db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
+            journalStatusReader: db.Provider.GetRequiredService<IDailyJournalStatusReader>(),
+            journalRepository: db.Repository, journalDialogs: dialogs, journalRecovery: new(new LocalApplicationPaths(db.Root)));
+
+    private static string RecoveryFile(Database db) =>
+        Assert.Single(Directory.GetFiles(Path.Combine(new LocalApplicationPaths(db.Root).DataDirectory, "JournalRecovery"), "*.dpapi"));
 
     private static async Task<TradingAccount> AddAccount(Database db)
     {

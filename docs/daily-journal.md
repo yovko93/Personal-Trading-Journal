@@ -1,5 +1,15 @@
 # Daily Journal
 
+## Journal 1.4
+
+Journal and Calendar show the original date and Account where you can recover unsaved fields while a move is pending.
+
+* **Locked copy.** If the editor cannot remove its temporary copy when you discard changes, it keeps the form open. Close the program using the file or restore folder access, then repeat the action. An explicit save or deletion that already succeeded stays in effect. A separate message warns if the copy could still appear. Automatic saves show a warning in the editor.
+* **Retry reading.** Use this after restoring access to a file. If another copy becomes readable while you are typing, save or discard your current fields before reviewing it.
+* **Remove unreadable copy.** Try reading the file under the original Windows user first. If the file can be read but cannot be decoded, you can confirm permanent removal. In Calendar, open the saved card if one exists for the original date and Account. The editor checks the file again and leaves a changed or now readable copy alone. After removal, recovery resumes for current edits and future changes. The saved Journal stays unchanged.
+
+**Check last 30 days** asks before leaving a pending Account move, even for the same date and original Account. **Keep editing** preserves the fields, Trades and filters. Confirming the switch loads the requested day's Trades. History searches the full query and highlights the visible part of a long match within the 140 UTF-16 code unit excerpt.
+
 ## Journal 1.3
 
 **Previous session focus** shows the last nonblank answer to “What will I do differently next trading day?” from a Completed Journal dated before the selected day. It follows the Account in the form. The general **All accounts** Journal has its own sequence. If there is no answer, the panel stays hidden. **View original** checks the source again and opens it for reading alongside the current fields. It leaves the editor, date and Trades in place and never inserts the answer.
@@ -10,7 +20,7 @@
 2. Expand **Preview unsaved fields** to check the text and all three answers. For a Completed Journal, choose **Reopen review** first. **Restore fields** puts the values and the pending Account back in the form. Restoring alone writes nothing to the Journal database. Save explicitly or continue typing to resume normal draft auto-save.
 3. If the original was changed, moved, deleted or replaced, or the destination is occupied, copy any needed text from the read-only preview. **Discard copy** asks for confirmation and removes only the temporary fields. Closing the preview without choosing keeps it available.
 
-While editing, both forms periodically replace one local recovery copy per original date and Account, even with auto-save off. The first capture starts after half a second. A crash before a write finishes can lose the latest keystrokes. Windows protects the file under the current user profile in `PersonalTradingJournal/JournalRecovery`. An error here leaves manual saving available. A successful save, confirmed discard, return to the saved fields or deletion clears the corresponding copy. Typing during an auto-save starts a new copy against the saved entry.
+While editing, both forms periodically replace one local recovery copy per original date and Account, even with auto-save off. The first capture starts after half a second. A crash before a write finishes can lose the latest keystrokes. Windows protects the file under the current user profile in `PersonalTradingJournal/JournalRecovery`. An error here leaves manual saving available. Saving, discarding changes, reverting to the saved fields or deleting the Journal normally clears the corresponding copy. See [Journal 1.4](#journal-14) if cleanup fails. Typing during an auto-save starts a new copy against the saved entry.
 
 Temporary copies cannot be searched, analyzed or exported. [Complete backups and offline restore](backup-restore.md#journal-13) exclude them. Journal 1.3 adds no database migration or edit history.
 

@@ -23,34 +23,52 @@ public sealed class JournalRecoveryStore(IApplicationPaths paths)
     {
         private readonly string _path;
         private readonly byte[] _entropy;
+        private readonly byte[]? _invalidFingerprint;
         private readonly object _gate = new();
         internal RecoveryCopy? Current { get; private set; }
         internal bool Unreadable { get; }
+        internal bool CanRemoveUnreadable => _invalidFingerprint is not null;
 
         internal Slot(string path)
         {
             _path = path;
             _entropy = Encoding.UTF8.GetBytes("PersonalTradingJournal.Recovery.v1/" + Path.GetFileName(path));
-            try { Current = Read(); }
+            try { Current = Read(out _invalidFingerprint); }
             catch (Exception ex) when (StorageError(ex)) { Unreadable = true; }
         }
 
         private static bool StorageError(Exception ex) => ex is IOException or UnauthorizedAccessException
             or CryptographicException or JsonException or InvalidDataException;
 
-        private RecoveryCopy? Read()
+        private RecoveryCopy? Read(out byte[]? invalidFingerprint)
         {
+            invalidFingerprint = null;
             byte[] encrypted;
             try
             {
                 using var input = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                if (input.Length is <= 0 or > MaxFileBytes) throw new InvalidDataException();
+                if (input.Length is <= 0 or > MaxFileBytes)
+                {
+                    invalidFingerprint = SHA256.HashData(input);
+                    throw new InvalidDataException();
+                }
                 encrypted = new byte[(int)input.Length];
                 input.ReadExactly(encrypted);
             }
             catch (FileNotFoundException) { return null; }
             catch (DirectoryNotFoundException) { return null; }
 
+            // A sharing violation or denied read must never authorize removal.
+            try { return Decode(encrypted); }
+            catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidDataException)
+            {
+                invalidFingerprint = SHA256.HashData(encrypted);
+                throw;
+            }
+        }
+
+        private RecoveryCopy Decode(byte[] encrypted)
+        {
             var bytes = ProtectedData.Unprotect(encrypted, _entropy, DataProtectionScope.CurrentUser);
             try
             {
@@ -76,7 +94,25 @@ public sealed class JournalRecoveryStore(IApplicationPaths paths)
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
 
-        internal bool TryReplace(RecoveryCopy? next, CancellationToken token = default)
+        private FileStream AcquireLease() => new(_path + ".lock", FileMode.OpenOrCreate, FileAccess.Write,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
+
+        internal bool TryRemoveUnreadable()
+        {
+            if (_invalidFingerprint is null) return false;
+            try
+            {
+                using var lease = AcquireLease();
+                // Recheck readability and identity under the same lease used by writers.
+                var latest = new Slot(_path);
+                if (!_invalidFingerprint.AsSpan().SequenceEqual(latest._invalidFingerprint)) return false;
+                File.Delete(_path);
+                return true;
+            }
+            catch (Exception ex) when (StorageError(ex)) { return false; }
+        }
+
+        internal bool TryReplace(RecoveryCopy? next, CancellationToken token = default, bool allowSuperseded = false)
         {
             if (Unreadable) return false;
             try
@@ -87,9 +123,9 @@ public sealed class JournalRecoveryStore(IApplicationPaths paths)
                     if (token.IsCancellationRequested || (next is null && Current is null)) return true;
                     Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
                     // Another editor or process may have replaced this copy since we opened the date.
-                    using var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.Write,
-                        FileShare.None, 1, FileOptions.DeleteOnClose);
-                    if (Read()?.Stamp != Current?.Stamp) return false;
+                    using var lease = AcquireLease();
+                    // A superseded local copy is already gone. Never delete its replacement.
+                    if (Read(out _)?.Stamp != Current?.Stamp) return next is null && allowSuperseded;
                     string temporary = _path + ".tmp";
                     File.Delete(temporary);
                     if (encrypted is null) File.Delete(_path);

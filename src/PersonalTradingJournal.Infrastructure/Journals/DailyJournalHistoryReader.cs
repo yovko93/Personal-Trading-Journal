@@ -82,11 +82,11 @@ public sealed class DailyJournalHistoryReader(IDbContextFactory<JournalDbContext
         text = text.Trim();
         int match = text.IndexOf(search, StringComparison.OrdinalIgnoreCase);
         if (match < 0) return null;
-        const int length = 140;
+        const int length = JournalHistoryExcerpt.MaximumLength;
         int start = Math.Max(0, match - Math.Clamp(length - search.Length, 0, 24));
-        if (start > 0 && char.IsLowSurrogate(text[start])) start--;
-        int end = Math.Min(text.Length, start + length);
-        if (end < text.Length && char.IsLowSurrogate(text[end])) end--;
+        if (start > 0 && char.IsLowSurrogate(text[start]))
+            start += match - start + search.Length < length ? -1 : 1;
+        int end = start + JournalHistoryExcerpt.VisibleLength(text.AsSpan(start));
         return (start > 0 ? "…" : "") + text[start..end].Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
             + (end < text.Length ? "…" : "");
     }

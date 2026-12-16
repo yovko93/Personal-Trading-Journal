@@ -19,7 +19,14 @@ public interface IJournalActivityReader
 public sealed record JournalActivity(int TradingDays, int Streak, IReadOnlyList<DateOnly> Missing);
 
 public enum JournalHistoryField { Text, WentWell, NeedsImprovement, NextTradingDay }
-public sealed record JournalHistoryExcerpt(JournalHistoryField Field, string Text);
+public sealed record JournalHistoryExcerpt(JournalHistoryField Field, string Text)
+{
+    public const int MaximumLength = 140;
+
+    // Both the excerpt and the visible portion of a long match must end on a character boundary.
+    public static int VisibleLength(ReadOnlySpan<char> text) => text.Length <= MaximumLength
+        ? text.Length : char.IsLowSurrogate(text[MaximumLength]) ? MaximumLength - 1 : MaximumLength;
+}
 
 public sealed record JournalHistoryItem(Guid Id, DateOnly TradingDate, Guid? AccountId,
     string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc)

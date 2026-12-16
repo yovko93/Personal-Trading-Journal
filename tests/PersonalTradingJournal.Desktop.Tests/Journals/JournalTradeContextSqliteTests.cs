@@ -73,6 +73,65 @@ public sealed class JournalTradeContextSqliteTests
         finally { vm.Deactivate(); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingDayAtSourceOfPendingMoveRequiresConsentAndRestoresTrades(bool general)
+    {
+        await using var db = await JournalTestDatabase.CreateAsync();
+        var (account, instrument) = await SeedReferencesAsync(db);
+        var (other, _) = await SeedReferencesAsync(db, "Other", "OTHER");
+        var trade = ClosedTrade(account.Id, instrument.Id, ClosingTime, 8m);
+        await db.Provider.GetRequiredService<ITradeStore>().AddAsync(trade);
+        Guid? source = general ? null : account.Id;
+        var draft = (await db.Repository.CreateAsync(new(TradingDate, source, "Original"))).Journal!.Entry;
+        var dialogs = new FakeDialogService();
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            dialogs, db.CreateTradeContext(), new JournalHistoryViewModelTests.Clock(),
+            db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            Assert.True(vm.TryOpenScope(TradingDate, source, general ? "All accounts" : account.Name));
+            await vm.ActivateAsync();
+            vm.OpenEditorCommand.Execute(null);
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == other.Id);
+            vm.Text = "Pending move";
+            await vm.TradeContext.LoadTask;
+            Assert.Empty(vm.TradeContext.Rows);
+            var history = vm.History!;
+            await history.ActivityCommand.ExecuteAsync(null);
+            var day = Assert.Single(history.MissingDays);
+            history.Search = "My filter";
+            history.Status = 1;
+            await history.OpenDayCommand.ExecuteAsync(day);
+            Assert.NotNull(dialogs.ConfirmationRequest);
+            Assert.Equal(other.Id, vm.EditorAccount.Id);
+            Assert.Equal("Pending move", vm.Text);
+            Assert.True(vm.IsEditorOpen && vm.IsDirty);
+            Assert.Empty(vm.TradeContext.Rows);
+            Assert.Equal("My filter", history.Search);
+            Assert.Equal(1, history.Status);
+            Assert.Null(history.From);
+
+            dialogs.ConfirmationResult = true;
+            await history.OpenDayCommand.ExecuteAsync(day);
+            await vm.LoadTask;
+            Assert.Equal(source, vm.EditorAccount.Id);
+            Assert.Equal(source, vm.SelectedAccount.Id);
+            Assert.Equal(draft.Id, vm.JournalId);
+            Assert.Equal("Original", vm.Text);
+            Assert.False(vm.IsDirty);
+            Assert.Equal(TradingDate.ToDateTime(TimeOnly.MinValue), vm.SelectedDate);
+            Assert.Equal(vm.SelectedDate, history.From);
+            Assert.Equal(history.From, history.Through);
+            Assert.Empty(history.Search);
+            Assert.Equal(0, history.Status);
+            Assert.Equal(trade.Id, Assert.Single(vm.TradeContext.Rows).Trade.Id);
+            Assert.Null(await db.Repository.GetAsync(TradingDate, other.Id));
+        }
+        finally { vm.Deactivate(); }
+    }
+
     [Fact]
     public async Task CoverageCountsOnlyDaysWithClosedTradesAndSkipsDaysWithoutTrades()
     {

@@ -16,6 +16,42 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
 public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(145, 140)]
+    [InlineData(139, 139)]
+    [InlineData(137, 140)]
+    public async Task HistoryFiltersByFullTermAndHighlightsOnlyTheVisibleUnicodeMatch(int letters, int visible)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var day = new DateOnly(2026, 6, 1);
+        var term = new string('Я', letters) + "📌край";
+        await db.Repository.CreateAsync(new(day, null, "Before " + term + " after"));
+        await db.Repository.CreateAsync(new(day.AddDays(1), null, "Before " + term[..visible] + " other"));
+        var reader = db.Provider.GetRequiredService<IDailyJournalHistoryReader>();
+        var search = term.ToLowerInvariant();
+        var page = await reader.BrowseAsync(null, filter: new(Search: search));
+        var row = new JournalHistoryRow(Assert.Single(page.Items), search);
+        Assert.Equal(day, row.Item.TradingDate);
+        Assert.Equal("…", row.BeforeMatch);
+        Assert.Equal(term[..visible], row.Match);
+        Assert.Equal("…", row.AfterMatch);
+        Assert.True(row.Item.Excerpt!.Text.Length <= 142);
+    }
+
+    [Fact]
+    public async Task ContextBeforeAnAlmostFullMatchCannotSplitAnEmojiOrClipTheLastLetter()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var term = new string('x', 138) + "y";
+        await db.Repository.CreateAsync(new(new(2026, 6, 1), null, "📌" + term));
+        var page = await db.Provider.GetRequiredService<IDailyJournalHistoryReader>()
+            .BrowseAsync(null, filter: new(Search: term));
+        var row = new JournalHistoryRow(Assert.Single(page.Items), term);
+        Assert.Equal("…", row.BeforeMatch);
+        Assert.Equal(term, row.Match);
+        Assert.Empty(row.AfterMatch);
+    }
+
     [Fact]
     public async Task ApplyingAndResettingFiltersDoesNotReplaceTheOpenDraft()
     {

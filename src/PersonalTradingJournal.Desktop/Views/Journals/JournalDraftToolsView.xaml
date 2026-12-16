@@ -36,7 +36,7 @@
                   ToolTip="Saves drafts in the original Account. Complete reviews and Account changes require an explicit save. Discard only reverts changes since the last save.">
             <TextBlock Text="{Binding AutoSaveLabel}" TextWrapping="Wrap" />
         </CheckBox>
-        <TextBlock Text="A temporary recovery copy stays on this PC until you save or discard changes, even with auto-save off."
+        <TextBlock Text="{Binding RecoveryHint}"
                    TextWrapping="Wrap" Foreground="{DynamicResource PtjTextSecondaryBrush}" FontSize="14"
                    Visibility="{Binding RecoveryEnabled, Converter={StaticResource BoolVisibility}}" />
         <TextBlock Text="{Binding Preferences.Error}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" />

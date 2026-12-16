@@ -1,6 +1,6 @@
 # Trading Calendar
 
-Day Performance shows Draft and Completed counts when several Journals share the selected date. The grid still prioritizes the Draft marker, while the missing-day filter excludes days with any Completed entry. [Journal 1.2](daily-journal.md#journal-12) lists drafts across dates and Accounts. The inline editor shares [previous session focus and unsaved field recovery](daily-journal.md#journal-13) with Journal. A recovery copy alone creates no day marker.
+Day Performance shows Draft and Completed counts when several Journals share the selected date. The grid still prioritizes the Draft marker, while the missing-day filter excludes days with any Completed entry. [Journal 1.2](daily-journal.md#journal-12) lists drafts across dates and Accounts. The inline editor shares [previous session focus and unsaved field recovery](daily-journal.md#journal-13) with Journal. A recovery copy alone creates no day marker. If a locked copy prevents discarding changes, Day Performance stays open so you can [retry safely](daily-journal.md#journal-14).
 
 In [Journal 1.1](daily-journal.md#journal-11), the Calendar editor shares question templates and draft auto-save with Journal. A saved draft updates the day marker without replacing the editor while you type. Closing the editor refreshes its card. Discarding changes reverts only edits since the latest save.
 
