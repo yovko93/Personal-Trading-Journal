@@ -53,7 +53,8 @@ public sealed partial class JournalViewModel : ObservableObject
         _dialogs = dialogs;
         _clock = timeProvider ?? TimeProvider.System;
         TradeContext = tradeContext;
-        History = historyReader is null ? null : new JournalHistoryViewModel(historyReader, OpenFromHistory, repository, _clock);
+        History = historyReader is null ? null : new JournalHistoryViewModel(historyReader, OpenFromHistory, repository, _clock,
+            (date, account) => TryOpenScope(date, account.Id, account.Name));
         _selectedDate = TradingTimePolicy.ConvertUtcToTradingTime(
             _clock.GetUtcNow()).Date;
         SaveCommand = new AsyncRelayCommand(SaveAsync, CanSave);
@@ -92,7 +93,7 @@ public sealed partial class JournalViewModel : ObservableObject
                 LoadTask = History?.SetScopeAsync(value.Id) ?? Task.CompletedTask;
                 NotifyState();
             }
-            else ScopeChanged();
+            else ScopeChanged(syncHistoryAccount: true);
         }
     }
 
@@ -214,9 +215,9 @@ public sealed partial class JournalViewModel : ObservableObject
     public string ScopeMessage => IsEditorOpen
         ? "The Account inside this form determines where it is saved. All accounts is a separate journal. Dates use New York trading time. The top Account filter only filters Review History while the form is open. Moving an existing journal requires an empty target date/Account scope."
         : _loadedAccount.Id != SelectedAccount.Id
-        ? $"The Journal and Trade context are for {_loadedAccount.Name}. Review History is filtered by {SelectedAccount.Name}. Dates use New York trading time."
+        ? $"The Journal and Trade context are for {_loadedAccount.Name}. Selected Account is {SelectedAccount.Name}. Dates use New York trading time."
         : SelectedAccount.Id is null
-        ? "This date's All accounts journal is separate from each account's journal. Review History includes every Account scope. Viewing history leaves this selection unchanged; Open in editor selects the review's original scope. Dates use New York trading time."
+        ? "This date's All accounts journal is separate from each account's journal. Review History has its own Account filter. Continue draft and View Journal select the entry's original scope. Dates use New York trading time."
         : !SelectedAccount.IsAvailable
             ? "This account is unavailable. Its journal keeps its original account scope and cannot be saved."
             : $"Journal for {SelectedAccount.Name}. Dates use New York trading time.";
@@ -255,15 +256,18 @@ public sealed partial class JournalViewModel : ObservableObject
     private bool OpenFromHistory(JournalHistoryItem item)
     {
         if (!_active || IsSaving) return false;
-        if (SelectedTradingDate == item.TradingDate && _loadedAccount.Id == item.AccountId)
-        {
-            // A second click for this exact journal must not replace a draft or a conflict.
-            if (JournalId == item.Id && (IsDirty || _reloadRequired)) return true;
-            if (!TryChangeScope()) return false;
-            ScopeChanged(item.Id, _loadedAccount);
-            return true;
-        }
-        return TryOpenScope(item.TradingDate, item.AccountId, item.AccountName ?? "Unavailable account", item.Id);
+        // Never reload over the same editor's in-progress changes or conflict.
+        if (JournalId == item.Id && (IsDirty || _reloadRequired)) return true;
+        if (!TryChangeScope()) return false;
+        _selectedDate = item.TradingDate.ToDateTime(TimeOnly.MinValue);
+        _selectedAccount = Accounts.FirstOrDefault(a => a.Id == item.AccountId)
+            ?? new(item.AccountId, item.AccountName ?? "Unavailable account", false);
+        _hasDateInputError = false;
+        OnPropertyChanged(nameof(SelectedDate));
+        OnPropertyChanged(nameof(SelectedAccount));
+        // Retain the browsing Account and page. Authorize editing only after the final identity check.
+        ScopeChanged(item.Id, openDraft: item.IsDraft);
+        return true;
     }
 
     private bool CanOpenEditor() => CanReadContent && _loadedAccount.IsAvailable && IsDraft && !IsBusy && !HasDateInputError;
@@ -396,15 +400,15 @@ public sealed partial class JournalViewModel : ObservableObject
         PublishEntry(null, account);
     }
 
-    private void ScopeChanged(Guid? expectedJournalId = null, JournalAccountOption? editorScope = null)
+    private void ScopeChanged(Guid? expectedJournalId = null, bool openDraft = false, bool syncHistoryAccount = false)
     {
         CancelLoad();
-        ClearEntry(editorScope ?? SelectedAccount);
+        ClearEntry(SelectedAccount);
         _expectedJournalId = expectedJournalId;
         NotifyState();
         Task context = _loadTradeContext ? TradeContext.SetScopeAsync(SelectedTradingDate, _loadedAccount.Id) : Task.CompletedTask;
-        Task history = History?.SetScopeAsync(SelectedAccount.Id) ?? Task.CompletedTask;
-        LoadTask = _active ? Task.WhenAll(LoadAsync(editorScope), context, history) : context;
+        Task history = syncHistoryAccount ? History?.SetScopeAsync(SelectedAccount.Id) ?? Task.CompletedTask : Task.CompletedTask;
+        LoadTask = _active ? Task.WhenAll(LoadAsync(openDraft: openDraft), context, history) : context;
     }
 
     private DateOnly? SelectedTradingDate => SelectedDate is { } date ? DateOnly.FromDateTime(date) : null;
@@ -424,7 +428,7 @@ public sealed partial class JournalViewModel : ObservableObject
         return true;
     }
 
-    private async Task LoadAsync(JournalAccountOption? editorScope = null)
+    private async Task LoadAsync(JournalAccountOption? editorScope = null, bool openDraft = false)
     {
         CancelLoad();
         long generation = _generation;
@@ -463,6 +467,7 @@ public sealed partial class JournalViewModel : ObservableObject
             _hasLoaded = date.HasValue;
             _reloadRequired = false;
             if (!_loadedAccount.IsAvailable) _errorMessage = UnavailableAccountMessage;
+            else if (openDraft && _entry is { IsDraft: true }) _isEditorOpen = true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
@@ -507,6 +512,7 @@ public sealed partial class JournalViewModel : ObservableObject
                 _selectedAccount = filter;
             }
             _accounts = options;
+            History?.UpdateAccounts(options);
             OnPropertyChanged(nameof(Accounts));
             OnPropertyChanged(nameof(SelectedAccount));
         }

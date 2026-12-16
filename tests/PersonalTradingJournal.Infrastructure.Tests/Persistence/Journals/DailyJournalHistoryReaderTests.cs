@@ -28,10 +28,64 @@ public sealed partial class DailyJournalRepositoryTests
         var filter = new JournalHistoryFilter(" тест_100% ", TradingDate, TradingDate.AddDays(11), false);
         var page = await reader.BrowseAsync(account, 2, 10, filter: filter);
         Assert.Equal(11, page.TotalCount);
-        Assert.Equal(TradingDate.AddDays(1), Assert.Single(page.Items).TradingDate);
+        var result = Assert.Single(page.Items);
+        Assert.Equal(TradingDate.AddDays(1), result.TradingDate);
+        Assert.Equal((JournalHistoryField)field, result.Excerpt!.Field);
+        Assert.Equal(Field(field), result.Excerpt.Text);
         Assert.Equal(12, (await reader.BrowseAsync(null, filter: filter)).TotalCount);
         Assert.Empty((await reader.BrowseAsync(account, filter: filter with { Search = "тест_10%" })).Items);
         await Assert.ThrowsAsync<ArgumentException>(() => reader.BrowseAsync(null, filter: filter with { Through = TradingDate.AddDays(-1) }));
+    }
+
+    [Fact]
+    public async Task HistoryReturnsBoundedExcerptsAroundMatchesAndSkipsBlankFields()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var repository = GetRepository(db);
+        var answers = new DailyReviewAnswers("  ", "Next\nstep", new string('x', 4000) + "📌" + new string('y', 23) +
+            "ТРЕЙД %_ " + string.Concat(Enumerable.Repeat("💡", 120)));
+        await repository.CreateAsync(new(TradingDate, null, "", true, answers));
+        var reader = new DailyJournalHistoryReader(db.ContextFactory);
+        var first = Assert.Single((await reader.BrowseAsync(null)).Items);
+        Assert.Equal(new JournalHistoryExcerpt(JournalHistoryField.NeedsImprovement, "Next step"), first.Excerpt);
+        var matched = Assert.Single((await reader.BrowseAsync(null, filter: new("трейд %_"))).Items);
+        Assert.Equal(JournalHistoryField.NextTradingDay, matched.Excerpt!.Field);
+        string text = matched.Excerpt.Text;
+        Assert.StartsWith("…📌", text);
+        Assert.Contains("ТРЕЙД %_", text);
+        Assert.EndsWith("…", text);
+        Assert.InRange(text.Length, 1, 142);
+        Assert.Equal(text, new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.UTF8.GetBytes(text)));
+        Assert.DoesNotContain('�', text);
+        Assert.Equal(answers, (await repository.GetAsync(TradingDate))!.Entry.Review);
+    }
+
+    [Fact]
+    public async Task MostRecentlyEditedDraftSortsAcrossPagesWithStableDateAndIdentityTies()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var clock = new JournalTestClock(CreatedAtUtc);
+        var repository = new DailyJournalRepository(db.ContextFactory, clock);
+        var reader = new DailyJournalHistoryReader(db.ContextFactory);
+        var account = await SeedAccountAsync(db, "Tied draft");
+        var entries = new List<DailyJournalEntry>();
+        for (int i = 0; i < 13; i++)
+            entries.Add((await repository.CreateAsync(new(TradingDate.AddDays(i / 2), i % 2 == 0 ? null : account, "Draft"))).Journal!.Entry);
+        clock.Advance(TimeSpan.FromMinutes(8));
+        await repository.UpdateAsync(new(entries[0].Id, 1, "Edited draft"));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await repository.CreateAsync(new(TradingDate.AddDays(10), null, "Completed draft", false));
+        var filter = new JournalHistoryFilter("draft", IsDraft: true, RecentlyUpdatedFirst: true);
+        var first = await reader.BrowseAsync(null, 1, 10, filter: filter);
+        var next = await reader.BrowseAsync(null, 2, 10, filter: filter);
+        Assert.Equal(13, first.TotalCount);
+        Assert.Equal(entries[0].Id, first.Items[0].Id);
+        Assert.Equal("Edited draft", first.Items[0].Excerpt!.Text);
+        Assert.Equal(CreatedAtUtc.AddMinutes(8), first.Items[0].UpdatedAtUtc);
+        Assert.Equal(entries.Skip(1).OrderByDescending(e => e.TradingDate).ThenBy(e => e.Id).Select(e => e.Id),
+            first.Items.Skip(1).Concat(next.Items).Select(i => i.Id));
+        var byDate = await reader.BrowseAsync(null, filter: filter with { RecentlyUpdatedFirst = false });
+        Assert.Equal(entries[^1].Id, byDate.Items[0].Id);
     }
 
     [Theory]

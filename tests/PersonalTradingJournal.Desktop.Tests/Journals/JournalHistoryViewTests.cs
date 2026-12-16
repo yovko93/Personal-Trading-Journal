@@ -26,8 +26,11 @@ public sealed class JournalHistoryViewTests
         reader.Items[1] = reader.Items[1] with { AccountName = "P 21" };
         reader.Add(new(2026, 10, 3), Guid.NewGuid());
         reader.Items[2] = reader.Items[2] with { AccountName = null, AccountState = DailyJournalAccountState.Unavailable };
+        reader.Items[0] = reader.Items[0] with { Excerpt = new(JournalHistoryField.Text, "text 23") };
         var vm = new JournalHistoryViewModel(reader, _ => true, new HistoryRepositoryProbe(reader));
         await vm.ActivateAsync(null);
+        vm.Search = "text";
+        await vm.ApplyCommand.ExecuteAsync(null);
         await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
         var pagedReviews = new List<JournalHistoryViewModel>();
         Guid archivedAccount = Guid.NewGuid();
@@ -93,6 +96,8 @@ public sealed class JournalHistoryViewTests
                 Assert.Contains(labels, t => t.Text.Contains("unavailable"));
                 Assert.All(labels, t => Assert.Equal(t.Text, t.ToolTip));
                 Assert.Null(Review(view).FindName("RevisionText"));
+                Assert.Same(vm.DraftsCommand, ((Button)view.FindName("ShowDrafts")).Command);
+                Assert.Equal(2, ((ComboBox)view.FindName("HistorySort")).Items.Count);
                 Assert.Same(vm.ApplyCommand, ((Button)view.FindName("ApplyHistoryFilters")).Command);
                 var buttons = Descendants(view).OfType<Button>().Where(b => b.Name == "OpenReview").ToArray();
                 Assert.Equal(3, buttons.Length);
@@ -100,6 +105,7 @@ public sealed class JournalHistoryViewTests
                 var open = buttons.First(b => b.Content.ToString() == "Open review");
                 var editor = (Button)Review(view).FindName("OpenInEditor");
                 Assert.Same(vm.OpenInEditorCommand, editor.Command);
+                Assert.Equal("Continue draft", editor.Content);
                 var previews = (ItemsControl)Review(view).FindName("CurrentPreviews");
                 Assert.Equal(4, previews.Items.Count);
                 Assert.True(previews.TranslatePoint(new Point(), root).Y >= editor.TranslatePoint(new Point(0, editor.ActualHeight), root).Y);
@@ -148,7 +154,13 @@ public sealed class JournalHistoryViewTests
         var answers = (Border)page.FindName("ReviewEditor");
         var history = (Border)page.FindName("HistorySection");
         var historyView = (JournalHistoryView)page.FindName("ReviewHistory");
+        Assert.True(Grid.GetRow((JournalTradeContextView)page.FindName("DayTrades")) < Grid.GetRow(history));
         Assert.Equal(Visibility.Collapsed, ((Button)page.FindName("RefreshJournal")).Visibility);
+        var expander = (Expander)historyView.FindName("HistoryExpander");
+        expander.IsExpanded = false;
+        historyView.FocusSearch();
+        Flush(); root.UpdateLayout();
+        Assert.True(expander.IsExpanded);
         var refresh = (Button)historyView.FindName("RefreshHistory");
         Assert.Equal(Visibility.Visible, refresh.Visibility);
         Assert.Same(vm.History!.RefreshCommand, refresh.Command);
@@ -226,6 +238,15 @@ public sealed class JournalHistoryViewTests
         var date = Part<TextBlock>("EntryDate");
         var account = Part<TextBlock>("EntryAccount");
         var state = Part<TextBlock>("EntryStatus");
+        var excerpt = Part<TextBlock>("EntryExcerpt");
+        Assert.Equal(Visibility.Visible, excerpt.Visibility);
+        var runs = excerpt.Inlines.OfType<System.Windows.Documents.Run>().ToArray();
+        Assert.Contains("text 23", string.Concat(runs.Select(r => r.Text)));
+        Assert.Equal(vm.Entries[0].UpdatedText, Part<TextBlock>("EntryUpdated").Text);
+        Assert.EndsWith(" NY", vm.Entries[0].UpdatedText);
+        var match = Assert.Single(runs, r => r.Text == "text");
+        Assert.NotNull(match.Background);
+        Assert.Equal(FontWeights.SemiBold, match.FontWeight);
         var open = Part<Button>("OpenReview");
         var header = (Grid)view.FindName("HistoryColumns");
         Assert.Equal(width < 720 ? Visibility.Collapsed : Visibility.Visible, header.Visibility);
@@ -267,7 +288,7 @@ public sealed class JournalHistoryViewTests
         }
         var footer = (WrapPanel)view.FindName("HistoryPaging");
         Assert.Equal(HorizontalAlignment.Right, footer.HorizontalAlignment);
-        Assert.True(footer.TranslatePoint(new Point(), root).Y >= entries.TranslatePoint(new Point(0, entries.ActualHeight), root).Y);
+        Assert.Equal(Visibility.Collapsed, footer.Visibility);
         Assert.Equal(vm.PageText, ((TextBlock)view.FindName("HistoryPageNumber")).Text);
         Assert.Same(vm.PreviousCommand, ((Button)view.FindName("PreviousReviews")).Command);
         Assert.Same(vm.NextCommand, ((Button)view.FindName("NextReviews")).Command);
@@ -304,6 +325,7 @@ public sealed class JournalHistoryViewTests
             Assert.Equal(TextWrapping.Wrap, t.TextWrapping);
         });
         var footer = (WrapPanel)view.FindName("HistoryPaging");
+        Assert.Equal(Visibility.Visible, footer.Visibility);
         footer.BringIntoView(); Flush(); root.UpdateLayout();
         Assert.InRange(footer.TranslatePoint(new Point(0, footer.ActualHeight), scroller).Y, -0.1, scroller.ViewportHeight + 0.1);
         Capture(root, theme, width, dpi, $"history-page-{page}");

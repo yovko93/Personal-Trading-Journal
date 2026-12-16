@@ -13,6 +13,26 @@ public sealed class CalendarDayJournalsTests
 {
     private static readonly DateOnly Date = new(2026, 10, 1);
 
+    [Fact]
+    public async Task MixedDayReportsBothCountsAndRefreshesWhenTheDraftIsCompleted()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid account = await AddAccount(db, "P 21");
+        await db.Repository.CreateAsync(new(Date, null, "Complete", false));
+        var draft = (await db.Repository.CreateAsync(new(Date, account, "Draft"))).Journal!.Entry;
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            Assert.Equal("2 Journals · 1 Draft · 1 Completed", vm.DayJournalStatusMessage);
+            await db.Repository.UpdateAsync(new(draft.Id, draft.Revision, "Ready", false));
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Equal("2 Journals · 0 Draft · 2 Completed", vm.DayJournalStatusMessage);
+        }
+        finally { vm.Deactivate(); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -56,7 +56,8 @@ public sealed partial class CalendarViewModel
     public string DayJournalStatusMessage => IsDayJournalLoading ? "Loading day Journals…"
         : DayJournalError ?? (_dayJournalsLoaded
             ? DayJournals.Count == 0 ? "No Journal for this date in the selected Account filter."
-                : $"{DayJournals.Count} {(DayJournals.Count == 1 ? "Journal" : "Journals")}"
+                : DayJournals.Count == 1 ? "1 Journal"
+                : $"{DayJournals.Count} Journals · {DayJournals.Count(r => r.Details.Entry.IsDraft)} Draft · {DayJournals.Count(r => !r.Details.Entry.IsDraft)} Completed"
             : "Day Journals not loaded. Select Refresh Journals to retry.");
 
     private Task RefreshDayJournalsAsync() => DayJournalLoadTask = LoadDayJournalsAsync();

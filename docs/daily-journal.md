@@ -1,5 +1,16 @@
 # Daily Journal
 
+## Journal 1.2
+
+**Find an entry.** Press **Ctrl+F** in Journal to expand Review History below the day's Trades and focus the search field. Search checks Journal text and all three answers before paging. It ignores case, including Cyrillic, and treats punctuation, `%` and `_` literally. Results show the first matching field, a short excerpt with the match highlighted and the last update in New York time. Without a search term, the excerpt comes from the first nonempty field.
+
+* **History account** changes only the list and the 30-day check. **All accounts** includes entries from every Account and the separate general journal. Changing the top Account selector also sets the History account. Opening a result keeps the search, filter and page in place.
+* Set inclusive **From** and **Through** dates, **Status** and **Sort by**, then select **Search** or press Enter in the search field. Results are newest first by Journal date or last update. Page controls appear when there are more than ten results. **Clear filters** restores the default date order and keeps the History account.
+* **All drafts** clears text and dates and shows drafts for the History account, most recently updated first. **Open review** previews a row without leaving the editor. **Continue draft** opens the original draft for typing. **View Journal** opens a completed entry for reading. Choose **Reopen review** to edit it.
+* **Check last 30 days** lists trading dates without a completed review. Pick a date to select that day and see its Trades and matching entries. With **All accounts**, the top editor shows the separate general journal and the list includes every Account on that date. Opening a day creates no entry. **Keep editing** cancels a switch without discarding changes.
+
+In Calendar, the day dialog reports Draft and Completed counts for multiple Journals. The date grid and the 30-day Journal check retain their respective trading session and calendar day boundaries. Journal 1.2 adds no migration and keeps only the current entry.
+
 ## Journal 1.1
 
 **Upgrade notice.** On first startup, migration `20261216112525_RemoveJournalRevisions` permanently drops the old edit history. Each current entry keeps its ID, date, Account, text, answers, status and timestamps. The numeric concurrency token prevents stale updates and deletions. It cannot retrieve earlier content. Review History lists saved entries. A Rules assessment that cites an edited or deleted Journal stays readable and marks its earlier source as unavailable. There is no version browser or undo after saving. Existing backups, exports and saved analyses may still contain older text. See [backup compatibility](backup-restore.md#journal-11).
@@ -12,7 +23,7 @@
 
 ### Finding entries and missed days
 
-In **Review History**, choose an Account at the top and optionally set **From**, **Through** and **Status**. **Search** or Enter matches literal text in the journal and all three answers, ignoring case. Date bounds are inclusive. **Clear filters** resets the search, date range and status while keeping the Account and any open draft.
+Use the [Review History filters](#journal-12) to find journal entries by Account, date, text or status.
 
 **Check last 30 days** uses the selected Account independently of the search filters. It covers the 30 full New York calendar dates through yesterday, using the same close dates as Journal's Trade context. Only dates with closed Trades count. The streak counts consecutive such dates with a Completed entry, starting at the most recent. Missing dates include draft-only days. For All accounts, one Completed entry in any scope covers the date.
 
@@ -34,7 +45,7 @@ In Calendar, **Refresh Journals** keeps **Add Journal** separate from saved card
 
 When Refresh, discard or deletion restores the original Account, Trade context clears the previous totals and reads the restored Account's Trades. If the Journal read fails, the local draft and its Trade scope stay together. Leaving Journal after confirming discard ends the editing session, including when you return through a review link.
 
-Opening a History row for editing or following a Daily, Weekly or Monthly Review link checks the Journal ID during the final read. **Open in editor** scrolls to the selected review or a visible **Journal unavailable** message. If the entry moved or was deleted, refresh History and select a current row. **Keep editing** preserves the scroll position. Saving or closing the form brings the compact entry back into view. A replacement at the same date and Account cannot be edited or deleted through the old link. Refresh also returns to the last available page of entries after external deletions.
+Opening a History row for editing or following a Daily, Weekly or Monthly Review link checks the Journal ID during the final read. **Continue draft** and **View Journal** scroll to the selected review or a visible **Journal unavailable** message. If the entry moved or was deleted, refresh History and select a current row. **Keep editing** preserves the scroll position. Saving or closing the form brings the compact entry back into view. A replacement at the same date and Account cannot be edited or deleted through the old link. Refresh also returns to the last available page of entries after external deletions.
 
 **Cancel operation** requests cancellation of a pending read or write. A completed write remains committed. This action is separate from **Discard changes**.
 

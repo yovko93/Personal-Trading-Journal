@@ -1,5 +1,7 @@
 # Trading Calendar
 
+Day Performance shows Draft and Completed counts when several Journals share the selected date. The grid still prioritizes the Draft marker, while the missing-day filter excludes days with any Completed entry. [Journal 1.2](daily-journal.md#journal-12) lists drafts across dates and Accounts.
+
 In [Journal 1.1](daily-journal.md#journal-11), the Calendar editor shares question templates and draft auto-save with Journal. A saved draft updates the day marker without replacing the editor while you type. Closing the editor refreshes its card. Discarding changes reverts only edits since the latest save.
 
 Day Performance's inline Journal form now includes a visible **Journal Account** selector before Journal text, preselected from Calendar (All accounts = null scope). Changing it does not retarget the Calendar's Trades, filters or financial summaries. Saving an existing entry to a different Account requires confirmation and an empty destination for that date. Occupied targets, failures and stale revisions retain the fields and selected target; no automatic merge or copy occurs. The modal stays open and journal indicators refresh for both affected scopes. See [Journal form Account policy](daily-journal.md#form-account-and-selected-review-presentation). Calendar All accounts indicators continue to aggregate every scope, independently of exact form editing.

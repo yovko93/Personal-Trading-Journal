@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:journals="clr-namespace:PersonalTradingJournal.Desktop.Views.Journals"
              FontSize="16" Background="{DynamicResource PtjBackgroundBrush}"
-             Loaded="OnLoaded" Unloaded="OnUnloaded">
+             Loaded="OnLoaded" Unloaded="OnUnloaded" PreviewKeyDown="OnFind">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -189,11 +189,11 @@
                         </Button.Style>
                         </Button>
             </WrapPanel>
-            <Border x:Name="HistorySection" Grid.Row="6" Margin="0,16,0,0"
+            <journals:JournalTradeContextView x:Name="DayTrades" Grid.Row="6" Margin="0,16,0,0" DataContext="{Binding TradeContext}" />
+            <Border x:Name="HistorySection" Grid.Row="7" Margin="0,16,0,0"
                     Visibility="{Binding HasHistory, Converter={StaticResource BoolVisibility}}">
                 <journals:JournalHistoryView x:Name="ReviewHistory" DataContext="{Binding History}" />
             </Border>
-            <journals:JournalTradeContextView Grid.Row="7" Margin="0,16,0,0" DataContext="{Binding TradeContext}" />
         </Grid>
     </ScrollViewer>
 </UserControl>

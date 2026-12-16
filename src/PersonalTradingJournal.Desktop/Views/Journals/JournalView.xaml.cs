@@ -33,7 +33,27 @@ public partial class JournalView : UserControl
     }
 
     // History can be several screens below both the loaded entry and a stale-link error.
-    private void OnEditorRequested(object? sender, EventArgs e) => JournalScroller.ScrollToHome();
+    private async void OnEditorRequested(object? sender, EventArgs e)
+    {
+        if (DataContext is not JournalViewModel journal) return;
+        JournalScroller.ScrollToHome();
+        Task loading = journal.LoadTask;
+        await loading;
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (!ReferenceEquals(DataContext, journal) || !ReferenceEquals(loading, journal.LoadTask)
+                || !journal.CanEdit || !JournalText.IsVisible) return;
+            JournalText.Focus();
+            JournalText.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnFind(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control || !ReviewHistory.IsVisible) return;
+        e.Handled = true;
+        ReviewHistory.FocusSearch();
+    }
 
     // DatePicker commits its SelectedDate on Enter/focus loss. Until then, a typed
     // different/invalid date must not allow saving against the old bound date.

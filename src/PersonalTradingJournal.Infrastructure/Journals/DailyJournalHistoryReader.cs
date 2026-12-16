@@ -18,11 +18,14 @@ public sealed class DailyJournalHistoryReader(IDbContextFactory<JournalDbContext
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         if (filter?.From > filter?.Through) throw new ArgumentException("Invalid date range.", nameof(filter));
         IQueryable<Persistence.Records.DailyJournalRecord> journals = db.DailyJournals;
-        if (filter?.Search?.Trim() is { Length: > 0 } search)
+        string search = filter?.Search?.Trim() ?? "";
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        await using var transaction = connection.BeginTransaction(deferred: true);
+        await db.Database.UseTransactionAsync(transaction, cancellationToken);
+        if (search.Length > 0)
         {
             // SQLite NOCASE handles ASCII only. Keep the comparison Unicode-aware and literal.
-            await db.Database.OpenConnectionAsync(cancellationToken);
-            var connection = (SqliteConnection)db.Database.GetDbConnection();
             connection.CreateFunction<string, string, bool>("ptj_contains",
                 static (value, needle) => value.Contains(needle, StringComparison.OrdinalIgnoreCase), isDeterministic: true);
             journals = db.DailyJournals.FromSqlInterpolated($"""
@@ -37,18 +40,55 @@ public sealed class DailyJournalHistoryReader(IDbContextFactory<JournalDbContext
         if (filter?.IsDraft is { } draft) journals = journals.Where(j => j.IsDraft == draft);
         if (accountId.HasValue) journals = journals.Where(j => j.TradingAccountId == accountId);
         int count = await journals.CountAsync(cancellationToken);
-        var items = await (from j in journals
+        // Compute short excerpts inside SQLite. The page and its count share one read snapshot.
+        connection.CreateFunction<string, string, string?>("ptj_journal_excerpt", Excerpt, isDeterministic: true);
+        var snippets = db.Database.SqlQuery<Snippets>($"""
+            SELECT Id, ptj_journal_excerpt(Text, {search}) AS Body,
+                ptj_journal_excerpt(WentWell, {search}) AS Well,
+                ptj_journal_excerpt(NeedsImprovement, {search}) AS Improve,
+                ptj_journal_excerpt(NextTradingDay, {search}) AS NextDay
+            FROM DailyJournals
+            """);
+        var ordered = filter?.RecentlyUpdatedFirst == true
+            ? journals.OrderByDescending(j => j.UpdatedAtUtc).ThenByDescending(j => j.TradingDate).ThenBy(j => j.Id)
+            : journals.OrderByDescending(j => j.TradingDate).ThenBy(j => j.Id);
+        var rows = await (from j in ordered.Skip(offset).Take(pageSize)
+            join snippet in snippets on j.Id equals snippet.Id
             join account in db.TradingAccounts.AsNoTracking() on j.TradingAccountId equals (Guid?)account.Id into accounts
             from account in accounts.DefaultIfEmpty()
-            orderby j.TradingDate descending, j.Id
-            select new JournalHistoryItem(j.Id, j.TradingDate, j.TradingAccountId,
+            select new { Item = new JournalHistoryItem(j.Id, j.TradingDate, j.TradingAccountId,
                 account == null ? null : account.Name,
                 j.TradingAccountId == null ? DailyJournalAccountState.AllAccounts
                     : account == null ? DailyJournalAccountState.Unavailable
                     : account.IsActive ? DailyJournalAccountState.Active : DailyJournalAccountState.Inactive,
-                j.IsDraft, j.Revision, j.UpdatedAtUtc))
-            .Skip(offset).Take(pageSize).ToArrayAsync(cancellationToken);
+                j.IsDraft, j.Revision, j.UpdatedAtUtc), snippet })
+            .ToArrayAsync(cancellationToken);
+        var items = rows.Select(row => row.Item with { Excerpt = row.snippet.FirstMatch() }).ToArray();
         return new(items, count, page, pageSize);
+    }
+
+    private sealed record Snippets(Guid Id, string? Body, string? Well, string? Improve, string? NextDay)
+    {
+        public JournalHistoryExcerpt? FirstMatch() =>
+            Body is not null ? new(JournalHistoryField.Text, Body) :
+            Well is not null ? new(JournalHistoryField.WentWell, Well) :
+            Improve is not null ? new(JournalHistoryField.NeedsImprovement, Improve) :
+            NextDay is not null ? new(JournalHistoryField.NextTradingDay, NextDay) : null;
+    }
+
+    private static string? Excerpt(string text, string search)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Trim();
+        int match = text.IndexOf(search, StringComparison.OrdinalIgnoreCase);
+        if (match < 0) return null;
+        const int length = 140;
+        int start = Math.Max(0, match - Math.Clamp(length - search.Length, 0, 24));
+        if (start > 0 && char.IsLowSurrogate(text[start])) start--;
+        int end = Math.Min(text.Length, start + length);
+        if (end < text.Length && char.IsLowSurrogate(text[end])) end--;
+        return (start > 0 ? "…" : "") + text[start..end].Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
+            + (end < text.Length ? "…" : "");
     }
 
     // The date boundary matches the closed Trades shown in the standalone Journal.

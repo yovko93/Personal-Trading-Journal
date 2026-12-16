@@ -8,7 +8,8 @@ public interface IDailyJournalHistoryReader
         CancellationToken cancellationToken = default, JournalHistoryFilter? filter = null);
 }
 
-public sealed record JournalHistoryFilter(string Search = "", DateOnly? From = null, DateOnly? Through = null, bool? IsDraft = null);
+public sealed record JournalHistoryFilter(string Search = "", DateOnly? From = null, DateOnly? Through = null, bool? IsDraft = null,
+    bool RecentlyUpdatedFirst = false);
 
 public interface IJournalActivityReader
 {
@@ -17,8 +18,14 @@ public interface IJournalActivityReader
 
 public sealed record JournalActivity(int TradingDays, int Streak, IReadOnlyList<DateOnly> Missing);
 
+public enum JournalHistoryField { Text, WentWell, NeedsImprovement, NextTradingDay }
+public sealed record JournalHistoryExcerpt(JournalHistoryField Field, string Text);
+
 public sealed record JournalHistoryItem(Guid Id, DateOnly TradingDate, Guid? AccountId,
-    string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc);
+    string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc)
+{
+    public JournalHistoryExcerpt? Excerpt { get; init; }
+}
 public sealed record JournalHistoryPage<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize)
 {
     public bool HasNext => (long)Page * PageSize < TotalCount;

@@ -6,9 +6,38 @@ using PersonalTradingJournal.Application.Common.Time;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Journals;
 
-public sealed class JournalHistoryRow(JournalHistoryItem item) : ObservableObject
+public sealed class JournalHistoryRow : ObservableObject
 {
-    public JournalHistoryItem Item { get; } = item;
+    public JournalHistoryRow(JournalHistoryItem item, string search = "")
+    {
+        Item = item;
+        if (item.Excerpt is not { } excerpt) return;
+        ExcerptLabel = excerpt.Field switch
+        {
+            JournalHistoryField.WentWell => "Went well",
+            JournalHistoryField.NeedsImprovement => "Needs improvement",
+            JournalHistoryField.NextTradingDay => "Next trading day",
+            _ => "Journal text"
+        };
+        string term = search.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+        int match = term.Length == 0 ? -1 : excerpt.Text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        if (match < 0) BeforeMatch = excerpt.Text;
+        else
+        {
+            BeforeMatch = excerpt.Text[..match];
+            Match = excerpt.Text.Substring(match, term.Length);
+            AfterMatch = excerpt.Text[(match + term.Length)..];
+        }
+    }
+
+    public JournalHistoryItem Item { get; }
+    public string UpdatedText => "Updated " + TradingTimePolicy.ConvertUtcToTradingTime(Item.UpdatedAtUtc)
+        .ToString("dd MMM yyyy, HH:mm", CultureInfo.CurrentCulture) + " NY";
+    public bool HasExcerpt => Item.Excerpt is not null;
+    public string ExcerptLabel { get; } = "";
+    public string BeforeMatch { get; } = "";
+    public string Match { get; } = "";
+    public string AfterMatch { get; } = "";
     private JournalHistoryViewModel? _review;
     public JournalHistoryViewModel? Review
     {
@@ -55,6 +84,11 @@ public sealed record JournalFieldPreview(string Label, string Text)
     }
 }
 
+public sealed record JournalMissingDay(DateOnly Date)
+{
+    public string Label => Date.ToString("dd MMM yyyy", CultureInfo.CurrentCulture);
+}
+
 public sealed class JournalHistoryViewModel : ObservableObject
 {
     private readonly IDailyJournalHistoryReader _reader;
@@ -66,17 +100,44 @@ public sealed class JournalHistoryViewModel : ObservableObject
     private bool _previewLoading, _active, _loading;
     private string? _previewError, _error;
     private Guid? _accountId;
+    private bool _updatingAccounts;
+    public IReadOnlyList<JournalAccountOption> Accounts { get; private set; } = [new(null, "All accounts")];
+    public JournalAccountOption? SelectedAccount
+    {
+        get => Accounts.FirstOrDefault(a => a.Id == _accountId);
+        set
+        {
+            // A transient null while WPF refreshes ItemsSource must never broaden a scoped search.
+            if (_updatingAccounts || value is null || value.Id == _accountId || !Accounts.Contains(value)) return;
+            _ = SetScopeAsync(value.Id);
+        }
+    }
+
+    internal void UpdateAccounts(IReadOnlyList<JournalAccountOption> options)
+    {
+        _updatingAccounts = true;
+        try
+        {
+            Accounts = options.Any(a => a.Id == _accountId) ? options
+                : [.. options, new JournalAccountOption(_accountId, "Unavailable account", false)];
+            OnPropertyChanged(nameof(Accounts));
+            OnPropertyChanged(nameof(SelectedAccount));
+        }
+        finally { _updatingAccounts = false; }
+    }
     private CancellationTokenSource? _previewCancellation, _listCancellation, _activityCancellation;
     private long _previewGeneration, _listGeneration;
     private int _page = 1, _total;
     private IReadOnlyList<JournalHistoryRow> _entries = [];
     private JournalHistoryRow? _selectedEntry;
+    private IReadOnlyList<JournalMissingDay> _missingDays = [];
     private string _search = "", _activity = "";
     private DateTime? _from, _through;
-    private int _status;
+    private int _status, _sort;
 
     public JournalHistoryViewModel(IDailyJournalHistoryReader reader, Func<JournalHistoryItem, bool> open,
-        IDailyJournalRepository? repository = null, TimeProvider? clock = null)
+        IDailyJournalRepository? repository = null, TimeProvider? clock = null,
+        Func<DateOnly, JournalAccountOption, bool>? openDay = null)
     {
         _reader = reader;
         _open = open;
@@ -97,16 +158,50 @@ public sealed class JournalHistoryViewModel : ObservableObject
         CloseReviewCommand = new RelayCommand(() => { ClearSelection(); Notify(); }, () => _active && HasSelectedEntry);
         ApplyCommand = new AsyncRelayCommand(() => ApplyAsync(false), () => _active, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         ResetFiltersCommand = new AsyncRelayCommand(() => ApplyAsync(true), () => _active, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        OpenDayCommand = new AsyncRelayCommand<JournalMissingDay>(async day =>
+        {
+            if (!_active || day is null || !MissingDays.Any(d => ReferenceEquals(day, d)) ||
+                SelectedAccount is not { } account || openDay?.Invoke(day.Date, account) != true) return;
+            ClearFilters();
+            From = Through = day.Date.ToDateTime(TimeOnly.MinValue);
+            EditorRequested?.Invoke(this, EventArgs.Empty);
+            await ApplyAsync(false);
+        });
+        DraftsCommand = new AsyncRelayCommand(() =>
+        {
+            ClearFilters();
+            Status = 1;
+            Sort = 1;
+            return ApplyAsync(false);
+        }, () => _active, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         ActivityCommand = new AsyncRelayCommand(ShowActivityAsync, () => _active && _reader is IJournalActivityReader,
             AsyncRelayCommandOptions.AllowConcurrentExecutions);
     }
 
     public const int PageSize = 10;
-    public string Search { get => _search; set => SetProperty(ref _search, value ?? ""); }
-    public DateTime? From { get => _from; set => SetProperty(ref _from, value); }
-    public DateTime? Through { get => _through; set => SetProperty(ref _through, value); }
-    public int Status { get => _status; set => SetProperty(ref _status, value); }
+    public string Search { get => _search; set => SetFilter(ref _search, value ?? ""); }
+    public DateTime? From { get => _from; set => SetFilter(ref _from, value); }
+    public DateTime? Through { get => _through; set => SetFilter(ref _through, value); }
+    public int Sort { get => _sort; set => SetFilter(ref _sort, value); }
+    public int Status { get => _status; set => SetFilter(ref _status, value); }
+    private void SetFilter<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (SetProperty(ref field, value, name)) OnPropertyChanged(nameof(StatusText));
+    }
+
+    private JournalHistoryFilter InputFilter => new(Search.Trim(),
+        From is { } start ? DateOnly.FromDateTime(start) : null,
+        Through is { } end ? DateOnly.FromDateTime(end) : null,
+        Status switch { 1 => true, 2 => false, _ => null }, RecentlyUpdatedFirst: Sort == 1);
+
     public string Activity { get => _activity; private set => SetProperty(ref _activity, value); }
+    public IReadOnlyList<JournalMissingDay> MissingDays { get => _missingDays; private set => SetProperty(ref _missingDays, value); }
+    public IAsyncRelayCommand<JournalMissingDay> OpenDayCommand { get; }
+    public bool ShowPaging => _total > PageSize && Entries.Count > 0;
+    public bool ShowColumns => Entries.Count > 0;
+    public string EntryActionLabel => SelectedEntry?.Item.IsDraft == true && _preview?.Entry.IsDraft != false &&
+        SelectedEntry?.Item.AccountState != DailyJournalAccountState.Unavailable ? "Continue draft" : "View Journal";
+    public IAsyncRelayCommand DraftsCommand { get; }
     public IAsyncRelayCommand ApplyCommand { get; }
     public IAsyncRelayCommand ResetFiltersCommand { get; }
     public IAsyncRelayCommand ActivityCommand { get; }
@@ -127,10 +222,13 @@ public sealed class JournalHistoryViewModel : ObservableObject
     private string ReviewCount => _total == 1 ? "1 review" : $"{_total} reviews";
     public string PageText => $"Page {_page} · {ReviewCount}";
     public string Heading => $"Review History · {ReviewCount}";
-    public string StatusText => IsLoading ? "Loading reviews…" : _error ?? (_entries.Count == 0
+    public string StatusText => From > Through ? "Choose a start date on or before the end date."
+        : IsLoading ? "Loading reviews…" : _error ?? (InputFilter != _filter
+        ? "Select Search to apply your changes."
+        : _entries.Count == 0
         ? _filter != new JournalHistoryFilter() ? "No reviews match these filters."
         : _accountId is null ? "No saved reviews in any Account scope." : "No saved reviews in this Account scope."
-        : _accountId is null ? "All account scopes. Open a review in its original Account scope." : "Open a review in this Account scope.");
+        : "");
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public Task PreviewLoadTask { get; private set; } = Task.CompletedTask;
     public IAsyncRelayCommand RefreshCommand { get; }
@@ -158,6 +256,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
             ClearActivity();
             ClearSelection();
             _accountId = accountId;
+            OnPropertyChanged(nameof(SelectedAccount));
             _page = 1;
             _total = 0;
             _entries = [];
@@ -190,7 +289,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
     {
         Search = "";
         From = Through = null;
-        Status = 0;
+        Status = Sort = 0;
         _filter = new();
     }
 
@@ -198,14 +297,8 @@ public sealed class JournalHistoryViewModel : ObservableObject
     {
         if (!_active) return Task.CompletedTask;
         if (reset) ClearFilters();
-        if (From > Through)
-        {
-            _error = "Choose a start date on or before the end date.";
-            Notify();
-            return Task.CompletedTask;
-        }
-        _filter = new(Search.Trim(), From is { } start ? DateOnly.FromDateTime(start) : null,
-            Through is { } end ? DateOnly.FromDateTime(end) : null, Status switch { 1 => true, 2 => false, _ => null });
+        if (From > Through) return Task.CompletedTask;
+        _filter = InputFilter;
         _page = 1;
         ClearSelection();
         return LoadTask = LoadAsync();
@@ -226,6 +319,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         _activityCancellation?.Cancel();
         _activityCancellation = null;
         Activity = "";
+        MissingDays = [];
     }
 
     private async Task ShowActivityAsync()
@@ -241,9 +335,10 @@ public sealed class JournalHistoryViewModel : ObservableObject
         {
             var result = await Task.Run(() => reader.ReadActivityAsync(account, through, request.Token), request.Token);
             if (request.IsCancellationRequested) return;
+            MissingDays = result.Missing.Select(d => new JournalMissingDay(d)).ToArray();
             Activity = $"Last 30 days through {through:yyyy-MM-dd} · {result.TradingDays} days with closed Trades · " +
                 $"Completed streak {result.Streak} · Missing {result.Missing.Count}" +
-                (result.Missing.Count == 0 ? "" : " · " + string.Join(", ", result.Missing.Select(d => d.ToString("yyyy-MM-dd"))));
+                (result.Missing.Count == 0 ? "" : ". Choose a date to see its Journal, Trades and matching entries.");
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception) { if (!request.IsCancellationRequested) Activity = "Could not check coverage. Try again."; }
@@ -274,7 +369,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         {
             var result = await Task.Run(() => _reader.BrowseAsync(account, page, PageSize, cancellation.Token, filter), cancellation.Token);
             if (!_active || generation != _listGeneration || cancellation.IsCancellationRequested) return;
-            _entries = result.Items.Select(i => new JournalHistoryRow(i)).ToArray();
+            _entries = result.Items.Select(i => new JournalHistoryRow(i, filter.Search)).ToArray();
             _total = result.TotalCount;
             int lastPage = Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
             if (_page > lastPage) { _page = lastPage; await LoadAsync(); return; }
@@ -320,7 +415,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
     private void Cancel()
     {
         CancelList();
-        CancelPreview();
+        ClearSelection();
         _error = "History loading cancelled. Refresh to retry. Your editor is unchanged.";
         Notify();
     }
@@ -338,6 +433,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         ApplyCommand.NotifyCanExecuteChanged();
         ResetFiltersCommand.NotifyCanExecuteChanged();
         ActivityCommand.NotifyCanExecuteChanged();
+        DraftsCommand.NotifyCanExecuteChanged();
     }
 
     private async Task LoadPreviewAsync()

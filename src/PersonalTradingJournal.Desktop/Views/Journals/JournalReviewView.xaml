@@ -1,34 +1,29 @@
 <UserControl x:Class="PersonalTradingJournal.Desktop.Views.Journals.JournalReviewView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
-             xmlns:journals="clr-namespace:PersonalTradingJournal.Desktop.Views.Journals" FontSize="16">
+             FontSize="16">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="JournalPresentationResources.xaml" /></ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolVisibility" />
         </ResourceDictionary>
     </UserControl.Resources>
-                <StackPanel x:Name="OpenedReview" Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolVisibility}}">
-                <Grid Margin="0,12,0,8">
-                    <TextBlock Text="{Binding SelectedEntry.Description}" TextWrapping="Wrap" VerticalAlignment="Center"
-                               Style="{DynamicResource JournalLabel}" />
-                </Grid>
-                <Button x:Name="OpenInEditor" Content="Open in editor" Command="{Binding OpenInEditorCommand}" HorizontalAlignment="Left"
-                        Style="{DynamicResource JournalEditorButton}" Margin="0,0,0,8"
-                        ToolTip="Select this review's exact date and Account for editing or deletion. Unsaved editor changes remain protected." />
-                <TextBlock Text="{Binding PreviewStatus}" Style="{DynamicResource JournalCaption}" AutomationProperties.LiveSetting="Polite" />
-                <ItemsControl x:Name="CurrentPreviews" ItemsSource="{Binding Previews}" MaxWidth="760" HorizontalAlignment="Left" Margin="0,4,0,8">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Margin="0,0,0,8">
-                                <TextBlock Text="{Binding Label}" Style="{DynamicResource JournalLabel}" />
-                                <TextBlock x:Name="PreviewText" Text="{Binding Text}" Style="{DynamicResource JournalBody}"
-                                           MaxHeight="72" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
-                                           AutomationProperties.HelpText="Current content preview. Open in editor for full text." />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                </StackPanel>
+    <StackPanel x:Name="OpenedReview" Margin="10,10,10,8" Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolVisibility}}">
+        <Button x:Name="OpenInEditor" Content="{Binding EntryActionLabel}" Command="{Binding OpenInEditorCommand}" HorizontalAlignment="Left"
+                Style="{DynamicResource JournalEditorButton}" Margin="0,0,0,8"
+                ToolTip="Open the original entry. Completed reviews stay read-only until you choose Reopen review." />
+        <TextBlock Text="{Binding PreviewStatus}" Style="{DynamicResource JournalCaption}" AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl x:Name="CurrentPreviews" ItemsSource="{Binding Previews}" MaxWidth="760" HorizontalAlignment="Left" Margin="0,4,0,8">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,0,0,8">
+                        <TextBlock Text="{Binding Label}" Style="{DynamicResource JournalLabel}" />
+                        <TextBlock x:Name="PreviewText" Text="{Binding Text}" Style="{DynamicResource JournalBody}"
+                                   MaxHeight="72" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                   AutomationProperties.HelpText="Current content preview. Open the Journal for full text." />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
 </UserControl>

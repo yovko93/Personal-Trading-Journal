@@ -34,6 +34,7 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "Local draft";
             history.Search = "FOCUS";
+            Assert.Contains("Select Search", history.StatusText);
             history.Status = 2;
             history.From = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
             history.Through = day.ToDateTime(TimeOnly.MinValue);
@@ -54,6 +55,103 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Equal(2, history.Entries.Count);
             Assert.True(vm.IsEditorOpen && vm.IsDirty);
             Assert.Equal("Local draft", vm.Text);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Fact]
+    public async Task HistoryAccountAndAllDraftsLeaveEditorAndTradeScopeAloneUntilNavigationIsAccepted()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var account = new TradingAccount("Search", TradingAccountType.Personal, null, null, "USD", 0m, JournalHistoryTestReader.Now);
+        await db.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
+        var day = new DateOnly(2026, 6, 1);
+        await db.Repository.CreateAsync(new(day, null, "General draft"));
+        var draft = (await db.Repository.CreateAsync(new(day, account.Id, "Plan", true, new("", "", "План утре")))).Journal!.Entry;
+        await db.Repository.CreateAsync(new(day.AddDays(1), account.Id, "Done", false));
+        var dialogs = new FakeDialogService();
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            dialogs, db.CreateTradeContext(), new FixedTimeProvider(), db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            await vm.ActivateAsync();
+            vm.OpenEditorCommand.Execute(null);
+            vm.Text = "Keep this";
+            var date = vm.SelectedDate;
+            var tradesBefore = vm.TradeContext.ScopeLabel;
+            var history = vm.History!;
+            history.SelectedAccount = history.Accounts.Single(a => a.Id == account.Id);
+            await history.LoadTask;
+            Assert.Equal(2, history.Entries.Count);
+            history.Search = "УТРЕ";
+            await history.ApplyCommand.ExecuteAsync(null);
+            var result = Assert.Single(history.Entries);
+            Assert.Equal("Next trading day", result.ExcerptLabel);
+            Assert.Equal("План ", result.BeforeMatch);
+            Assert.Equal("утре", result.Match);
+            Assert.Empty(result.AfterMatch);
+            history.Through = day.AddDays(-1).ToDateTime(TimeOnly.MinValue);
+            await history.DraftsCommand.ExecuteAsync(null);
+            Assert.Equal(1, history.Sort);
+            Assert.Equal(1, history.Status);
+            Assert.Empty(history.Search);
+            Assert.Null(history.Through);
+            Assert.Equal(draft.Id, Assert.Single(history.Entries).Item.Id);
+            Assert.False(history.ShowPaging);
+            Assert.Null(vm.SelectedAccount.Id);
+            Assert.Null(vm.EditorAccount.Id);
+            Assert.Equal(date, vm.SelectedDate);
+            Assert.Equal("Keep this", vm.Text);
+            Assert.Equal(tradesBefore, vm.TradeContext.ScopeLabel);
+            Assert.Null(dialogs.ConfirmationRequest);
+            await history.OpenCommand.ExecuteAsync(history.Entries[0]);
+            Assert.Equal("Continue draft", history.EntryActionLabel);
+            history.OpenInEditorCommand.Execute(null);
+            Assert.Equal("Keep this", vm.Text);
+            Assert.True(vm.IsDirty);
+            dialogs.ConfirmationResult = true;
+            history.OpenInEditorCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.True(vm.IsEditorOpen && vm.CanEdit && !vm.IsDirty);
+            Assert.Equal(account.Id, vm.EditorAccount.Id);
+            Assert.Equal(draft.Id, vm.JournalId);
+            Assert.Equal("План утре", vm.NextTradingDay);
+            await history.ResetFiltersCommand.ExecuteAsync(null);
+            Assert.Equal(0, history.Sort);
+            Assert.Equal(account.Id, history.SelectedAccount!.Id);
+            Assert.Equal(2, history.Entries.Count);
+            await history.OpenCommand.ExecuteAsync(history.Entries.Single(r => !r.Item.IsDraft));
+            Assert.Equal("View Journal", history.EntryActionLabel);
+            history.OpenInEditorCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.False(vm.IsEditorOpen || vm.CanEdit);
+            Assert.True(vm.ReopenReviewCommand.CanExecute(null));
+            Assert.Equal("Done", vm.SavedText);
+            Assert.Equal(1, vm.Revision);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Fact]
+    public async Task ACompletedEntryCannotBeReopenedThroughAStaleDraftLink()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var date = new DateOnly(2026, 6, 1);
+        var draft = (await db.Repository.CreateAsync(new(date, null, "Draft"))).Journal!.Entry;
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            new FakeDialogService(), db.CreateTradeContext(), historyReader: db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            await vm.ActivateAsync();
+            var history = vm.History!;
+            await history.OpenCommand.ExecuteAsync(Assert.Single(history.Entries));
+            await db.Repository.UpdateAsync(new(draft.Id, draft.Revision, "Completed elsewhere", false));
+            history.OpenInEditorCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.Equal("Completed elsewhere", vm.Text);
+            Assert.True(vm.IsCompleted);
+            Assert.False(vm.IsEditorOpen || vm.CanEdit);
+            Assert.True(vm.ReopenReviewCommand.CanExecute(null));
         }
         finally { vm.Deactivate(); }
     }
@@ -157,7 +255,9 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Equal(p21.Id, vm.SelectedAccount.Id);
             Assert.Equal(date, DateOnly.FromDateTime(vm.SelectedDate!.Value));
             Assert.Equal("P21 original", vm.Text);
-            await vm.History.OpenCommand.ExecuteAsync(vm.History.Entries.Single(r => r.Item.Id == scoped.Id));
+            Assert.True(vm.IsEditorOpen);
+            Assert.Null(vm.History.SelectedAccount!.Id);
+            Assert.Same(rows, vm.History.Entries);
             Assert.Equal(scoped.Id, vm.History.SelectedEntry!.Item.Id);
             vm.OpenEditorCommand.Execute(null);
             vm.Text = "P21 revised";
@@ -173,7 +273,8 @@ public sealed class JournalHistorySqliteTests(ITestOutputHelper output)
             Assert.Null(await db.Repository.GetAsync(date, p21.Id));
             Assert.Equal("Global", (await db.Repository.GetAsync(date))!.Entry.Text);
             Assert.Equal("Other", (await db.Repository.GetAsync(date, other.Id))!.Entry.Text);
-            Assert.Empty(vm.History.Entries);
+            Assert.Equal(2, vm.History.Entries.Count);
+            Assert.DoesNotContain(vm.History.Entries, r => r.Item.Id == scoped.Id);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id is null);
             await vm.LoadTask;
             await vm.History.LoadTask;

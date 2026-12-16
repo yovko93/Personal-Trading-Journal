@@ -11,6 +11,46 @@ public sealed class JournalHistoryViewModelTests
     private static readonly DateOnly Day = new(2026, 10, 5);
 
     [Fact]
+    public async Task SupersededSearchCannotPublishRowsOrHighlightAnUnappliedQuery()
+    {
+        var reader = new JournalHistoryTestReader();
+        var first = reader.Add(Day);
+        var latest = reader.Add(Day.AddDays(-1)) with
+        {
+            Excerpt = new(JournalHistoryField.WentWell, "Early EXIT avoided")
+        };
+        var vm = new JournalHistoryViewModel(reader, _ => true);
+        await vm.ActivateAsync(null);
+        var started = Signal();
+        var pending = new TaskCompletionSource<JournalHistoryPage<JournalHistoryItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken token = default;
+        reader.Browse = (_, _, ct) =>
+        {
+            token = ct;
+            started.TrySetResult();
+            return pending.Task;
+        };
+        vm.Search = "First";
+        Task old = vm.ApplyCommand.ExecuteAsync(null);
+        await Wait(started.Task);
+        reader.Browse = (_, _, _) => Task.FromResult(new JournalHistoryPage<JournalHistoryItem>([latest], 1, 1, 10));
+        vm.Search = "exit";
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.True(token.IsCancellationRequested);
+        vm.Search = "avoided";
+        pending.SetResult(new([first], 25, 1, 10));
+        await Wait(old);
+        var row = Assert.Single(vm.Entries);
+        Assert.Equal(latest.Id, row.Item.Id);
+        Assert.Equal("EXIT", row.Match);
+        Assert.Equal("Early ", row.BeforeMatch);
+        Assert.Equal(" avoided", row.AfterMatch);
+        Assert.Contains("Select Search", vm.StatusText);
+        Assert.False(vm.ShowPaging);
+        vm.Deactivate();
+    }
+
+    [Fact]
     public async Task ExactScopeCurrentPreviewIsBoundedAndDoesNotChangeAggregatePageOrEditor()
     {
         var reader = new JournalHistoryTestReader();
