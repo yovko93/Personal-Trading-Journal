@@ -51,6 +51,7 @@ public sealed class JournalTradeContextViewTests
             }
             var (emptyView, _) = Layout(empty, "Light", 480);
             Assert.Equal(Visibility.Visible, ((TextBlock)emptyView.FindName("ContextEmpty")).Visibility);
+            Assert.True(((ComboBox)emptyView.FindName("TradePeriod")).IsEnabled);
             Assert.Empty(((ItemsControl)emptyView.FindName("ContextRows")).Items);
             Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
             foreach (var name in new[] { "ContextCount", "ContextStatus", "ContextSummaries", "ContextScroller", "TradeDetailsTable" })
@@ -74,6 +75,9 @@ public sealed class JournalTradeContextViewTests
         Assert.False(expander.IsExpanded);
         Assert.Equal(Visibility.Visible, expander.Visibility);
         Assert.Contains("00:00–00:00", vm.ScopeLabel);
+        var picker = (ComboBox)view.FindName("TradePeriod");
+        Assert.Equal(JournalTradePeriod.CalendarDay, picker.SelectedValue);
+        Assert.Equal(new[] { "Calendar day", "Trading session" }, picker.Items.Cast<ComboBoxItem>().Select(item => item.Content));
         Assert.Equal(Visibility.Visible, ((ItemsControl)view.FindName("ContextSummaries")).Visibility);
         expander.IsExpanded = true;
         outer.UpdateLayout();
@@ -85,7 +89,7 @@ public sealed class JournalTradeContextViewTests
         Assert.Equal(2, ((ItemsControl)view.FindName("ContextSummaries")).Items.Count);
         Assert.Equal(vm.CountText, ((TextBlock)view.FindName("ContextCount")).Text);
         Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("ContextEmpty")).Visibility);
-        Assert.Equal(new[] { "Time (New York)", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
+        Assert.Equal(new[] { "Details", "Time (New York)", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
             header.Children.OfType<TextBlock>().OrderBy(Grid.GetColumn).Select(t => t.Text));
         Assert.True(NestedTableWheelRouting.GetForwardVerticalWheel(scroller));
         foreach (var heading in header.Children.OfType<TextBlock>())
@@ -99,12 +103,18 @@ public sealed class JournalTradeContextViewTests
         }
         Assert.Equal(ScrollBarVisibility.Auto, scroller.HorizontalScrollBarVisibility);
         Assert.Equal(ScrollBarVisibility.Disabled, scroller.VerticalScrollBarVisibility);
-        Assert.DoesNotContain(Descendants(rows), e => e is TextBox or Button); // No edit, View/navigation or mutable input.
+        Assert.DoesNotContain(Descendants(rows), e => e is TextBox);
         var grids = Descendants(rows).OfType<Grid>().Where(g => g.Name == "ContextRowGrid").ToArray();
         Assert.Equal(5, grids.Length);
         foreach (Grid grid in grids)
         {
             var row = (CalendarTradePresentation)grid.DataContext;
+            var viewTrade = Assert.Single(Descendants(grid).OfType<Button>());
+            Assert.Equal("View", viewTrade.Content);
+            Assert.Same(vm.ViewTradeCommand, viewTrade.Command);
+            Assert.Same(row, viewTrade.CommandParameter);
+            Assert.True(viewTrade.IsEnabled && viewTrade.IsTabStop);
+            Assert.Contains(row.AccessibleName, AutomationProperties.GetName(viewTrade));
             var border = Assert.IsType<JournalTradeContextRow>(VisualTreeHelper.GetParent(grid));
             Assert.True(border.Focusable);
             Assert.Equal(row.AccessibleName, AutomationProperties.GetName(border));
@@ -115,6 +125,7 @@ public sealed class JournalTradeContextViewTests
             Assert.Null(peer.GetPattern(PatternInterface.Invoke));
             Assert.Null(peer.GetPattern(PatternInterface.Value));
             Assert.Equal(header.ColumnDefinitions.Select(c => Math.Round(c.ActualWidth, 2)), grid.ColumnDefinitions.Select(c => Math.Round(c.ActualWidth, 2)));
+            Assert.True(grid.ColumnDefinitions.Sum(c => c.ActualWidth) <= grid.ActualWidth + 0.1);
             Assert.Equal(header.TranslatePoint(new Point(), table).X, grid.TranslatePoint(new Point(), table).X, 1);
             Assert.Contains(Descendants(grid).OfType<TextBlock>(), t => t.Text == row.AccountText && Equals(t.ToolTip, row.AccountText));
             Assert.Contains(Descendants(grid).OfType<TextBlock>(), t => t.Text == row.SetupText && Equals(t.ToolTip, row.SetupText));
@@ -195,7 +206,7 @@ public sealed class JournalTradeContextViewTests
         var reader = new FakeTradingCalendarDayReader { Handler = (query, ct) => fail
             ? Task.FromException<TradingCalendarDayDetails>(new InvalidOperationException("Synthetic read failure"))
             : Task.FromResult(empty ? TradingCalendarDayDetails.Create(date, []) : Sample(date)) };
-        var vm = new JournalTradeContextViewModel(reader, new FakeTradingAccountReader());
+        var vm = new JournalTradeContextViewModel(reader, new FakeTradingAccountReader(), new FakeTradeDetailReader());
         await vm.ActivateAsync(date, null);
         return vm;
     }

@@ -9,7 +9,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
 
 /// <summary>Formatting only, over the selected day's authoritative browse row.</summary>
 public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTradeClassification? classification = null,
-    CalendarTradeReferenceState? references = null) : ObservableObject
+    CalendarTradeReferenceState? references = null, bool showClosingDate = false) : ObservableObject
 {
     public TradeListItem Trade { get; } = trade;
     public string AccountText => references is null ? Trade.TradingAccountName
@@ -19,7 +19,8 @@ public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTrade
         : references.InstrumentIsActive is null ? "Unavailable Instrument"
         : ReferenceName(Trade.InstrumentSymbol, references.InstrumentIsActive, "Instrument");
     public string ClosingTime => Trade.ClosedAtUtc is { } closed
-        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString("HH:mm:ss.FFFFFFF", CalendarDateFormat.Current) : "—";
+        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString(
+            showClosingDate ? "yyyy-MM-dd\nHH:mm:ss.FFFFFFF" : "HH:mm:ss.FFFFFFF", CalendarDateFormat.Current) : "—";
     public string ClosingTimeDescription => Trade.ClosedAtUtc is { } closed
         ? CalendarDateFormat.FormatClosingTime(closed)
         : "Closing time unavailable";

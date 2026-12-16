@@ -8,13 +8,16 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PersonalTradingJournal.Application.Accounts;
+using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Journals;
+using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Desktop.Views.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Journals;
+using PersonalTradingJournal.Domain.Trades;
 using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Desktop.Tests.Journals;
@@ -38,6 +41,7 @@ public sealed class JournalViewTests
         var dialogs = new FakeDialogService();
         var dateEditors = new[] { await CreateAsync("saved", dialogs), await CreateAsync("saved", dialogs) };
         var empty = await CreateAsync(null);
+        var tradeEditors = new[] { await WithTradeAsync(), await WithTradeAsync() };
         var recovery = new List<JournalViewModel>();
         var unreadable = new List<JournalViewModel>();
         if (Environment.GetEnvironmentVariable("PTJ_JOURNAL_EDITOR_TEST_HOST") == "1")
@@ -96,6 +100,14 @@ public sealed class JournalViewTests
                 CheckDateInput(dateEditors[0], dialogs, "en-US");
                 CheckDateInput(dateEditors[1], dialogs, "bg-BG");
                 CheckEmptyAndValidation(empty);
+                var previous = SynchronizationContext.Current;
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                    CheckTradeReturn(tradeEditors[0], "Light", 480, 240);
+                    CheckTradeReturn(tradeEditors[1], "Dark", 960, 96);
+                }
+                finally { SynchronizationContext.SetSynchronizationContext(previous); }
                 Assert.Equal(2, _themes.Count);
                 Assert.NotSame(_themes["Light"], _themes["Dark"]);
             }
@@ -105,6 +117,108 @@ public sealed class JournalViewTests
                 using (CalendarStaTest.Timing("Journal fixture cleanup")) _themes.Clear();
             }
         });
+    }
+
+    private static async Task<JournalViewModel> WithTradeAsync()
+    {
+        var close = new DateTimeOffset(2026, 9, 8, 22, 0, 0, TimeSpan.Zero);
+        var trade = new TradeListItem(Guid.NewGuid(), Guid.NewGuid(), "Demo", Guid.NewGuid(), "ES", TradeDirection.Long,
+            TradeStatus.Closed, close.AddMinutes(-5), close, 0m, 100m, 110m, null, 10m, null, "USD", 1m);
+        var reader = new FakeTradingCalendarDayReader
+        {
+            Handler = (q, ct) => Task.FromResult(TradingCalendarDayDetails.Create(q, close >= q.ClosedFromUtc ? [trade] : [], ct))
+        };
+        var details = new FakeTradeDetailReader();
+        var detail = new TradeDetail(trade.Id, trade.TradingAccountId, "Demo", trade.InstrumentId, "ES", "Test instrument",
+            null, null, null, trade.Direction, trade.Status, trade.OpenedAtUtc, close, 0m, 100m, 110m, null, 10m, null, 1m, "USD",
+            [new(Guid.NewGuid(), 1, trade.OpenedAtUtc, ExecutionSide.Buy, 1m, 100m, null, null, null, null, null, null),
+             new(Guid.NewGuid(), 2, close, ExecutionSide.Sell, 1m, 110m, null, null, null, null, null, null)], "Test description");
+        details.EnqueueResult(detail);
+        details.EnqueueResult(detail);
+        var vm = new JournalViewModel(new ReadRepository("Saved", true, null, false), new FakeTradingAccountReader(),
+            new FakeDialogService(), new JournalTradeContextViewModel(reader, new FakeTradingAccountReader(), details), new FixedTimeProvider());
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        await vm.FocusTask;
+        return vm;
+    }
+
+    private void CheckTradeReturn(JournalViewModel vm, string theme, int width, int dpi)
+    {
+        using var phase = CalendarStaTest.Phase($"Trade Details return {theme}/{width}");
+        var trace = new UiCaseTrace("Journal Trade Details");
+        var (view, root) = Layout(vm, theme, width);
+        using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Journal")
+            { WindowStyle = 0, Width = width, Height = 720 });
+        // The native window is sized in physical pixels. Keep the fixture dimensions in DIPs at any host scale.
+        root.Width = width;
+        root.Height = 720;
+        source.SizeToContent = SizeToContent.WidthAndHeight;
+        source.RootVisual = root;
+        Flush();
+        Assert.Equal(width, view.ActualWidth, 1);
+        Assert.Equal(720, view.ActualHeight, 1);
+        var editor = (TextBox)view.FindName("JournalText");
+        editor.Text = "Unsaved text for review";
+        editor.Select(8, 4);
+        var context = (JournalTradeContextView)view.FindName("DayTrades");
+        var period = (ComboBox)context.FindName("TradePeriod");
+        Assert.True(vm.TradeContext.IsEmpty);
+        period.SelectedIndex = 1;
+        trace.Pump(() => vm.TradeContext.LoadTask);
+        Assert.Equal(JournalTradePeriod.TradingSession, vm.TradeContext.Period);
+        Assert.Contains("2026-09-08", Assert.Single(vm.TradeContext.Rows).ClosingTime);
+        var expander = (Expander)context.FindName("TradeDetailsTable");
+        expander.IsExpanded = true;
+        Flush();
+        var page = (ScrollViewer)view.FindName("JournalScroller");
+        var table = (ScrollViewer)context.FindName("ContextScroller");
+        var open = Assert.Single(Descendants(table).OfType<Button>(), b => Equals(b.Content, "View"));
+        var details = (JournalTradeDetailsView)view.FindName("TradeDetails");
+        var back = (Button)details.FindName("BackToJournal");
+        Assert.Same(vm.TradeContext.CloseTradeCommand, back.Command);
+        foreach (bool escape in new[] { false, true })
+        {
+            open.Focus();
+            page.ScrollToBottom();
+            table.ScrollToHorizontalOffset(12);
+            Flush();
+            double y = page.VerticalOffset, x = table.HorizontalOffset;
+            Assert.True(y > 0 && x > 0);
+            open.Command.Execute(open.CommandParameter);
+            trace.Pump(() => vm.TradeContext.ViewTradeCommand.ExecutionTask!);
+            Assert.True(details.IsVisible && back.IsEnabled);
+            Assert.False(page.IsEnabled);
+            Assert.DoesNotContain(Descendants(details), item => item is TextBox);
+            var labels = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Test description", labels);
+            Assert.Contains(labels, t => t.Contains("Estimated Net"));
+            Assert.Contains(labels, t => t.Contains("18:00:00 UTC-4"));
+            Assert.Contains("Buy", labels);
+            Assert.Contains("Sell", labels);
+            if (escape)
+            {
+                var key = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                back.RaiseEvent(key);
+                Assert.True(key.Handled);
+            }
+            else
+            {
+                Render(root, theme, width, dpi, "trade-details-");
+                back.Command.Execute(null);
+            }
+            Flush();
+            Assert.False(details.IsVisible);
+            Assert.True(page.IsEnabled && expander.IsExpanded);
+            Assert.Equal(y, page.VerticalOffset, 1);
+            Assert.Equal(x, table.HorizontalOffset, 1);
+            Assert.True(vm.IsEditorOpen && vm.IsDirty);
+            Assert.Equal("Unsaved text for review", vm.Text);
+            Assert.Equal("text", editor.SelectedText);
+            Assert.Equal(1, period.SelectedIndex);
+        }
+        source.RootVisual = null;
+        vm.Deactivate();
     }
 
     private void CheckRecoveryLayout(JournalViewModel vm, string theme, int width, int dpi, bool unreadable = false)

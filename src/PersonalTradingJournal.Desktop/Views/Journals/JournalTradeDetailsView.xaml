@@ -1,0 +1,104 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.Journals.JournalTradeDetailsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters"
+             Background="{DynamicResource PtjBackgroundBrush}" AutomationProperties.Name="Trade Details, read-only">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="JournalPresentationResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+            <converters:TradingTimestampConverter x:Key="TradingTime" />
+            <Style x:Key="Fact" TargetType="TextBlock" BasedOn="{StaticResource JournalBody}">
+                <Setter Property="Margin" Value="0,0,24,8" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <DockPanel>
+        <WrapPanel DockPanel.Dock="Top">
+            <Button x:Name="BackToJournal" Content="Back to Journal" Command="{Binding CloseTradeCommand}"
+                    Style="{StaticResource JournalCloseButton}" ToolTip="Return to the same Journal position (Esc)" Margin="0,0,16,12" />
+            <TextBlock Text="Trade Details" Style="{StaticResource JournalHeading}" Margin="0,0,0,12"
+                       VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+        </WrapPanel>
+        <ScrollViewer x:Name="DetailScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource PtjScrollBarStyle}" /></ScrollViewer.Resources>
+            <StackPanel Margin="0,0,12,12">
+                <TextBlock Text="Loading Trade Details…" Style="{StaticResource JournalBody}" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding IsDetailLoading, Converter={StaticResource BoolVisibility}}" />
+                <TextBlock Text="{Binding DetailError}" Style="{StaticResource JournalNote}" AutomationProperties.LiveSetting="Assertive"
+                           Foreground="{DynamicResource PtjDangerBrush}" />
+                <ContentControl Content="{Binding Detail}" HorizontalContentAlignment="Stretch" Focusable="False">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Style.Triggers>
+                                <Trigger Property="Content" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <Border Style="{DynamicResource PtjCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource JournalHeading}">
+                                            <Run Text="{Binding InstrumentSymbol, Mode=OneWay}" /> · <Run Text="{Binding Direction, Mode=OneWay}" /> · <Run Text="{Binding TradingAccountName, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding InstrumentDisplayName}" Style="{StaticResource JournalCaption}" Margin="0,0,0,12" />
+                                        <TextBlock Style="{StaticResource JournalLabel}" Text="New York time" />
+                                        <WrapPanel>
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat=Opened {0}}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding ClosedAtUtc, Converter={StaticResource TradingTime}, StringFormat=Closed {0}}" />
+                                        </WrapPanel>
+                                        <WrapPanel>
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding Size, StringFormat=Size {0}}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding AverageEntryPrice, StringFormat=Average entry {0}}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding AverageExitPrice, StringFormat=Average exit {0}, TargetNullValue=Average exit —}" />
+                                        </WrapPanel>
+                                        <TextBlock Style="{StaticResource JournalLabel}" Text="{Binding Currency, StringFormat=Result ({0})}" />
+                                        <WrapPanel>
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding GrossPnL, StringFormat=Gross P&amp;L {0:N2}, TargetNullValue=Gross P&amp;L —}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding TotalCosts, StringFormat=Costs {0:N2}, TargetNullValue=Costs —}" />
+                                            <TextBlock Style="{StaticResource Fact}" FontWeight="SemiBold" Text="{Binding EffectiveNet.Value, StringFormat=Net P&amp;L {0:N2}, TargetNullValue=Net P&amp;L —}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding InitialRisk, StringFormat=Initial risk {0:N2}, TargetNullValue=Initial risk —}" />
+                                            <TextBlock Style="{StaticResource Fact}" Text="{Binding RMultiple, StringFormat=Return {0:0.00}R, TargetNullValue=Return —}" />
+                                        </WrapPanel>
+                                        <TextBlock Text="Estimated Net P&amp;L uses Gross because costs are unknown." Style="{StaticResource JournalNote}"
+                                                   Visibility="{Binding EffectiveNet.IsEstimated, Converter={StaticResource BoolVisibility}}" />
+                                        <TextBlock Style="{StaticResource JournalLabel}" Text="Setup and Trading Mistakes" />
+                                        <StackPanel DataContext="{Binding DataContext.DetailRow, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <TextBlock Text="{Binding SetupText, StringFormat=Setup · {0}}" Style="{StaticResource JournalBody}" />
+                                            <TextBlock Text="{Binding MistakesText, StringFormat=Mistakes · {0}}" Style="{StaticResource JournalBody}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Description" Style="{StaticResource JournalLabel}" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Description, TargetNullValue=—}" Style="{StaticResource JournalBody}" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{Binding Executions.Count, StringFormat=Executions ({0}) · New York time}"
+                                           Style="{StaticResource JournalLabel}" Margin="0,16,0,8" />
+                                <ItemsControl ItemsSource="{Binding Executions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                                <WrapPanel>
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding Sequence, StringFormat=#{0}}" />
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding ExecutedAtUtc, Converter={StaticResource TradingTime}}" />
+                                                    <TextBlock Style="{StaticResource Fact}" FontWeight="SemiBold" Text="{Binding Side}" />
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding Quantity, StringFormat=Qty {0}}" />
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding Price, StringFormat=Price {0}}" />
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding Commission, StringFormat=Commission {0}, TargetNullValue=Commission —}" />
+                                                    <TextBlock Style="{StaticResource Fact}" Text="{Binding Fees, StringFormat=Fees {0}, TargetNullValue=Fees —}" />
+                                                </WrapPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

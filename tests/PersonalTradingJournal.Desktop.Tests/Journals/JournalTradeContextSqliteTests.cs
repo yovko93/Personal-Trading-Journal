@@ -304,6 +304,92 @@ public sealed class JournalTradeContextSqliteTests
     }
 
     [Theory]
+    [InlineData(2026, 1, 1, 23, 23)]
+    [InlineData(2026, 9, 1, 22, 22)]
+    [InlineData(2026, 3, 8, 23, 22)]
+    [InlineData(2026, 11, 1, 22, 23)]
+    public async Task TradingSessionUsesCalendarCutoffAndExactAccountAcrossRolloversAndDst(
+        int year, int month, int day, int startHourUtc, int endHourUtc)
+    {
+        await using var db = await JournalTestDatabase.CreateAsync();
+        var (account, instrument) = await SeedReferencesAsync(db);
+        var (other, _) = await SeedReferencesAsync(db, "Other", "OTHER");
+        DateOnly date = new(year, month, day);
+        var from = new DateTimeOffset(year, month, day, startHourUtc, 0, 0, TimeSpan.Zero).AddDays(-1);
+        var until = new DateTimeOffset(year, month, day, endHourUtc, 0, 0, TimeSpan.Zero);
+        var first = ClosedTrade(account.Id, instrument.Id, from, 2m);
+        var last = ClosedTrade(account.Id, instrument.Id, until.AddTicks(-1), 3m);
+        var next = ClosedTrade(account.Id, instrument.Id, until, 20m);
+        await AddTradesAsync(db, ClosedTrade(account.Id, instrument.Id, from.AddTicks(-1), 100m), first, last, next,
+            ClosedTrade(other.Id, instrument.Id, from.AddHours(1), 5m));
+        var snapshot = await ReadAllAsync(db);
+        var context = db.CreateTradeContext();
+        await context.ActivateAsync(date, account.Id);
+        Assert.Equal(JournalTradePeriod.CalendarDay, context.Period);
+        Assert.Equal(new[] { next.Id, last.Id }, context.Rows.Select(r => r.Trade.Id));
+
+        context.Period = JournalTradePeriod.TradingSession;
+        await context.LoadTask;
+        Assert.Equal(new[] { last.Id, first.Id }, context.Rows.Select(r => r.Trade.Id));
+        Assert.Contains($"{date.AddDays(-1):yyyy-MM-dd} 18:00", context.ScopeLabel);
+        Assert.Contains($"{date:yyyy-MM-dd} 18:00", context.ScopeLabel);
+        Assert.Contains("18:00:00", context.Rows[1].ClosingTime);
+        Assert.Equal(5m, Assert.Single(context.Summaries).Amount);
+        var calendar = await db.Provider.GetRequiredService<ITradingCalendarDayReader>()
+            .GetAsync(TradingCalendarDayQuery.ForTradingDate(date, account.Id));
+        Assert.Equal(calendar.Trades, context.Rows.Select(r => r.Trade));
+        await context.SetScopeAsync(date, null);
+        Assert.Equal(10m, Assert.Single(context.Summaries).Amount);
+        await context.SetScopeAsync(date.AddDays(1), account.Id);
+        Assert.Equal(next.Id, Assert.Single(context.Rows).Trade.Id);
+        Assert.Equivalent(snapshot, await ReadAllAsync(db), strict: true);
+    }
+
+    [Fact]
+    public async Task ViewingAnEveningTradeKeepsTheNextDaysDraftAndHistoryOnTheirCivilDates()
+    {
+        await using var db = await JournalTestDatabase.CreateAsync();
+        var (account, instrument) = await SeedReferencesAsync(db);
+        var trade = ClosedTrade(account.Id, instrument.Id, ClosingTime.AddHours(6), 7m, costs: null);
+        await AddTradesAsync(db, trade);
+        await AssignHistoricalClassificationsAsync(db, trade.Id);
+        var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
+            new FakeDialogService(), db.CreateTradeContext(), new JournalHistoryViewModelTests.Clock(),
+            db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
+        try
+        {
+            await vm.ActivateAsync();
+            vm.SelectedDate = TradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            await vm.LoadTask;
+            vm.OpenEditorCommand.Execute(null);
+            await vm.FocusTask;
+            vm.Text = "Unsaved notes";
+            await vm.TradeContext.LoadTask;
+            Assert.True(vm.TradeContext.IsEmpty);
+            var before = await ReadAllAsync(db);
+            vm.TradeContext.Period = JournalTradePeriod.TradingSession;
+            await vm.TradeContext.LoadTask;
+            var row = Assert.Single(vm.TradeContext.Rows);
+            await vm.TradeContext.ViewTradeCommand.ExecuteAsync(row);
+            var detail = Assert.IsType<TradeDetail>(vm.TradeContext.Detail);
+            Assert.Equal(trade.Id, detail.Id);
+            Assert.Equal(new[] { 1, 2 }, detail.Executions.Select(e => e.Sequence));
+            Assert.True(detail.EffectiveNet.IsEstimated);
+            Assert.Equal("Historical setup", detail.TradingSetupName);
+            Assert.Equal("Historical mistake", vm.TradeContext.DetailRow!.MistakesText);
+            vm.TradeContext.CloseTradeCommand.Execute(null);
+            Assert.Same(row, Assert.Single(vm.TradeContext.Rows));
+            await vm.History!.ActivityCommand.ExecuteAsync(null);
+            Assert.Equal(TradingDate, Assert.Single(vm.History.MissingDays).Date);
+            Assert.Equal(TradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue), vm.SelectedDate);
+            Assert.Equal("Unsaved notes", vm.Text);
+            Assert.True(vm.IsDirty && vm.IsEditorOpen);
+            Assert.Equivalent(before, await ReadAllAsync(db), strict: true);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Theory]
     [InlineData(2026, 3, 8, 23)]
     [InlineData(2026, 11, 1, 25)]
     public async Task ContextUsesExplicitNewYorkDstDayAndAccountAndExcludesOpenOrPartialTrades(int year, int month, int day, int hours)

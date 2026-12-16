@@ -13,6 +13,8 @@ namespace PersonalTradingJournal.Desktop.Views.Journals;
 public partial class JournalView : UserControl
 {
     private DispatcherOperation? _dateValidation;
+    private UIElement? _returnFocus;
+    private double _pageOffset, _tableOffset;
 
     public JournalView()
     {
@@ -48,8 +50,47 @@ public partial class JournalView : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    private void OnFind(object sender, KeyEventArgs e)
+    // Keep the editor, its selection and the expanded table mounted. Moving keyboard
+    // focus back to View can itself scroll both viewers, so restore offsets afterwards.
+    private void OnDetailsVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        if (e.NewValue is true)
+        {
+            _returnFocus = JournalScroller.IsKeyboardFocusWithin ? Keyboard.FocusedElement as UIElement : null;
+            _pageOffset = JournalScroller.VerticalOffset;
+            _tableOffset = DayTrades.ContextScroller.HorizontalOffset;
+            TradeDetails.DetailScroller.ScrollToHome();
+            TradeDetails.BackToJournal.Focus();
+            JournalScroller.IsEnabled = false;
+            return;
+        }
+
+        JournalScroller.IsEnabled = true;
+        var target = _returnFocus;
+        _returnFocus = null;
+        if (!IsVisible || DataContext is not JournalViewModel journal) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsVisible || DataContext != journal || journal.TradeContext.IsDetailOpen ||
+                target is not { IsVisible: true, IsEnabled: true } || !JournalScroller.IsAncestorOf(target)) return;
+            target.Focus();
+            JournalScroller.ScrollToVerticalOffset(_pageOffset);
+            DayTrades.ContextScroller.ScrollToHorizontalOffset(_tableOffset);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnPageKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is JournalViewModel { TradeContext.IsDetailOpen: true } journal)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                journal.TradeContext.CloseTradeCommand.Execute(null);
+            }
+            else if (e.Key is Key.S or Key.F && Keyboard.Modifiers == ModifierKeys.Control) e.Handled = true;
+            return;
+        }
         if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control || !ReviewHistory.IsVisible) return;
         e.Handled = true;
         ReviewHistory.FocusSearch();

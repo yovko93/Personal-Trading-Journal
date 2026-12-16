@@ -274,7 +274,7 @@ public sealed class JournalSqliteTests
         public JournalTradeContextViewModel CreateTradeContext()
         {
             var tradeContext = new JournalTradeContextViewModel(Provider.GetRequiredService<ITradingCalendarDayReader>(),
-                Provider.GetRequiredService<ITradingAccountReader>());
+                Provider.GetRequiredService<ITradingAccountReader>(), Provider.GetRequiredService<ITradeDetailReader>());
             _tradeContexts.Add(tradeContext);
             return tradeContext;
         }

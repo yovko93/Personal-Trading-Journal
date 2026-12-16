@@ -1,5 +1,20 @@
 # Daily Journal
 
+## Journal 1.6
+
+Choose a period under **Trade context** to update the table of closed Trades, the count and the totals for each currency. Both periods use New York time.
+
+| Period | Closes included for the selected date |
+| --- | --- |
+| **Calendar day** (default) | Midnight through the last instant before the next midnight, matching Daily Review. |
+| **Trading session** | 18:00 on the previous date through the last instant before 18:00 on the selected date, matching [Calendar](trading-calendar.md#read-only-data-and-financial-semantics-m131). |
+
+For example, a Trade closed at 18:00 on December 31 appears on December 31 in Calendar day and January 1 in Trading session. The session table shows both date and time. The two boundaries follow their own UTC offsets on daylight saving weekends. To compare with Calendar, use the same Account and currency.
+
+The choice stays with the Journal page as you change dates or Accounts. It is not stored in the database. Journal dates, History, **Check last 30 days**, saved analyses and their source links stay unchanged. Days without Trades still accept entries.
+
+Expand **Closed Trades** and choose **View** to read the selected Trade, its execution times with UTC offsets, costs, result, setup, mistakes and description. An **Estimated** result uses Gross when costs are unknown. **Back to Journal** or **Esc** returns to the expanded table with your text, selection and scroll position intact. Draft auto-save continues as configured. If the Trade changed or disappeared, return and choose **Refresh Trades**. Refreshing the list or changing scope cancels an outstanding detail read.
+
 ## Journal 1.5
 
 **Navigate by day.** Use the arrows beside the date or select **Today** for the current date in New York. Finish entering a valid date first. Changing days uses the Account filter and asks before discarding unsaved changes. **Keep editing** leaves the current date, fields and Trades in place.
@@ -16,7 +31,7 @@ While editing, **Journal Account** determines the save destination. Changing the
 
 **Reflection** contains the three optional questions in Journal and Calendar. Saved entries hide blank answers. **Ctrl+S** saves as Completed. If a save, validation or recovery error occurs, choose **Copy all fields** to put the current Journal text and all three answers on the Windows clipboard before refreshing. This is an explicit action and leaves the editor and saved entry unchanged.
 
-**Trade context** shows totals by currency above a collapsible **Closed Trades** table. On a day without closed Trades, you can still write a Journal. The table and **Check last 30 days** group closes from midnight in New York up to the next midnight. [Calendar](trading-calendar.md#read-only-data-and-financial-semantics-m131) starts the next trading day at 18:00. Journal 1.5 changes the display and keeps both date boundaries and existing entries intact.
+**Trade context** shows totals by currency above a collapsible **Closed Trades** table. On a day without closed Trades, you can still write a Journal. The default period groups closes from midnight in New York up to the next midnight. [Journal 1.6](#journal-16) adds the option to match Calendar’s trading session.
 
 ## Journal 1.4
 
@@ -67,7 +82,7 @@ In Calendar, the day dialog reports Draft and Completed counts for multiple Jour
 
 Use the [Review History filters](#journal-12) to find journal entries by Account, date, text or status.
 
-**Check last 30 days** uses the selected Account independently of the search filters. It covers the 30 full New York calendar dates through yesterday, using the same close dates as Journal's Trade context. Only dates with closed Trades count. The streak counts consecutive such dates with a Completed entry, starting at the most recent. Missing dates include draft-only days. For All accounts, one Completed entry in any scope covers the date.
+**Check last 30 days** uses the selected Account independently of the search filters. It covers the 30 full New York calendar dates through yesterday, even when Trade context displays Trading session. Only dates with closed Trades count. The streak counts consecutive such dates with a Completed entry, starting at the most recent. Missing dates include draft-only days. For All accounts, one Completed entry in any scope covers the date.
 
 ## Journal 1.0
 

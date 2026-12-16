@@ -4,7 +4,7 @@
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:journals="clr-namespace:PersonalTradingJournal.Desktop.Views.Journals"
              FontSize="16" Background="{DynamicResource PtjBackgroundBrush}"
-             Loaded="OnLoaded" Unloaded="OnUnloaded" PreviewKeyDown="OnFind">
+             Loaded="OnLoaded" Unloaded="OnUnloaded" PreviewKeyDown="OnPageKeyDown">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -23,6 +23,7 @@
     <UserControl.InputBindings>
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" />
     </UserControl.InputBindings>
+    <Grid>
     <ScrollViewer x:Name="JournalScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   PreviewMouseWheel="OnPreviewMouseWheel" PanningMode="VerticalOnly"
                   AutomationProperties.Name="Journal page scrolling">
@@ -210,4 +211,7 @@
             </Border>
         </Grid>
     </ScrollViewer>
+    <journals:JournalTradeDetailsView x:Name="TradeDetails" DataContext="{Binding TradeContext}"
+        Visibility="{Binding IsDetailOpen, Converter={StaticResource BoolVisibility}}" IsVisibleChanged="OnDetailsVisibilityChanged" />
+    </Grid>
 </UserControl>
