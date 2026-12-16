@@ -121,18 +121,19 @@ public sealed class JournalViewTests
 
     private static async Task<JournalViewModel> WithTradeAsync()
     {
-        var close = new DateTimeOffset(2026, 9, 8, 22, 0, 0, TimeSpan.Zero);
+        var close = new DateTimeOffset(2026, 9, 8, 22, 0, 0, TimeSpan.Zero).AddTicks(9_876_543);
+        const decimal entry = 100.9876m, exit = 110.9876m;
         var trade = new TradeListItem(Guid.NewGuid(), Guid.NewGuid(), "Demo", Guid.NewGuid(), "ES", TradeDirection.Long,
-            TradeStatus.Closed, close.AddMinutes(-5), close, 0m, 100m, 110m, null, 10m, null, "USD", 1m);
+            TradeStatus.Closed, close.AddMinutes(-5), close, 0m, entry, exit, null, 10m, null, "USD", 1m);
         var reader = new FakeTradingCalendarDayReader
         {
             Handler = (q, ct) => Task.FromResult(TradingCalendarDayDetails.Create(q, close >= q.ClosedFromUtc ? [trade] : [], ct))
         };
         var details = new FakeTradeDetailReader();
         var detail = new TradeDetail(trade.Id, trade.TradingAccountId, "Demo", trade.InstrumentId, "ES", "Test instrument",
-            null, null, null, trade.Direction, trade.Status, trade.OpenedAtUtc, close, 0m, 100m, 110m, null, 10m, null, 1m, "USD",
-            [new(Guid.NewGuid(), 1, trade.OpenedAtUtc, ExecutionSide.Buy, 1m, 100m, null, null, null, null, null, null),
-             new(Guid.NewGuid(), 2, close, ExecutionSide.Sell, 1m, 110m, null, null, null, null, null, null)], "Test description");
+            null, null, null, trade.Direction, trade.Status, trade.OpenedAtUtc, close, 0m, entry, exit, null, 10m, null, 1m, "USD",
+            [new(Guid.NewGuid(), 1, trade.OpenedAtUtc, ExecutionSide.Buy, 1m, entry, null, null, null, null, null, null),
+             new(Guid.NewGuid(), 2, close, ExecutionSide.Sell, 1m, exit, null, null, null, null, null, null)], "Test description");
         details.EnqueueResult(detail);
         details.EnqueueResult(detail);
         var vm = new JournalViewModel(new ReadRepository("Saved", true, null, false), new FakeTradingAccountReader(),
@@ -167,7 +168,7 @@ public sealed class JournalViewTests
         period.SelectedIndex = 1;
         trace.Pump(() => vm.TradeContext.LoadTask);
         Assert.Equal(JournalTradePeriod.TradingSession, vm.TradeContext.Period);
-        Assert.Contains("2026-09-08", Assert.Single(vm.TradeContext.Rows).ClosingTime);
+        Assert.Equal("2026-09-08\n18:00:00", Assert.Single(vm.TradeContext.Rows).ClosingTime);
         var expander = (Expander)context.FindName("TradeDetailsTable");
         expander.IsExpanded = true;
         Flush();
@@ -200,7 +201,16 @@ public sealed class JournalViewTests
             var labels = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
             Assert.Contains("Test description", labels);
             Assert.Contains(labels, t => t.Contains("Estimated Net"));
-            Assert.Contains(labels, t => t.Contains("18:00:00 UTC-4"));
+            Assert.Contains("Opened 2026-09-08 17:55:00 UTC-4", labels);
+            Assert.Contains("Closed 2026-09-08 18:00:00 UTC-4", labels);
+            Assert.Contains("2026-09-08 17:55:00 UTC-4", labels);
+            Assert.Contains("2026-09-08 18:00:00 UTC-4", labels);
+            Assert.Contains("Average entry 100", labels);
+            Assert.Contains("Average exit 110", labels);
+            Assert.Contains("Price 100.9876", labels);
+            Assert.Contains("Price 110.9876", labels);
+            Assert.Equal(100.9876m, vm.TradeContext.Detail!.AverageEntryPrice);
+            Assert.Equal(110.9876m, vm.TradeContext.Detail.AverageExitPrice);
             Assert.Contains("Buy", labels);
             Assert.Contains("Sell", labels);
             if (escape)

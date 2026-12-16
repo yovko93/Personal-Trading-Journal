@@ -273,7 +273,7 @@ public sealed class InlineJournalViewTests
             foreach (var nested in Descendants(child)) yield return nested;
         }
     }
-    private static InlineJournalView? FindInlineView(DependencyObject node)
+    internal static InlineJournalView? FindInlineView(DependencyObject node)
     {
         if (node is InlineJournalView inline) return inline;
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)

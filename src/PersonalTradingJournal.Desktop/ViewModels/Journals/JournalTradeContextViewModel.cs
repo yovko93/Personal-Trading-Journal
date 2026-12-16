@@ -148,7 +148,7 @@ public sealed partial class JournalTradeContextViewModel : ObservableObject
             }
             _rows = result.Trades.Select(trade => new CalendarTradePresentation(trade,
                 result.Classifications.GetValueOrDefault(trade.Id), result.References.GetValueOrDefault(trade.Id),
-                showClosingDate: session)).ToArray();
+                session ? ClosingTimeDisplay.DateAndWholeSeconds : ClosingTimeDisplay.WholeSeconds)).ToArray();
             _summaries = result.Currencies.Select(currency => new CalendarPnlSummary(currency.Currency, currency.Metrics)).ToArray();
             _hasResult = true;
         }

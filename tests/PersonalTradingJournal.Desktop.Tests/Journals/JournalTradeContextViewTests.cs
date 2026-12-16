@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Desktop.Converters;
 using PersonalTradingJournal.Desktop.Interactions;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
@@ -20,6 +21,18 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 
 public sealed class JournalTradeContextViewTests
 {
+    [Theory]
+    [InlineData("12345.99", "12345")]
+    [InlineData("-12.99", "-12")]
+    [InlineData("0.75", "0")]
+    [InlineData(null, "—")]
+    public void WholePriceDropsTheFractionAndKeepsMissingPricesDistinctFromZero(string? raw, string expected)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        decimal? price = raw is null ? null : decimal.Parse(raw, culture);
+        Assert.Equal(expected, new WholePriceConverter().Convert(price, typeof(string), null, culture));
+    }
+
     [Fact]
     public Task SyntheticModifierScopeRestoresThreadStateEvenWhenAnAssertionThrows() => OnSta(() =>
     {
@@ -115,6 +128,12 @@ public sealed class JournalTradeContextViewTests
             Assert.Same(row, viewTrade.CommandParameter);
             Assert.True(viewTrade.IsEnabled && viewTrade.IsTabStop);
             Assert.Contains(row.AccessibleName, AutomationProperties.GetName(viewTrade));
+            var time = Assert.Single(grid.Children.OfType<TextBlock>(), t => Grid.GetColumn(t) == 1);
+            Assert.Matches(@"^12:0[0-4]:59$", time.Text);
+            string description = $"2026-09-09 {time.Text} UTC-4 New York";
+            Assert.Equal(description, time.ToolTip);
+            Assert.Equal(description, AutomationProperties.GetName(time));
+            Assert.StartsWith(description, row.AccessibleName);
             var border = Assert.IsType<JournalTradeContextRow>(VisualTreeHelper.GetParent(grid));
             Assert.True(border.Focusable);
             Assert.Equal(row.AccessibleName, AutomationProperties.GetName(border));
@@ -213,7 +232,7 @@ public sealed class JournalTradeContextViewTests
 
     private static TradingCalendarDayDetails Sample(DateOnly date)
     {
-        DateTimeOffset close = new(2026, 9, 9, 16, 0, 0, TimeSpan.Zero);
+        var close = new DateTimeOffset(2026, 9, 9, 16, 0, 59, 987, TimeSpan.Zero);
         TradeListItem Row(decimal? gross, decimal? net, string currency, int minute) => new(Guid.NewGuid(), Guid.NewGuid(),
             "Historical Account with a readable long name", Guid.NewGuid(), "MNQ", TradeDirection.Long, TradeStatus.Closed,
             close.AddHours(-1), close.AddMinutes(minute), 0m, 100m, 105m, net.HasValue ? 0m : null, gross, net, currency, 2m);

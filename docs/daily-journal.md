@@ -21,7 +21,13 @@ For example, a Trade closed at 18:00 on December 31 appears on December 31 in Ca
 
 The choice stays with the Journal page as you change dates or Accounts. It is not stored in the database. Journal dates, History, **Check last 30 days**, saved analyses and their source links stay unchanged. Days without Trades still accept entries.
 
-Expand **Closed Trades** and choose **View** to read the selected Trade, its execution times with UTC offsets, costs, result, setup, mistakes and description. An **Estimated** result uses Gross when costs are unknown. **Back to Journal** or **Esc** returns to the expanded table with your text, selection and scroll position intact. Draft auto-save continues as configured. If the Trade changed or disappeared, return and choose **Refresh Trades**. Refreshing the list or changing scope cancels an outstanding detail read.
+### Trade Details
+
+Expand **Closed Trades** and choose **View**. Journal shows New York times to the second in the table, its tooltips and Trade Details. The opening, closing and execution times include the UTC offset so you can distinguish repeated hours when daylight saving time ends.
+
+**Average entry** and **Average exit** show only the whole part of each price. For example, 108.99 appears as 108. Check **Executions** for the individual fill prices. Stored prices, timestamps, calculations and the Calendar view retain their original precision.
+
+Trade Details also shows costs, result, setup, mistakes and description. An **Estimated** result uses Gross when costs are unknown. **Back to Journal** or **Esc** returns to the expanded table with your text, selection and scroll position intact. Draft auto-save continues as configured. If the Trade changed or disappeared, return and choose **Refresh Trades**. Refreshing the list or changing scope cancels an outstanding detail read.
 
 ## Journal 1.5
 

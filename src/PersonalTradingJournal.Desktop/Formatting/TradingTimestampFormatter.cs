@@ -6,7 +6,8 @@ namespace PersonalTradingJournal.Desktop.Formatting;
 /// <summary>Presentation only: retain clock precision and explicitly label the instant's UTC offset.</summary>
 public static class TradingTimestampFormatter
 {
-    public const string DefaultClockFormat = "yyyy-MM-dd HH:mm:ss.FFFFFFF";
+    public const string SecondsClockFormat = "yyyy-MM-dd HH:mm:ss";
+    public const string DefaultClockFormat = SecondsClockFormat + ".FFFFFFF";
 
     public static string Format(DateTimeOffset timestamp, string clockFormat, IFormatProvider culture)
     {

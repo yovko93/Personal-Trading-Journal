@@ -4,6 +4,7 @@ using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Journals;
@@ -14,6 +15,30 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 public sealed class JournalTradeContextTests
 {
     private static readonly DateOnly Day = new(2026, 9, 9);
+
+    [Theory]
+    [InlineData(JournalTradePeriod.CalendarDay, "12:00:59")]
+    [InlineData(JournalTradePeriod.TradingSession, "2026-09-09\n12:00:59")]
+    public async Task JournalShowsWholeSecondsWithoutChangingTheInstantOrCalendarPrecision(JournalTradePeriod period, string expected)
+    {
+        var closed = new DateTimeOffset(2026, 9, 9, 16, 0, 59, TimeSpan.Zero).AddTicks(9_999_999);
+        var trade = Row(Day, Guid.NewGuid(), "USD", 10m, 9m) with { ClosedAtUtc = closed };
+        var reader = new FakeTradingCalendarDayReader
+        {
+            Handler = (query, ct) => Task.FromResult(TradingCalendarDayDetails.Create(query, [trade], ct))
+        };
+        var context = new JournalTradeContextViewModel(reader, new AccountsReader()) { Period = period };
+        await context.ActivateAsync(Day, null);
+        var row = Assert.Single(context.Rows);
+        Assert.Equal(expected, row.ClosingTime);
+        Assert.Equal("2026-09-09 12:00:59 UTC-4 New York", row.ClosingTimeDescription);
+        Assert.StartsWith(row.ClosingTimeDescription, row.AccessibleName);
+        Assert.Equal(closed, row.Trade.ClosedAtUtc);
+        var calendar = new CalendarTradePresentation(row.Trade);
+        Assert.Equal("12:00:59.9999999", calendar.ClosingTime);
+        Assert.Equal("2026-09-09 12:00:59.9999999 UTC-4 New York", calendar.ClosingTimeDescription);
+        context.Deactivate();
+    }
 
     [Fact]
     public async Task PeriodChangeSupersedesSlowReadsWithoutRereadingSavingOrRetargetingTheJournal()
