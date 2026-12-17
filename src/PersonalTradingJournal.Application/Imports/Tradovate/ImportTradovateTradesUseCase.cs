@@ -24,9 +24,13 @@ public sealed class ImportTradovateTradesUseCase
         _timeProvider = timeProvider;
     }
 
-    public Task<string?> FindVerifiedImportConflictAsync(
-        TradovateImportPreparationResult preparation, CancellationToken cancellationToken) =>
-        _store.FindVerifiedImportConflictAsync(preparation, cancellationToken);
+    public async Task<TradovateImportPreview> ReviewAsync(TradovateImportPreview preview,
+        TradovateImportPreparationResult preparation, CancellationToken token = default)
+    {
+        if (preview.Review is not { } review) return preview;
+        var request = new TradovateImportRequest(preparation, _timeProvider.GetUtcNow(), review.Sources, review.Reconstruction.MatchedPairs);
+        return preview with { Impact = await _store.InspectAsync(request, token) };
+    }
 
     public async Task<TradovateImportResult> ImportAsync(
         TradovateImportPreview preview,
@@ -65,7 +69,7 @@ public sealed class ImportTradovateTradesUseCase
 
         DateTimeOffset importedAtUtc = _timeProvider.GetUtcNow();
         return await _store.ImportAsync(
-            new TradovateImportRequest(preparation, importedAtUtc, review.Sources, review.Reconstruction.MatchedPairs),
+            new TradovateImportRequest(preparation, importedAtUtc, review.Sources, review.Reconstruction.MatchedPairs, preview.Impact),
             cancellationToken);
     }
 }

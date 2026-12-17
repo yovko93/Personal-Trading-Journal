@@ -322,9 +322,10 @@ public sealed class TopstepImportPreviewBuilderTests
     }
     private static TopstepImportConfirmation Review(TopstepImportPreview preview) => new(preview.SnapshotFingerprint,
         preview.CreationProposals.Select(r => r.CanonicalSymbol).ToArray());
-    private static TopstepSourceRow Row() => new(1, 2, "SYNTH-1", "MNQZ6", DateTimeOffset.UnixEpoch,
-        DateTimeOffset.UnixEpoch.AddSeconds(1), 20000.125m, 20001.375m, 1.44m, 5m, 2m, TopstepTradeType.Long,
-        DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1), "00:00:01", 1m);
+    private static readonly DateTimeOffset Session = new(2026, 9, 1, 13, 0, 0, TimeSpan.Zero);
+    private static TopstepSourceRow Row() => new(1, 2, "SYNTH-1", "MNQZ6", Session,
+        Session.AddSeconds(1), 20000.125m, 20001.375m, 1.44m, 5m, 2m, TopstepTradeType.Long,
+        Session, TimeSpan.FromSeconds(1), "00:00:01", 1m);
 
     private sealed class Parser : ITopstepCsvParser
     {

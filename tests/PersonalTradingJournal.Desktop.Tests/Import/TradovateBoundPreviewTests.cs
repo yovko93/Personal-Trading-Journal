@@ -223,8 +223,8 @@ public sealed class TradovateBoundPreviewTests
                                 Complete(vm.SelectFillsCommand.ExecuteAsync(null));
                                 CheckRow("FillsDetails", "Pending · select the other export");
                                 CheckRow("CashHistoryDetails", "No file selected");
-                                Complete(vm.BuildPreviewCommand.ExecuteAsync(null));
-                                Assert.Equal(ImportWorkflowPhase.Blocked, vm.Phase);
+                                Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+                                Assert.Contains("Cash History", vm.MissingSource);
                                 Assert.False(vm.ConfirmImportCommand.CanExecute(null));
                                 picker.Content = CashCsv;
                                 picker.FileName = "synthetic-cash-history-september-through-december-2026.csv";
@@ -272,7 +272,8 @@ public sealed class TradovateBoundPreviewTests
                                 Complete(vm.SelectCashHistoryCommand.ExecuteAsync(null));
                                 Complete(vm.BuildPreviewCommand.ExecuteAsync(null));
                                 Assert.False(vm.ConfirmImportCommand.CanExecute(null));
-                                Assert.Contains("both Fills and Cash History", vm.WorkflowErrorMessage);
+                                Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+                                Assert.Contains("Fills", vm.MissingSource);
                                 vm.ClearCostSourcesCommand.Execute(null);
                                 CheckRow("FillsDetails", "No file selected");
                                 CheckRow("CashHistoryDetails", "No file selected");

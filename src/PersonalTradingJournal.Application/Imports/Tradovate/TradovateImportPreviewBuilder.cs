@@ -13,7 +13,7 @@ public sealed class TradovateImportPreviewBuilder
         TradovateCsvParseResult parseResult,
         TradovateExecutionReconstructionResult reconstruction,
         TradovateImportPreparationResult preparation,
-        TradovateCostSources? sources = null)
+        TradovateCostSources? sources = null, CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(parseResult);
@@ -44,13 +44,12 @@ public sealed class TradovateImportPreviewBuilder
             .OrderBy(candidate => candidate.OpenedAtUtc)
             .ThenBy(candidate => candidate.SourceRecordIndices.DefaultIfEmpty(int.MaxValue).Min())
             .ThenBy(candidate => candidate.BrokerSymbol, StringComparer.Ordinal)
-            .Select((candidate, index) => ToTradeItem(
-                index + 1,
-                candidate,
-                rowsByRecord,
-                preparation.AccountSnapshot!,
-                pricing[candidate.CanonicalSymbol],
-                verified))
+            .Select((candidate, index) =>
+            {
+                token.ThrowIfCancellationRequested();
+                return ToTradeItem(index + 1, candidate, rowsByRecord,
+                    preparation.AccountSnapshot!, pricing[candidate.CanonicalSymbol], verified);
+            })
             .ToArray();
 
         if (preparation.IsReadyForPreview)
@@ -186,7 +185,11 @@ public sealed class TradovateImportPreviewBuilder
             string.Equals(instrument.Currency, "USD", StringComparison.OrdinalIgnoreCase) ? gross - source : null,
             candidate.ExistingInstrumentId.HasValue
                 ? TradovateInstrumentResolutionStatus.ExistingInstrument
-                : TradovateInstrumentResolutionStatus.ProposedCreation);
+                : TradovateInstrumentResolutionStatus.ProposedCreation)
+        {
+            Records = candidate.SourceRecordIndices,
+            Executions = candidate.OrderedExecutions
+        };
     }
 
     private static decimal WeightedAverage(

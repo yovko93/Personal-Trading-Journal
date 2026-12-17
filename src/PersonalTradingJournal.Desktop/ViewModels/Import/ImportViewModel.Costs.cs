@@ -66,13 +66,13 @@ public sealed partial class ImportViewModel
             {
                 if (fills)
                 {
-                    var parsed = await _costCsvParser!.ParseFillsAsync(selection.Content, token);
+                    var parsed = await Task.Run(() => _costCsvParser!.ParseFillsAsync(selection.Content, token), token);
                     if (version != _workflowVersion) return;
                     _costFills = parsed;
                 }
                 else
                 {
-                    var parsed = await _costCsvParser!.ParseCashAsync(selection.Content, token);
+                    var parsed = await Task.Run(() => _costCsvParser!.ParseCashAsync(selection.Content, token), token);
                     if (version != _workflowVersion) return;
                     _costCash = parsed;
                 }
@@ -139,6 +139,9 @@ public sealed partial class ImportViewModel
 
     private void NotifyCostSources()
     {
+        OnPropertyChanged(nameof(MissingSource));
+        OnPropertyChanged(nameof(AccountCompatibility));
+        BuildPreviewCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(FillsSource));
         OnPropertyChanged(nameof(CashHistorySource));
     }

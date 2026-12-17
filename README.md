@@ -142,7 +142,9 @@ Import supports two distinct formats: [Tradovate matched fills](docs/tradovate-c
 
 Tradovate checks each matched pair belongs to one trade and compares Performance P&L with calculated Gross for USD instruments. A mismatch blocks confirmation. For other currencies the preview warns that the amounts cannot be compared. Contract matching ignores letter case and preserves the expiry and case-sensitive fill IDs. Review the selected account again if its details change.
 
-Preview totals cover the source and may include previously imported trades. Avoid importing the same activity from both providers into one account. See the [Imports review and implementation plan](docs/imports-review.md) for remaining limitations.
+The review separates whole-file totals from new trades. Filter by action, contract or record and expand a trade for exact prices and times. A complete replay finishes without confirmation. Conflicts block the batch, and changes since review require another preview. Avoid importing the same activity from both providers into one account.
+
+Both formats offer quarterly MNQ and MES creation proposals. Verified Tradovate Fills can resolve the repeated hour in Sofia. See the [Imports review and plan](docs/imports-review.md) and [local benchmark](docs/imports-performance.md).
 
 Import refreshes its Account picker whenever you return to the workspace, so newly created Accounts appear without restarting. A compatible explicit selection is preserved across choosing a source, selecting its CSV, and Account reloads; unavailable or incompatible Accounts are cleared with an explanation, and outdated previews are invalidated. Inactive Accounts remain labeled and selectable. See [Account-picker lifecycle and verification](docs/import-account-picker.md).
 

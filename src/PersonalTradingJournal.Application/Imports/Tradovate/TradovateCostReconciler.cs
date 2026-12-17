@@ -6,14 +6,14 @@ namespace PersonalTradingJournal.Application.Imports.Tradovate;
 /// <summary>Reconciles reported Trades to Fills and Cash History and validates any excluded Fills.</summary>
 public static class TradovateCostReconciler
 {
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new TradovateCostSourceException(message);
+    }
+
     public static TradovateVerifiedCosts Reconcile(TradovateImportPreparationResult preparation,
         IReadOnlyList<TradovateMatchedPairEvidence> pairs, TradovateCostSources sources)
     {
-        void Require(bool condition, string message)
-        {
-            if (!condition) throw new TradovateCostSourceException(message);
-        }
-
         Require(preparation.IsReadyForPreview, "Prepare an eligible Performance import first.");
         var account = preparation.AccountSnapshot!;
         var fills = sources.Fills;
@@ -110,9 +110,7 @@ public static class TradovateCostReconciler
             .ToDictionary(g => g.Key, g => g.Sum(c => c.Delta));
         Require(grossByDay.Count == cashByDay.Count && grossByDay.All(k => cashByDay.TryGetValue(k.Key, out var value) && value == k.Value),
             "Cash Trade Paired totals differ from Performance by contract or trading date.");
-        Require(cash.Zip(cash.Skip(1)).All(p => p.First.LocalTimestamp <= p.Second.LocalTimestamp &&
-            p.First.Balance + p.Second.Delta == p.Second.Balance),
-            "Cash History must be chronological with continuous running balances; missing or reordered transactions are blocked.");
+        ValidateCashOrder(cash, fills, usesFixedOffsetDisplay);
 
         for (int i = 0; i < preparation.PreparedCandidates.Count; i++)
         {
@@ -216,6 +214,30 @@ public static class TradovateCostReconciler
                 (candidate.ClosedAtUtc is null || excludedTimes[index] <= candidate.ClosedAtUtc))
                 throw new TradovateCostSourceException(
                     "An extra Fill overlaps a reported position in the same contract. Verified coverage is ambiguous.");
+        }
+    }
+
+    private static void ValidateCashOrder(IReadOnlyList<TradovateCashEntry> cash,
+        IReadOnlyList<TradovateCostFill> fills, bool fixedOffset)
+    {
+        // Cash has no UTC column. Preserve source order and require both the running
+        // balance and verified fills on opposite sides of the same Sofia rollback.
+        var rollbacks = new HashSet<DateTime>();
+        for (int i = 1; i < cash.Count; i++)
+        {
+            var previous = cash[i - 1];
+            var current = cash[i];
+            Require(previous.Balance + current.Delta == current.Balance,
+                "Cash History must be chronological with continuous running balances. Check missing or reordered transactions.");
+            if (previous.LocalTimestamp <= current.LocalTimestamp) continue;
+            var first = previous.LocalTimestamp;
+            var second = current.LocalTimestamp;
+            Require(!fixedOffset && first.Date == second.Date && rollbacks.Add(first.Date) &&
+                TradingTimePolicy.ConvertTradovateSourceToUtc(first).Status == LocalTimeConversionStatus.Ambiguous &&
+                TradingTimePolicy.ConvertTradovateSourceToUtc(second).Status == LocalTimeConversionStatus.Ambiguous &&
+                fills.Any(f => f.LocalTimestamp == first && f.UtcTimestamp.ToOffset(TimeSpan.FromHours(3)).Hour == first.Hour) &&
+                fills.Any(f => f.LocalTimestamp == second && f.UtcTimestamp.ToOffset(TimeSpan.FromHours(2)).Hour == second.Hour),
+                "Cash History is out of chronological order. A repeated Sofia hour requires matching verified fills on both sides of the clock change.");
         }
     }
 

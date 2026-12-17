@@ -5,6 +5,23 @@
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters">
     <UserControl.Resources>
+        <Style TargetType="ItemsControl" x:Key="BoundedRows">
+            <Setter Property="MaxHeight" Value="300" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <converters:TradingTimestampConverter x:Key="TradingTimestamp" />
         <Style x:Key="SourceAction" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
             <Setter Property="VerticalAlignment" Value="Top" />
@@ -35,6 +52,39 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource PtjFormSectionStyle}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasPreview}" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding ConfirmImportCommand}" Content="Import Trades"
+                            Style="{StaticResource PtjPrimaryButtonStyle}" />
+                    <TextBlock Text="{Binding ReviewSummary, TargetNullValue=Review the blocking issues below.}"
+                               TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <ComboBox Width="130" Margin="0,0,8,0" Style="{StaticResource PtjComboBoxStyle}"
+                              ItemsSource="{Binding ReviewStatuses}" SelectedItem="{Binding ReviewStatus}"
+                              AutomationProperties.Name="Filter by import action" />
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource PtjCaptionTextStyle}" Text="Contract or record" />
+                    <TextBox Style="{StaticResource PtjTextBoxStyle}" Width="116" Margin="6,0,12,0" Text="{Binding ReviewSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}"
+                             AutomationProperties.Name="Contract or source record number" />
+                    <Button Content="Previous" Style="{StaticResource PtjButtonStyle}" Command="{Binding PreviousReviewPageCommand}" />
+                    <TextBlock Text="{Binding ReviewPage}" Style="{StaticResource PtjBodyTextStyle}" VerticalAlignment="Center" Margin="10,0" />
+                    <Button Content="Next" Style="{StaticResource PtjButtonStyle}" Command="{Binding NextReviewPageCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
     <ScrollViewer HorizontalContentAlignment="Stretch"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto"
@@ -45,14 +95,14 @@
 
         <StackPanel>
             <TextBlock Style="{StaticResource PtjSecondaryTextStyle}"
-                       Text="Choose Tradovate or TopstepX before selecting its CSV. Review the preview, then confirm the import."
+                       Text="Choose a source, select the files and review the changes before confirming."
                        TextWrapping="Wrap" />
 
             <Border x:Name="SourcePanel" Margin="0,16,0,0" Style="{StaticResource PtjFormSectionStyle}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="1. Source file" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="Tradovate uses the data read at selection. Reselect any files you edit. TopstepX reopens the CSV to verify it at preview and confirmation. Its path is kept only for this import and is never logged."
+                               Text="Reselect edited Tradovate files. TopstepX reopens the CSV for preview and confirmation."
                                TextWrapping="Wrap" />
                     <TextBlock Margin="0,12,0,0" Text="Import source" Style="{StaticResource PtjFormHelperTextStyle}" />
                     <ComboBox Margin="0,4,0,0" ItemsSource="{Binding Sources}" DisplayMemberPath="Name"
@@ -159,6 +209,8 @@
                 </Border.Style>
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="2. Trading account" />
+                    <TextBlock Style="{StaticResource PtjFormHelperTextStyle}" Text="{Binding AccountCompatibility}" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding MissingSource}" TextWrapping="Wrap" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
                                Text="Choose the destination account explicitly. Inactive accounts remain selectable and are clearly labeled."
                                TextWrapping="Wrap" />
@@ -208,6 +260,35 @@
                 </TextBlock.Style>
             </TextBlock>
 
+            <Border x:Name="DiagnosticsSection" Margin="0,16,0,0">
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjCardStyle}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasDiagnostics}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PtjSectionTitleTextStyle}" Text="Diagnostics" />
+                    <ItemsControl Style="{StaticResource BoundedRows}" Margin="0,10,0,0" ItemsSource="{Binding Diagnostics}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,5,0,5">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="90" /><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Stage}" />
+                                    <TextBlock Grid.Column="1" Foreground="{DynamicResource PtjWarningBrush}" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Severity}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Code}" TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Message}" TextWrapping="Wrap" /><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Context}" /></StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <Border Margin="0,16,0,0">
                 <Border.Style>
                     <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjCardStyle}">
@@ -243,7 +324,7 @@
                 </Border.Style>
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjSectionTitleTextStyle}" Text="Instrument resolution" />
-                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Instruments}">
+                    <ItemsControl Style="{StaticResource BoundedRows}" Margin="0,10,0,0" ItemsSource="{Binding Instruments}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Margin="0,6,0,6" Padding="12"
@@ -325,10 +406,10 @@
                                 <Border Margin="0,5,0,5" Padding="12" Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="{StaticResource PtjCornerRadiusSm}">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="0.55*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.4*" /><ColumnDefinition Width="1*" /><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="1.7*" /></Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                         <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="CANDIDATE" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding CandidateIndex}" /></StackPanel>
                                         <StackPanel Grid.Column="1" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="BROKER → CANONICAL" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" Text="{Binding Symbols}" /></StackPanel>
-                                        <StackPanel Grid.Column="2" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="ACCOUNT" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding AccountName}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="ACTION" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Action}" TextTrimming="CharacterEllipsis" /></StackPanel>
                                         <StackPanel Grid.Column="3" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="DIRECTION" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Direction}" /></StackPanel>
                                         <StackPanel Grid.Column="4" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="OPENED · NEW YORK" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding OpenedAt}" /></StackPanel>
                                         <StackPanel Grid.Column="5" Margin="0,0,0,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="CLOSED · NEW YORK" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding ClosedAt}" /></StackPanel>
@@ -340,6 +421,9 @@
                                         <StackPanel Grid.Row="1" Grid.Column="5"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="INSTRUMENT RESOLUTION" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Resolution}" /></StackPanel>
                                         <TextBlock Grid.Row="2" Grid.ColumnSpan="6" Margin="0,10,0,0" TextWrapping="Wrap"
                                                    Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Economics}" />
+                                        <Expander Grid.Row="3" Grid.ColumnSpan="6" Header="Records, prices and times" Margin="0,6,0,0">
+                                            <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                        </Expander>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -365,34 +449,7 @@
                 </local:TopstepReviewView.Style>
             </local:TopstepReviewView>
 
-            <Border x:Name="DiagnosticsSection" Margin="0,16,0,0">
-                <Border.Style>
-                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjCardStyle}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasDiagnostics}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PtjSectionTitleTextStyle}" Text="Diagnostics" />
-                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Diagnostics}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,5,0,5">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="90" /><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Stage}" />
-                                    <TextBlock Grid.Column="1" Foreground="{DynamicResource PtjWarningBrush}" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Severity}" />
-                                    <TextBlock Grid.Column="2" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Code}" TextWrapping="Wrap" />
-                                    <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Message}" TextWrapping="Wrap" /><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Context}" /></StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
+
 
             <Border Margin="0,16,0,0">
                 <Border.Style>
@@ -433,13 +490,25 @@
                     </TextBlock>
                     <TextBlock Margin="0,4,0,0"
                                Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="The preview is read-only. Trades and proposed Instruments are persisted only after you review and confirm the operation."
+                               Text="The preview is read-only. Import Trades applies to every reviewed candidate, including rows hidden by filters."
                                TextWrapping="Wrap" />
-                    <Button Margin="0,16,0,0"
-                            HorizontalAlignment="Right"
-                            Command="{Binding ConfirmImportCommand}"
-                            Content="Import Trades"
-                            Style="{StaticResource PtjPrimaryButtonStyle}" />
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasSavedTrades}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="{Binding UpdatedCostCount, StringFormat=Trades with updated costs: {0}}" Style="{StaticResource PtjBodyTextStyle}" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <ComboBox Width="325" ItemsSource="{Binding SavedTradeIds}" SelectedIndex="{Binding SavedIndex}"
+                                      AutomationProperties.Name="Imported or updated Trade ID" Style="{StaticResource PtjComboBoxStyle}" />
+                            <Button Content="Open saved trade" Margin="8,0,0,0" Style="{StaticResource PtjButtonStyle}" Command="{Binding OpenSavedTradeCommand}" />
+                        </WrapPanel>
+                    </StackPanel>
                     <TextBlock Margin="0,12,0,0"
                                Text="{Binding ImportSuccessMessage}"
                                TextWrapping="Wrap">
@@ -478,4 +547,5 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
+    </DockPanel>
 </UserControl>

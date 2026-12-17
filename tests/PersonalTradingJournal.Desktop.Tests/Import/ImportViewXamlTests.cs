@@ -41,7 +41,11 @@ public sealed class ImportViewXamlTests
             "Import",
             "ImportView.xaml"));
 
-        Assert.Equal(1, Count(xaml, "<ScrollViewer "));
+        Assert.Equal(2, Count(xaml, "<ScrollViewer ")); // page plus the reusable virtualized list template
+        Assert.Contains("VirtualizingStackPanel", xaml);
+        Assert.Contains("{Binding ReviewSummary", xaml);
+        Assert.Contains("{Binding NextReviewPageCommand}", xaml);
+        Assert.Contains("{Binding OpenSavedTradeCommand}", xaml);
         Assert.Contains("Select CSV", xaml, StringComparison.Ordinal);
         Assert.Contains("Build Preview", xaml, StringComparison.Ordinal);
         Assert.Contains("Analysis summary", xaml, StringComparison.Ordinal);
@@ -67,7 +71,7 @@ public sealed class ImportViewXamlTests
             RepositoryRoot, "src", "PersonalTradingJournal.Desktop", "Views", "Import", "ImportView.xaml"));
         XElement message = Assert.Single(document.Descendants(presentation + "TextBlock"),
             element => (string?)element.Attribute("Text") == "{Binding ImportErrorMessage}");
-        XElement page = document.Root!.Element(presentation + "ScrollViewer")!
+        XElement page = document.Root!.Element(presentation + "DockPanel")!.Element(presentation + "ScrollViewer")!
             .Element(presentation + "StackPanel")!;
 
         // Account-not-found clears HasPreview. Recovery must remain a direct page child,

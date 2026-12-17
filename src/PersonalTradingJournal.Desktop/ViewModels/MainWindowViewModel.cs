@@ -174,6 +174,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ];
         UpdateNavigationSelection(CurrentDestination);
         _themeService.ThemeChanged += OnThemeChanged;
+        _importViewModel.OpenSavedTradeAsync = OpenImportedTradeAsync;
         _importViewModel.ImportCommitted += OnImportCommitted;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted += OnMistakeCatalogCommitted;
@@ -330,6 +331,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _themeService.ThemeChanged -= OnThemeChanged;
         _importViewModel.Dispose();
+        _importViewModel.OpenSavedTradeAsync = null;
         _importViewModel.ImportCommitted -= OnImportCommitted;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted -= OnMistakeCatalogCommitted;
@@ -481,6 +483,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _journalViewModel.SelectedAccount.Id == account.Id)
                 _journalViewModel.OpenEditorCommand.Execute(null);
         }
+    }
+
+    private async Task OpenImportedTradeAsync(Guid id)
+    {
+        Navigate(NavigationDestination.Trades);
+        await _tradeNavigationLoad;
+        if (!_disposed && CurrentDestination == NavigationDestination.Trades)
+            await _tradesViewModel.ShowTradeByIdAsync(id);
     }
 
     private async Task OpenReadOnlyTradeAsync(PersonalTradingJournal.Application.Trades.TradeListItem trade)

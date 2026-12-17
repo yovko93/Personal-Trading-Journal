@@ -520,5 +520,25 @@ public sealed class TradovateVerifiedCostTests
         return new(preparation, Now, sources, reconstruction.MatchedPairs);
     }
 
+    [Fact]
+    public async Task ReviewedCostOnlyChangeCannotSilentlyBecomeDuplicate()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var request = await Prepare(db);
+        var store = new TradovateImportStore(db.ContextFactory);
+        var original = await store.ImportAsync(request with { CostSources = null });
+        var impact = await store.InspectAsync(request);
+        Assert.All(impact.Rows, c => Assert.Equal(PersonalTradingJournal.Application.Imports.ImportAction.Enrich, c.Action));
+        Assert.Equal(1.09m, impact.Rows.Sum(c => c.AdditionalCosts));
+        await using (var read = db.ContextFactory.CreateDbContext())
+            Assert.All(read.TradeExecutions, e => Assert.Null(e.Commission));
+        Assert.Equal(2, (await store.ImportAsync(request)).UpdatedCostTradeCount);
+        var stale = await store.ImportAsync(request with { ReviewedImpact = impact });
+        Assert.Equal(TradovateImportStatus.Blocked, stale.Status);
+        Assert.Equal(TradovateImportConflictCodes.ReferenceDataChanged, stale.ConflictCode);
+        Assert.True((await store.InspectAsync(request)).Unchanged);
+        Assert.Equal(2, original.ImportedTradeCount);
+    }
+
     private static MemoryStream Stream(string csv) => new(Encoding.UTF8.GetBytes(csv));
 }

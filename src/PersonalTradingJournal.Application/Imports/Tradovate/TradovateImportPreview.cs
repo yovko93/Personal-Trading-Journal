@@ -50,7 +50,11 @@ public sealed record TradovateImportPreviewTradeItem(
     decimal? Costs,
     decimal? Net,
     decimal? GrossDifference,
-    TradovateInstrumentResolutionStatus InstrumentResolutionStatus);
+    TradovateInstrumentResolutionStatus InstrumentResolutionStatus)
+{
+    public IReadOnlyList<TradovatePreparedExecution> Executions { get; init; } = [];
+    public IReadOnlyList<int> Records { get; init; } = [];
+}
 
 public sealed record TradovateImportPreviewSummary(
     string FileName,
@@ -82,6 +86,7 @@ public sealed record TradovateImportPreview(
     bool IsStructurallyReady,
     bool IsReadyForConfirmation)
 {
+    public ImportImpact? Impact { get; internal init; }
     public TradovateVerifiedCosts? VerifiedCosts { get; internal init; }
     internal TradovateReviewedImport? Review { get; init; }
 }

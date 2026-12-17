@@ -162,8 +162,9 @@ public sealed class TradovateImportAcceptanceTests
             Assert.Equal(0, viewModel.ImportedTradeCount);
             Assert.Equal(1, viewModel.SkippedDuplicateTradeCount);
             Assert.Equal(3, picker.CallCount);
-            Assert.False(viewModel.HasAnalysis);
-            Assert.False(viewModel.HasPreview);
+            Assert.True(viewModel.HasPreview);
+            Assert.Equal("Duplicate", Assert.Single(viewModel.Trades).Action);
+            Assert.False(viewModel.ConfirmImportCommand.CanExecute(null));
             Assert.True(viewModel.ShowConfirmationSection);
 
             picker.Csv = Csv.Replace("M10-7-SELL", "M10-7-OVERLAPPING-SELL", StringComparison.Ordinal);
@@ -260,7 +261,9 @@ public sealed class TradovateImportAcceptanceTests
                     "SIM-COST,A1,09/10/2026 16:35:00,2026-09-10,-7.50,95.42,Manual Adjustment,USD,";
                 await vm.SelectCashHistoryCommand.ExecuteAsync(null);
                 await vm.BuildPreviewCommand.ExecuteAsync(null);
-                Assert.Equal(ImportWorkflowPhase.PreviewReady, vm.Phase);
+                Assert.Equal(replay == 0 ? ImportWorkflowPhase.PreviewReady : ImportWorkflowPhase.Completed, vm.Phase);
+                Assert.Equal(replay == 0 ? "Enrich" : "Duplicate", Assert.Single(vm.Trades).Action);
+                Assert.Equal(replay == 0, vm.ConfirmImportCommand.CanExecute(null));
                 Assert.Contains("Costs 2.08 · Net 2.92 USD", Assert.Single(vm.Trades).Economics);
                 Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                 Assert.Contains("Gross 5.00", vm.VerifiedCostSummary);
@@ -270,9 +273,13 @@ public sealed class TradovateImportAcceptanceTests
                 Assert.Contains("Performance and Cash History reports show no activity", vm.VerifiedCostSummary);
                 Assert.Contains("Manual Adjustment (1): -7.50 USD", vm.VerifiedCostSummary);
                 Assert.Contains("Total cash movement -4.58 USD", vm.VerifiedCostSummary);
-                dialog.ConfirmationResult = false;
-                await vm.ConfirmImportCommand.ExecuteAsync(null);
-                Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);
+                if (replay == 0)
+                {
+                    Assert.Contains("Enrich 1 (2.08 USD)", vm.ReviewSummary);
+                    dialog.ConfirmationResult = false;
+                    await vm.ConfirmImportCommand.ExecuteAsync(null);
+                    Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);
+                }
                 Assert.Equal(replay == 0 ? 1 : 2, notifications);
                 dialog.ConfirmationResult = true;
                 await vm.ConfirmImportCommand.ExecuteAsync(null);

@@ -75,6 +75,15 @@ public sealed class TopstepImportPreview
         VerifiedExistingInstruments = Array.AsReadOnly(verifications.ToArray());
     }
 
+    public ImportImpact? Impact { get; private set; }
+
+    internal TopstepImportPreview WithImpact(ImportImpact impact)
+    {
+        var reviewed = (TopstepImportPreview)MemberwiseClone();
+        reviewed.Impact = impact;
+        return reviewed;
+    }
+
     public string SourceProvider => "Topstep";
     public string CandidateLabel => "TopstepX Trade candidates";
     public TopstepPreviewSourceIdentity SourceIdentity { get; }
@@ -89,7 +98,7 @@ public sealed class TopstepImportPreview
     public IReadOnlyList<TopstepPreviewDiagnostic> Diagnostics { get; }
     public IReadOnlyList<TopstepInstrumentVerification> VerifiedExistingInstruments { get; }
     public bool IsEligibleForReview => Preparation.IsReadyForPreview && Summary.BlockingErrorCount == 0;
-    public TopstepPreviewState State => IsEligibleForReview ? TopstepPreviewState.ReadyForConfirmation : TopstepPreviewState.Blocked;
+    public TopstepPreviewState State => IsEligibleForReview && Impact?.Blocked != true ? TopstepPreviewState.ReadyForConfirmation : TopstepPreviewState.Blocked;
 
     /// <summary>
     /// Checks snapshot-bound approval only. The store must independently rebuild/revalidate source and

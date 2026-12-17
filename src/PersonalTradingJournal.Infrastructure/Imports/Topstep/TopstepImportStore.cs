@@ -16,6 +16,52 @@ namespace PersonalTradingJournal.Infrastructure.Imports.Topstep;
 
 public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> contextFactory) : ITopstepImportStore
 {
+    public async Task<ImportImpact> InspectAsync(TopstepImportPreview preview, CancellationToken token = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(token);
+        return (await ClassifyAsync(db, preview, token)).Impact;
+    }
+
+    private sealed record Classification(ImportImpact Impact,
+        List<(TopstepPreviewCandidate Candidate, string Fingerprint)> NewRows, List<Guid> Duplicates);
+
+    private static async Task<Classification> ClassifyAsync(JournalDbContext db, TopstepImportPreview preview, CancellationToken token)
+    {
+        Guid accountId = preview.SelectedAccountId!.Value;
+        var changes = new List<ImportChange>();
+        var newRows = new List<(TopstepPreviewCandidate, string)>();
+        var duplicates = new List<Guid>();
+        foreach (var batch in preview.Candidates.Chunk(500))
+        {
+            token.ThrowIfCancellationRequested();
+            string[] ids = batch.Select(c => c.SourceRow.Id).ToArray();
+            var existing = await db.TopstepImportedRows.AsNoTracking()
+                .Where(r => r.TradingAccountIdAtImport == accountId && ids.Contains(r.SourceId))
+                .Select(r => new { r.SourceId, r.EconomicFingerprint, r.TradeId })
+                .ToDictionaryAsync(r => r.SourceId, StringComparer.Ordinal, token);
+            foreach (var candidate in batch)
+            {
+                string fingerprint = EconomicFingerprint(candidate);
+                int record = candidate.SourceRecordIndex;
+                if (!existing.TryGetValue(candidate.SourceRow.Id, out var previous))
+                {
+                    newRows.Add((candidate, fingerprint));
+                    changes.Add(new(record, ImportAction.New));
+                }
+                else if (previous.EconomicFingerprint != fingerprint)
+                    changes.Add(new(record, ImportAction.Conflict, previous.TradeId, Conflict:
+                        $"Source record {record} (line {candidate.SourceLineNumber}) conflicts with a previously imported Topstep row in this account. Correct the source/account selection. Existing Trades are never overwritten."));
+                else
+                {
+                    duplicates.Add(previous.TradeId);
+                    changes.Add(new(record, ImportAction.Duplicate, previous.TradeId));
+                }
+            }
+        }
+        bool other = await db.TradovateImportedExecutions.AnyAsync(r => r.TradingAccountIdAtImport == accountId, token);
+        return new(new ImportImpact(changes, other), newRows, duplicates);
+    }
+
     public async Task<TopstepImportResult> ImportAsync(TopstepImportRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -30,9 +76,7 @@ public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> conte
         if (request.ImportedAtUtc.Offset != TimeSpan.Zero) throw new ArgumentException("Import audit time must be UTC.", nameof(request));
 
         await using JournalDbContext context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        // Microsoft.Data.Sqlite's non-deferred write transaction serializes confirmation before reads.
-        // Unique source indexes additionally protect identity even outside this import entry point.
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // File I/O, parsing, reconstruction and fingerprinting must not hold SQLite's write lock.
         Guid accountId = expected.SelectedAccountId!.Value;
         TradingAccountRecord? account = await context.TradingAccounts.AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == accountId, cancellationToken).ConfigureAwait(false);
@@ -49,22 +93,18 @@ public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> conte
             return Block(TopstepImportConflictCodes.ReferenceDataChanged,
                 "Account, Instrument resolution, pricing or review policy changed. Rebuild and review the current preview; no Instrument is substituted.");
 
-        TopstepImportedRowRecord[] ledger = await context.TopstepImportedRows.AsNoTracking()
-            .Where(r => r.TradingAccountIdAtImport == accountId).ToArrayAsync(cancellationToken).ConfigureAwait(false);
-        var existing = ledger.ToDictionary(r => r.SourceId, StringComparer.Ordinal);
-        var newRows = new List<(TopstepPreviewCandidate Candidate, string Fingerprint)>();
-        var duplicates = new List<Guid>();
-        foreach (TopstepPreviewCandidate candidate in current.Candidates)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string fingerprint = EconomicFingerprint(candidate);
-            if (!existing.TryGetValue(candidate.SourceRow.Id, out TopstepImportedRowRecord? previous))
-                newRows.Add((candidate, fingerprint));
-            else if (previous.EconomicFingerprint != fingerprint)
-                return Block(TopstepImportConflictCodes.SourceIdentityConflict,
-                    $"Source record {candidate.SourceRecordIndex} (line {candidate.SourceLineNumber}) conflicts with a previously imported Topstep row in this account. Correct the source/account selection; existing Trades are never overwritten.");
-            else duplicates.Add(previous.TradeId);
-        }
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var locked = new TransactionReferences(
+            await context.TradingAccounts.AsNoTracking().SingleOrDefaultAsync(r => r.Id == accountId, cancellationToken),
+            await context.Instruments.AsNoTracking().ToArrayAsync(cancellationToken));
+        if (!await readers.MatchesAsync(locked, accountId, cancellationToken))
+            return Block(TopstepImportConflictCodes.ReferenceDataChanged, "Reference data changed during confirmation. Rebuild the preview.");
+
+        var (impact, newRows, duplicates) = await ClassifyAsync(context, current, cancellationToken);
+        if (impact.Blocked)
+            return Block(TopstepImportConflictCodes.SourceIdentityConflict, impact.Rows.First(r => r.Conflict != null).Conflict!);
+        if (expected.Impact is { } reviewed && !reviewed.Matches(impact))
+            return Block(TopstepImportConflictCodes.ReferenceDataChanged, "The import effect changed. Rebuild the preview.");
         if (newRows.Count == 0) return new(TopstepImportStatus.NoChanges, 0, duplicates.Count, 0, [], duplicates.AsReadOnly(), []);
 
         var resolved = new Dictionary<string, InstrumentRecord>(StringComparer.Ordinal);
@@ -105,6 +145,11 @@ public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> conte
                 ImportedAtUtc = request.ImportedAtUtc,
             });
             imported.Add(trade.Id);
+            if (imported.Count % 500 == 0)
+            {
+                await context.SaveChangesAsync(cancellationToken);
+                context.ChangeTracker.Clear();
+            }
         }
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -148,9 +193,18 @@ public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> conte
         return Convert.ToHexString(SHA256.HashData(payload));
     }
 
-    // Snapshots read on the SAME context/transaction, not the normal readers' independent contexts.
+    // Compare values from before and after the write lock.
     private sealed class TransactionReferences(TradingAccountRecord? account, InstrumentRecord[] instruments) : ITradingAccountReader, IInstrumentReader
     {
+        public async Task<bool> MatchesAsync(TransactionReferences other, Guid id, CancellationToken token)
+        {
+            var before = await ((ITradingAccountReader)this).GetByIdAsync(id, token);
+            var after = await ((ITradingAccountReader)other).GetByIdAsync(id, token);
+            var first = await ((IInstrumentReader)this).GetAllAsync(token);
+            var second = await ((IInstrumentReader)other).GetAllAsync(token);
+            return before == after && first.OrderBy(i => i.Id).SequenceEqual(second.OrderBy(i => i.Id));
+        }
+
         Task<TradingAccountDetails?> ITradingAccountReader.GetByIdAsync(Guid id, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

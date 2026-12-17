@@ -267,10 +267,11 @@ public sealed class TopstepDesktopRoutingTests
         Assert.False(vm.ConfirmImportCommand.CanExecute(null));
         await vm.ConfirmImportCommand.ExecuteAsync(null);
         await f.AssertTradeCount(1);
+        var firstConfirmation = f.Dialog.ConfirmationRequest;
         await f.Preview();
-        Assert.Null(vm.ImportResultStatus);
-
-        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Same(firstConfirmation, f.Dialog.ConfirmationRequest);
+        Assert.Equal("Duplicate", Assert.Single(vm.TopstepCandidates).Action);
         Assert.Equal("NoChanges", vm.ImportResultStatus);
         Assert.Equal(1, vm.SkippedDuplicateTradeCount);
         await f.AssertTradeCount(1);
@@ -530,6 +531,156 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Single(saved.Trades);
         Assert.Equal(2, await saved.TradovateImportedExecutions.CountAsync());
         Assert.Empty(saved.TopstepImportedRows);
+    }
+
+    [Fact]
+    public async Task MixedReviewSeparatesFileAndNewTotalsAndDetectsInterveningWrite()
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        await f.Preview();
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Guid first = Assert.Single(vm.SavedTradeIds);
+        var extra = Csv.Split('\n')[1].Replace("SYNTHETIC-1", "SYNTHETIC-2");
+        f.Picker.Csv = Csv + "\n" + extra;
+        await f.Preview();
+        Assert.Contains("File Gross 10", vm.ReviewSummary);
+        Assert.Contains("To add Gross 5", vm.ReviewSummary);
+        Assert.Equal(["Duplicate", "New"], vm.TopstepCandidates.Select(c => c.Action));
+        Assert.Contains("20000.125", vm.TopstepCandidates[0].Detail);
+        await f.AssertTradeCount(1);
+
+        // A second confirmation imports the new row after this Desktop review.
+        var preview = vm.TopstepPreview!;
+        var other = new PersonalTradingJournal.Infrastructure.Imports.Topstep.TopstepImportStore(f.Factory);
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes(f.Picker.Csv));
+        var result = await other.ImportAsync(new(preview, new(preview.SnapshotFingerprint, []),
+            preview.SourceIdentity.FileName, source, DateTimeOffset.UtcNow));
+        Assert.Equal(1, result.ImportedTradeCount);
+        Assert.NotEqual(first, Assert.Single(result.ImportedTradeIds));
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Contains("effect changed", vm.ImportErrorMessage);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(2);
+    }
+
+    [Fact]
+    public async Task ExistingIdentityWithDifferentCostsBlocksWholePreview()
+    {
+        await using var f = await Fixture.Create();
+        await f.Preview();
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        f.Picker.Csv = Csv.Replace("1.44", "1.45") + "\n" + Csv.Split('\n')[1].Replace("SYNTHETIC-1", "NEW");
+        await f.Preview();
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("Conflict 1", f.Vm.ReviewSummary);
+        Assert.Equal("Conflict", Assert.Single(f.Vm.TopstepCandidates).Action);
+        f.Vm.ReviewStatus = "New";
+        Assert.Single(f.Vm.TopstepCandidates);
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(1);
+    }
+
+    [Fact]
+    public async Task ReviewPagesAndFiltersDoNotChangeTheApprovedSelection()
+    {
+        await using var f = await Fixture.Create();
+        var lines = Csv.Split('\n');
+        f.Picker.Csv = lines[0] + "\n" + string.Join("\n", Enumerable.Range(1, 23)
+            .Select(i => lines[1].Replace("SYNTHETIC-1", $"ID-{i}")));
+        await f.Preview();
+        var vm = f.Vm;
+        Assert.Equal(20, vm.TopstepCandidates.Count);
+        vm.NextReviewPageCommand.Execute(null);
+        Assert.Equal(3, vm.TopstepCandidates.Count);
+        vm.ReviewSearch = "23";
+        Assert.Equal(23, Assert.Single(vm.TopstepCandidates).Candidate.SourceRecordIndex);
+        vm.ReviewSearch = "MES";
+        Assert.Empty(vm.TopstepCandidates);
+        vm.ReviewSearch = "mnq";
+        Assert.Equal(20, vm.TopstepCandidates.Count);
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        await f.AssertTradeCount(23);
+        Guid? opened = null;
+        vm.OpenSavedTradeAsync = id => { opened = id; return Task.CompletedTask; };
+        vm.SavedIndex = 22;
+        await vm.OpenSavedTradeCommand.ExecuteAsync(null);
+        Assert.Equal(vm.SavedTradeIds[22], opened);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MesUsesItsOwnQuarterlyProfileAndPnl(bool topstep)
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        if (topstep)
+        {
+            f.Picker.Csv = Csv.Replace("MNQZ6", "MESZ6").Replace(",5,2,Long", ",12.50,2,Long");
+            await f.Preview();
+        }
+        else
+        {
+            f.Picker.Csv = TradovateCsv.Replace("MNQU6", "MESU6").Replace("$5.00", "$12.50");
+            vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+            await vm.SelectCsvCommand.ExecuteAsync(null);
+            vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Tradovate");
+            await vm.BuildPreviewCommand.ExecuteAsync(null);
+        }
+        Assert.Contains("To add Gross 12.5", vm.ReviewSummary);
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Equal("Imported", vm.ImportResultStatus);
+        await using var db = await f.Factory.CreateDbContextAsync();
+        var instrument = Assert.Single(db.Instruments);
+        Assert.Equal("MES", instrument.Symbol);
+        Assert.Equal(1.25m, instrument.TickValue);
+        Assert.Equal(12.50m, Assert.Single(db.TradeBrowse).GrossPnL);
+    }
+
+    [Fact]
+    public async Task TradovateMixedRowsRespectReviewedEffectsAndWarnAboutAnotherProvider()
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        await f.Preview();
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Topstep");
+        f.Picker.Csv = TradovateCsv;
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.Contains("another provider", vm.ReviewSummary);
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.ImportedTradeCount);
+
+        f.Picker.Csv += "\n" + TradovateCsv.Split('\n')[1].Replace("SYN-", "NEW-").Replace("16:30:", "16:31:");
+        vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Topstep");
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.Equal(["Duplicate", "New"], vm.Trades.Select(t => t.Action));
+        Assert.Contains("File Gross 10", vm.ReviewSummary);
+        Assert.Contains("To add Gross 5", vm.ReviewSummary);
+        Assert.Contains("20123.125", vm.Trades[0].Detail);
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.ImportedTradeCount);
+        Assert.Equal(1, vm.SkippedDuplicateTradeCount);
+        Assert.Single(vm.SavedTradeIds);
+    }
+
+    [Theory]
+    [InlineData("MNQF6")]
+    [InlineData("MESF6")]
+    [InlineData("MNQU18")]
+    public async Task UnsupportedTradovateContractCannotBeConfirmed(string contract)
+    {
+        await using var f = await Fixture.Create();
+        f.Vm.SelectedSource = f.Vm.Sources.Single(s => s.Name == "Tradovate");
+        f.Picker.Csv = TradovateCsv.Replace("MNQU6", contract);
+        await f.Vm.SelectCsvCommand.ExecuteAsync(null);
+        Assert.Contains(f.Vm.Diagnostics, d => d.Message.Contains("quarterly"));
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(0);
     }
 
     private sealed class GatedStore : ITopstepImportStore

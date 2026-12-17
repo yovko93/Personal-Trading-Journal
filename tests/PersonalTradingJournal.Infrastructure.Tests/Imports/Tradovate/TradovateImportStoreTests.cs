@@ -616,18 +616,62 @@ public sealed class TradovateImportStoreTests
         Assert.Equal(TradovateImportStatus.Imported, (await store.ImportAsync(request)).Status);
     }
 
+    [Fact]
+    public async Task CancellationBetweenWriteBatchesRollsBackInstrumentAndAllFiveHundredTrades()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var id = await SeedAccountAsync(db);
+        await using var reader = db.ContextFactory.CreateDbContext();
+        using var cancellation = new CancellationTokenSource();
+        var factory = new CancelFactory(new DbContextOptionsBuilder<JournalDbContext>()
+            .UseSqlite(reader.Database.GetDbConnection().ConnectionString)
+            .AddInterceptors(new CancelAfterFlush(cancellation, 1000)).Options);
+        var store = new Infrastructure.Imports.Tradovate.TradovateImportStore(factory);
+        var first = Preparation(id);
+        var candidates = Enumerable.Range(1, 501).Select(i =>
+            Preparation(id, $"B{i}", $"S{i}").PreparedCandidates.Single() with { SourceRecordIndices = [i] }).ToArray();
+        var preparation = new TradovateImportPreparationResult(first.AccountSnapshot, first.InstrumentResolution,
+            candidates.SelectMany(c => c.OrderedExecutions), candidates, [], first.Status);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.ImportAsync(new(preparation, ImportedAt), cancellation.Token));
+        Assert.Empty(reader.Trades);
+        Assert.Empty(reader.Instruments);
+        Assert.Empty(reader.TradeExecutions);
+        Assert.Empty(reader.TradeBrowse);
+        Assert.Empty(reader.TradovateImportedExecutions);
+    }
+
+    [Fact]
+    public async Task VerifiedReviewLoadsBothReversalTradesWithOneSetOfQueries()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var request = await TradovateVerifiedCostTests.Prepare(db);
+        await using var reader = db.ContextFactory.CreateDbContext();
+        int commands = 0;
+        var factory = new CancelFactory(new DbContextOptionsBuilder<JournalDbContext>()
+            .UseSqlite(reader.Database.GetDbConnection().ConnectionString)
+            .LogTo(_ => commands++, [RelationalEventId.CommandExecuted]).Options);
+        var store = new Infrastructure.Imports.Tradovate.TradovateImportStore(factory);
+        Assert.Equal(2, (await store.ImportAsync(request with { CostSources = null })).ImportedTradeCount);
+        commands = 0;
+        var review = await store.InspectAsync(request);
+        Assert.Equal(2, review.Rows.Count);
+        Assert.Equal(5, commands); // Ledger, Trades, executions, projections and cross-provider warning.
+        Assert.All(reader.TradeExecutions, e => Assert.Null(e.Commission));
+    }
+
     private sealed class CancelFactory(DbContextOptions<JournalDbContext> options) : IDbContextFactory<JournalDbContext>
     {
         public JournalDbContext CreateDbContext() => new(options);
     }
 
-    private sealed class CancelAfterFlush(CancellationTokenSource cancellation) : SaveChangesInterceptor
+    private sealed class CancelAfterFlush(CancellationTokenSource cancellation, int expected = 2) : SaveChangesInterceptor
     {
         public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result,
             CancellationToken cancellationToken = default)
         {
             var context = (JournalDbContext)data.Context!;
-            Assert.Equal(2, await context.TradovateImportedExecutions.CountAsync(cancellationToken));
+            Assert.Equal(expected, await context.TradovateImportedExecutions.CountAsync(cancellationToken));
             cancellation.Cancel();
             return result;
         }
