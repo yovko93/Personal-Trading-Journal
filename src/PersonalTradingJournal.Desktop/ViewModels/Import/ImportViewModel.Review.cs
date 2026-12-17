@@ -113,11 +113,17 @@ public sealed partial class ImportViewModel
         var start = tradovate?.Summary.PeriodStartNewYork?.ToUniversalTime() ?? topstep?.Candidates.Min(c => c.EnteredAtUtc);
         var end = tradovate?.Summary.PeriodEndNewYork?.ToUniversalTime() ?? topstep?.Candidates.Max(c => c.ExitedAtUtc);
         string mode = topstep is not null ? "TopstepX" : tradovate!.VerifiedCosts is null ? "Performance" : "Verified costs";
+        int duplicates = rows.Count(c => c.Action == ImportAction.Duplicate);
+        var changesToShow = new List<string> { $"New {additions.Length}" };
+        if (duplicates > 0) changesToShow.Add($"Duplicate {duplicates}");
+        if (enrich.Length > 0) changesToShow.Add($"Enrich {enrich.Length} ({enrich.Sum(c => c.AdditionalCosts):G29} USD)");
+        if (conflicts.Length > 0) changesToShow.Add($"Conflict {conflicts.Length}");
+        if (impact.Blocked || additions.Length != candidates.Length) changesToShow.Add($"File {Totals(candidates)}");
+        if (impact.Blocked) changesToShow.Add("Entire import blocked");
+        else if (additions.Length > 0) changesToShow.Add($"To add {Totals(additions)}");
         string summary = $"{mode} · {start:yyyy-MM-dd} – {end:yyyy-MM-dd} UTC\n" +
-            $"New {additions.Length} · Duplicate {rows.Count(c => c.Action == ImportAction.Duplicate)} · " +
-            $"Enrich {enrich.Length} ({enrich.Sum(c => c.AdditionalCosts):G29} USD) · Conflict {conflicts.Length}\n" +
-            $"File {Totals(candidates)} · " + (impact.Blocked ? "Entire import blocked" : $"To add {Totals(additions)}") +
-            (impact.HasOtherProvider ? "\nThis account has imports from another provider. Overlapping activity can be counted twice." : "");
+            string.Join(" · ", changesToShow) +
+            (impact.HasOtherProvider ? "\nThis account has imports from another provider. Overlapping trades may count twice." : "");
         return new(candidates, summary, impact);
     }
 

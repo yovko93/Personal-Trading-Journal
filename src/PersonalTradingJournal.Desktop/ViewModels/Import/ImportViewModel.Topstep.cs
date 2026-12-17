@@ -3,7 +3,6 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Topstep;
-using PersonalTradingJournal.Desktop.Dialogs;
 using PersonalTradingJournal.Desktop.Imports;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Import;
@@ -153,9 +152,10 @@ public sealed partial class ImportViewModel
         try
         {
             ConfirmImportCommand.NotifyCanExecuteChanged();
-            if (!_dialogService.Confirm(new ConfirmationDialogRequest("Confirm TopstepX import?",
-                $"Account: {SelectedAccount!.DisplayText}\nFile: {preview.SourceIdentity.FileName}\nTrades: {preview.Candidates.Count}\n{TopstepTotals}\n{ReviewSummary}\n\nTopstepX Trades rows are imported individually. Exact duplicates are skipped.{InstrumentApprovalMessage(preview)}",
-                "Import Trades", "Cancel", isDestructive: false))) return;
+            if (!_dialogService.Confirm(ImportConfirmation("Confirm TopstepX import?", SelectedAccount!,
+                preview.SourceIdentity.FileName, preview.Impact!,
+                preview.CreationProposals.Select(p => FormattableString.Invariant(
+                    $"{p.CanonicalSymbol} · {p.Exchange} · {p.Currency} · Tick {p.TickSize:G29} / value {p.TickValue:G29} · Point value {p.PointValue:G29}"))))) return;
             token.ThrowIfCancellationRequested();
             if (workflow != _workflowVersion || version != _previewVersion) return;
             ClearImportResult();
@@ -179,8 +179,8 @@ public sealed partial class ImportViewModel
             }
             ImportResultStatus = result.Status == TopstepImportStatus.Imported ? "Imported" : "NoChanges";
             ImportSuccessMessage = result.Status == TopstepImportStatus.Imported
-                ? "TopstepX import completed successfully." + (refreshed ? "" : RefreshWarning)
-                : "No new Trades: every reviewed Trade row was already imported in this account.";
+                ? "TopstepX import saved." + (refreshed ? "" : RefreshWarning)
+                : "All reviewed trades already exist. Nothing to import.";
             ImportedTradeCount = result.ImportedTradeCount;
             SetSavedTrades(result.ImportedTradeIds);
             SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
@@ -268,18 +268,15 @@ public sealed partial class ImportViewModel
         rows.Count == 0 ? "" : "Source lines: " + string.Join(", ", rows.Take(12).Select(r => r.SourceLineNumber).Distinct()) +
         (rows.Count > 12 ? $" … ({rows.Count} records)" : "");
     private static string Money(decimal value, string currency) => $"{value.ToString("G29", CultureInfo.CurrentCulture)} {currency}";
-    private static string InstrumentApprovalMessage(TopstepImportPreview preview) => preview.CreationProposals.Count == 0
-        ? ""
-        : "\n\nConfirming also approves creation of these exact Instruments:\n" +
-            string.Join("\n", preview.CreationProposals.Select(ProposalDescription));
-    private static string ProposalDescription(TopstepInstrumentCreationProposal p) =>
-        $"{p.CanonicalSymbol} · {p.DisplayName} · {p.AssetClass} · {p.Exchange} · {p.Currency} · Tick {p.TickSize:G29} / value {p.TickValue:G29} · Point value {p.PointValue:G29}. Evidence: {p.MetadataSource}";
 }
 
 public sealed class TopstepCandidatePresentation(TopstepPreviewCandidate candidate, ImportChange? change = null)
 {
     public string Action => change?.Action.ToString() ?? "Unresolved";
-    public string Detail => $"Record {Candidate.SourceRecordIndex} · Prices {Candidate.EntryPrice:G29} → {Candidate.ExitPrice:G29}\nUTC {Candidate.EnteredAtUtc:O} – {Candidate.ExitedAtUtc:O}\nNew York {NewYork(Candidate.EnteredAtUtc):O} – {NewYork(Candidate.ExitedAtUtc):O}\n{change?.Conflict}";
+    public string Detail => $"Record {Candidate.SourceRecordIndex} · Prices {Candidate.EntryPrice:G29} → {Candidate.ExitPrice:G29}\n" +
+        FormattableString.Invariant($"UTC {Candidate.EnteredAtUtc:HH:mm:ss} – {Candidate.ExitedAtUtc:HH:mm:ss}\n") +
+        FormattableString.Invariant($"New York {NewYork(Candidate.EnteredAtUtc):HH:mm:ss} – {NewYork(Candidate.ExitedAtUtc):HH:mm:ss}") +
+        (change?.Conflict is { } conflict ? "\n" + conflict : "");
     private static DateTimeOffset NewYork(DateTimeOffset utc) =>
         PersonalTradingJournal.Application.Common.Time.TradingTimePolicy.ConvertUtcToTradingTime(utc);
     public TopstepPreviewCandidate Candidate { get; } = candidate;

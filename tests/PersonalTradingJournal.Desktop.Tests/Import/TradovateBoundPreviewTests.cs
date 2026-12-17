@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -12,7 +13,9 @@ using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Application.Instruments;
+using PersonalTradingJournal.Desktop.Dialogs;
 using PersonalTradingJournal.Desktop.Imports;
+using PersonalTradingJournal.Desktop.Interactions;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.Import;
 using PersonalTradingJournal.Desktop.Views.Import;
@@ -211,6 +214,9 @@ public sealed class TradovateBoundPreviewTests
                                 Assert.Equal(TimeSpan.FromHours(-4), vm.PreviewSummary!.PeriodStartNewYork!.Value.Offset);
                                 Assert.Equal(TimeSpan.FromHours(-5), vm.PreviewSummary.PeriodEndNewYork!.Value.Offset);
                                 Assert.Equal(20000m, vm.Trades[0].AverageEntry);
+                                CheckWheelRouting(view);
+                                var notice = Assert.IsType<TextBlock>(view.FindName("PerformanceOnlyNotice"));
+                                Assert.True(notice.IsVisible);
                                 Complete(AssertReadOnly());
                                 // A declined explicit confirmation also cannot persist a proposed Instrument.
                                 Complete(vm.ConfirmImportCommand.ExecuteAsync(null));
@@ -243,8 +249,12 @@ public sealed class TradovateBoundPreviewTests
                                 Assert.Contains("Gross 4.00", vm.VerifiedCostSummary);
                                 Assert.Contains("Costs 2.08", vm.VerifiedCostSummary);
                                 Assert.Contains("Net 1.92", vm.VerifiedCostSummary);
-                                Assert.Contains(existing ? "UTC+02:00 throughout" : "agrees with Europe/Sofia",
-                                    vm.VerifiedCostSummary);
+                                Assert.Contains(existing ? "UTC+02:00" : "Europe/Sofia", vm.VerificationDetails);
+                                Assert.DoesNotContain("UTC", vm.VerifiedCostSummary);
+                                var details = Assert.IsType<Expander>(view.FindName("VerificationDetails"));
+                                Assert.False(details.IsExpanded);
+                                Assert.False(notice.IsVisible);
+                                Assert.Equal(vm.VerificationDetails, Assert.IsType<TextBlock>(details.Content).Text);
                                 Assert.Equal("Fills UTC", vm.PreviewSummary!.SourceTimeZoneId);
                                 Assert.Equal(existing ? 10 : 9, vm.PreviewSummary.PeriodStartNewYork!.Value.Hour);
                                 var verifiedText = Assert.IsType<TextBlock>(view.FindName("VerifiedCostPreview"));
@@ -254,7 +264,12 @@ public sealed class TradovateBoundPreviewTests
                                 CheckSourceLayout(vm, theme, existing ? 360 : 960, existing ? 240 : 96, "verified");
                                 Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                                 Complete(vm.ConfirmImportCommand.ExecuteAsync(null));
-                                Assert.Contains("Net 1.92", dialogs.ConfirmationRequest!.Message);
+                                var request = Assert.IsType<ConfirmationDialogRequest>(dialogs.ConfirmationRequest);
+                                Assert.Equal("1.92 USD", Assert.Single(request.Fields, f => f.Label == "Net P&L").Value);
+                                Assert.Equal(new[] { "synthetic.csv", "synthetic-fills-september-through-december-2026.csv",
+                                    "synthetic-cash-history-september-through-december-2026.csv" },
+                                    Assert.Single(request.Fields, f => f.Label == "Files").Value.Split(Environment.NewLine));
+                                CheckConfirmation(window, request);
                                 Complete(AssertReadOnly());
 
                                 // A failed replacement cannot silently reuse the previously verified source.
@@ -341,6 +356,45 @@ public sealed class TradovateBoundPreviewTests
             Dispatcher.PushFrame(frame);
         }
         task.GetAwaiter().GetResult();
+    }
+
+    private static void CheckWheelRouting(ImportView view)
+    {
+        var page = Assert.IsType<ScrollViewer>(view.FindName("ImportPage"));
+        var lists = Descendants(view).OfType<ScrollViewer>().Where(NestedTableWheelRouting.GetForwardVerticalWheel).ToArray();
+        Assert.Equal(2, lists.Length);
+        foreach (var list in lists)
+        {
+            page.ScrollToTop();
+            list.ScrollToEnd();
+            page.UpdateLayout();
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+                { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+            list.RaiseEvent(wheel);
+            page.UpdateLayout();
+            Assert.True(wheel.Handled);
+            Assert.True(page.VerticalOffset > 0);
+        }
+    }
+
+    private static void CheckConfirmation(Window owner, ConfirmationDialogRequest request)
+    {
+        var dialog = new PtjDialogWindow(request) { Owner = owner };
+        try
+        {
+            dialog.Show();
+            dialog.UpdateLayout();
+            Assert.False(Assert.IsType<TextBlock>(dialog.FindName("DialogMessage")).IsVisible);
+            var fields = Assert.IsType<ItemsControl>(dialog.FindName("DialogFields"));
+            Assert.True(fields.IsVisible);
+            Assert.Equal(request.Fields.Count, fields.Items.Count);
+            var text = Descendants(fields).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("1.92 USD", text);
+            Assert.Contains("Files", text);
+            Assert.Equal(0, Assert.IsType<ScrollViewer>(dialog.FindName("FieldScroller")).ScrollableWidth);
+            Assert.True(Assert.IsType<Button>(dialog.FindName("PrimaryButton")).IsVisible);
+        }
+        finally { dialog.Close(); }
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

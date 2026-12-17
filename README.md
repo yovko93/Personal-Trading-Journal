@@ -142,7 +142,7 @@ Import supports two distinct formats: [Tradovate matched fills](docs/tradovate-c
 
 Tradovate checks each matched pair belongs to one trade and compares Performance P&L with calculated Gross for USD instruments. A mismatch blocks confirmation. For other currencies the preview warns that the amounts cannot be compared. Contract matching ignores letter case and preserves the expiry and case-sensitive fill IDs. Review the selected account again if its details change.
 
-The review separates whole-file totals from new trades. Filter by action, contract or record and expand a trade for exact prices and times. A complete replay finishes without confirmation. Conflicts block the batch, and changes since review require another preview. Avoid importing the same activity from both providers into one account.
+When the file includes existing trades, review the file totals and the new trades separately. Expand a trade to see exact prices and times in UTC and New York (`HH:mm:ss`). Confirmation shows the account, filenames, profit and loss for new trades, and any cost updates. Filters only change the view. A complete replay finishes without confirmation. Conflicts block the batch, and changes since review require another preview. Avoid importing the same activity from both providers into one account.
 
 Open **Import history** to see saved changes across accounts and reopen imported or cost-updated trades. History starts with the [import history migration](docs/backup-restore.md#import-history). Forgetting an entry keeps the trades and duplicate checks intact. Deleting the account removes its history.
 

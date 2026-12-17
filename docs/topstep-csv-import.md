@@ -2,7 +2,7 @@
 
 ## Reviewing the effect on the journal
 
-Select a USD account with provider Topstep. The summary shows gross and net for the file and for new trades. Filter by action, contract or source record. A page contains up to 20 candidates. Expand any row for exact prices, UTC and New York offsets. Filters never exclude rows from the operation. A changed row under an existing source ID blocks the entire batch. A duplicate-only review ends without another confirmation. Opening a saved trade uses its actual journal ID.
+Select a USD account with provider Topstep. The summary shows gross and net once if all trades are new. For mixed files it separates the file totals from the new trades. Filter by action, contract or source record. A page contains up to 20 candidates. Expand any row for exact prices and times in UTC and New York (`HH:mm:ss`). The saved timestamps retain their precision. Confirmation shows the account, filename, and profit and loss after costs for new trades only. Filters never exclude rows from the operation. A changed row under an existing source ID blocks the entire batch. A duplicate-only review ends without another confirmation. Opening a saved trade uses its actual journal ID.
 
 The app warns when the other provider already has imported records in this account. It cannot infer cross-provider trade identity. During confirmation, a change in the reviewed actions, existing trade IDs or this warning requires another preview.
 

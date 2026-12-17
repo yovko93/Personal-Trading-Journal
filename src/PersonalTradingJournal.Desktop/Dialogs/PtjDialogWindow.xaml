@@ -30,6 +30,36 @@
                        Style="{StaticResource PtjSecondaryTextStyle}"
                        TextWrapping="Wrap" />
 
+            <ScrollViewer x:Name="FieldScroller" Grid.Row="1" Visibility="Collapsed" Margin="0,10,0,20"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          HorizontalContentAlignment="Stretch">
+                <ItemsControl x:Name="DialogFields">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="112" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Label}" Margin="0,2,10,0" TextWrapping="Wrap"
+                                           Style="{StaticResource PtjDetailLabelTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PtjDetailValueTextStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Emphasized}" Value="True">
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
             <StackPanel Grid.Row="2"
                         HorizontalAlignment="Right"
                         Orientation="Horizontal">

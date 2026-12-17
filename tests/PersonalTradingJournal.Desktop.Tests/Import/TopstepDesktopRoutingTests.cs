@@ -248,6 +248,10 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Equal(20000.125m, row.Candidate.EntryPrice);
         Assert.Contains("20000.13", row.Prices);
         Assert.Equal(2.56m, row.Candidate.CalculatedNet);
+        Assert.Contains("UTC 14:00:00 – 14:00:02", row.Detail);
+        Assert.Contains("New York 10:00:00 – 10:00:02", row.Detail);
+        Assert.DoesNotContain("2026-", row.Detail);
+        Assert.DoesNotContain(".0000000", row.Detail);
         await f.AssertTradeCount(0);
 
         f.Dialog.ConfirmationResult = false;
@@ -621,6 +625,33 @@ public sealed class TopstepDesktopRoutingTests
     }
 
     [Fact]
+    public async Task ConfirmationSeparatesNetProfitAndLossAndIgnoresFiltersAndDuplicates()
+    {
+        await using var f = await Fixture.Create();
+        await f.Preview();
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        var win = Csv.Split('\n')[1].Replace("SYNTHETIC-1", "WIN");
+        var loss = win.Replace("WIN", "LOSS").Replace(",5,2,Long", ",-5,2,Short");
+        f.Picker.Csv = Csv + "\n" + win + "\n" + loss;
+        await f.Preview();
+        f.Vm.ReviewStatus = "Duplicate";
+        Assert.Single(f.Vm.TopstepCandidates);
+        f.Dialog.ConfirmationResult = false;
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+
+        var fields = f.Dialog.ConfirmationRequest!.Fields.ToDictionary(f => f.Label, f => f.Value);
+        Assert.Equal("2  ·  Skip 1 duplicate", fields["New trades"]);
+        Assert.Equal("2.56 USD", fields["Profit"]);
+        Assert.Equal("-7.44 USD", fields["Loss"]);
+        Assert.Equal("-4.88 USD", fields["Net P&L"]);
+        Assert.Equal("4.88 USD included", fields["Costs"]);
+        Assert.Equal("synthetic.csv", fields["File"]);
+        Assert.Contains("Synthetic Topstep", fields["Account"]);
+        Assert.DoesNotContain("Create instrument", fields.Keys);
+        await f.AssertTradeCount(1);
+    }
+
+    [Fact]
     public async Task MixedReviewSeparatesFileAndNewTotalsAndDetectsInterveningWrite()
     {
         await using var f = await Fixture.Create();
@@ -732,6 +763,10 @@ public sealed class TopstepDesktopRoutingTests
             await vm.BuildPreviewCommand.ExecuteAsync(null);
         }
         Assert.Contains("To add Gross 12.5", vm.ReviewSummary);
+        Assert.DoesNotContain("File Gross", vm.ReviewSummary);
+        Assert.DoesNotContain("Duplicate 0", vm.ReviewSummary);
+        Assert.DoesNotContain("Enrich 0", vm.ReviewSummary);
+        Assert.DoesNotContain("Conflict 0", vm.ReviewSummary);
         await vm.ConfirmImportCommand.ExecuteAsync(null);
         Assert.Equal("Imported", vm.ImportResultStatus);
         await using var db = await f.Factory.CreateDbContextAsync();

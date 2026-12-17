@@ -113,11 +113,10 @@ public sealed record ImportTradePreviewItem(
     public IReadOnlyList<int> Records { get; init; } = [];
     public TradovateVerifiedCosts? Costs { get; init; }
     public IReadOnlyList<TradovatePreparedExecution> Executions { get; init; } = [];
-    public string Timing { get; init; } = "";
-    public string Detail => $"Source records {string.Join(", ", Records)} · Average prices {AverageEntry:G29} → {AverageExit:G29}\n{Timing}\n" +
+    public string Detail => $"Source records {string.Join(", ", Records)} · Average prices {AverageEntry:G29} → {AverageExit:G29}\n" +
         string.Join("\n", Executions.Select(e =>
-            $"{e.Side} {e.Quantity:G29} @ {e.Price:G29} · {e.ExecutedAtUtc:O} · " +
-            $"New York {new DateTimeOffset(e.TradingLocalTimestamp, e.TradingUtcOffset):O}" +
+            $"{e.Side} {e.Quantity:G29} @ {e.Price:G29} · " +
+            FormattableString.Invariant($"UTC {e.ExecutedAtUtc:HH:mm:ss} · New York {e.TradingLocalTimestamp:HH:mm:ss}") +
             (Costs is null ? "" : $" · Commission {Costs.For(e):G29} USD"))) +
         (Change?.Conflict is { } conflict ? "\n" + conflict : "");
 }

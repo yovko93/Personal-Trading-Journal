@@ -268,17 +268,22 @@ public sealed class TradovateImportAcceptanceTests
                 Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                 Assert.Contains("Gross 5.00", vm.VerifiedCostSummary);
                 Assert.Contains("Costs 2.08", vm.VerifiedCostSummary);
-                Assert.Contains("Trade Net 2.92 for 1 reported closed Trade", vm.VerifiedCostSummary);
-                Assert.Contains("Excluded Fills on 2026-09-09: 2 · Fills-column commission 1.70 USD", vm.VerifiedCostSummary);
-                Assert.Contains("Performance and Cash History reports show no activity", vm.VerifiedCostSummary);
-                Assert.Contains("Manual Adjustment (1): -7.50 USD", vm.VerifiedCostSummary);
-                Assert.Contains("Total cash movement -4.58 USD", vm.VerifiedCostSummary);
+                Assert.Contains("1 closed trade · Net 2.92 USD", vm.VerifiedCostSummary);
+                Assert.Contains("Excluded 2 fills and 1.70 USD", vm.VerifiedCostSummary);
+                Assert.Contains("2026-09-09 · 2 fills excluded · 1.70 USD commission", vm.VerificationDetails);
+                Assert.Contains("Manual adjustments (1) · -7.50 USD", vm.VerificationDetails);
+                Assert.Contains("Cash movement -4.58 USD", vm.VerificationDetails);
                 if (replay == 0)
                 {
                     Assert.Contains("Enrich 1 (2.08 USD)", vm.ReviewSummary);
                     dialog.ConfirmationResult = false;
                     await vm.ConfirmImportCommand.ExecuteAsync(null);
-                    Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);
+                    var confirmation = dialog.ConfirmationRequest!;
+                    Assert.Equal("0", Assert.Single(confirmation.Fields, f => f.Label == "New trades").Value);
+                    Assert.Equal("1 existing trade · 2.08 USD", Assert.Single(confirmation.Fields, f => f.Label == "Cost updates").Value);
+                    Assert.Contains("Excluded 2 fills and 1.70 USD", confirmation.Message);
+                    Assert.DoesNotContain("2.92 USD", confirmation.Message);
+                    Assert.DoesNotContain("Cash movement", confirmation.Message);
                 }
                 Assert.Equal(replay == 0 ? 1 : 2, notifications);
                 dialog.ConfirmationResult = true;

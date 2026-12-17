@@ -422,9 +422,12 @@ public sealed class ImportViewModelTests
         Assert.False(request.IsDestructive);
         Assert.Contains("fills.csv", request.Message, StringComparison.Ordinal);
         Assert.Contains("Tradovate Account", request.Message, StringComparison.Ordinal);
-        Assert.Contains("Trades in preview: 1", request.Message, StringComparison.Ordinal);
-        Assert.Contains("New Instruments: 1", request.Message, StringComparison.Ordinal);
-        Assert.Contains("remain unknown", request.Message, StringComparison.Ordinal);
+        Assert.Equal("1", Assert.Single(request.Fields, f => f.Label == "New trades").Value);
+        Assert.Single(request.Fields, f => f.Label == "Create instrument");
+        Assert.Single(request.Fields, f => f.Label == "Gross P&L");
+        Assert.DoesNotContain(request.Fields, f => f.Label == "Net P&L");
+        Assert.DoesNotContain("transactionally persisted", request.Message);
+        Assert.Equal("Unknown · Net P&L unavailable", Assert.Single(request.Fields, f => f.Label == "Costs").Value);
     }
 
     [Fact]

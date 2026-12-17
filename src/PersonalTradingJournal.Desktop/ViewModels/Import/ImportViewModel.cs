@@ -640,16 +640,11 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             long workflowVersion = _workflowVersion;
             long previewVersion = _previewVersion;
 
-            bool confirmed = _dialogService.Confirm(new ConfirmationDialogRequest(
-                "Import Tradovate trades?",
-                ReviewSummary + Environment.NewLine + ProposedSpecifications() +
-                (_verifiedSources is null ? BuildConfirmationMessage(preview, account) :
-                    $"Files: {preview.Summary.FileName}, {_fillsFileName}, {_cashFileName}{Environment.NewLine}" +
-                    $"Account: {account.DisplayText}{Environment.NewLine}{VerifiedCostSummary}{Environment.NewLine}" +
-                    "Import new Trades or update unknown costs on exact existing imported Trades? Conflicting known costs block the entire write."),
-                "Import Trades",
-                "Cancel",
-                isDestructive: false));
+            bool confirmed = _dialogService.Confirm(ImportConfirmation("Import Tradovate trades?", account,
+                preview.Summary.FileName, preview.Impact!,
+                preview.Instruments.Where(i => i.Status == TradovateInstrumentResolutionStatus.ProposedCreation)
+                    .Select(i => $"{i.CanonicalSymbol} · {i.Exchange} · {i.Currency} · Tick {FormatDecimal(i.TickSize)} / value {FormatDecimal(i.TickValue)}"),
+                preview.VerifiedCosts));
             if (!confirmed || cancellationToken.IsCancellationRequested ||
                 workflowVersion != _workflowVersion || previewVersion != _previewVersion || !ReferenceEquals(preview, _preview))
             {
@@ -720,8 +715,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         {
             case TradovateImportStatus.Imported:
                 ImportResultStatus = "Imported";
-                ImportSuccessMessage = $"Tradovate import completed successfully. Existing Trades with costs updated: {result.UpdatedCostTradeCount}." +
-                    (refreshed ? "" : RefreshWarning);
+                ImportSuccessMessage = "Tradovate import saved." + (refreshed ? "" : RefreshWarning);
                 ImportedTradeCount = result.ImportedTradeCount;
                 UpdatedCostCount = result.UpdatedCostTradeCount;
                 SetSavedTrades(result.ImportedTradeIds.Concat(_preview?.Impact?.Rows
@@ -734,8 +728,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 break;
             case TradovateImportStatus.NoChanges:
                 ImportResultStatus = "No changes";
-                ImportSuccessMessage =
-                    "No new trades were imported. All previewed broker executions were already imported.";
+                ImportSuccessMessage = "All reviewed trades already exist. Nothing to import.";
                 SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
                 ClearCompletedPreviewState();
                 Phase = ImportWorkflowPhase.Completed;
@@ -789,22 +782,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _accountsLoaded = false;
         await EnsureLoadedAsync();
     }
-
-    private string ProposedSpecifications() => string.Concat(Instruments.Where(item => item.CreationNotice.Length > 0)
-        .Select(item => $"{item.CanonicalSymbol} · {item.DisplayName} · {item.Exchange} · {item.Currency} · Tick {item.TickSize} / {item.TickValue}{Environment.NewLine}"));
-
-    private static string BuildConfirmationMessage(
-        TradovateImportPreview preview,
-        ImportAccountOption account) =>
-        $"File: {preview.Summary.FileName}{Environment.NewLine}" +
-        $"Account: {account.DisplayText}{Environment.NewLine}" +
-        $"Trades in preview: {preview.Summary.CandidateCount}{Environment.NewLine}" +
-        $"New Instruments: {preview.Summary.ProposedInstrumentCount}{Environment.NewLine}" +
-        $"Warnings: {preview.Summary.WarningCount}{Environment.NewLine}{Environment.NewLine}" +
-        "Commission and fee values are not present in this Tradovate export. " +
-        "Imported costs and Net P&L will remain unknown until supplied." +
-        $"{Environment.NewLine}{Environment.NewLine}" +
-        "The import is transactionally persisted and duplicate broker fills are detected automatically.";
 
     private void InvalidatePreview()
     {
@@ -991,8 +968,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 : "New proposal")
         {
             Executions = item.Executions,
-            Records = item.Records,
-            Timing = $"{item.OpenedAtNewYork.UtcDateTime:O} – {item.ClosedAtNewYork?.UtcDateTime:O} UTC · New York {item.OpenedAtNewYork:O} – {item.ClosedAtNewYork:O}"
+            Records = item.Records
         };
 
     private static IReadOnlyList<ImportDiagnosticItem> BuildAnalysisDiagnostics(

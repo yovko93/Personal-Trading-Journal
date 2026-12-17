@@ -9,6 +9,7 @@
         <Style TargetType="ItemsControl" x:Key="BoundedRows">
             <Setter Property="MaxHeight" Value="300" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
             <Setter Property="ItemsPanel">
                 <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></Setter.Value>
@@ -16,7 +17,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ItemsControl">
-                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      interactions:NestedTableWheelRouting.ForwardVerticalWheel="True">
                             <ItemsPresenter />
                         </ScrollViewer>
                     </ControlTemplate>
@@ -86,7 +88,7 @@
                 </WrapPanel>
             </StackPanel>
         </Border>
-    <ScrollViewer HorizontalContentAlignment="Stretch"
+    <ScrollViewer x:Name="ImportPage" HorizontalContentAlignment="Stretch"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto"
                   PanningMode="VerticalOnly">
@@ -195,7 +197,7 @@
                             Content="Cancel operation" IsEnabled="{Binding IsBusy}"  Style="{DynamicResource PtjCancelButtonStyle}" />
                     <StackPanel Margin="0,12,0,0">
                         <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsTradovate}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                        <TextBlock Text="Optional verified Net P/L: select matching Fills and Cash History after Performance. The Account external ID must match the exports. Without both files, costs remain unknown."
+                        <TextBlock Text="Add both files for the same account to verify costs and net P&amp;L."
                                    TextWrapping="Wrap" Style="{StaticResource PtjFormHelperTextStyle}" />
                         <StackPanel Grid.IsSharedSizeScope="True">
                             <Grid Margin="0,12,0,0">
@@ -229,7 +231,24 @@
                                 Command="{Binding ClearCostSourcesCommand}" Style="{StaticResource SourceAction}"
                                 AutomationProperties.HelpText="Clear the supporting files and continue with unknown costs."
                                 Background="{DynamicResource PtjPerformanceOnlyBrush}" />
-                        <TextBlock x:Name="VerifiedCostPreview" Text="{Binding VerifiedCostSummary}" Margin="0,8,0,0" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
+                        <StackPanel Margin="0,12,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding VerifiedCostSummary}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock x:Name="VerifiedCostPreview" Text="{Binding VerifiedCostSummary}"
+                                       TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
+                            <Expander x:Name="VerificationDetails" Header="Verification details" Margin="0,6,0,0"
+                                      Foreground="{DynamicResource PtjTextPrimaryBrush}">
+                                <TextBlock Text="{Binding VerificationDetails}" Margin="0,4,0,0"
+                                           TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}" />
+                            </Expander>
+                        </StackPanel>
                     </StackPanel>
                     <TextBlock Margin="0,12,0,0" Text="{Binding WorkflowErrorMessage}" TextWrapping="Wrap"
                                AutomationProperties.LiveSetting="Polite"
@@ -434,10 +453,19 @@
                         <TextBlock Grid.Row="2" Grid.Column="2" Margin="0,8,0,0" Style="{StaticResource PtjDetailLabelTextStyle}" Text="Period end" /><TextBlock Grid.Row="2" Grid.Column="3" Margin="0,8,0,0" Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding PreviewSummary.PeriodEndNewYork, Converter={StaticResource TradingTimestamp}, ConverterParameter='yyyy-MM-dd HH:mm:ss'}" />
                         <TextBlock Grid.Row="3" Margin="0,8,0,0" Style="{StaticResource PtjDetailLabelTextStyle}" Text="Diagnostics" /><TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0" Style="{StaticResource PtjDetailValueTextStyle}"><Run Text="{Binding PreviewSummary.WarningCount}" /><Run Text=" warnings · " /><Run Text="{Binding PreviewSummary.ErrorCount}" /><Run Text=" errors" /></TextBlock>
                     </Grid>
-                    <TextBlock Margin="0,14,0,0" Foreground="{DynamicResource PtjWarningBrush}"
-                               Style="{StaticResource PtjBodyTextStyle}"
-                               Text="Performance alone assumes Sofia time and leaves costs and Net P&amp;L unknown. With matching Fills and Cash History, review the verified times, Gross, costs and Net before confirmation."
-                               TextWrapping="Wrap" />
+                    <TextBlock x:Name="PerformanceOnlyNotice" Margin="0,14,0,0" Foreground="{DynamicResource PtjWarningBrush}"
+                               Text="Performance alone assumes Sofia time. Costs and net P&amp;L are unknown." TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding VerifiedCostSummary}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
 
@@ -540,7 +568,7 @@
                     </TextBlock>
                     <TextBlock Margin="0,4,0,0"
                                Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="The preview is read-only. Import Trades applies to every reviewed candidate, including rows hidden by filters."
+                               Text="The preview is read-only. Import includes rows hidden by filters."
                                TextWrapping="Wrap" />
                     <StackPanel>
                         <StackPanel.Style>
@@ -552,7 +580,17 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="{Binding UpdatedCostCount, StringFormat=Trades with updated costs: {0}}" Style="{StaticResource PtjBodyTextStyle}" />
+                        <TextBlock Text="{Binding UpdatedCostCount, StringFormat=Trades with updated costs: {0}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UpdatedCostCount}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <WrapPanel Margin="0,8,0,0">
                             <ComboBox Width="325" ItemsSource="{Binding SavedTradeIds}" SelectedIndex="{Binding SavedIndex}"
                                       AutomationProperties.Name="Imported or updated Trade ID" Style="{StaticResource PtjComboBoxStyle}" />
