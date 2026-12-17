@@ -6,6 +6,7 @@ using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Common.Time;
+using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Trades;
@@ -96,6 +97,18 @@ public sealed class TradovateVerifiedCostTests
         Assert.False(balance.IsEstimated);
         Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(request)).Status);
         Assert.Equal(0, (await store.ImportAsync(request)).UpdatedCostTradeCount);
+        var history = db.ServiceProvider.GetRequiredService<IImportHistory>();
+        var batches = await history.ReadAsync(0, 3);
+        Assert.Equal(existing ? 2 : 1, batches.Count);
+        var latest = batches[0];
+        Assert.Equal("Verified costs", latest.Mode);
+        Assert.Equal(existing ? "Costs updated" : "Imported", latest.Status);
+        Assert.Equal((result.ImportedTradeCount, result.UpdatedCostTradeCount, 0), (latest.Imported, latest.Updated, latest.Skipped));
+        Assert.All(new[] { latest.SourceSha256, latest.FillsSha256, latest.CashSha256 }, hash => Assert.Matches("^[0-9a-f]{64}$", hash));
+        var links = await history.ReadTradesAsync(latest.Id, 0, 2);
+        Assert.Equal((oldIds ?? result.ImportedTradeIds).Order(), links.Select(l => l.TradeId!.Value).Order());
+        Assert.All(links, link => Assert.Equal(latest.Status, link.Action));
+        Assert.Equal(links[1], Assert.Single(await history.ReadTradesAsync(latest.Id, 1, 1)));
         if (existing)
         {
             await using var context = await db.ContextFactory.CreateDbContextAsync();

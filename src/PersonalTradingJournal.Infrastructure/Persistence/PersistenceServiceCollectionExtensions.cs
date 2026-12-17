@@ -14,6 +14,8 @@ using PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Journals;
+using PersonalTradingJournal.Application.Imports;
+using PersonalTradingJournal.Infrastructure.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Application.Imports.Topstep;
 using PersonalTradingJournal.Application.Mistakes;
@@ -148,6 +150,7 @@ public static class PersistenceServiceCollectionExtensions
             PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodReviewRepository>();
         services.AddTransient<ITradeDetailReader, TradeDetailReader>();
         services.AddTransient<ITradeExistenceReader, TradeExistenceReader>();
+        services.AddTransient<IImportHistory, ImportHistory>();
         services.AddTransient<ITradovateImportStore, TradovateImportStore>();
         services.AddTransient<ITopstepImportStore, TopstepImportStore>();
         services.AddSingleton<TopstepImportChangeTracker>();

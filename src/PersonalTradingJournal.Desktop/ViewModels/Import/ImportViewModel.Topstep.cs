@@ -187,6 +187,7 @@ public sealed partial class ImportViewModel
             CreatedInstrumentCount = result.CreatedInstrumentCount;
             ClearCompletedPreviewState();
             Phase = ImportWorkflowPhase.Completed;
+            if (committed) await History.RefreshAsync();
         }
         catch (Exception) when (committed)
         {

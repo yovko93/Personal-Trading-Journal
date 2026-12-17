@@ -52,6 +52,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     private long _workflowVersion;
     private long _previewVersion;
 
+    public ImportHistoryViewModel History { get; }
+
     public ImportViewModel(
         ITradingAccountReader accountReader,
         ITradovateCsvParser csvParser,
@@ -67,7 +69,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         ITopstepTradeCandidateReconstructor topstepReconstructor,
         TopstepImportPreviewBuilder topstepPreviewBuilder,
         ImportTopstepTradesUseCase topstepImport,
-        ITradovateCostCsvParser? costCsvParser = null)
+        ITradovateCostCsvParser? costCsvParser = null,
+        IImportHistory? history = null)
     {
         ArgumentNullException.ThrowIfNull(accountReader);
         ArgumentNullException.ThrowIfNull(csvParser);
@@ -87,6 +90,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _filePicker = filePicker;
         _importUseCase = importUseCase;
         _dialogService = dialogService;
+        History = new(history, dialogService, id => OpenSavedTradeAsync?.Invoke(id) ?? Task.CompletedTask);
         _formatDetector = formatDetector;
         _topstepParser = topstepParser;
         _topstepReconstructor = topstepReconstructor;
@@ -726,6 +730,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 CreatedInstrumentCount = result.CreatedInstrumentCount;
                 ClearCompletedPreviewState();
                 Phase = ImportWorkflowPhase.Completed;
+                await History.RefreshAsync();
                 break;
             case TradovateImportStatus.NoChanges:
                 ImportResultStatus = "No changes";

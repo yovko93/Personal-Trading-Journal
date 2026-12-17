@@ -15,7 +15,23 @@ foreach ($provider in 'tradovate', 'topstep') {
 
 Each process creates its own in-memory SQLite database. Each synthetic MNQ trade has two sides. After importing N rows the benchmark replays all N, then shifts the range by N/2 so exactly half are new. Every run checks the preview classification and saved counts. The benchmark deliberately exercises the storage recheck even on complete replays. Desktop stops at preview in that case. No user database or external export is needed.
 
-## Comparison with the first three stages
+## Stage 7 history checks
+
+The benchmark checks the two saved batches, their new and skipped counts and the distinct linked trades in each batch outside the measured imports. On 2026-12-17 both providers passed all three sequences below on local Windows Release. The middle run replays every row and adds no history.
+
+| Input rows per run | New trades on first import | New trades on mixed import | Saved batches | Trade links |
+|---:|---:|---:|---:|---:|
+| 1,000 | 1,000 | 500 | 2 | 1,500 |
+| 4,000 | 4,000 | 2,000 | 2 | 6,000 |
+| 49,000 | 49,000 | 24,500 | 2 | 73,500 |
+
+At 49,000 rows, first / repeat / mixed SQL command counts were 294,012 / 8 / 147,011 for Tradovate and 245,207 / 204 / 122,706 for TopstepX. Compared with stage 6, each writing run added two statements, one for the batch and one for the links. The repeat counts stayed unchanged. Builds and tests overlapped with these runs, so timing comparisons would be unreliable.
+
+## Measurements before import history
+
+The following measurements cover stages 1–6, before the history migration. Current imports also compute fingerprints and save one batch with links for changed trades.
+
+### Comparison with the first three stages
 
 Local Windows Release measurements on 2026-12-17. These paired Tradovate Performance runs used the same formatted EF command logging and included confirmation. The initial version at `ee5d29b` had no durable preview classification. Each cell reports initial → revised. Time includes parsing, reconstruction, preparation, preview and storage. Allocation totals include transient objects and logging. Peak working set is the process high-water mark to that point. SQL counts include both reads and writes.
 
@@ -33,7 +49,7 @@ Local Windows Release measurements on 2026-12-17. These paired Tradovate Perform
 
 Flushing 500 new trades at a time bounds EF tracking while one transaction protects every batch. The largest first import used less peak memory and took longer. Complete replays cost more in this comparison because the benchmark explicitly performs both preview and confirmation. A verified Trade review fetches all affected identities and checks stored trades, executions and browse rows in groups of up to 400. The regression test for two reversal trades checks five commands including the cross-provider lookup. Trade items in the UI are paged in groups of 20.
 
-## Instrumented runs
+### Instrumented runs
 
 The current benchmark counts EF events without formatting SQL and also times the write transaction. Compare rows within this table using that instrumentation. The review column covers the extra database classification. The build column measures only projection for Tradovate and the complete read, parse, reconstruction, preparation, economics and fingerprint for TopstepX. Transaction time excludes TopstepX file parsing and fingerprint reconstruction. Values are milliseconds except where labeled.
 

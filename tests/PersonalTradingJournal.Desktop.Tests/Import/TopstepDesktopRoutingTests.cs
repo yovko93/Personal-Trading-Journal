@@ -434,6 +434,75 @@ public sealed class TopstepDesktopRoutingTests
         Exchange = "CME", Currency = "USD", TickSize = .25m, TickValue = .5m, IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch };
 
     [Fact]
+    public async Task FailedHistoryRefreshAfterCommitDoesNotExposeDetailsOrReportAFailedImport()
+    {
+        await using var f = await Fixture.Create(history: new FailingHistory());
+        await f.Vm.History.ToggleCommand.ExecuteAsync(null);
+        await f.Preview();
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        await f.AssertTradeCount(1);
+        Assert.Equal(ImportWorkflowPhase.Completed, f.Vm.Phase);
+        Assert.Null(f.Vm.ImportErrorMessage);
+        Assert.Null(f.Vm.History.Page);
+        Assert.Contains("Could not load", f.Vm.History.Message);
+        Assert.DoesNotContain("private", f.Vm.History.Message);
+    }
+
+    private sealed class FailingHistory : IImportHistory
+    {
+        public Task<IReadOnlyList<ImportBatch>> ReadAsync(int offset, int limit, CancellationToken token) =>
+            throw new IOException("private account or path");
+        public Task<IReadOnlyList<ImportTradeLink>> ReadTradesAsync(Guid batchId, int offset, int limit, CancellationToken token) =>
+            throw new NotSupportedException();
+        public Task ForgetAsync(Guid batchId, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task HistorySurvivesNavigationAndForgettingDoesNotUndoOrEnableReplay()
+    {
+        await using var f = await Fixture.Create();
+        var history = f.Vm.History;
+        await history.ToggleCommand.ExecuteAsync(null);
+        await f.Preview();
+        Assert.Empty(history.Page!.Rows);
+        f.Dialog.ConfirmationResult = false;
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Empty(history.Page.Rows);
+        f.Dialog.ConfirmationResult = true;
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        var saved = Assert.Single(history.Page.Rows);
+        var id = Assert.Single(f.Vm.SavedTradeIds);
+        Assert.Contains("TopstepX", saved.Label);
+        Assert.Contains("UTC", saved.Label);
+        Assert.DoesNotContain("synthetic.csv", saved.Label + saved.Details);
+
+        f.Vm.Deactivate();
+        Assert.False(history.Visible);
+        Assert.Null(history.Page);
+        await f.Vm.ActivateAsync();
+        await history.ToggleCommand.ExecuteAsync(null);
+        Assert.Equal(saved, Assert.Single(history.Page!.Rows));
+        await history.ShowCommand.ExecuteAsync(saved);
+        var trade = Assert.Single(history.Page!.Rows);
+        Assert.Equal(id, trade.TradeId);
+        Assert.Contains(saved.Batch!.SourceSha256, history.Page.Fingerprints);
+        Guid opened = default;
+        f.Vm.OpenSavedTradeAsync = selected => { opened = selected; return Task.CompletedTask; };
+        await history.ShowCommand.ExecuteAsync(trade);
+        Assert.Equal(id, opened);
+        f.Dialog.ConfirmationResult = false;
+        await history.ForgetCommand.ExecuteAsync(null);
+        Assert.Equal(saved.Batch, history.Page.Batch);
+        f.Dialog.ConfirmationResult = true;
+        await history.ForgetCommand.ExecuteAsync(null);
+        Assert.Empty(history.Page!.Rows);
+        await f.AssertTradeCount(1);
+        await f.Preview();
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Empty(history.Page.Rows);
+    }
+
+    [Fact]
     public async Task CompiledImportViewLoadsRealResourcesAndMaterializesTopstepReviewControls()
     {
         const string hostVariable = "PTJ_IMPORT_RESOURCE_TEST_HOST";
@@ -448,6 +517,11 @@ public sealed class TopstepDesktopRoutingTests
         }
         await using var f = await Fixture.Create();
         await f.Preview();
+        await f.Vm.History.ToggleCommand.ExecuteAsync(null);
+        await using var saved = await Fixture.Create();
+        await saved.Preview();
+        await saved.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        await saved.Vm.History.ToggleCommand.ExecuteAsync(null);
         await CalendarStaTest.RunAsync(() =>
         {
             System.Windows.Application? application = null;
@@ -466,6 +540,9 @@ public sealed class TopstepDesktopRoutingTests
                 view.UpdateLayout();
                 var checkboxes = Descendants(view).OfType<System.Windows.Controls.CheckBox>().ToArray();
                 Assert.Empty(checkboxes);
+                var panel = Assert.IsType<System.Windows.Controls.Border>(view.FindName("ImportHistoryPanel"));
+                Assert.Equal(System.Windows.Visibility.Visible, panel.Visibility);
+                Assert.Contains(Descendants(panel).OfType<System.Windows.Controls.TextBlock>(), text => text.Text == "No saved imports");
                 var sourceSelector = Assert.Single(Descendants(view).OfType<System.Windows.Controls.ComboBox>(),
                     combo => System.Windows.Automation.AutomationProperties.GetName(combo) == "Import source");
                 Assert.Equal(new[] { "Tradovate", "TopstepX" },
@@ -478,6 +555,16 @@ public sealed class TopstepDesktopRoutingTests
                 view.UpdateLayout();
                 Assert.False(f.Vm.HasDiagnostics);
                 Assert.Equal(System.Windows.Visibility.Collapsed, diagnosticsSection.Visibility);
+
+                view.DataContext = saved.Vm;
+                view.Measure(new System.Windows.Size(1280, 900));
+                view.Arrange(new System.Windows.Rect(0, 0, 1280, 900));
+                view.UpdateLayout();
+                var details = Assert.Single(Descendants(panel).OfType<System.Windows.Controls.Button>(),
+                    b => Equals("Details", b.Content));
+                Assert.True(details.IsEnabled);
+                Assert.Same(saved.Vm.History.ShowCommand, details.Command);
+                Assert.Same(Assert.Single(saved.Vm.History.Page!.Rows), details.CommandParameter);
             }
             finally { application?.Shutdown(); }
         });
@@ -606,6 +693,22 @@ public sealed class TopstepDesktopRoutingTests
         vm.SavedIndex = 22;
         await vm.OpenSavedTradeCommand.ExecuteAsync(null);
         Assert.Equal(vm.SavedTradeIds[22], opened);
+
+        var history = vm.History;
+        await history.ToggleCommand.ExecuteAsync(null);
+        await history.ShowCommand.ExecuteAsync(Assert.Single(history.Page!.Rows));
+        Assert.Equal(5, history.Page!.Rows.Count);
+        Assert.True(history.Page.More);
+        for (int i = 0; i < 4; i++) await history.NextCommand.ExecuteAsync(null);
+        Assert.False(history.Page!.More);
+        Assert.Equal(3, history.Page.Rows.Count);
+        opened = null;
+        await history.ShowCommand.ExecuteAsync(history.Page.Rows[^1]);
+        Assert.Equal(vm.SavedTradeIds[22], opened);
+        await history.PreviousCommand.ExecuteAsync(null);
+        Assert.Equal(15, history.Page!.Offset);
+        await history.BackCommand.ExecuteAsync(null);
+        Assert.False(history.Page!.IsDetail);
     }
 
     [Theory]
@@ -651,6 +754,7 @@ public sealed class TopstepDesktopRoutingTests
         await vm.SelectCsvCommand.ExecuteAsync(null);
         await vm.BuildPreviewCommand.ExecuteAsync(null);
         Assert.Contains("another provider", vm.ReviewSummary);
+        await vm.History.ToggleCommand.ExecuteAsync(null);
         await vm.ConfirmImportCommand.ExecuteAsync(null);
         Assert.Equal(1, vm.ImportedTradeCount);
 
@@ -666,6 +770,10 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Equal(1, vm.ImportedTradeCount);
         Assert.Equal(1, vm.SkippedDuplicateTradeCount);
         Assert.Single(vm.SavedTradeIds);
+        var entries = vm.History.Page!.Rows;
+        Assert.Equal(3, entries.Count);
+        Assert.Equal("Tradovate", entries[0].Batch!.Provider);
+        Assert.Equal(1, entries[0].Batch!.Skipped);
     }
 
     [Theory]
@@ -710,7 +818,7 @@ public sealed class TopstepDesktopRoutingTests
         public Picker Picker => picker;
         public FakeDialogService Dialog => dialog;
         public IDbContextFactory<JournalDbContext> Factory => services.GetRequiredService<IDbContextFactory<JournalDbContext>>();
-        public static async Task<Fixture> Create(ITopstepImportStore? store = null)
+        public static async Task<Fixture> Create(ITopstepImportStore? store = null, IImportHistory? history = null)
         {
             string root = Path.Combine(Path.GetTempPath(), "ptj-topstep-routing-" + Guid.NewGuid().ToString("N"));
             var paths = new LocalApplicationPaths(root);
@@ -733,7 +841,7 @@ public sealed class TopstepDesktopRoutingTests
                 new ImportTradovateTradesUseCase(preparation, services.GetRequiredService<ITradovateImportStore>(), TimeProvider.System), dialog,
                 services.GetRequiredService<IImportCsvFormatDetector>(), services.GetRequiredService<ITopstepCsvParser>(),
                 services.GetRequiredService<ITopstepTradeCandidateReconstructor>(), services.GetRequiredService<TopstepImportPreviewBuilder>(),
-                services.GetRequiredService<ImportTopstepTradesUseCase>());
+                services.GetRequiredService<ImportTopstepTradesUseCase>(), history: history ?? services.GetRequiredService<IImportHistory>());
             await vm.EnsureLoadedAsync();
             return new(root, services, vm, picker, dialog);
         }

@@ -151,7 +151,9 @@ public sealed class TopstepImportStore(IDbContextFactory<JournalDbContext> conte
                 context.ChangeTracker.Clear();
             }
         }
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        var source = new ImportSource("TopstepX", "Reported costs", current.SourceIdentity.ContentSha256);
+        await ImportHistoryWriter.SaveAsync(context, accountId, request.ImportedAtUtc, source, impact,
+            imported, created.Count, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         // No cancellable or fallible work follows the commit. Disposal rolls back every noncommitted exit.

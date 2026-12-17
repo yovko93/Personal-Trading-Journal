@@ -24,6 +24,7 @@ public sealed partial class ImportViewModel
     public void Deactivate()
     {
         _accountsActive = false;
+        History.Close();
         CancelAccountLoad();
     }
 

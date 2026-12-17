@@ -84,6 +84,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
                 "Tradovate import preparation is not ready.");
         }
 
+        var source = await ImportSource.TradovateAsync(request, cancellationToken);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction =
@@ -232,7 +233,8 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
 
         try
         {
-            await context.SaveChangesAsync(cancellationToken);
+            await ImportHistoryWriter.SaveAsync(context, accountId, request.ImportedAtUtc, source, impact,
+                importedTradeIds, newInstrumentRecords.Count, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             await transaction.CommitAsync(cancellationToken);
         }

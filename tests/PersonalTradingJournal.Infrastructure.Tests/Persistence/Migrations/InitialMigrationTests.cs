@@ -129,6 +129,12 @@ public sealed partial class InitialMigrationTests
             [
                 "Id", "TradeId", "TradingMistakeId", "Note", "CreatedAtUtc", "UpdatedAtUtc",
             ],
+            ["ImportBatches"] =
+            [
+                "Id", "TradingAccountId", "ImportedAtUtc", "Provider", "Mode", "Status", "Imported", "Updated",
+                "Skipped", "CreatedInstruments", "SourceSha256", "FillsSha256", "CashSha256",
+            ],
+            ["ImportBatchTrades"] = ["BatchId", "Position", "TradeId", "Action"],
             ["TradovateImportedExecutions"] =
             [
                 "TradeExecutionId", "TradeId", "TradingAccountIdAtImport",
@@ -152,7 +158,7 @@ public sealed partial class InitialMigrationTests
             Assert.Equal(
                 [InitialMigrationId, RemoveStrategiesMigrationId, TradeBrowseMigrationId,
                     TradovateImportMigrationId, FillAllocationsMigrationId, TopstepImportMigrationId,
-                    DailyJournalsMigrationId, DailyReviewMigrationId, CoachingAnalysisMigrationId, PlaybookMigrationId, PlaybookImagesMigrationId, "20261011175435_AddTradePlaybookAssociations", "20261011220636_AllowUnreferencedPlaybookRevisionDeletion", "20261012163222_AddTradingRules", "20261012194059_AddDeterministicRuleChecks", "20261012205801_GlobalTradingRuleCatalog", "20261012214801_OptionalGlobalRuleEvidence", "20261013090509_OptionalGlobalRuleCriterion", "20261013102243_AddTradingRuleOrder", PeriodReviewsMigrationId, "20261017152354_AddTradingPlans", "20261019080838_SharedTradingPlansAndScreenshots", "20261019100107_DirectPlaybookDefinitions", "20261019160256_TombstoneTradingPlans", "20261019171746_AddDailyTradingPrinciples", NotebookMigrationId, "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace", "20261122212516_RetirePlaybook", "20261123085402_AddSetupExamples", "20261204134350_AddRuleTitles", "20261211230514_AddTradeInitialRisk", "20261216112525_RemoveJournalRevisions"],
+                    DailyJournalsMigrationId, DailyReviewMigrationId, CoachingAnalysisMigrationId, PlaybookMigrationId, PlaybookImagesMigrationId, "20261011175435_AddTradePlaybookAssociations", "20261011220636_AllowUnreferencedPlaybookRevisionDeletion", "20261012163222_AddTradingRules", "20261012194059_AddDeterministicRuleChecks", "20261012205801_GlobalTradingRuleCatalog", "20261012214801_OptionalGlobalRuleEvidence", "20261013090509_OptionalGlobalRuleCriterion", "20261013102243_AddTradingRuleOrder", PeriodReviewsMigrationId, "20261017152354_AddTradingPlans", "20261019080838_SharedTradingPlansAndScreenshots", "20261019100107_DirectPlaybookDefinitions", "20261019160256_TombstoneTradingPlans", "20261019171746_AddDailyTradingPrinciples", NotebookMigrationId, "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace", "20261122212516_RetirePlaybook", "20261123085402_AddSetupExamples", "20261204134350_AddRuleTitles", "20261211230514_AddTradeInitialRisk", "20261216112525_RemoveJournalRevisions", "20261217154859_AddImportHistory"],
                 context.Database.GetAppliedMigrations());
 
             var connection = (SqliteConnection)context.Database.GetDbConnection();
@@ -164,7 +170,7 @@ public sealed partial class InitialMigrationTests
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .ToArray();
             Assert.Equal(expectedTables, ReadTableNames(connection));
-            Assert.Equal(36L, ReadRowCount(connection, "__EFMigrationsHistory"));
+            Assert.Equal(37L, ReadRowCount(connection, "__EFMigrationsHistory"));
             Assert.Equal(0L, ReadRowCount(connection, "__EFMigrationsLock"));
 
             foreach ((string tableName, string[] expectedColumns) in ExpectedApplicationColumns)
@@ -182,6 +188,7 @@ public sealed partial class InitialMigrationTests
                     "TradingRuleRevisions" => ["RuleId", "Revision"],
                     "TradingPlanReadyRevisions" => ["PlanId", "Revision"],
                     "TradingRulePositions" => ["RuleId"],
+                    "ImportBatchTrades" => ["BatchId", "Position"],
                     "TradovateImportedExecutions" => ["TradeExecutionId"],
                     _ => ["Id"],
                 };
@@ -190,7 +197,7 @@ public sealed partial class InitialMigrationTests
                 foreach (string keyName in keyNames)
                 {
                     ColumnDefinition key = Assert.Single(columns, column => column.Name == keyName);
-                    Assert.Equal(tableName is "TradingRuleCatalogState" or "DailyTradingPrincipleState" or "ArchivedPlaybookContent" || keyName is "Revision" or "Sequence" or "Kind" ? "INTEGER" : "TEXT", key.StoreType);
+                    Assert.Equal(tableName is "TradingRuleCatalogState" or "DailyTradingPrincipleState" or "ArchivedPlaybookContent" || keyName is "Revision" or "Sequence" or "Kind" or "Position" ? "INTEGER" : "TEXT", key.StoreType);
                     Assert.Null(key.DefaultValue);
                 }
                 Assert.Equal(tableName is "TradingRuleCatalogState" or "DailyTradingPrincipleState" ? 1L : 0L, ReadRowCount(connection, tableName));
@@ -557,7 +564,7 @@ public sealed partial class InitialMigrationTests
             Assert.Equal(
                 [InitialMigrationId, RemoveStrategiesMigrationId, TradeBrowseMigrationId,
                     TradovateImportMigrationId, FillAllocationsMigrationId, TopstepImportMigrationId,
-                    DailyJournalsMigrationId, DailyReviewMigrationId, CoachingAnalysisMigrationId, PlaybookMigrationId, PlaybookImagesMigrationId, "20261011175435_AddTradePlaybookAssociations", "20261011220636_AllowUnreferencedPlaybookRevisionDeletion", "20261012163222_AddTradingRules", "20261012194059_AddDeterministicRuleChecks", "20261012205801_GlobalTradingRuleCatalog", "20261012214801_OptionalGlobalRuleEvidence", "20261013090509_OptionalGlobalRuleCriterion", "20261013102243_AddTradingRuleOrder", PeriodReviewsMigrationId, "20261017152354_AddTradingPlans", "20261019080838_SharedTradingPlansAndScreenshots", "20261019100107_DirectPlaybookDefinitions", "20261019160256_TombstoneTradingPlans", "20261019171746_AddDailyTradingPrinciples", NotebookMigrationId, "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace", "20261122212516_RetirePlaybook", "20261123085402_AddSetupExamples", "20261204134350_AddRuleTitles", "20261211230514_AddTradeInitialRisk", "20261216112525_RemoveJournalRevisions"],
+                    DailyJournalsMigrationId, DailyReviewMigrationId, CoachingAnalysisMigrationId, PlaybookMigrationId, PlaybookImagesMigrationId, "20261011175435_AddTradePlaybookAssociations", "20261011220636_AllowUnreferencedPlaybookRevisionDeletion", "20261012163222_AddTradingRules", "20261012194059_AddDeterministicRuleChecks", "20261012205801_GlobalTradingRuleCatalog", "20261012214801_OptionalGlobalRuleEvidence", "20261013090509_OptionalGlobalRuleCriterion", "20261013102243_AddTradingRuleOrder", PeriodReviewsMigrationId, "20261017152354_AddTradingPlans", "20261019080838_SharedTradingPlansAndScreenshots", "20261019100107_DirectPlaybookDefinitions", "20261019160256_TombstoneTradingPlans", "20261019171746_AddDailyTradingPrinciples", NotebookMigrationId, "20261020130020_AddNotebookRecovery", "20261020180223_AddNotebookOwnedImageFiles", "20261021121554_AddNotebookDeletionCleanup", "20261108232624_AddAccountPayouts", "20261114204255_SimplifyTradeWorkspace", "20261122212516_RetirePlaybook", "20261123085402_AddSetupExamples", "20261204134350_AddRuleTitles", "20261211230514_AddTradeInitialRisk", "20261216112525_RemoveJournalRevisions", "20261217154859_AddImportHistory"],
                 readContext.Database.GetAppliedMigrations());
 
             var connection = (SqliteConnection)readContext.Database.GetDbConnection();
@@ -641,6 +648,7 @@ public sealed partial class InitialMigrationTests
             ("TradeBrowse", "OpenedAtUtc"),
             ("TradeBrowse", "ClosedAtUtc"),
             ("TradovateImportedExecutions", "ImportedAtUtc"),
+            ("ImportBatches", "ImportedAtUtc"),
             ("TopstepImportedRows", "ImportedAtUtc"),
             ("DailyJournals", "CreatedAtUtc"),
             ("DailyJournals", "UpdatedAtUtc"),
@@ -695,7 +703,7 @@ public sealed partial class InitialMigrationTests
 
         AssertForeignKey(foreignKeys, "AccountPayouts", "AccountId", "TradingAccounts", "RESTRICT");
         AssertForeignKey(foreignKeys, "SetupExamples", "SetupId", "TradingSetups", "CASCADE");
-        Assert.Equal(26, foreignKeys.Count); // Composite revision keys each have two columns.
+        Assert.Equal(29, foreignKeys.Count); // Composite revision keys each have two columns.
         AssertForeignKey(foreignKeys, "NotebookNotes", "FolderId", "NotebookFolders", "RESTRICT");
         AssertForeignKey(foreignKeys, "NotebookNotes", "PreviousFolderId", "NotebookFolders", "RESTRICT");
         AssertForeignKey(foreignKeys, "NotebookImages", "NoteId", "NotebookNotes", "RESTRICT");
@@ -710,6 +718,9 @@ public sealed partial class InitialMigrationTests
         Assert.Contains(foreignKeys, f => f.DependentTable == "TradingRuleAssessments" && f.DependentColumn == "RuleRevision" && f.PrincipalColumn == "Revision" && f.PrincipalTable == "TradingRuleRevisions" && f.OnDelete == "RESTRICT");
         Assert.Contains(foreignKeys, f => f.DependentTable == "TradingRuleAssessments" && f.DependentColumn == "SupersedesAssessmentId" && f.PrincipalTable == "TradingRuleAssessments" && f.OnDelete == "RESTRICT");
         AssertForeignKey(foreignKeys, "DailyJournals", "TradingAccountId", "TradingAccounts", "RESTRICT");
+        AssertForeignKey(foreignKeys, "ImportBatches", "TradingAccountId", "TradingAccounts", "CASCADE");
+        AssertForeignKey(foreignKeys, "ImportBatchTrades", "BatchId", "ImportBatches", "CASCADE");
+        AssertForeignKey(foreignKeys, "ImportBatchTrades", "TradeId", "Trades", "SET NULL");
         AssertForeignKey(foreignKeys, "TopstepImportedRows", "TradeId", "Trades", "CASCADE");
         AssertForeignKey(foreignKeys, "Trades", "TradingAccountId", "TradingAccounts", "RESTRICT");
         AssertForeignKey(foreignKeys, "Trades", "InstrumentId", "Instruments", "RESTRICT");
@@ -734,7 +745,7 @@ public sealed partial class InitialMigrationTests
         ForeignKeyDefinition[] cascades = foreignKeys
             .Where(foreignKey => foreignKey.OnDelete == "CASCADE")
             .ToArray();
-        Assert.Equal(5, cascades.Length);
+        Assert.Equal(7, cascades.Length);
         Assert.Contains(cascades, cascade => cascade.DependentTable == "SetupExamples" && cascade.DependentColumn == "SetupId");
         Assert.Contains(cascades, cascade =>
             cascade.DependentTable == "TradeExecutions" &&

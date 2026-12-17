@@ -199,6 +199,7 @@ public sealed class SetupExampleTests
     [InlineData("20261123085402_AddSetupExamples")]
     [InlineData("20261204134350_AddRuleTitles")]
     [InlineData("20261211230514_AddTradeInitialRisk")]
+    [InlineData("20261216112525_RemoveJournalRevisions")]
     public async Task SupportedOlderSchemaRestoresAndUpgradesWithAnEmptyGallery(string migration)
     {
         await using var old = await Fixture.Create(migration);
@@ -229,6 +230,7 @@ public sealed class SetupExampleTests
         var check = await new RestorePreflightService().InspectAsync(archive, target.Root);
         var expected = migration switch
         {
+            "20261216112525_RemoveJournalRevisions" => BackupSchemaCompatibility.VerifiedBeforeImportHistory,
             "20261211230514_AddTradeInitialRisk" => BackupSchemaCompatibility.VerifiedBeforeJournalHistoryRemoval,
             "20261204134350_AddRuleTitles" => BackupSchemaCompatibility.VerifiedBeforeInitialRisk,
             "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,
@@ -244,6 +246,8 @@ public sealed class SetupExampleTests
         Assert.Equal(legacyMistakeId, legacy.Id); Assert.False(legacy.IsActive);
         Assert.Equal(legacyMistakeId, Assert.Single(await target.Get<PersonalTradingJournal.Application.Mistakes.ITradingMistakeReader>().GetAllAsync()).Id);
         Assert.Empty(await upgraded.RuleTitles.ToArrayAsync());
+        Assert.Empty(await upgraded.ImportBatches.ToArrayAsync());
+        Assert.Empty(await upgraded.ImportBatchTrades.ToArrayAsync());
         var setup = await upgraded.TradingSetups.SingleAsync();
         Assert.Equal(old.Setup.Id, setup.Id); Assert.False(setup.IsActive);
         Assert.Contains(await target.Get<ITradingSetupReader>().GetAllAsync(), row => row.Id == setup.Id);

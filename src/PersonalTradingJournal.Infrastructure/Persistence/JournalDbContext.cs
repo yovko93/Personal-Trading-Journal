@@ -58,6 +58,9 @@ public sealed class JournalDbContext : DbContext
 
     public DbSet<TradeMistakeRecord> TradeMistakes => Set<TradeMistakeRecord>();
 
+    public DbSet<ImportBatchRecord> ImportBatches => Set<ImportBatchRecord>();
+    public DbSet<ImportBatchTradeRecord> ImportBatchTrades => Set<ImportBatchTradeRecord>();
+
     public DbSet<TopstepImportedRowRecord> TopstepImportedRows => Set<TopstepImportedRowRecord>();
 
     public DbSet<TradovateImportedExecutionRecord> TradovateImportedExecutions =>
@@ -76,6 +79,7 @@ public sealed class JournalDbContext : DbContext
             b.HasOne<TradingSetupRecord>().WithMany().HasForeignKey(e => e.SetupId).OnDelete(DeleteBehavior.Cascade);
         });
         NotebookConfiguration.Configure(modelBuilder);
+        ImportHistoryConfiguration.Configure(modelBuilder);
         modelBuilder.Entity<AccountPayoutRecord>(entity =>
         {
             entity.ToTable("AccountPayouts", table => table.HasCheckConstraint("CK_AccountPayouts_Positive", "CAST(Amount AS REAL) > 0"));

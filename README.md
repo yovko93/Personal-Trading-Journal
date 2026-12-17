@@ -144,6 +144,8 @@ Tradovate checks each matched pair belongs to one trade and compares Performance
 
 The review separates whole-file totals from new trades. Filter by action, contract or record and expand a trade for exact prices and times. A complete replay finishes without confirmation. Conflicts block the batch, and changes since review require another preview. Avoid importing the same activity from both providers into one account.
 
+Open **Import history** to see saved changes across accounts and reopen imported or cost-updated trades. History starts with the [import history migration](docs/backup-restore.md#import-history). Forgetting an entry keeps the trades and duplicate checks intact. Deleting the account removes its history.
+
 Both formats offer quarterly MNQ and MES creation proposals. Verified Tradovate Fills can resolve the repeated hour in Sofia. See the [Imports review and plan](docs/imports-review.md) and [local benchmark](docs/imports-performance.md).
 
 Import refreshes its Account picker whenever you return to the workspace, so newly created Accounts appear without restarting. A compatible explicit selection is preserved across choosing a source, selecting its CSV, and Account reloads; unavailable or incompatible Accounts are cleared with an explanation, and outdated previews are invalidated. Inactive Accounts remain labeled and selectable. See [Account-picker lifecycle and verification](docs/import-account-picker.md).

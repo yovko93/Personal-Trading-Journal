@@ -73,6 +73,7 @@ if (topstep)
             throw new InvalidOperationException(result.Message ?? "Incorrect counts");
         Console.WriteLine($"{n} {mode} ms={clock.ElapsedMilliseconds} rebuildMs={rebuilt} reviewMs={classified-rebuilt} transactionMs={transaction.ElapsedMilliseconds} allocatedMiB={(GC.GetTotalAllocatedBytes(true)-baseline)>>20} peakProcessMiB={Process.GetCurrentProcess().PeakWorkingSet64>>20} sql={sql}");
     }
+    await CheckHistoryAsync();
     return;
 }
 
@@ -125,6 +126,7 @@ async Task Run(string mode, int offset, int expected)
 await Run("first", 0, n);
 await Run("repeat", 0, 0);
 await Run("mixed", n / 2, n / 2);
+await CheckHistoryAsync();
 using var cts = new CancellationTokenSource();
 var rows = await parser.ParseAsync(new MemoryStream(Csv(0)));
 // A dedicated cancel thread avoids folding thread-pool starvation into the response time.
@@ -144,6 +146,23 @@ catch (OperationCanceledException)
     Console.WriteLine($"Cancellation response {(elapsed - Interlocked.Read(ref requested)) * 1000d / Stopwatch.Frequency:F2}ms");
 }
 finally { cancelThread.Join(); }
+
+async Task CheckHistoryAsync()
+{
+    await using var db = factory.CreateDbContext();
+    var batches = await db.ImportBatches.OrderByDescending(b => b.Imported).ToArrayAsync();
+    if (batches.Length != 2 || batches[0].Imported != n || batches[0].Skipped != 0 ||
+        batches[1].Imported != n / 2 || batches[1].Skipped != n / 2)
+        throw new InvalidOperationException("Incorrect import history counts");
+    foreach (var batch in batches)
+    {
+        var links = db.ImportBatchTrades.Where(t => t.BatchId == batch.Id);
+        if (await links.Select(t => t.TradeId).Distinct().CountAsync() != batch.Imported ||
+            await links.AnyAsync(t => t.TradeId == null || t.Position < 1 || t.Position > batch.Imported))
+            throw new InvalidOperationException("Incorrect import history links");
+    }
+    Console.WriteLine($"Verified two history entries with {n + n / 2} linked trades.");
+}
 
 sealed class Factory(DbContextOptions<JournalDbContext> options) : IDbContextFactory<JournalDbContext>
 {

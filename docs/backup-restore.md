@@ -1,12 +1,23 @@
 # Backup and restore
 
+## Import history
+
+Migration `20261217154859_AddImportHistory` starts an empty local history. Existing ledger rows still prevent duplicate imports. Complete backups include the history and its Trade links. Restoring replaces the current dataset, including history, with the archived one. A supported older archive, including one ending in `20261216112525_RemoveJournalRevisions`, passes the existing schema checks and starts with empty history after upgrade. Rolling back the migration drops history only.
+
+Portable export **v26** adds two JSON collections to the inventory. The CSV layouts are unchanged. The export is unencrypted and cannot be restored as a backup.
+
+- `importBatches` holds the batch and account IDs, UTC time, provider, mode, outcome, imported, cost-updated, skipped and created-instrument counts, and SHA-256 fingerprints. TopstepX uses the file content digest. Tradovate hashes the ordered prepared execution facts and matched pairs, plus separate parsed Fills and Cash History digests when verified. These fingerprints describe the inputs and never decide duplicate identity.
+- `importBatchTrades` holds batch ID, one-based position, nullable Trade ID and action. Deleting a Trade clears the link and preserves counts. Reimporting creates a separate entry. Forgetting a batch deletes only its history and links. Deleting an account removes its remaining history. Otherwise entries have no expiry.
+
+The history tables store no raw CSV, file paths, account names or external account identifiers. The existing provider ledgers retain their own evidence, including TopstepX source row JSON. Treat backups and exports as sensitive. Deleting local entries leaves existing copies intact, so restoring an earlier backup can bring them back.
+
 ## Journal 1.3
 
 [Journal recovery](daily-journal.md#journal-13) keeps unsaved fields in a Windows user-protected file under `JournalRecovery` in the active data directory. Complete backups and portable exports omit these files. An offline restore replaces the active directory, so save any recovered work you need before switching datasets. Existing archive and export formats are unchanged.
 
 ## Journal 1.1
 
-New **v25** portable exports contain only current `journals` rows. The numeric `revision` field detects conflicting writes. The `journalRevisions` collection has been removed. Complete backups from the previous schema (`20261211230514_AddTradeInitialRisk`) can still be checked and restored. On startup the upgrade permanently drops `DailyJournalRevisions` and keeps `DailyJournals`. Rolling back the schema only recreates an empty table.
+Starting with **v25**, portable exports contain only current `journals` rows. The numeric `revision` field detects conflicting writes. The `journalRevisions` collection has been removed. Complete backups from the pre-removal schema (`20261211230514_AddTradeInitialRisk`) can still be checked and restored. On startup the upgrade permanently drops `DailyJournalRevisions` and keeps `DailyJournals`. Rolling back the schema only recreates an empty table.
 
 Existing archives, exports and evidence in saved analyses are unchanged and can contain prior text. Removing the table does not securely erase old storage pages. Question templates and the auto-save switch are local preferences, excluded from portable exports and complete backups. Earlier milestone notes below describe their original formats.
 

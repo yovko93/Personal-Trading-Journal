@@ -6,6 +6,8 @@ Select a USD account with provider Topstep. The summary shows gross and net for 
 
 The app warns when the other provider already has imported records in this account. It cannot infer cross-provider trade identity. During confirmation, a change in the reviewed actions, existing trade IDs or this warning requires another preview.
 
+**Import history** shows saved batches, the CSV content fingerprint and links to the new trades. A replay without changes adds no history. See [retention and backup behavior](backup-restore.md#import-history).
+
 ## Account selection
 
 The shared Import picker refreshes when the workspace is activated. An Account created in Accounts is available on return without restarting. Valid explicit selections are preserved, inactive Accounts remain labeled/selectable, and stale previews are invalidated. See [Account-picker lifecycle and verification](import-account-picker.md).
@@ -321,7 +323,7 @@ The ledger stores an immutable `topstep-row-v1` economic fingerprint over exact 
 
 Mixed batches import only new rows. Desktop checks the reviewed classification inside the transaction, including duplicate trade IDs. A concurrent import changing the review blocks the stale operation. The store can return `NoChanges` on an exact replay. The unique account/source index provides an additional identity constraint.
 
-Migration `20260928201843_AddTopstepImportPersistence` adds only the Topstep ledger and its unique account/source and Trade indexes. Its Trade foreign key cascades on hard delete, consistent with the existing Tradovate lifecycle: deleting an imported Trade removes that row's import identity and allows an explicit later reimport. This is not a permanent tombstone or import-history UI. No account IDs are inferred from source identifiers, dates or file names.
+Migration `20260928201843_AddTopstepImportPersistence` adds only the Topstep ledger and its unique account/source and Trade indexes. Its Trade foreign key cascades on hard delete, consistent with the existing Tradovate lifecycle: deleting an imported Trade removes that row's import identity and allows an explicit later reimport. The separate history keeps the original counts and marks the deleted Trade as unavailable. No account IDs are inferred from source identifiers, dates or file names.
 
 ### Derived lifecycle records and exact cost allocation
 

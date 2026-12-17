@@ -1,6 +1,6 @@
 namespace PersonalTradingJournal.Infrastructure.Backups;
 
-// Deliberate version-25 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
+// Deliberate version-26 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
 internal enum ExportValueKind { Text, Id, Decimal, Integer, Boolean, Utc, NewYorkDate }
 internal sealed record ExportColumn(string Column, ExportValueKind Kind, string? Alias = null)
 {
@@ -92,6 +92,12 @@ internal static class PortableExportSchema
             [I("Id"), Y("TradingDate", "tradingDateNewYork"), I("TradingAccountId"), T("Text"), T("WentWell"), T("NeedsImprovement"), T("NextTradingDay"), B("IsDraft"), N("Revision"), U("CreatedAtUtc"), U("UpdatedAtUtc")]),
         new("analyses", "CoachingAnalyses", "ReviewDate,GeneratedAtUtc,Id", false,
             [I("Id"), Y("ReviewDate", "reviewDateNewYork"), N("ScopeKind"), I("AccountId"), T("AccountDisplayName"), U("GeneratedAtUtc"), T("Provider"), T("Model"), T("EvidenceContractVersion"), T("ResponseContractVersion"), T("PacketId"), T("EvidenceJson"), T("ResponseJson"), T("MetadataJson")]),
+        new("importBatches", "ImportBatches", "ImportedAtUtc,Id", false,
+            [I("Id"), I("TradingAccountId"), U("ImportedAtUtc"), T("Provider"), T("Mode"), T("Status"),
+             N("Imported"), N("Updated"), N("Skipped"), N("CreatedInstruments"),
+             T("SourceSha256"), T("FillsSha256"), T("CashSha256")]),
+        new("importBatchTrades", "ImportBatchTrades", "BatchId,Position", false,
+            [I("BatchId"), N("Position"), I("TradeId"), T("Action")]),
         new("tradovateImportExecutions", "TradovateImportedExecutions", "TradeExecutionId", false,
             [I("TradeExecutionId"), I("TradeId"), I("TradingAccountIdAtImport"), T("BrokerSymbol"), N("Side"), T("ExternalExecutionId"), N("AllocationIndex"), D("SourceFillQuantity"), D("AllocatedQuantity"), D("SourceFillPrice"), U("SourceFillExecutedAtUtc"), U("ImportedAtUtc")]),
         new("topstepImportRows", "TopstepImportedRows", "Id", false,

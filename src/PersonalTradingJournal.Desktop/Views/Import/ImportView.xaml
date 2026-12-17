@@ -5,6 +5,7 @@
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters">
     <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="HistoryVisibility" />
         <Style TargetType="ItemsControl" x:Key="BoundedRows">
             <Setter Property="MaxHeight" Value="300" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
@@ -97,6 +98,55 @@
             <TextBlock Style="{StaticResource PtjSecondaryTextStyle}"
                        Text="Choose a source, select the files and review the changes before confirming."
                        TextWrapping="Wrap" />
+
+            <StackPanel DataContext="{Binding History}" Margin="0,10,0,0">
+                <Button HorizontalAlignment="Left" Content="{Binding ToggleLabel}" Command="{Binding ToggleCommand}"
+                        Style="{StaticResource PtjButtonStyle}" />
+                <Border x:Name="ImportHistoryPanel" Style="{StaticResource PtjFormSectionStyle}" Margin="0,8,0,0"
+                        Visibility="{Binding Visible, Converter={StaticResource HistoryVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Saved imports" Style="{StaticResource PtjFormSectionTitleTextStyle}" />
+                        <TextBlock Text="All accounts · New York time · Imports that created trades or updated costs stay here until you forget them or delete the account."
+                                   TextWrapping="Wrap" Style="{StaticResource PtjFormHelperTextStyle}" />
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Style="{StaticResource PtjBodyTextStyle}" />
+                        <StackPanel Visibility="{Binding Page.IsDetail, Converter={StaticResource HistoryVisibility}, FallbackValue=Collapsed}">
+                            <WrapPanel>
+                                <Button Content="Back to imports" Style="{StaticResource PtjButtonStyle}" Command="{Binding BackCommand}" />
+                                <Button Content="Forget import" Margin="8,0,0,0" Style="{StaticResource PtjButtonStyle}" Command="{Binding ForgetCommand}" />
+                            </WrapPanel>
+                            <TextBlock Margin="0,8,0,4" Text="{Binding Page.Heading}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
+                            <Expander Header="Source fingerprints">
+                                <TextBlock Text="{Binding Page.Fingerprints}" TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}" />
+                            </Expander>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Page.Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PtjButtonStyle}" Margin="8,0,0,0"
+                                                VerticalAlignment="Center" IsEnabled="{Binding CanOpen}" Content="{Binding Action}"
+                                                AutomationProperties.Name="{Binding Label}"
+                                                Command="{Binding DataContext.ShowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
+                                            <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Previous" Style="{StaticResource PtjButtonStyle}" IsEnabled="{Binding Page.HasPrevious, FallbackValue=False}"
+                                    Command="{Binding PreviousCommand}" AutomationProperties.Name="Previous history page" />
+                            <TextBlock Text="{Binding Page.Range}" VerticalAlignment="Center" Margin="10,0" Style="{StaticResource PtjBodyTextStyle}" />
+                            <Button Content="Next" Style="{StaticResource PtjButtonStyle}" IsEnabled="{Binding Page.More, FallbackValue=False}"
+                                    Command="{Binding NextCommand}" AutomationProperties.Name="Next history page" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
 
             <Border x:Name="SourcePanel" Margin="0,16,0,0" Style="{StaticResource PtjFormSectionStyle}">
                 <StackPanel>
