@@ -159,6 +159,8 @@ public partial class App : System.Windows.Application
             builder.Services.AddTransient<PersonalTradingJournal.Desktop.ViewModels.DailyReview.DailyReviewViewModel>();
             builder.Services.AddTransient<PersonalTradingJournal.Desktop.ViewModels.PeriodReviews.PeriodReviewWorkspaces>();
             builder.Services.AddTransient<CalendarViewModel>();
+            builder.Services.AddSingleton<JournalPreferences>();
+            builder.Services.AddSingleton<JournalRecoveryStore>();
             builder.Services.AddTransient<JournalViewModel>();
             builder.Services.AddTransient<JournalTradeContextViewModel>();
             builder.Services.AddTransient<InstrumentsViewModel>();

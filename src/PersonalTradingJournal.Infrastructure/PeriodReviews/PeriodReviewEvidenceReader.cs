@@ -80,8 +80,6 @@ public sealed class PeriodReviewEvidenceReader(IDbContextFactory<JournalDbContex
                 (e.ExternalExecutionId == null ? 0 : e.ExternalExecutionId.Length)), "executions", cancellationToken);
             await budget.Check(db.TradeMistakes.Where(m => ids.Contains(m.TradeId)).Select(_ => 0L), "mistakes", cancellationToken);
             await budget.Check(relatedJournals.Select(j => (long)j.Text.Length + j.WentWell.Length + j.NeedsImprovement.Length + j.NextTradingDay.Length), "journals", cancellationToken);
-            await budget.Check(db.DailyJournalRevisions.Where(j => relatedJournals.Select(x => x.Id).Contains(j.JournalId))
-                .Select(j => (long)j.Text.Length + j.WentWell.Length + j.NeedsImprovement.Length + j.NextTradingDay.Length), "journal-revisions", cancellationToken);
             await budget.Check(db.TradingRuleRevisions.Select(r => (long)r.Name.Length + r.Criterion.Length + r.RequiredEvidence.Length +
                 (r.AccountNameAtRevision == null ? 0 : r.AccountNameAtRevision.Length) +
                 (r.AutomaticCriterionJson == null ? 0 : r.AutomaticCriterionJson.Length)), "rule-revisions", cancellationToken);
@@ -92,10 +90,6 @@ public sealed class PeriodReviewEvidenceReader(IDbContextFactory<JournalDbContex
             await budget.Check(db.TradingMistakes.Select(m => (long)m.Name.Length), "mistake-catalog", cancellationToken);
 
             var daily = await DailyReviewEvidenceReader.ReadSnapshotAsync(db, new(query.FirstDate, account), query.LastDate, query.BeforeUtc, cancellationToken);
-            var revisions = await db.DailyJournalRevisions.AsNoTracking().Where(r => journalIds.Contains(r.JournalId))
-                .OrderBy(r => r.JournalId).ThenBy(r => r.Revision)
-                .Select(r => new DailyJournalRevision(r.JournalId, r.Revision, r.Text, r.IsDraft, r.SavedAtUtc,
-                    new DailyReviewAnswers(r.WentWell, r.NeedsImprovement, r.NextTradingDay))).ToArrayAsync(cancellationToken);
             var rules = await db.TradingRuleRevisions.AsNoTracking().Where(r => r.IsGlobal && r.IsActive &&
                 !db.TradingRuleRevisions.Any(n => n.RuleId == r.RuleId && n.Revision > r.Revision))
                 .OrderBy(r => r.RuleId).ToArrayAsync(cancellationToken);
@@ -128,7 +122,7 @@ public sealed class PeriodReviewEvidenceReader(IDbContextFactory<JournalDbContex
             return new(PeriodEvidenceStatus.Ready, new(query,
                 Array.AsReadOnly(daily.Trades.Where(t => t.Inclusion == DailyReviewTradeInclusion.ClosedOnDate).ToArray()),
                 Array.AsReadOnly(daily.Trades.Where(t => t.Inclusion != DailyReviewTradeInclusion.ClosedOnDate).ToArray()),
-                daily.Journals, Array.AsReadOnly(revisions.Select(r => new PeriodJournalRevision(r.JournalId, r)).ToArray()),
+                daily.Journals,
                 Array.AsReadOnly(rules.Select(TradingRuleRepository.ToDomain).ToArray()),
                 Array.AsReadOnly(details.Where(d => attributed.Contains(d.Assessment.Id)).ToArray()),
                 Array.AsReadOnly(details.Where(d => unknown.Contains(d.Assessment.Id)).ToArray()), daily.Preparation), null);

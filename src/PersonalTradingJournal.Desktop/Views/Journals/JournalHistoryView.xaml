@@ -51,7 +51,63 @@
             </Expander.Template>
         <Border Style="{DynamicResource PtjCardStyle}" Margin="0,8,0,12">
             <StackPanel>
-                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Style="{DynamicResource JournalBody}"
+                <WrapPanel Margin="0,0,0,6" VerticalAlignment="Center">
+                    <StackPanel Width="210" Margin="0,0,10,6">
+                        <TextBlock Text="Text and answers (Ctrl+F)" Style="{StaticResource JournalCaption}" />
+                        <TextBox x:Name="HistorySearch" Style="{StaticResource JournalTextBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                                 MinHeight="34" AutomationProperties.Name="Search Journal text and answers">
+                            <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding ApplyCommand}" /></TextBox.InputBindings>
+                        </TextBox>
+                    </StackPanel>
+                    <StackPanel Width="176" Margin="0,0,10,6">
+                        <TextBlock Text="History account" Style="{StaticResource JournalCaption}" />
+                        <ComboBox x:Name="HistoryAccount" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay}"
+                                  DisplayMemberPath="Name" Style="{StaticResource JournalComboBox}" MinHeight="46"
+                                  AutomationProperties.Name="Account for Review History only" />
+                    </StackPanel>
+                    <StackPanel Width="146" Margin="0,0,10,6">
+                        <TextBlock Text="Status" Style="{StaticResource JournalCaption}" />
+                        <ComboBox x:Name="HistoryStatus" Style="{StaticResource JournalComboBox}" SelectedIndex="{Binding Status}" MinHeight="46" AutomationProperties.Name="Review status">
+                            <ComboBoxItem Content="All statuses" /><ComboBoxItem Content="Draft" /><ComboBoxItem Content="Completed" />
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Width="170" Margin="0,0,0,6">
+                        <TextBlock Text="Sort by" Style="{StaticResource JournalCaption}" />
+                        <ComboBox x:Name="HistorySort" Style="{StaticResource JournalComboBox}" SelectedIndex="{Binding Sort}" MinHeight="46" AutomationProperties.Name="Sort reviews by">
+                            <ComboBoxItem Content="Journal date" /><ComboBoxItem Content="Last updated" />
+                        </ComboBox>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel Margin="0,0,0,6">
+                    <StackPanel Width="177" Margin="0,0,10,6">
+                        <TextBlock Text="From" Style="{StaticResource JournalCaption}"/>
+                        <DatePicker x:Name="HistoryFrom" Style="{StaticResource JournalDatePicker}" SelectedDate="{Binding From}" AutomationProperties.Name="First review date" />
+                    </StackPanel>
+                    <StackPanel Width="177" Margin="0,0,10,6">
+                        <TextBlock Text="Through" Style="{StaticResource JournalCaption}"/>
+                        <DatePicker x:Name="HistoryThrough" Style="{StaticResource JournalDatePicker}" SelectedDate="{Binding Through}" AutomationProperties.Name="Last review date" />
+                    </StackPanel>
+                    <Button x:Name="ApplyHistoryFilters" VerticalAlignment="Bottom" Content="Search" Command="{Binding ApplyCommand}" Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,0,8,6" />
+                    <Button Content="Clear filters" VerticalAlignment="Bottom" Command="{Binding ResetFiltersCommand}" Style="{StaticResource JournalButton}" Margin="0,0,8,6" />
+                    <Button x:Name="ShowDrafts" Content="All drafts" Command="{Binding DraftsCommand}" Style="{StaticResource JournalButton}"
+                            VerticalAlignment="Bottom" Margin="0,0,8,6" ToolTip="Show all drafts for the History account, most recently updated first." />
+                    <Button Content="Check last 30 days" VerticalAlignment="Bottom" Command="{Binding ActivityCommand}" Style="{StaticResource JournalButton}" Margin="0,0,8,6"
+                            ToolTip="Check completed reviews on days with closed Trades for the selected Account, independent of search and date filters." />
+                </WrapPanel>
+                <TextBlock Text="Check last 30 days uses closed Trades from 00:00 to 00:00 the next day in New York."
+                           Style="{StaticResource JournalCaption}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Activity}" TextWrapping="Wrap" Style="{StaticResource JournalNote}" AutomationProperties.LiveSetting="Polite" />
+                <ItemsControl x:Name="MissingDates" ItemsSource="{Binding MissingDays}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding Label}" Style="{StaticResource JournalReviewButton}" Margin="0,0,8,6"
+                                    Command="{Binding DataContext.OpenDayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat='Show Journal and Trades for {0}'}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Style="{StaticResource JournalNote}"
                            AutomationProperties.LiveSetting="Polite" />
                 <Button Content="Cancel history loading" Command="{Binding CancelCommand}" Margin="0,6,0,6"
                         HorizontalAlignment="Left"
@@ -65,20 +121,22 @@
                 <Grid x:Name="HistoryColumns" Margin="10,12,10,4">
                     <Grid.Style>
                         <Style TargetType="Grid">
-                            <Style.Triggers><DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=journals:JournalHistoryView}}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger></Style.Triggers>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowColumns}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=journals:JournalHistoryView}}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
                     </Grid.Style>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="154" /><ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="100" /><ColumnDefinition Width="88" /><ColumnDefinition Width="132" />
+                        <ColumnDefinition Width="100" /><ColumnDefinition Width="132" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Date (New York)" Style="{StaticResource JournalCaption}" />
                     <TextBlock Grid.Column="1" Text="Account" Style="{StaticResource JournalCaption}" />
                     <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource JournalCaption}" />
-                    <TextBlock Grid.Column="3" Text="Revision" Style="{StaticResource JournalCaption}" />
-                    <TextBlock Grid.Column="4" Text="Action" Style="{StaticResource JournalCaption}" Margin="8,0,0,0" />
+                    <TextBlock Grid.Column="3" Text="Action" Style="{StaticResource JournalCaption}" Margin="8,0,0,0" />
                 </Grid>
                     <ItemsControl x:Name="HistoryEntries" ItemsSource="{Binding Entries}">
                         <ItemsControl.ItemTemplate>
@@ -95,23 +153,29 @@
                                         </Style>
                                     </Border.Style>
                                     <Grid x:Name="EntryColumns">
-                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition x:Name="DateColumn" Width="154" /><ColumnDefinition x:Name="AccountColumn" Width="*" />
-                                            <ColumnDefinition x:Name="StateColumn" Width="100" /><ColumnDefinition x:Name="RevisionColumn" Width="88" />
+                                            <ColumnDefinition x:Name="StateColumn" Width="100" />
                                             <ColumnDefinition x:Name="ActionColumn" Width="132" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="EntryDate" Text="{Binding DisplayDate}" Style="{StaticResource JournalLabel}" VerticalAlignment="Center"
                                                    AutomationProperties.Name="{Binding DateText, StringFormat='New York review date: {0}'}" />
                                         <TextBlock x:Name="EntryAccount" Grid.Column="1" Text="{Binding ScopeText}" ToolTip="{Binding ScopeText}"
                                                    Style="{StaticResource JournalBody}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                        <WrapPanel x:Name="EntryMeta" Grid.Column="2" Grid.ColumnSpan="2" VerticalAlignment="Center">
+                                        <WrapPanel x:Name="EntryMeta" Grid.Column="2" VerticalAlignment="Center">
                                             <TextBlock x:Name="EntryStatus" Width="100" Text="{Binding StateText}" Style="{StaticResource JournalBody}" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="EntryRevision" Width="88" Text="{Binding Item.Revision}" Style="{StaticResource JournalBody}" VerticalAlignment="Center" />
                                         </WrapPanel>
-                                        <interactions:ExpansionButton x:Name="OpenReview" Grid.Column="4" Content="{Binding ActionLabel}" IsExpanded="{Binding IsExpanded, Mode=OneWay}" Style="{StaticResource JournalReviewButton}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        <interactions:ExpansionButton x:Name="OpenReview" Grid.Column="3" Content="{Binding ActionLabel}" IsExpanded="{Binding IsExpanded, Mode=OneWay}" Style="{StaticResource JournalReviewButton}" Margin="8,0,0,0" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding OpenAccessibleName}" />
+                                        <StackPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,4,0,0">
+                                            <TextBlock x:Name="EntryExcerpt" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"
+                                                       Visibility="{Binding HasExcerpt, Converter={StaticResource BoolVisibility}}" Style="{StaticResource JournalBody}">
+                                                <Run Text="{Binding ExcerptLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding BeforeMatch, Mode=OneWay}" /><Run Text="{Binding Match, Mode=OneWay}" FontWeight="SemiBold" Background="{DynamicResource PtjAccentBrush}" Foreground="{DynamicResource PtjOnAccentBrush}" /><Run Text="{Binding AfterMatch, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock x:Name="EntryUpdated" Text="{Binding UpdatedText}" Style="{StaticResource JournalCaption}" />
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                                 <ContentControl x:Name="RowReview" Content="{Binding Review}" HorizontalContentAlignment="Stretch" />
@@ -124,7 +188,6 @@
                                         <Setter TargetName="DateColumn" Property="Width" Value="*" />
                                         <Setter TargetName="AccountColumn" Property="Width" Value="0" />
                                         <Setter TargetName="StateColumn" Property="Width" Value="0" />
-                                        <Setter TargetName="RevisionColumn" Property="Width" Value="0" />
                                         <Setter TargetName="ActionColumn" Property="Width" Value="132" />
                                         <Setter TargetName="EntryMeta" Property="Grid.Column" Value="0" />
                                         <Setter TargetName="EntryMeta" Property="Grid.ColumnSpan" Value="1" />
@@ -132,9 +195,6 @@
                                         <Setter TargetName="EntryMeta" Property="Margin" Value="0,4,0,0" />
                                         <Setter TargetName="EntryStatus" Property="Width" Value="Auto" />
                                         <Setter TargetName="EntryStatus" Property="Margin" Value="0,0,12,0" />
-                                        <Setter TargetName="EntryRevision" Property="Width" Value="Auto" />
-                                        <Setter TargetName="EntryRevision" Property="Text" Value="{Binding RevisionText}" />
-                                        <Setter TargetName="EntryRevision" Property="Margin" Value="0,0,12,0" />
                                         <Setter TargetName="EntryAccount" Property="Grid.Column" Value="0" />
                                         <Setter TargetName="EntryAccount" Property="Grid.Row" Value="2" />
                                         <Setter TargetName="OpenReview" Property="Grid.RowSpan" Value="3" />
@@ -143,7 +203,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                <WrapPanel x:Name="HistoryPaging" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <WrapPanel x:Name="HistoryPaging" Visibility="{Binding ShowPaging, Converter={StaticResource BoolVisibility}}" HorizontalAlignment="Right" Margin="0,12,0,0">
                     <TextBlock x:Name="HistoryPageNumber" Text="{Binding PageText}" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" Margin="0,0,12,8" />
                     <Button x:Name="PreviousReviews" Content="Previous" Command="{Binding PreviousCommand}" Style="{StaticResource JournalButton}" Margin="0,0,8,8"
                             AutomationProperties.Name="Previous reviews page" />

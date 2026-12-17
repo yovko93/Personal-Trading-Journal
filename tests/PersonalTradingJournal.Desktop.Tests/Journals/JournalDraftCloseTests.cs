@@ -13,7 +13,7 @@ public sealed class JournalDraftCloseTests
     [InlineData(true, "")]
     [InlineData(false, " \t")]
     [InlineData(true, "...🙂")]
-    public async Task EmptyNewCancelWritesNothingButNonemptyDraftIsNotDiscarded(bool inline, string text)
+    public async Task EmptyNewCloseWritesNothingButExplicitDraftSavePreservesAllText(bool inline, string text)
     {
         var repository = new FakeDailyJournalRepository();
         var dialogs = new FakeDialogService();
@@ -55,7 +55,7 @@ public sealed class JournalDraftCloseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DraftUpdateAppendsHistoryAndNoOpDoesNot(bool clearFields)
+    public async Task DraftUpdateReplacesContentAndNoOpPreservesToken(bool clearFields)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 9, 9);
@@ -77,14 +77,10 @@ public sealed class JournalDraftCloseTests
             Assert.Equal(original.Id, current.Id);
             Assert.Equal(2, current.Revision);
             Assert.Equal(text, current.Text); Assert.Equal(answers, current.Review);
-            var history = await db.Repository.GetHistoryAsync(current.Id);
-            Assert.Equal(2, history.Count);
-            Assert.Equal("Original", history[0].Text);
-            Assert.Equal(text, history[1].Text); Assert.True(history[1].IsDraft);
             editor.OpenEditorCommand.Execute(null);
             await editor.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.False(editor.IsEditorOpen);
-            Assert.Equal(history, await db.Repository.GetHistoryAsync(current.Id));
+        Assert.Equal(current.Revision, (await db.Repository.GetAsync(date))!.Entry.Revision);
         }
         finally { editor.Deactivate(); }
     }
@@ -111,7 +107,6 @@ public sealed class JournalDraftCloseTests
             Assert.NotNull(dialogs.ConfirmationRequest);
             var current = (await db.Repository.GetAsync(date))!.Entry;
             Assert.False(current.IsDraft); Assert.Equal("Newer completed", current.Text);
-            Assert.Equal(2, (await db.Repository.GetHistoryAsync(original.Id)).Count);
         }
         finally { editor.Deactivate(); }
     }

@@ -18,17 +18,38 @@ public sealed class DailyReviewWorkspaceTests
         var journal = ReviewFixture.Journal(null, "All accounts", ReviewFixture.Day);
         var evidence = new DailyReviewEvidence(new(ReviewFixture.Day), [], [journal]);
         var display = new ReviewEvidencePresentation(evidence, DailyReviewStatisticsCalculator.Calculate(evidence));
-        Assert.Equal("No closed trades · 1 Journal entries (user-written observations)", display.Counts);
+        Assert.Equal("No closed trades · 1 Journal entry · 0 Draft · 1 Completed", display.Counts);
+        Assert.Empty(display.DraftNotice);
         Assert.Empty(display.CoverageSummary);
         Assert.Contains("do not imply a trading result", display.EmptyText);
         var row = Assert.Single(display.Journals);
-        Assert.Contains("All accounts", row.Heading);
+        Assert.Contains("General journal", row.Heading);
+        Assert.DoesNotContain("All accounts", row.Heading);
         Assert.DoesNotContain("Revision", row.Heading);
-        Assert.Contains("revision 3", row.Identity);
+        Assert.DoesNotContain("revision", row.Identity, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("null", row.Heading);
         Assert.DoesNotContain(journal.JournalId.ToString(), row.Heading);
         Assert.Contains(journal.JournalId.ToString(), row.Identity);
         Assert.Empty(display.Metrics);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "No Journal entries")]
+    [InlineData(1, 0, "1 Journal entry · 1 Draft · 0 Completed")]
+    [InlineData(2, 0, "2 Journal entries · 2 Draft · 0 Completed")]
+    [InlineData(0, 2, "2 Journal entries · 0 Draft · 2 Completed")]
+    [InlineData(1, 2, "3 Journal entries · 1 Draft · 2 Completed")]
+    public void SummaryCountsEachSavedJournalOnceIncludingAnswersOnlyDrafts(int drafts, int completed, string expected)
+    {
+        var source = ReviewFixture.Evidence(new(ReviewFixture.Day));
+        var journals = source.Journals.Take(drafts + completed)
+            .Select((j, i) => j with { IsDraft = i < drafts, Text = "" }).ToArray();
+        var evidence = source with { Journals = journals };
+        var current = new ReviewEvidencePresentation(evidence, DailyReviewStatisticsCalculator.Calculate(evidence));
+        Assert.Equal($"2 closed Trades · {expected}", current.Counts);
+        Assert.EndsWith(current.Counts, current.Summary);
+        Assert.Equal(drafts > 0, current.DraftNotice.Length > 0);
+        Assert.Equal(current.Counts, ReviewSnapshot.Read(ReviewFixture.Saved(evidence)).Evidence.Counts);
     }
 
     [Fact]

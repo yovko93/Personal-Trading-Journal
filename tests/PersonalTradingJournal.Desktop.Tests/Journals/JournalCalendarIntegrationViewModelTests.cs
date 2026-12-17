@@ -306,7 +306,5 @@ public sealed class JournalCalendarIntegrationViewModelTests
                 previous.TradingAccountId, previous.Id, command.Review);
             return Task.FromResult(new DailyJournalWriteResult(changed ? DailyJournalWriteStatus.Updated : DailyJournalWriteStatus.Unchanged, Journal));
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Calendar integration must not load history.");
     }
 }

@@ -225,7 +225,7 @@ public sealed class PeriodReviewStatisticsCalculatorTests
         Assert.Throws<OperationCanceledException>(() => PeriodReviewStatisticsCalculator.Calculate(Evidence([trade]), new(true)));
     }
 
-    private static PeriodReviewEvidence Evidence(DailyReviewTradeEvidence[] rows) => new(Query, rows, [], [], [], [], [], []);
+    private static PeriodReviewEvidence Evidence(DailyReviewTradeEvidence[] rows) => new(Query, rows, [], [], [], [], []);
     private static PeriodReviewStatistics Calculate(params DailyReviewTradeEvidence[] rows) => PeriodReviewStatisticsCalculator.Calculate(Evidence(rows));
     private static DailyReviewTradeEvidence Trade(decimal gross, decimal costs = 0, Guid? account = null, string currency = "USD",
         bool missingCommission = false, bool missingFees = false, DateOnly? date = null)

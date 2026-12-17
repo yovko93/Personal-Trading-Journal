@@ -47,7 +47,7 @@ public sealed class PeriodReviewQueryTests
         var q = new PeriodReviewQuery(ReviewPeriodKind.Week, new(2026, 10, 8));
         var rule = TradingRuleRevision.Create(Guid.NewGuid(), new("Synthetic principle"), DateTimeOffset.UtcNow);
         var target = TradingRuleAssessmentTarget.ForNewYorkDay(q.FirstDate, TradingRuleAccountScope.AllAccounts);
-        var empty = new PeriodReviewEvidence(q, [], [], [], [], [rule], [], []);
+        var empty = new PeriodReviewEvidence(q, [], [], [], [rule], [], []);
         Assert.Equal(RuleCoverageOutcome.NotAssessed, empty.Coverage(rule, target).Outcome);
         var recorded = TradingRuleAssessment.Record(Guid.NewGuid(), rule, target, TradingRuleAssessmentOutcome.CannotEvaluate,
             TradingRuleAssessmentSource.Manual, TradingRuleAssessmentBasis.RecordedEvidence, TradingRuleEvidenceSufficiency.Missing,

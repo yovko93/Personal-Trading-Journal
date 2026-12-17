@@ -47,12 +47,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(TimeSpan.Zero, loaded.Entry.UpdatedAtUtc.Offset);
         Assert.Equal(DailyJournalAccountState.AllAccounts, loaded.AccountState);
         Assert.Null(loaded.AccountName);
-        var revision = Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
-        Assert.Equal(created.Entry.Id, revision.JournalId);
-        Assert.Equal(1L, revision.Revision);
-        Assert.Equal(text, revision.Text);
-        Assert.False(revision.IsDraft);
-        Assert.Equal(CreatedAtUtc, revision.SavedAtUtc);
     }
 
     [Fact]
@@ -68,7 +62,6 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails created = Assert.IsType<DailyJournalDetails>(result.Journal);
         Assert.Equal(string.Empty, created.Entry.Text);
         Assert.True(created.Entry.IsDraft);
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Empty(await context.Trades.AsNoTracking().ToListAsync());
     }
@@ -107,12 +100,10 @@ public sealed partial class DailyJournalRepositoryTests
             Assert.True(loaded.Entry.IsDraft);
             Assert.Equal(1L, loaded.Entry.Revision);
             Assert.True(identities.Add(loaded.Entry.Id));
-            Assert.Single(await repository.GetHistoryAsync(loaded.Entry.Id));
         }
 
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(scopes.Length, await context.DailyJournals.CountAsync());
-        Assert.Equal(scopes.Length, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Theory]
@@ -170,41 +161,10 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal("Original", loaded.Entry.Text);
         await using JournalDbContext readContext = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(1, await readContext.DailyJournals.CountAsync());
-        Assert.Equal(1, await readContext.DailyJournalRevisions.CountAsync());
     }
 
     [Fact]
-    public async Task DatabaseRejectsDirectDuplicateJournalRevisionInsert()
-    {
-        await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
-        IDailyJournalRepository repository = GetRepository(database);
-        DailyJournalDetails original = Assert.IsType<DailyJournalDetails>((await repository.CreateAsync(
-            new CreateDailyJournalCommand(TradingDate, null, "Original snapshot"))).Journal);
-        await using (JournalDbContext context = await database.ContextFactory.CreateDbContextAsync())
-        {
-            context.DailyJournalRevisions.Add(new DailyJournalRevisionRecord
-            {
-                JournalId = original.Entry.Id,
-                Revision = 1,
-                Text = "Duplicate snapshot bypassing repository",
-                IsDraft = false,
-                SavedAtUtc = CreatedAtUtc.AddMinutes(1),
-            });
-
-            DbUpdateException failure = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-            SqliteException sqliteFailure = Assert.IsType<SqliteException>(failure.InnerException);
-            Assert.Equal(19, sqliteFailure.SqliteErrorCode);
-            Assert.Equal(1555, sqliteFailure.SqliteExtendedErrorCode); // SQLITE_CONSTRAINT_PRIMARYKEY
-        }
-
-        DailyJournalRevision revision = Assert.Single(await repository.GetHistoryAsync(original.Entry.Id));
-        Assert.Equal("Original snapshot", revision.Text);
-        Assert.True(revision.IsDraft);
-        Assert.Equal(original.Entry.CreatedAtUtc, revision.SavedAtUtc);
-    }
-
-    [Fact]
-    public async Task UpdateAppendsImmutableSnapshotsAndPreservesIdentityScopeAndCreatedTime()
+    public async Task UpdateReplacesPriorContentAndPreservesIdentityScopeAndCreatedTime()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();
         Guid accountId = await SeedAccountAsync(database, "Journal account");
@@ -232,30 +192,8 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(3L, loaded.Entry.Revision);
         Assert.Equal("  Edited\n", loaded.Entry.Text);
         Assert.False(loaded.Entry.IsDraft);
-        var reopenedRepository = new DailyJournalRepository(database.ContextFactory);
-        var history = await reopenedRepository.GetHistoryAsync(created.Entry.Id);
-        Assert.Collection(history,
-            revision =>
-            {
-                Assert.Equal(1L, revision.Revision);
-                Assert.Equal("First draft", revision.Text);
-                Assert.True(revision.IsDraft);
-                Assert.Equal(CreatedAtUtc, revision.SavedAtUtc);
-            },
-            revision =>
-            {
-                Assert.Equal(2L, revision.Revision);
-                Assert.Equal("  Edited\n", revision.Text);
-                Assert.True(revision.IsDraft);
-                Assert.Equal(CreatedAtUtc.AddMinutes(2), revision.SavedAtUtc);
-            },
-            revision =>
-            {
-                Assert.Equal(3L, revision.Revision);
-                Assert.Equal("  Edited\n", revision.Text);
-                Assert.False(revision.IsDraft);
-                Assert.Equal(CreatedAtUtc.AddMinutes(5), revision.SavedAtUtc);
-            });
+        await using var verify = await database.ContextFactory.CreateDbContextAsync();
+        Assert.Equal(loaded.Entry.Text, (await verify.DailyJournals.SingleAsync()).Text);
     }
 
     [Fact]
@@ -275,7 +213,6 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await repository.GetAsync(TradingDate));
         Assert.Equal(1L, loaded.Entry.Revision);
         Assert.Equal(CreatedAtUtc, loaded.Entry.UpdatedAtUtc);
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
     }
 
     [Fact]
@@ -296,7 +233,6 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await repository.GetAsync(TradingDate));
         Assert.Equal(string.Empty, loaded.Entry.Text);
         Assert.Equal(3L, loaded.Entry.Revision);
-        Assert.Equal(3, (await repository.GetHistoryAsync(created.Entry.Id)).Count);
     }
 
     [Theory]
@@ -321,7 +257,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal("Latest", loaded.Entry.Text);
         Assert.False(loaded.Entry.IsDraft);
         Assert.Equal(2L, loaded.Entry.Revision);
-        Assert.Equal(2, (await firstRepository.GetHistoryAsync(created.Entry.Id)).Count);
     }
 
     [Fact]
@@ -333,7 +268,6 @@ public sealed partial class DailyJournalRepositoryTests
 
         Assert.Null(await repository.GetAsync(TradingDate));
         Assert.Null(await repository.GetAsync(TradingDate, Guid.NewGuid()));
-        Assert.Empty(await repository.GetHistoryAsync(missingId));
         DailyJournalWriteResult result = await repository.UpdateAsync(
             new UpdateDailyJournalCommand(missingId, 1, "Must not insert", true));
 
@@ -341,7 +275,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Null(result.Journal);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(0, await context.DailyJournals.CountAsync());
-        Assert.Equal(0, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Fact]
@@ -360,13 +293,11 @@ public sealed partial class DailyJournalRepositoryTests
             Assert.Equal(created.Entry.Id, read.Entry.Id);
             Assert.Equal(created.Entry.UpdatedAtUtc, read.Entry.UpdatedAtUtc);
             Assert.Equal(1L, read.Entry.Revision);
-            Assert.Single(await reader.GetHistoryAsync(created.Entry.Id));
             Assert.Null(await reader.GetAsync(TradingDate.AddDays(1)));
         }
 
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(1, await context.DailyJournals.CountAsync());
-        Assert.Equal(1, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Theory]
@@ -393,10 +324,8 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await reader.GetAsync(TradingDate, accountId));
         Assert.Equal(1L, loaded.Entry.Revision);
         Assert.Contains(loaded.Entry.Text, new[] { "First", "Second" });
-        Assert.Single(await reader.GetHistoryAsync(loaded.Entry.Id));
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(1, await context.DailyJournals.CountAsync());
-        Assert.Equal(1, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Fact]
@@ -422,10 +351,6 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await reader.GetAsync(TradingDate));
         Assert.Equal(2L, loaded.Entry.Revision);
         Assert.Equal(Assert.IsType<DailyJournalDetails>(winner.Journal).Entry.Text, loaded.Entry.Text);
-        var history = (await reader.GetHistoryAsync(created.Entry.Id)).OrderBy(revision => revision.Revision).ToArray();
-        Assert.Equal(2, history.Length);
-        Assert.Equal("Original", history[0].Text);
-        Assert.Equal(loaded.Entry.Text, history[1].Text);
     }
 
     [Fact]
@@ -474,7 +399,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(created.Entry.Id, loaded.Entry.Id);
         Assert.Equal(created.Entry.UpdatedAtUtc, loaded.Entry.UpdatedAtUtc);
         Assert.Equal(1L, loaded.Entry.Revision);
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
     }
 
     [Fact]
@@ -490,7 +414,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Null(result.Journal);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(0, await context.DailyJournals.CountAsync());
-        Assert.Equal(0, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Fact]
@@ -532,13 +455,11 @@ public sealed partial class DailyJournalRepositoryTests
             await repository.GetAsync(TradingDate, unavailableAccountId));
         Assert.Equal("Legacy account journal", unchanged.Entry.Text);
         Assert.Equal(1L, unchanged.Entry.Revision);
-        Assert.Single(await repository.GetHistoryAsync(original.Entry.Id));
         Assert.Null(await repository.GetAsync(TradingDate, accountId));
         Assert.Equal("All accounts journal", Assert.IsType<DailyJournalDetails>(
             await repository.GetAsync(TradingDate)).Entry.Text);
         Assert.Equal(DailyJournalWriteStatus.Deleted, (await repository.DeleteAsync(new(original.Entry.Id, 1))).Status);
         Assert.Null(await repository.GetAsync(TradingDate, unavailableAccountId));
-        Assert.Empty(await repository.GetHistoryAsync(original.Entry.Id));
         Assert.NotNull(await repository.GetAsync(TradingDate));
     }
 
@@ -559,7 +480,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(DeleteTradingAccountResult.Referenced, await useCase.ExecuteAsync(accountId));
 
         Assert.NotNull(await repository.GetAsync(TradingDate, accountId));
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.True(await context.TradingAccounts.AnyAsync(account => account.Id == accountId));
         Assert.Equal(0, await context.Trades.CountAsync());
@@ -578,8 +498,6 @@ public sealed partial class DailyJournalRepositoryTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             repository.GetAsync(TradingDate, null, cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            repository.GetHistoryAsync(created.Entry.Id, cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             repository.CreateAsync(new CreateDailyJournalCommand(TradingDate.AddDays(1), null, "Cancelled"), cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             repository.UpdateAsync(new UpdateDailyJournalCommand(created.Entry.Id, 1, "Cancelled", false), cancellation.Token));
@@ -587,7 +505,6 @@ public sealed partial class DailyJournalRepositoryTests
         DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await repository.GetAsync(TradingDate));
         Assert.Equal("Persisted", loaded.Entry.Text);
         Assert.Equal(1L, loaded.Entry.Revision);
-        Assert.Single(await repository.GetHistoryAsync(created.Entry.Id));
         Assert.Null(await repository.GetAsync(TradingDate.AddDays(1)));
     }
 
@@ -624,14 +541,12 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.True(interceptor.SaveCompleted);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(updateExisting ? 1 : 0, await context.DailyJournals.CountAsync());
-        Assert.Equal(updateExisting ? 1 : 0, await context.DailyJournalRevisions.CountAsync());
         if (journalId.HasValue)
         {
             DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await reader.GetAsync(TradingDate));
             Assert.Equal("Original", loaded.Entry.Text);
             Assert.True(loaded.Entry.IsDraft);
             Assert.Equal(1L, loaded.Entry.Revision);
-            Assert.Single(await reader.GetHistoryAsync(journalId.Value));
         }
     }
 
@@ -665,7 +580,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.True(interceptor.SaveCompleted);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(updateExisting ? 1 : 0, await context.DailyJournals.CountAsync());
-        Assert.Equal(updateExisting ? 1 : 0, await context.DailyJournalRevisions.CountAsync());
         if (original is not null)
         {
             DailyJournalDetails loaded = Assert.IsType<DailyJournalDetails>(await reader.GetAsync(TradingDate));
@@ -673,8 +587,6 @@ public sealed partial class DailyJournalRepositoryTests
             Assert.True(loaded.Entry.IsDraft);
             Assert.Equal(1L, loaded.Entry.Revision);
             Assert.Equal(original.Entry.UpdatedAtUtc, loaded.Entry.UpdatedAtUtc);
-            DailyJournalRevision revision = Assert.Single(await reader.GetHistoryAsync(original.Entry.Id));
-            Assert.Equal("Original", revision.Text);
         }
     }
 

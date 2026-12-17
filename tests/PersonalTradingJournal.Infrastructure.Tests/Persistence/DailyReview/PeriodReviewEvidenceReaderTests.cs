@@ -67,15 +67,11 @@ public sealed partial class DailyReviewEvidenceReaderTests
         Assert.Equal(2, all.ClosedTrades.Count); Assert.Equal(3, all.Journals.Count);
         Assert.Equal(global.Id, all.Journals[0].JournalId); Assert.Empty(all.Journals[0].Text);
         Assert.Equal(DailyJournalAccountState.Inactive, all.Journals[2].AccountState);
-        Assert.Equal(4, all.JournalRevisions.Count);
-        Assert.Equal(new[] { "First", "Current" }, all.JournalRevisions.Where(r => r.JournalId == exact.Id).Select(r => r.Revision.Text));
-        Assert.Equal(new long[] { 1, 2 }, all.JournalRevisions.Where(r => r.JournalId == exact.Id).Select(r => r.Revision.Revision));
         var scoped = Ready(await Period(db).ReadAsync(new(ReviewPeriodKind.Month, Day, a)));
         Assert.Equal(a, Assert.Single(scoped.ClosedTrades).Account.Id);
         Assert.Equal(exact.Id, Assert.Single(scoped.Journals).JournalId);
-        Assert.Equal(2, scoped.JournalRevisions.Count);
         var empty = Ready(await Period(db).ReadAsync(new(ReviewPeriodKind.Month, Day, Guid.NewGuid())));
-        Assert.Empty(empty.ClosedTrades); Assert.Empty(empty.Journals); Assert.Empty(empty.JournalRevisions);
+        Assert.Empty(empty.ClosedTrades); Assert.Empty(empty.Journals);
         Assert.Equal(all.Journals.Select(j => j.JournalId), Ready(await Period(db).ReadAsync(query)).Journals.Select(j => j.JournalId));
     }
 
@@ -161,7 +157,6 @@ public sealed partial class DailyReviewEvidenceReaderTests
             await using var writer = await db.ContextFactory.CreateDbContextAsync();
             (await writer.Trades.SingleAsync()).UpdatedAtUtc = Audit.AddDays(1);
             var journal = await writer.DailyJournals.SingleAsync(); journal.Text = "After"; journal.Revision++;
-            writer.DailyJournalRevisions.Add(DailyJournalPersistenceMapper.ToRevision(DailyJournalPersistenceMapper.ToDomain(journal)));
             await writer.SaveChangesAsync();
             Assert.True(await rules.TryAppendAsync(rule.Revise(1, new("After"), Close), 1));
         };
@@ -169,11 +164,11 @@ public sealed partial class DailyReviewEvidenceReaderTests
         var query = new PeriodReviewQuery(ReviewPeriodKind.Week, Day);
         var before = Ready(await reader.ReadAsync(query));
         Assert.Equal(Audit, before.ClosedTrades[0].UpdatedAtUtc); Assert.Equal("Before", before.Journals[0].Text);
-        Assert.Single(before.JournalRevisions); Assert.Equal(1, before.ApplicableRules[0].Revision);
+        Assert.Equal(1, before.ApplicableRules[0].Revision);
         observer.BeforeRead = null;
         var after = Ready(await reader.ReadAsync(query));
         Assert.Equal(Audit.AddDays(1), after.ClosedTrades[0].UpdatedAtUtc); Assert.Equal("After", after.Journals[0].Text);
-        Assert.Equal(2, after.JournalRevisions.Count); Assert.Equal(2, after.ApplicableRules[0].Revision);
+        Assert.Equal(2, after.ApplicableRules[0].Revision);
         Assert.False(observer.Tracked); Assert.Equal(0, observer.NonReads);
     }
 

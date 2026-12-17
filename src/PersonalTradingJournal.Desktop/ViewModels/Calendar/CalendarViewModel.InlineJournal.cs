@@ -17,13 +17,14 @@ public sealed partial class CalendarViewModel
     public IAsyncRelayCommand OpenInlineJournalCommand { get; private set; } = null!;
     public IRelayCommand CloseInlineJournalCommand { get; private set; } = null!;
 
-    private void InitializeDayJournal(IDailyJournalRepository? repository, IDialogService? dialogs)
+    private void InitializeDayJournal(IDailyJournalRepository? repository, IDialogService? dialogs, JournalPreferences? preferences,
+        JournalRecoveryStore? recovery)
     {
         // Separate from the retained standalone editor: opening a Calendar day must never
         // discard that page's draft. No History or duplicate Trade-context query in the modal.
         if (repository is not null && dialogs is not null)
             _dayJournalFactory = () => new JournalViewModel(repository, _accountReader, dialogs,
-                new JournalTradeContextViewModel(_dayReader, _accountReader), _timeProvider);
+                new JournalTradeContextViewModel(_dayReader, _accountReader), _timeProvider, preferences: preferences, recovery: recovery);
         OpenInlineJournalCommand = new AsyncRelayCommand(OpenInlineJournalAsync,
             () => CanOpenDayJournal && !HasInlineJournal && _dayJournalFactory is not null);
         CloseInlineJournalCommand = new RelayCommand(() => TryCloseInlineJournal(), () => HasInlineJournal);
@@ -51,6 +52,10 @@ public sealed partial class CalendarViewModel
         InlineJournal = journal;
         _inlineJournalRowId = row?.Id;
         journal.JournalDataCommitted += OnInlineJournalCommitted;
+        journal.EditorClosed += RefreshDeferredCards;
+        // Add is intentionally blank even when a card already exists for the filter.
+        // Closing it returns to the real cards, never a fabricated "No entry" preview.
+        if (row is null) journal.NewFormClosed += OnNewFormClosed;
         NotifyInlineJournal();
         await journal.ActivateAsync(loadTradeContext: false, newEntry: row is null, expectedJournalId: row?.Id);
         if (!ReferenceEquals(InlineJournal, journal) || !_isActive) return;
@@ -82,6 +87,7 @@ public sealed partial class CalendarViewModel
         if (!journal.TryOpenScope(date, SelectedAccount.Id, SelectedAccount.Name)) return;
         InlineJournal = journal;
         journal.JournalDataCommitted += OnInlineJournalCommitted;
+        journal.EditorClosed += RefreshDeferredCards;
         NotifyInlineJournal();
         await journal.ActivateAsync(loadTradeContext: false);
         if (ReferenceEquals(InlineJournal, journal) && _isActive && journal.OpenEditorCommand.CanExecute(null))
@@ -106,7 +112,8 @@ public sealed partial class CalendarViewModel
                 await journal.ActivateAsync(loadTradeContext: false, expectedJournalId: row.Id);
             }
             if (!_isActive || SelectedDate != date || !DayJournals.Contains(row)) return;
-            if (journal.JournalId != row.Id || journal.Revision != row.Details.Entry.Revision)
+            // An open editor can have a newer token from its own auto-save. Delete still checks that token in the database.
+            if (journal.JournalId != row.Id || (!(usesInline && _cardsNeedRefresh) && journal.Revision != row.Details.Entry.Revision))
             {
                 DayJournalError = "This Journal changed, moved or was deleted. Nothing was deleted. Refresh Journals before deciding again; open edits are kept.";
                 return;
@@ -116,7 +123,7 @@ public sealed partial class CalendarViewModel
                 DayJournalError = journal.ErrorMessage ?? "This Journal cannot be deleted now. Refresh Journals to review its current state.";
                 return;
             }
-            // Existing destructive confirmation explicitly protects unsaved fields and all history.
+            // Existing destructive confirmation explicitly protects unsaved fields.
             await journal.DeleteCommand.ExecuteAsync(null);
             if (!journal.IsExisting)
             {
@@ -134,8 +141,30 @@ public sealed partial class CalendarViewModel
         }
     }
 
+    private void OnNewFormClosed(object? sender, EventArgs e)
+    {
+        if (ReferenceEquals(sender, InlineJournal)) ReleaseInlineJournal();
+    }
+
+    private bool _cardsNeedRefresh;
+
+    private void RefreshDeferredCards(object? sender, EventArgs e)
+    {
+        if (!_cardsNeedRefresh) return;
+        _cardsNeedRefresh = false;
+        if (_isActive) JournalLoadTask = RefreshDayJournalsAsync();
+    }
+
     private void OnInlineJournalCommitted(object? sender, EventArgs e)
     {
+        // Replacing a card while typing disconnects its editor and steals keyboard focus.
+        if (ReferenceEquals(sender, InlineJournal) && InlineJournal?.IsEditorOpen == true)
+        {
+            _cardsNeedRefresh = true;
+            _ = RefreshJournalStatusesAsync(includeDay: false, preserveMarkers: true);
+            return;
+        }
+        _cardsNeedRefresh = false;
         if (ReferenceEquals(sender, InlineJournal) && InlineJournal?.JournalId is null) ReleaseInlineJournal();
         OnJournalCommitted();
     }
@@ -153,10 +182,13 @@ public sealed partial class CalendarViewModel
     {
         if (InlineJournal is not { } journal) return;
         journal.JournalDataCommitted -= OnInlineJournalCommitted;
+        journal.EditorClosed -= RefreshDeferredCards;
+        journal.NewFormClosed -= OnNewFormClosed;
         journal.Deactivate(); // Cancels obsolete reads; their generation cannot publish to a new editor.
         InlineJournal = null;
         _inlineJournalRowId = null;
         NotifyInlineJournal();
+        RefreshDeferredCards(this, EventArgs.Empty);
     }
 
     private void NotifyInlineJournal()

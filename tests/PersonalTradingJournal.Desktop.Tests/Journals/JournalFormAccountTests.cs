@@ -14,6 +14,88 @@ public sealed class JournalFormAccountTests
     private static readonly DateOnly Date = new(2026, 10, 7);
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReopenedAccountChangeCanBeDeclinedAndDiscardedWithoutMovingOrDemoting(bool inline, bool draft)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid target = await AccountAsync(db);
+        var dialogs = new FakeDialogService();
+        var date = new DateOnly(2026, 9, 9);
+        var original = (await db.Repository.CreateAsync(new(date, null, "Completed text", false))).Journal!.Entry;
+        var calendar = new CalendarViewModel(db.Provider.GetRequiredService<ITradingCalendarReader>(), new FixedTimeProvider(),
+            db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
+            journalStatusReader: db.Provider.GetRequiredService<IDailyJournalStatusReader>(), journalRepository: db.Repository,
+            journalDialogs: dialogs);
+        try
+        {
+            await calendar.ActivateAsync();
+            await calendar.SelectDayCommand.ExecuteAsync(calendar.Weeks.SelectMany(w => w.Days).Single(d => d.Date == date));
+            if (inline) await calendar.OpenDayJournalCommand.ExecuteAsync(Assert.Single(calendar.DayJournals));
+            var vm = inline ? calendar.InlineJournal! : await db.OpenEditorAsync(date, dialogs: dialogs);
+            int commits = 0;
+            vm.JournalDataCommitted += (_, _) => commits++;
+            await vm.ReopenReviewCommand.ExecuteAsync(null);
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
+            Assert.Equal("Delete Journal · General journal", vm.DeleteMenuLabel);
+            Assert.Equal("Save to P 21 (inactive)", vm.JournalTarget);
+            Assert.Equal("Discard changes", vm.CloseLabel);
+            await (draft ? vm.SaveDraftAndCloseCommand : vm.SaveCommand).ExecuteAsync(null);
+            var request = dialogs.ConfirmationRequest!;
+            Assert.Contains("General journal", request.Message);
+            Assert.Contains("P 21", request.Message);
+            Assert.DoesNotContain("revision", request.Message);
+            Assert.Contains(draft ? "Draft" : "Completed", request.Message);
+            Assert.True(vm.IsEditorOpen && vm.IsDirty);
+            Assert.Equal(target, vm.EditorAccount.Id);
+            vm.CloseEditorCommand.Execute(null);
+            Assert.Equal("Discard changes", dialogs.ConfirmationRequest!.ConfirmButtonText);
+            Assert.True(vm.IsEditorOpen);
+            dialogs.ConfirmationResult = true;
+            vm.CloseEditorCommand.Execute(null);
+            await vm.TradeContext.LoadTask;
+            Assert.False(vm.IsEditorOpen || vm.IsDirty);
+            Assert.Null(vm.EditorAccount.Id);
+            Assert.True(vm.IsCompleted);
+            Assert.Equal(0, commits);
+            Assert.Null(await db.Repository.GetAsync(date, target));
+            Assert.Equal(original.Id, (await db.Repository.GetAsync(date))!.Entry.Id);
+            Assert.Equal("Completed", Assert.Single(calendar.DayJournals).StateLabel);
+        }
+        finally { calendar.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosingAnEmptyNewFormRestoresItsOriginalScopeEvenWhenTargetExists(bool viaDraftCommand)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid target = await AccountAsync(db);
+        var original = (await db.Repository.CreateAsync(new(Date, target, "Existing"))).Journal!.Entry;
+        var dialogs = new FakeDialogService();
+        var vm = await db.OpenEditorAsync(Date, dialogs: dialogs);
+        vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
+        Assert.False(vm.IsDirty);
+        Assert.Equal("Close", vm.CloseLabel);
+        if (viaDraftCommand) await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
+        else vm.CloseEditorCommand.Execute(null);
+        await vm.TradeContext.LoadTask;
+        Assert.Null(dialogs.ConfirmationRequest);
+        Assert.True(vm.ShowEmptyReview);
+        Assert.Null(vm.EditorAccount.Id);
+        Assert.Contains("General journal", vm.EmptyReviewText);
+        Assert.Contains("All accounts", vm.TradeContext.ScopeLabel);
+        Assert.Null(await db.Repository.GetAsync(Date));
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == target);
+        await vm.LoadTask;
+        Assert.Equal(original.Id, vm.JournalId);
+        Assert.Equal("Existing", vm.SavedText);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FormScopeIsIndependentOfTopFilterAndBothWriteActionsPersistAllFields(bool draft)
@@ -41,9 +123,41 @@ public sealed class JournalFormAccountTests
             Assert.Null(await db.Repository.GetAsync(Date));
             Assert.Null(vm.SelectedAccount.Id);
             Assert.Equal(account, vm.EditorAccount.Id);
+            Assert.Contains($"Journal and Trade context are for {vm.EditorAccount.Name}", vm.ScopeMessage);
             Assert.Equal(account, Assert.Single(vm.History!.Entries).Item.AccountId);
+            Assert.Equal("P 21 (inactive)", vm.JournalTarget);
+            Assert.Equal("All accounts", vm.SelectedAccount.Name);
+            Assert.Equal("Open General journal", vm.SelectedAccountLink);
+            Assert.True(vm.OpenSelectedAccountCommand.CanExecute(null));
+            vm.OpenSelectedAccountCommand.Execute(null);
+            await vm.LoadTask;
+            Assert.Equal("General journal", vm.JournalTarget);
+            Assert.True(vm.ShowEmptyReview);
+            Assert.False(vm.ShowSelectedAccountLink);
+            Assert.Contains("All accounts", vm.TradeContext.ScopeLabel);
+            Assert.Equal(entry.Id, (await db.Repository.GetAsync(Date, account))!.Entry.Id);
         }
         finally { vm.Deactivate(); }
+    }
+
+    [Fact]
+    public async Task DeletingWhileAMoveIsPendingRestoresTheSourceTradeScopeAndLeavesTheTargetIntact()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid target = await AccountAsync(db);
+        await db.Repository.CreateAsync(new(Date, null, "Source"));
+        var existing = (await db.Repository.CreateAsync(new(Date, target, "Existing"))).Journal!.Entry;
+        var vm = await db.OpenEditorAsync(Date, dialogs: new FakeDialogService { ConfirmationResult = true });
+        vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
+        await vm.TradeContext.LoadTask;
+        Assert.Contains("P 21", vm.TradeContext.ScopeLabel);
+        await vm.DeleteCommand.ExecuteAsync(null);
+        await vm.TradeContext.LoadTask;
+        Assert.True(vm.ShowEmptyReview);
+        Assert.Null(vm.EditorAccount.Id);
+        Assert.Contains("All accounts", vm.TradeContext.ScopeLabel);
+        Assert.Null(await db.Repository.GetAsync(Date));
+        Assert.Equal(existing.Id, (await db.Repository.GetAsync(Date, target))!.Entry.Id);
     }
 
     [Fact]
@@ -53,21 +167,19 @@ public sealed class JournalFormAccountTests
         Guid account = await AccountAsync(db);
         var source = (await db.Repository.CreateAsync(new(Date, null, "Original", false))).Journal!.Entry;
         var target = (await db.Repository.CreateAsync(new(Date, account, "Occupied"))).Journal!.Entry;
-        var vm = await db.OpenEditorAsync(Date);
+        var vm = await db.OpenEditorAsync(Date, dialogs: new FakeDialogService { ConfirmationResult = true });
         await vm.ReopenReviewCommand.ExecuteAsync(null);
         SetFields(vm); vm.EditorAccount = vm.Accounts.Single(a => a.Id == account);
         await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
         Assert.True(vm.IsEditorOpen); AssertFields(vm); Assert.Equal(account, vm.EditorAccount.Id);
         Assert.Contains("Nothing was moved or merged", vm.ErrorMessage);
-        Assert.Single(await db.Repository.GetHistoryAsync(source.Id));
         await db.Repository.DeleteAsync(new(target.Id, target.Revision));
         await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
         Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen);
         Assert.Null(await db.Repository.GetAsync(Date));
         var moved = (await db.Repository.GetAsync(Date, account))!.Entry;
         Assert.Equal(source.Id, moved.Id); Assert.True(moved.IsDraft); Assert.Equal(2, moved.Revision);
-        Assert.Equal(2, (await db.Repository.GetHistoryAsync(source.Id)).Count);
-        var fresh = await db.OpenEditorAsync(Date, account);
+        var fresh = await db.OpenEditorAsync(Date, account, new FakeDialogService { ConfirmationResult = true });
         Assert.Equal(account, fresh.EditorAccount.Id);
         await db.Repository.UpdateAsync(new(source.Id, 2, "Newer", true));
         fresh.EditorAccount = fresh.Accounts.Single(a => a.Id is null); SetFields(fresh);
@@ -100,9 +212,11 @@ public sealed class JournalFormAccountTests
             Assert.Equal(calendarAccount ? account : (Guid?)null, vm.EditorAccount.Id);
             Guid? target = calendarAccount ? null : account;
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
-            Assert.Equal("Close", vm.DraftCloseLabel); // An account alone creates no empty draft.
+            Assert.Equal("Close", vm.CloseLabel); // An account alone creates no empty draft.
+            Assert.False(vm.IsDirty);
             SetFields(vm);
-            Assert.Equal("Save draft & close", vm.DraftCloseLabel);
+            Assert.Equal("Save draft & close", vm.DraftLabel);
+            Assert.Equal("Discard changes", vm.CloseLabel);
             var details = calendar.DayDetails;
             await vm.SaveCommand.ExecuteAsync(null); await calendar.JournalLoadTask;
             Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen); Assert.True(vm.IsCompleted);
@@ -124,13 +238,13 @@ public sealed class JournalFormAccountTests
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
             Assert.True(vm.IsDirty);
-            Assert.Equal("Save draft & close", vm.DraftCloseLabel);
+            Assert.Equal("Return to draft", vm.DraftLabel);
+            Assert.Equal("Discard changes", vm.CloseLabel);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
             Assert.False(vm.IsDirty);
-            Assert.Equal("Close", vm.DraftCloseLabel);
+            Assert.Equal("Close", vm.CloseLabel);
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.True(vm.IsCompleted); Assert.False(vm.IsEditorOpen);
-            Assert.Single(await db.Repository.GetHistoryAsync(entry.Id));
             await vm.ReopenReviewCommand.ExecuteAsync(null);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
             vm.WentWell = "Changed";
@@ -144,22 +258,25 @@ public sealed class JournalFormAccountTests
         finally { calendar.TryCloseInlineJournal(); calendar.Deactivate(); }
     }
 
-    [Fact]
-    public async Task RevisionConflictAfterTargetCollisionCannotBeClearedByChangingTheFormAccount()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RevisionConflictAfterTargetCollisionCannotBeClearedByChangingTheFormAccount(bool delete)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         Guid account = await AccountAsync(db);
         var source = (await db.Repository.CreateAsync(new(Date, null, "Original"))).Journal!.Entry;
         await db.Repository.CreateAsync(new(Date, account, "Occupied"));
-        var vm = await db.OpenEditorAsync(Date);
+        var vm = await db.OpenEditorAsync(Date, dialogs: new FakeDialogService { ConfirmationResult = true });
         vm.EditorAccount = vm.Accounts.Single(a => a.Id == account); SetFields(vm);
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Contains("Nothing was moved or merged", vm.ErrorMessage);
         await db.Repository.UpdateAsync(new(source.Id, source.Revision, "Newer", true));
-        await vm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("changed elsewhere", vm.ErrorMessage);
+        await (delete ? vm.DeleteCommand : vm.SaveCommand).ExecuteAsync(null);
+        Assert.Contains(delete ? "Nothing was deleted" : "changed elsewhere", vm.ErrorMessage);
         vm.EditorAccount = vm.Accounts.Single(a => a.Id is null);
         Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(vm.DeleteCommand.CanExecute(null));
         Assert.True(vm.IsEditorOpen); AssertFields(vm);
         Assert.Equal("Newer", (await db.Repository.GetAsync(Date))!.Entry.Text);
     }

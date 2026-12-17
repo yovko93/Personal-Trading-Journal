@@ -18,7 +18,7 @@ public sealed class JournalCompletedCancelTests
     [InlineData(false, 1)] [InlineData(true, 1)]
     [InlineData(false, 2)] [InlineData(true, 2)]
     [InlineData(false, 3)] [InlineData(true, 3)]
-    public async Task CancelComparesEveryLoadedFieldAndOnlyChangedContentAppendsDraft(bool inline, int changedField)
+    public async Task ReturnToDraftComparesEveryLoadedFieldAndOnlyChangedContentAppendsDraft(bool inline, int changedField)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 10, 7);
@@ -48,7 +48,6 @@ public sealed class JournalCompletedCancelTests
             editor.JournalDataCommitted += (_, _) => commits++;
             await editor.ReopenReviewCommand.ExecuteAsync(null);
             Assert.True(editor.IsCompleted && editor.CanEdit);
-            Assert.Single(await db.Repository.GetHistoryAsync(original.Id));
             string[] loaded = [editor.Text, editor.WentWell, editor.NeedsImprovement, editor.NextTradingDay];
             if (changedField == -2)
             {
@@ -67,9 +66,7 @@ public sealed class JournalCompletedCancelTests
             Assert.Equal(changed, stored.IsDraft);
             Assert.Equal(expected, (stored.Text, stored.Review));
             Assert.Equal(changed ? 2 : 1, stored.Revision);
-            var history = await db.Repository.GetHistoryAsync(original.Id);
-            Assert.Equal(changed ? 2 : 1, history.Count);
-            Assert.False(history[0].IsDraft);
+            Assert.Equal(changed ? 2 : 1, editor.Revision);
             Assert.Equal(changed ? 1 : 0, commits);
             Assert.Equal(changed ? "Draft" : "✓", cell.JournalIndicatorText);
             Assert.Equal(date, calendar.SelectedDate);
@@ -80,7 +77,7 @@ public sealed class JournalCompletedCancelTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public async Task ChangedCompletedCancelRejectsConcurrentSaveAndPreservesAllLocalFields(bool inline)
+    public async Task ReturnToDraftRejectsConcurrentSaveAndPreservesAllLocalFields(bool inline)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 10, 7);
@@ -104,7 +101,6 @@ public sealed class JournalCompletedCancelTests
             Assert.Contains("changed elsewhere", editor.ErrorMessage);
             Assert.Equal(("Local", "Well", "Improve", "Next"), (editor.Text, editor.WentWell, editor.NeedsImprovement, editor.NextTradingDay));
             Assert.Equal("Winner", (await db.Repository.GetAsync(date))!.Entry.Text);
-            Assert.Equal(2, (await db.Repository.GetHistoryAsync(original.Id)).Count);
         }
         finally { editor?.Deactivate(); calendar.Deactivate(); }
     }

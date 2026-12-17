@@ -76,7 +76,6 @@ public sealed class SqliteDatabaseSnapshotTests
         Assert.Equal(2, await restored.TradeExecutions.CountAsync());
         Assert.Contains(await restored.TradeExecutions.ToListAsync(), e => e.Commission is null);
         Assert.Equal(journal.Id, (await restored.DailyJournals.SingleAsync()).Id);
-        Assert.Equal(2, await restored.DailyJournalRevisions.CountAsync());
         var analysis = await restored.CoachingAnalyses.SingleAsync();
         Assert.Equal(saved.Summary.Id, analysis.Id);
         Assert.True(saved.EvidenceJson == analysis.EvidenceJson && saved.ResponseJson == analysis.ResponseJson);
@@ -97,8 +96,7 @@ public sealed class SqliteDatabaseSnapshotTests
         var journal = (await journals.CreateAsync(new(Day, null, "Synthetic before"))).Journal!.Entry;
         using var writer = fixture.Open();
         Execute(writer, "PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;");
-        Execute(writer, "UPDATE DailyJournals SET Text='Synthetic pending', Revision=2; " +
-            "INSERT INTO DailyJournalRevisions SELECT JournalId, 2, 'Synthetic pending', IsDraft, SavedAtUtc, WentWell, NeedsImprovement, NextTradingDay FROM DailyJournalRevisions;");
+        Execute(writer, "UPDATE DailyJournals SET Text='Synthetic pending', Revision=2;");
         var copied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var service = new SqliteDatabaseSnapshotService(fixture.Paths, (phase, _) =>
@@ -115,7 +113,7 @@ public sealed class SqliteDatabaseSnapshotTests
         Assert.Equal(DatabaseSnapshotStatus.Success, result.Status);
         using var copy = Open(result.Snapshot!.DatabasePath, SqliteOpenMode.ReadOnly);
         Assert.Equal(1L, Scalar(copy, "SELECT Revision FROM DailyJournals;"));
-        Assert.Equal(1L, Scalar(copy, "SELECT COUNT(*) FROM DailyJournalRevisions;"));
+        Assert.Equal(0L, Scalar(copy, "SELECT COUNT(*) FROM sqlite_master WHERE name='DailyJournalRevisions';"));
         Assert.Equal(2, (await journals.GetAsync(Day, null))!.Entry.Revision);
     }
 
@@ -135,7 +133,7 @@ public sealed class SqliteDatabaseSnapshotTests
         {
             string sql = defect switch
             {
-                "fk" => "PRAGMA foreign_keys=OFF; INSERT INTO DailyJournalRevisions(JournalId,Revision,Text,IsDraft,SavedAtUtc,WentWell,NeedsImprovement,NextTradingDay) VALUES('missing',1,'',1,'2026-10-10T12:00:00+00:00','','','');",
+                "fk" => "PRAGMA foreign_keys=OFF; INSERT INTO DailyJournals(Id,TradingDate,TradingAccountId,Text,IsDraft,Revision,CreatedAtUtc,UpdatedAtUtc) VALUES('id','2026-10-10','missing','',1,1,'2026-10-10T12:00:00+00:00','2026-10-10T12:00:00+00:00');",
                 "check" => "PRAGMA ignore_check_constraints=ON; INSERT INTO DailyJournals(Id,TradingDate,TradingAccountId,Text,IsDraft,Revision,CreatedAtUtc,UpdatedAtUtc,WentWell,NeedsImprovement,NextTradingDay) VALUES('invalid','2026-10-10',NULL,'',1,0,'2026-10-10T12:00:00+00:00','2026-10-10T12:00:00+00:00','','','');",
                 "missing-table" => "DROP TABLE CoachingAnalyses;",
                 "missing-column" => "ALTER TABLE CoachingAnalyses DROP COLUMN MetadataJson;",

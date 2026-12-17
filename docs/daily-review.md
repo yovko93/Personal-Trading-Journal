@@ -1,5 +1,11 @@
 # Daily Review with AI Coaching — M15
 
+## Journal entries in Daily Review
+
+**All accounts** includes the **General journal** and each Account's own entry for the selected New York date. Selecting one Account includes only that Account's entry. The summary counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers.
+
+Preparing a daily prompt reads the saved data again. **In this prompt** uses the evidence saved with that prompt, so changing the date, Account or Journal cannot change its counts. Saved reviews also use their own snapshots. If an older or damaged prompt lacks readable status flags, check **Exact prompt preview**. Preparation is local and sends nothing automatically.
+
 ## Shared preparation — packet v4
 
 Local verification: **404 focused feature tests passed**; the final complete Release gate passed **4,876/4,876**, zero failures/skips, after the documented migration/schema corrections. Build/EF/whitespace pass. Automated renders and synthetic restarts do not establish human keyboard/Narrator, live-app or matching-CI acceptance; those remain pending. M21.10 remains paused.

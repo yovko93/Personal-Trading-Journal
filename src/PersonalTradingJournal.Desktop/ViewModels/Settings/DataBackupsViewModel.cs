@@ -8,7 +8,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Settings;
 
 public sealed class DataBackupsViewModel : ObservableObject
 {
-    public const string BackupDisclosure = "Backup contains the database and required original images, including Notebook notes, saved recovery drafts, Journal revisions and saved AI analyses. Only saved or checkpointed edits are included. It is unencrypted and excludes AI API keys.";
+    public const string BackupDisclosure = "Backup contains the database and required original images, including Notebook notes, saved recovery drafts, current Journal entries and saved AI analyses. Only saved or checkpointed edits are included. It is unencrypted and excludes AI API keys.";
     public const string ExportDisclosure = "Export contains JSON, five CSVs and an inventory. Screenshots are metadata only. Exports are unencrypted and cannot be restored as backups.";
     private readonly IBackupArchiveService backup;
     private readonly IPortableExportService export;
@@ -46,8 +46,8 @@ public sealed class DataBackupsViewModel : ObservableObject
     public string OutputLocation { get => location; private set => SetProperty(ref location, value); }
     public string Preview => summary is null ? "" :
         $"Created {summary.CreatedAtUtc:dd MMM yyyy HH:mm:ss} UTC · archive v{summary.ArchiveVersion}\n" +
-        $"Compatible current schema: {summary.LatestMigration}\n" +
-        $"{summary.AccountCount:N0} Accounts · {summary.TradeCount:N0} Trades · {summary.JournalCount:N0} Journals · {summary.JournalRevisionCount:N0} revisions\n" +
+        $"Compatible archive schema: {summary.LatestMigration}\n" +
+        $"{summary.AccountCount:N0} Accounts · {summary.TradeCount:N0} Trades · {summary.JournalCount:N0} Journals\n" +
         $"{summary.AnalysisCount:N0} AI analyses · {summary.ScreenshotCount:N0} screenshots ({summary.ScreenshotFileCount:N0} files)\n" +
         $"{summary.ArchiveBytes:N0} archive bytes · {summary.PayloadBytes:N0} restored payload bytes\n" +
         "Unencrypted sensitive data. AI credentials excluded. The archive will be checked again before replacement.";
@@ -105,7 +105,7 @@ public sealed class DataBackupsViewModel : ObservableObject
         Status = token.IsCancellationRequested ? "Backup inspection cancelled; installed data is unchanged." : result.Message;
         if (result.CleanupFailed) Status += " " + result.CleanupMessage;
         if (!token.IsCancellationRequested && result.Validated && !result.CleanupFailed &&
-            result.Compatibility is BackupSchemaCompatibility.Exact or BackupSchemaCompatibility.VerifiedPreRetirement or BackupSchemaCompatibility.VerifiedBeforeSetupImages or BackupSchemaCompatibility.VerifiedBeforeRuleTitles or BackupSchemaCompatibility.VerifiedBeforeInitialRisk)
+            result.Compatibility is BackupSchemaCompatibility.Exact or BackupSchemaCompatibility.VerifiedPreRetirement or BackupSchemaCompatibility.VerifiedBeforeSetupImages or BackupSchemaCompatibility.VerifiedBeforeRuleTitles or BackupSchemaCompatibility.VerifiedBeforeInitialRisk or BackupSchemaCompatibility.VerifiedBeforeJournalHistoryRemoval)
         { archive = selected; summary = result.Summary; }
         OnPropertyChanged(nameof(HasPreview)); OnPropertyChanged(nameof(Preview));
     });
@@ -118,6 +118,7 @@ public sealed class DataBackupsViewModel : ObservableObject
             if (!dialogs.Confirm(new("Replace installed journal?",
                 $"Replace all installed journal data with the checked backup from {summary.CreatedAtUtc:dd MMM yyyy HH:mm} UTC?\n" +
                 $"{summary.AccountCount:N0} Accounts · {summary.TradeCount:N0} Trades · {summary.JournalCount:N0} Journals · {summary.AnalysisCount:N0} analyses.\n\n" +
+                "After restart, only the latest entry for each Journal will be kept. Earlier Journal edits in the restored database will be removed. The archive stays unchanged.\n\n" +
                 "The app will close for offline maintenance. A verified recovery copy is retained before replacement. AI keys stay on this device.",
                 "Close app and restore", isDestructive: true)))
             { Status = "Restore declined. Installed data is unchanged."; return; }

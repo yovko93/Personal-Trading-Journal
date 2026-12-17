@@ -14,7 +14,7 @@ public enum RestorePreflightWarning { UnencryptedSensitiveData, AiCredentialsExc
 
 /// <summary>Counts and trusted version labels only. No names, content, local paths or source record IDs.</summary>
 public sealed record RestorePreflightSummary(DateTimeOffset CreatedAtUtc, int ArchiveVersion, string LatestMigration,
-    int MigrationCount, long AccountCount, long TradeCount, long JournalCount, long JournalRevisionCount,
+    int MigrationCount, long AccountCount, long TradeCount, long JournalCount,
     long AnalysisCount, long ScreenshotCount, int ScreenshotFileCount, long PayloadBytes, long ArchiveBytes,
     string ArchiveSha256, ImmutableArray<RestorePreflightWarning> Warnings, long PeriodAnalysisCount = 0)
 {

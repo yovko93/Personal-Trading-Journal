@@ -1,0 +1,62 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.Journals.JournalDraftToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource PtjTextPrimaryBrush}" Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+    </UserControl.Resources>
+    <StackPanel>
+        <Border Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,8"
+                Visibility="{Binding HasPreviousFocus, Converter={StaticResource BoolVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding FocusHeading}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <ScrollViewer MaxHeight="112" Margin="0,5,0,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock x:Name="FocusAnswer" Text="{Binding FocusAnswer}" TextWrapping="Wrap" FontSize="16" />
+                </ScrollViewer>
+                <Button Command="{Binding ViewFocusSourceCommand}" Content="{Binding FocusSourceLabel}" HorizontalAlignment="Left"
+                        Style="{DynamicResource PtjViewButtonStyle}" ToolTip="Read the original Journal here without leaving your draft." />
+                <TextBox Text="{Binding FocusSource, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,0"
+                         MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Original Journal, read only" Style="{DynamicResource PtjTextBoxStyle}"
+                         Visibility="{Binding ShowFocusSource, Converter={StaticResource BoolVisibility}}" />
+            </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding FocusError}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}"
+                   AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding FocusError}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <CheckBox x:Name="AutoSaveDrafts" IsChecked="{Binding AutoSaveEnabled}" Margin="0,4"
+                  Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                  ToolTip="Saves drafts in the original Account. Complete reviews and Account changes require an explicit save. Discard only reverts changes since the last save.">
+            <TextBlock Text="{Binding AutoSaveLabel}" TextWrapping="Wrap" />
+        </CheckBox>
+        <TextBlock Text="{Binding RecoveryHint}"
+                   TextWrapping="Wrap" Foreground="{DynamicResource PtjTextSecondaryBrush}" FontSize="14"
+                   Visibility="{Binding RecoveryEnabled, Converter={StaticResource BoolVisibility}}" />
+        <TextBlock Text="{Binding Preferences.Error}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}" />
+        <Expander Header="Question templates" Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,4">
+            <StackPanel Margin="0,8,0,2">
+                <ComboBox ItemsSource="{Binding Preferences.Templates}" SelectedItem="{Binding SelectedTemplate}" DisplayMemberPath="Name"
+                          AutomationProperties.Name="Saved question templates" Style="{DynamicResource PtjComboBoxStyle}" />
+                <Label Content="Template name" Target="{Binding ElementName=TemplateName}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                <TextBox x:Name="TemplateName" MaxLength="80" Text="{Binding TemplateName, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{DynamicResource PtjTextBoxStyle}" />
+                <Label Content="Questions" Target="{Binding ElementName=Questions}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                <TextBox x:Name="Questions" Text="{Binding Questions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                         MaxLength="4000" Height="98" VerticalScrollBarVisibility="Auto" Style="{DynamicResource PtjTextBoxStyle}" />
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Command="{Binding InsertTemplateCommand}" Content="Insert questions" Margin="0,0,8,6" Style="{DynamicResource PtjPrimaryButtonStyle}" />
+                    <Button Command="{Binding SaveTemplateCommand}" Content="Save template" Margin="0,0,8,6" Style="{DynamicResource PtjJournalDraftButtonStyle}" />
+                    <Button Command="{Binding RemoveTemplateCommand}" Content="Delete template" Margin="0,0,8,6" Style="{DynamicResource PtjCancelButtonStyle}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding TemplateMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

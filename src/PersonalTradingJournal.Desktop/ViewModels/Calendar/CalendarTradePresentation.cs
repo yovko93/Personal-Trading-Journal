@@ -7,9 +7,11 @@ using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
 
+public enum ClosingTimeDisplay { FullPrecision, WholeSeconds, DateAndWholeSeconds }
+
 /// <summary>Formatting only, over the selected day's authoritative browse row.</summary>
 public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTradeClassification? classification = null,
-    CalendarTradeReferenceState? references = null) : ObservableObject
+    CalendarTradeReferenceState? references = null, ClosingTimeDisplay timeDisplay = ClosingTimeDisplay.FullPrecision) : ObservableObject
 {
     public TradeListItem Trade { get; } = trade;
     public string AccountText => references is null ? Trade.TradingAccountName
@@ -19,9 +21,14 @@ public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTrade
         : references.InstrumentIsActive is null ? "Unavailable Instrument"
         : ReferenceName(Trade.InstrumentSymbol, references.InstrumentIsActive, "Instrument");
     public string ClosingTime => Trade.ClosedAtUtc is { } closed
-        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString("HH:mm:ss.FFFFFFF", CalendarDateFormat.Current) : "—";
+        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString(timeDisplay switch
+        {
+            ClosingTimeDisplay.DateAndWholeSeconds => "yyyy-MM-dd\nHH:mm:ss",
+            ClosingTimeDisplay.WholeSeconds => "HH:mm:ss",
+            _ => "HH:mm:ss.FFFFFFF"
+        }, CalendarDateFormat.Current) : "—";
     public string ClosingTimeDescription => Trade.ClosedAtUtc is { } closed
-        ? CalendarDateFormat.FormatClosingTime(closed)
+        ? CalendarDateFormat.FormatClosingTime(closed, timeDisplay)
         : "Closing time unavailable";
     public string SetupText => classification?.SetupId is null ? "None assigned"
         : classification.SetupName ?? "Unavailable Setup";

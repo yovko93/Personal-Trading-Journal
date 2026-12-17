@@ -25,17 +25,17 @@ public sealed class CalendarJournalEntry(DailyJournalDetails details) : Observab
     public Guid? AccountId => Details.Entry.TradingAccountId;
     public string AccountLabel => Details.AccountState switch
     {
-        DailyJournalAccountState.AllAccounts => "All accounts",
+        DailyJournalAccountState.AllAccounts => JournalAccountOption.General,
         DailyJournalAccountState.Inactive => $"{Details.AccountName} (inactive)",
         DailyJournalAccountState.Unavailable => $"Unavailable account ({AccountId})",
         _ => Details.AccountName ?? "Unavailable account",
     };
     public string StateLabel => Details.Entry.IsDraft ? "Draft" : "Completed";
-    public string ActionLabel => IsExpanded ? "Close Journal" : "Open Journal";
+    public string ActionLabel => IsExpanded ? "Close Journal" : Details.Entry.IsDraft ? "Continue Journal" : "Open Journal";
     public string ActionAccessibleName => ActionLabel + ": " + Description;
     public string DeleteAccessibleName => "Delete Journal: " + Description;
     public string Text => Details.Entry.Text;
-    public string Description => $"{Details.Entry.TradingDate:yyyy-MM-dd} · {AccountLabel} · {StateLabel} · Revision {Details.Entry.Revision}";
+    public string Description => $"{Details.Entry.TradingDate:yyyy-MM-dd} · {AccountLabel} · {StateLabel}";
 }
 
 public sealed partial class CalendarViewModel
@@ -56,7 +56,8 @@ public sealed partial class CalendarViewModel
     public string DayJournalStatusMessage => IsDayJournalLoading ? "Loading day Journals…"
         : DayJournalError ?? (_dayJournalsLoaded
             ? DayJournals.Count == 0 ? "No Journal for this date in the selected Account filter."
-                : $"{DayJournals.Count} {(DayJournals.Count == 1 ? "Journal" : "Journals")}"
+                : DayJournals.Count == 1 ? "1 Journal"
+                : $"{DayJournals.Count} Journals · {DayJournals.Count(r => r.Details.Entry.IsDraft)} Draft · {DayJournals.Count(r => !r.Details.Entry.IsDraft)} Completed"
             : "Day Journals not loaded. Select Refresh Journals to retry.");
 
     private Task RefreshDayJournalsAsync() => DayJournalLoadTask = LoadDayJournalsAsync();

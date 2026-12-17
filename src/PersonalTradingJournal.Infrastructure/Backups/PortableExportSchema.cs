@@ -1,6 +1,6 @@
 namespace PersonalTradingJournal.Infrastructure.Backups;
 
-// Deliberate version-24 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
+// Deliberate version-25 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
 internal enum ExportValueKind { Text, Id, Decimal, Integer, Boolean, Utc, NewYorkDate }
 internal sealed record ExportColumn(string Column, ExportValueKind Kind, string? Alias = null)
 {
@@ -90,8 +90,6 @@ internal static class PortableExportSchema
             [I("Id"), I("TradeId"), N("Type"), T("StorageKey"), T("FileName"), U("CapturedAtUtc"), T("Timeframe"), T("Description"), U("CreatedAtUtc"), U("UpdatedAtUtc")]),
         new("journals", "DailyJournals", "TradingDate,Id", true,
             [I("Id"), Y("TradingDate", "tradingDateNewYork"), I("TradingAccountId"), T("Text"), T("WentWell"), T("NeedsImprovement"), T("NextTradingDay"), B("IsDraft"), N("Revision"), U("CreatedAtUtc"), U("UpdatedAtUtc")]),
-        new("journalRevisions", "DailyJournalRevisions", "JournalId,Revision", false,
-            [I("JournalId"), N("Revision"), T("Text"), T("WentWell"), T("NeedsImprovement"), T("NextTradingDay"), B("IsDraft"), U("SavedAtUtc")]),
         new("analyses", "CoachingAnalyses", "ReviewDate,GeneratedAtUtc,Id", false,
             [I("Id"), Y("ReviewDate", "reviewDateNewYork"), N("ScopeKind"), I("AccountId"), T("AccountDisplayName"), U("GeneratedAtUtc"), T("Provider"), T("Model"), T("EvidenceContractVersion"), T("ResponseContractVersion"), T("PacketId"), T("EvidenceJson"), T("ResponseJson"), T("MetadataJson")]),
         new("tradovateImportExecutions", "TradovateImportedExecutions", "TradeExecutionId", false,

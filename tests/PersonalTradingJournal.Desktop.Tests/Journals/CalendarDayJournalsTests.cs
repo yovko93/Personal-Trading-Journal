@@ -14,6 +14,128 @@ public sealed class CalendarDayJournalsTests
     private static readonly DateOnly Date = new(2026, 10, 1);
 
     [Fact]
+    public async Task MixedDayReportsBothCountsAndRefreshesWhenTheDraftIsCompleted()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid account = await AddAccount(db, "P 21");
+        await db.Repository.CreateAsync(new(Date, null, "Complete", false));
+        var draft = (await db.Repository.CreateAsync(new(Date, account, "Draft"))).Journal!.Entry;
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            Assert.Equal("2 Journals · 1 Draft · 1 Completed", vm.DayJournalStatusMessage);
+            await db.Repository.UpdateAsync(new(draft.Id, draft.Revision, "Ready", false));
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Equal("2 Journals · 0 Draft · 2 Completed", vm.DayJournalStatusMessage);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshKeepsAddSeparateFromAnOccupiedCardEvenAfterACollision(bool attemptSave)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var saved = (await db.Repository.CreateAsync(new(Date, null, "Existing draft"))).Journal!.Entry;
+        var dialogs = new FakeDialogService();
+        var vm = Create(db, dialogs: dialogs);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            if (attemptSave)
+            {
+                editor.Text = "New text";
+                await editor.SaveCommand.ExecuteAsync(null);
+                Assert.False(editor.SaveCommand.CanExecute(null));
+                await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+                Assert.Equal("New text", editor.Text);
+                dialogs.ConfirmationResult = true;
+            }
+
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Same(editor, vm.DetachedInlineJournal);
+            Assert.True(editor.IsEditorOpen);
+            Assert.Null(editor.JournalId);
+            Assert.Empty(editor.Text);
+            Assert.False(editor.DeleteCommand.CanExecute(null));
+            Assert.Equal(saved.Id, Assert.Single(vm.DayJournals).Id);
+            editor.Text = "Still a new entry";
+            await editor.SaveDraftAndCloseCommand.ExecuteAsync(null);
+            Assert.Equal("Still a new entry", editor.Text);
+            Assert.Equal("Existing draft", (await db.Repository.GetAsync(Date))!.Entry.Text);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavedAddDoesNotFollowAReplacementOnRefresh(bool draft)
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            editor.Text = "Original";
+            await (draft ? editor.SaveDraftAndCloseCommand : editor.SaveCommand).ExecuteAsync(null);
+            await vm.JournalLoadTask;
+            var original = Assert.Single(vm.DayJournals).Details.Entry;
+            Assert.Same(editor, Assert.Single(vm.DayJournals).ExpandedJournal);
+            await db.Repository.DeleteAsync(new(original.Id, original.Revision));
+            var replacement = (await db.Repository.CreateAsync(new(Date, null, "Replacement"))).Journal!.Entry;
+
+            await vm.RefreshDayJournalsCommand.ExecuteAsync(null);
+            Assert.Null(vm.InlineJournal);
+            Assert.Equal(original.Id, editor.JournalId);
+            Assert.False(editor.DeleteCommand.CanExecute(null));
+            var card = Assert.Single(vm.DayJournals);
+            Assert.Equal(replacement.Id, card.Id);
+            Assert.False(card.IsExpanded);
+            await vm.OpenDayJournalCommand.ExecuteAsync(card);
+            Assert.Equal(replacement.Id, vm.InlineJournal!.JournalId);
+            Assert.Equal("Replacement", vm.InlineJournal.Text);
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Fact]
+    public async Task ClosingBlankAddReturnsToOriginalCardsEvenWhenBothAccountsAreOccupied()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        Guid account = await AddAccount(db, "P 21");
+        await db.Repository.CreateAsync(new(Date, null, "Original"));
+        await db.Repository.CreateAsync(new(Date, account, "Other"));
+        var vm = Create(db);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.SelectDayCommand.ExecuteAsync(Cell(vm));
+            var cards = vm.DayJournals;
+            var day = vm.DayDetails;
+            await vm.AddDayJournalCommand.ExecuteAsync(null);
+            var editor = vm.InlineJournal!;
+            editor.EditorAccount = editor.Accounts.Single(a => a.Id == account);
+            editor.CloseEditorCommand.Execute(null);
+            Assert.Null(vm.InlineJournal);
+            Assert.Same(day, vm.DayDetails);
+            Assert.Same(cards, vm.DayJournals);
+            Assert.Equal(new[] { "Original", "Other" }, cards.Select(r => r.Text));
+            Assert.All(await ((IDailyJournalDayReader)db.Repository).GetDayAsync(Date), detail => Assert.Equal(1, detail.Entry.Revision));
+        }
+        finally { vm.Deactivate(); }
+    }
+
+    [Fact]
     public async Task ExpansionFollowsExactRowAndRefreshHonorsDirtyGuardBeforeAnyListChange()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
@@ -105,7 +227,7 @@ public sealed class CalendarDayJournalsTests
             await db.Repository.CreateAsync(new(Date, other, "Other saved text"));
             vm.OnJournalCommitted(); await vm.JournalLoadTask;
             Assert.Equal(3, vm.DayJournals.Count); Assert.Equal(3, Cell(vm).JournalCount);
-            Assert.Equal(new[] { "All accounts", "Other (inactive)", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
+            Assert.Equal(new[] { "General journal", "Other (inactive)", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
             Assert.Equal(new[] { "Global saved text", "Other saved text", "P21 saved text" }, vm.DayJournals.Select(r => r.Text));
             await vm.OpenDayJournalCommand.ExecuteAsync(vm.DayJournals.Single(r => r.Id == first.Id));
             var editor = vm.InlineJournal!;
@@ -286,16 +408,14 @@ public sealed class CalendarDayJournalsTests
             Assert.Same(rows, vm.DayJournals); Assert.Same(editor, vm.InlineJournal);
             Assert.Contains("P 21", dialogs.ConfirmationRequest!.Message);
             Assert.Contains("2026-10-01", dialogs.ConfirmationRequest.Message);
-            Assert.Contains("ALL revision history", dialogs.ConfirmationRequest.Message);
+            Assert.Contains("permanently deleted", dialogs.ConfirmationRequest.Message);
             Assert.Contains("unsaved", dialogs.ConfirmationRequest.Message);
             Assert.True(dialogs.ConfirmationRequest.IsDestructive);
             if (expanded) { Assert.Equal("Unsaved local text", editor!.Text); Assert.Equal("Unsaved answer", editor.WentWell); }
-            Assert.Single(await db.Repository.GetHistoryAsync(scoped.Id));
             dialogs.ConfirmationResult = true;
             await vm.DeleteDayJournalCommand.ExecuteAsync(row);
             Assert.Equal(global.Id, Assert.Single(vm.DayJournals).Id);
             Assert.Null(await db.Repository.GetAsync(Date, account));
-            Assert.Empty(await db.Repository.GetHistoryAsync(scoped.Id));
             Assert.NotNull(await db.Repository.GetAsync(Date));
             Assert.Equal("✓", Cell(vm).JournalIndicatorText); Assert.Equal(1, Cell(vm).JournalCount);
             Assert.Null(vm.InlineJournal); Assert.Equal(Date, vm.SelectedDate); Assert.Null(vm.SelectedAccount.Id);
@@ -324,7 +444,6 @@ public sealed class CalendarDayJournalsTests
             Assert.NotNull(vm.DayJournalError);
             Assert.Contains("Refresh", vm.DayJournalError);
             Assert.Equal("Concurrent", (await db.Repository.GetAsync(Date))!.Entry.Text);
-            Assert.Equal(2, (await db.Repository.GetHistoryAsync(saved.Id)).Count);
             if (expanded) { Assert.Equal("Keep edits", vm.InlineJournal!.Text); Assert.True(row.IsExpanded); }
             else Assert.Null(vm.InlineJournal);
         }

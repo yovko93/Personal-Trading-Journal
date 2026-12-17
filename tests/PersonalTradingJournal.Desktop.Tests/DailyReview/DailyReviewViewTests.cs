@@ -77,7 +77,8 @@ public sealed partial class DailyReviewViewTests
                 Assert.Single(Descendants(view).OfType<ScrollViewer>(), s => s.ScrollableHeight > 0);
                 view.DataContext = empty.Vm;
                 root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
-                Assert.StartsWith("No closed trades", ((TextBlock)view.FindName("ScopeCounts")).Text);
+                Assert.Equal("No closed trades · No Journal entries", ((TextBlock)view.FindName("ScopeCounts")).Text);
+                Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("JournalDraftNotice")).Visibility);
                 Assert.Null(((ContentControl)view.FindName("SavedSnapshot")).Content);
                 Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text.Contains("No Trade or Journal evidence"));
                 Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text.Contains("No saved AI"));
@@ -334,14 +335,22 @@ public sealed partial class DailyReviewViewTests
                 Assert.Contains("08 Oct 2026", ((TextBlock)view.FindName("SelectedScopeHeading")).Text);
                 Assert.Contains("All accounts", ((TextBlock)view.FindName("SelectedScopeHeading")).Text);
                 Assert.Contains("2 closed Trades", ((TextBlock)view.FindName("ScopeCounts")).Text);
-                Assert.Contains("3 Journal entries", ((TextBlock)view.FindName("ScopeCounts")).Text);
+                var counts = (TextBlock)view.FindName("ScopeCounts");
+                Assert.Contains("3 Journal entries · 1 Draft · 2 Completed", counts.Text);
+                Assert.Equal(TextWrapping.Wrap, counts.TextWrapping);
+                Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(counts));
+                var notice = (TextBlock)view.FindName("JournalDraftNotice");
+                Assert.Equal(Visibility.Visible, notice.Visibility);
+                Assert.Contains("auto-saved", notice.Text);
+                Assert.Contains("recovery copies", notice.Text);
+                Assert.Equal(TextWrapping.Wrap, notice.TextWrapping);
                 Assert.Contains("Some Net results are unavailable", ((TextBlock)view.FindName("ScopeCoverage")).Text);
                 var toolbar = (WrapPanel)view.FindName("ScopeToolbar");
                 var summary = (Border)view.FindName("ScopeSummary");
                 Assert.True(toolbar.TranslatePoint(new Point(0, toolbar.ActualHeight), view).Y <= summary.TranslatePoint(new Point(), view).Y);
                 Assert.True(Assert.Single(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt")).TranslatePoint(new Point(), view).Y < 760);
                 Assert.DoesNotContain(Descendants(view).OfType<Expander>(), e => e.Header?.ToString()?.Contains("Source details") == true);
-                Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text.Contains("All accounts · Completed"));
+                Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text.Contains("General journal · Completed"));
                 Assert.All(buttons, b =>
                 {
                     Assert.True(b.Focusable);

@@ -16,7 +16,7 @@ public sealed class JournalReviewViewModelTests
     private static readonly DailyReviewAnswers Ready = new("I followed my plan.", "Improve patience.", "Wait for confirmation.");
 
     [Fact]
-    public async Task AnswersAloneCannotCompleteButCancelPreservesThemAsDraft()
+    public async Task AnswersAloneCannotCompleteButExplicitDraftSavePreservesThem()
     {
         var repository = new Repository();
         var vm = Create(repository);
@@ -593,7 +593,5 @@ public sealed class JournalReviewViewModelTests
                 entry.TradingDate, entry.Id, command.Review);
             return Task.FromResult(new DailyJournalWriteResult(changed ? DailyJournalWriteStatus.Updated : DailyJournalWriteStatus.Unchanged, Journal));
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("M14.4 does not provide history navigation.");
     }
 }

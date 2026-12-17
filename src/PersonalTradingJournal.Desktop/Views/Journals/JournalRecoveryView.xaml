@@ -1,0 +1,46 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.Journals.JournalRecoveryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource PtjTextPrimaryBrush}" Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+    </UserControl.Resources>
+    <StackPanel>
+        <Border x:Name="RecoveryPanel" CornerRadius="6" Background="{DynamicResource PtjSurfaceElevatedBrush}"
+                Margin="0,8" Padding="12" Visibility="{Binding HasRecoveryCopy, Converter={StaticResource BoolVisibility}}">
+            <StackPanel>
+                <TextBlock Text="Recover unsaved changes" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding RecoveryMessage}" TextWrapping="Wrap" Margin="0,4" AutomationProperties.LiveSetting="Polite" />
+                <Expander Header="Preview unsaved fields" Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,4">
+                    <TextBox Text="{Binding RecoveryPreview, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True"
+                             Style="{DynamicResource PtjTextBoxStyle}" MaxHeight="200" Margin="0,6,0,0"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                             AutomationProperties.Name="Unsaved fields, read only" />
+                </Expander>
+                <WrapPanel>
+                    <Button x:Name="RestoreFields" Command="{Binding RestoreFieldsCommand}" Content="Restore fields"
+                            Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,6,8,0" />
+                    <Button Command="{Binding DiscardCopyCommand}" Content="Discard copy"
+                            Style="{DynamicResource PtjCancelButtonStyle}" Margin="0,6,0,0" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding RecoveryError}" TextWrapping="Wrap" Foreground="{DynamicResource PtjDangerBrush}"
+                   AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding RecoveryError}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <WrapPanel Visibility="{Binding CanRetryRecovery, Converter={StaticResource BoolVisibility}}">
+            <Button x:Name="RetryRecovery" Command="{Binding RetryRecoveryCommand}" Content="Retry reading"
+                    Style="{DynamicResource PtjPrimaryButtonStyle}" Margin="0,6,8,6" />
+            <Button x:Name="RemoveUnreadableCopy" Command="{Binding RemoveUnreadableCopyCommand}" Content="Remove unreadable copy"
+                    Visibility="{Binding CanRemoveUnreadableCopy, Converter={StaticResource BoolVisibility}}"
+                    Style="{DynamicResource PtjRemoveButtonStyle}" Margin="0,6,0,6" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

@@ -116,7 +116,7 @@ public sealed class RestorePreflightTests
         Assert.Equal(BackupSchemaCompatibility.Exact, result.Compatibility);
         var summary = result.Summary!;
         Assert.Equal(populated ? 2 : 0, summary.AccountCount); Assert.Equal(populated ? 2 : 0, summary.TradeCount);
-        Assert.Equal(populated ? 1 : 0, summary.JournalCount); Assert.Equal(populated ? 2 : 0, summary.JournalRevisionCount);
+        Assert.Equal(populated ? 1 : 0, summary.JournalCount);
         Assert.Equal(populated ? 2 : 0, summary.ScreenshotCount); Assert.Equal(summary.ScreenshotCount, summary.ScreenshotFileCount);
         Assert.Equal(populated ? 1 : 0, summary.AnalysisCount); Assert.Equal(original.Length, summary.ArchiveBytes);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(original)), summary.ArchiveSha256);

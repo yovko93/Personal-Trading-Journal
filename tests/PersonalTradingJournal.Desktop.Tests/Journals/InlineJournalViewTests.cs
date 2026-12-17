@@ -79,12 +79,13 @@ public sealed class InlineJournalViewTests
                     Assert.Same(vm.OpenDayJournalCommand, button.Command);
                     var row = Assert.IsType<CalendarJournalEntry>(button.CommandParameter);
                     Assert.Contains(row, vm.DayJournals);
+                    Assert.Equal(row.Details.Entry.IsDraft ? "Continue Journal" : "Open Journal", button.Content);
                     Assert.Equal(row.ActionAccessibleName, System.Windows.Automation.AutomationProperties.GetName(button));
                     JournalExpansionAssertions.State(button, false);
                     Assert.True(button.Focusable && button.IsEnabled);
                     Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), entries).X, 1, entries.ActualWidth);
                 }
-                Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "All accounts");
+                Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "General journal");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "P 21");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "Draft");
                 Assert.Contains(Descendants(entries).OfType<TextBlock>(), t => t.Text == "Completed");
@@ -98,11 +99,24 @@ public sealed class InlineJournalViewTests
                 Assert.Same(vm.InlineJournal, inline.DataContext);
                 var formAccount = (ComboBox)inline.FindName("InlineJournalAccount");
                 Assert.Same(vm.InlineJournal!.EditorAccount, formAccount.SelectedItem);
+                Assert.Equal("JournalName", formAccount.DisplayMemberPath);
+                Assert.Contains(Descendants(form).OfType<TextBlock>(), block => block.Text == "Reflection");
+                Assert.Same(vm.InlineJournal.CopyFieldsCommand, ((Button)((JournalEditorActionsView)inline.FindName("InlineEditorActions")).FindName("CopyAllFields")).Command);
                 Assert.True(formAccount.Focusable && formAccount.IsEnabled);
                 Assert.InRange(formAccount.ActualWidth, 150, width);
                 Assert.True(formAccount.TranslatePoint(new Point(0, formAccount.ActualHeight), inline).Y < ((TextBox)inline.FindName("InlineText")).TranslatePoint(new Point(), inline).Y);
-                Assert.Same(vm.InlineJournal!.SaveCommand, ((Button)inline.FindName("SaveInlineJournal")).Command);
-                Assert.Same(vm.InlineJournal.SaveDraftAndCloseCommand, ((Button)inline.FindName("CancelInlineJournal")).Command);
+                var actions = (JournalEditorActionsView)inline.FindName("InlineEditorActions");
+                var save = (Button)actions.FindName("SaveJournal");
+                var draft = (Button)actions.FindName("SaveDraft");
+                var cancel = (Button)actions.FindName("CloseJournalEditor");
+                Assert.Same(vm.InlineJournal.SaveCommand, save.Command);
+                Assert.Same(vm.InlineJournal.SaveDraftAndCloseCommand, draft.Command);
+                Assert.Same(vm.InlineJournal.CloseEditorCommand, cancel.Command);
+                var operation = (Button)inline.FindName("CancelJournalOperation");
+                Assert.Same(vm.InlineJournal.CancelOperationCommand, operation.Command);
+                Assert.Equal("Cancel operation", operation.Content);
+                var shortcut = Assert.Single(inline.InputBindings.OfType<KeyBinding>(), b => b.Key == Key.S && b.Modifiers == ModifierKeys.Control);
+                Assert.Same(vm.InlineJournal.SaveCommand, shortcut.Command);
                 Assert.Single(Descendants(inline).OfType<Button>(), b => ReferenceEquals(b.Command, vm.InlineJournal.SaveCommand));
                 Assert.Single(Descendants(inline).OfType<Button>(), b => ReferenceEquals(b.Command, vm.InlineJournal.SaveDraftAndCloseCommand));
                 Assert.DoesNotContain(Descendants(inline).OfType<Button>(), b => ReferenceEquals(b.Command, vm.InlineJournal.CompleteReviewCommand));
@@ -115,20 +129,22 @@ public sealed class InlineJournalViewTests
                     Assert.Equal(ScrollBarVisibility.Auto, field.VerticalScrollBarVisibility);
                 }
                 form.BringIntoView(new Rect(0, 0, form.ActualWidth, 240)); Flush();
-                var save = (Button)inline.FindName("SaveInlineJournal");
-                var cancel = (Button)inline.FindName("CancelInlineJournal");
-                Assert.Equal("Save Journal as Completed", System.Windows.Automation.AutomationProperties.GetName(save));
-                Assert.Equal("Save draft & close", cancel.Content);
+                Assert.Equal("Complete Journal", System.Windows.Automation.AutomationProperties.GetName(save));
+                Assert.Equal("Save draft & close", draft.Content);
+                Assert.Equal("Discard changes", cancel.Content);
                 Assert.Equal(cancel.Content, System.Windows.Automation.AutomationProperties.GetName(cancel));
                 string editedText = vm.InlineJournal.Text;
                 vm.InlineJournal.Text = "";
                 Flush();
                 Assert.Equal("Close", cancel.Content);
+                Assert.Equal(Visibility.Collapsed, draft.Visibility);
                 Assert.Equal(cancel.Content, System.Windows.Automation.AutomationProperties.GetName(cancel));
                 vm.InlineJournal.Text = editedText;
                 Flush();
-                Assert.Equal("Save draft & close", cancel.Content);
+                Assert.Equal("Discard changes", cancel.Content);
+                Assert.Equal(Visibility.Visible, draft.Visibility);
                 JournalButtonAssertions.States(save, "Save");
+                JournalButtonAssertions.States(draft, "Draft");
                 JournalButtonAssertions.SemanticStates(cancel, "Cancel");
                 foreach (var cta in Descendants(inline).OfType<Button>().Where(b => b.Content?.ToString() is "Add Journal" or "Continue Journal"))
                     JournalButtonAssertions.CallToAction(cta);
@@ -142,7 +158,7 @@ public sealed class InlineJournalViewTests
                 fieldText.RaiseEvent(wheel); Flush();
                 Assert.True(wheel.Handled);
                 Assert.True(page.VerticalOffset > before);
-                ((WrapPanel)inline.FindName("InlineEditorActions")).BringIntoView(); Flush();
+                actions.BringIntoView(); Flush();
                 Assert.InRange(save.TranslatePoint(new Point(), page).Y, -0.1, page.ViewportHeight - save.ActualHeight + 0.1);
                 Assert.InRange(cancel.TranslatePoint(new Point(), page).Y, -0.1, page.ViewportHeight - cancel.ActualHeight + 0.1);
                 Render(view, theme, width, dpi, "actions");
@@ -158,11 +174,12 @@ public sealed class InlineJournalViewTests
                 Assert.Empty(error.Text);
                 table.BringIntoView(new Rect(0, 0, table.ActualWidth, 80)); Flush();
                 Assert.InRange(table.TranslatePoint(new Point(), page).Y, -1, page.ViewportHeight);
-                vm.InlineJournal.CloseEditorCommand.Execute(null); Flush();
-                Assert.False(vm.InlineJournal.IsEditorOpen);
-                Assert.Equal(Visibility.Collapsed, form.Visibility);
+                var closing = vm.InlineJournal;
+                cancel.Command.Execute(null); Flush();
+                Assert.False(closing.IsEditorOpen);
+                Assert.Null(vm.InlineJournal);
+                Assert.Equal(3, vm.DayJournals.Count);
                 section.BringIntoView(); Flush(); Render(view, theme, width, dpi, "collapsed");
-                vm.CloseInlineJournalCommand.Execute(null); Flush();
                 Assert.Equal(Visibility.Collapsed, section.Visibility);
                 Assert.NotNull(vm.DayDetails);
                 vm.Deactivate();
@@ -221,15 +238,22 @@ public sealed class InlineJournalViewTests
 
     private static void CheckCardDeletes(ItemsControl entries, CalendarViewModel vm)
     {
-        var buttons = Descendants(entries).OfType<Button>().Where(b => b.Name == "DeleteCardJournal").ToArray();
+        var buttons = Descendants(entries).OfType<Button>().Where(b => b.Name == "JournalCardMenu").ToArray();
         Assert.Equal(3, buttons.Length);
         foreach (var button in buttons)
         {
-            var row = Assert.IsType<CalendarJournalEntry>(button.CommandParameter);
-            Assert.Same(vm.DeleteDayJournalCommand, button.Command);
-            Assert.Equal(row.DeleteAccessibleName, System.Windows.Automation.AutomationProperties.GetName(button));
+            var row = Assert.IsType<CalendarJournalEntry>(button.DataContext);
+            Assert.Contains(row.Description, System.Windows.Automation.AutomationProperties.GetName(button));
+            Assert.True(Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(button));
+            var menu = button.ContextMenu!;
+            menu.PlacementTarget = button;
+            Flush();
+            var delete = Assert.Single(menu.Items.OfType<MenuItem>());
+            Assert.Same(row, delete.CommandParameter);
+            Assert.Same(vm.DeleteDayJournalCommand, delete.Command);
+            Assert.Equal(row.DeleteAccessibleName, System.Windows.Automation.AutomationProperties.GetName(delete));
             Assert.True(button.Focusable && button.IsEnabled);
-            Assert.Equal(((SolidColorBrush)button.FindResource("PtjDangerBrush")).Color, ((SolidColorBrush)button.Background).Color);
+            Assert.Equal("Delete Journal", delete.Header);
             var panel = Assert.IsType<WrapPanel>(VisualTreeHelper.GetParent(button));
             Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), panel).X, 1, panel.ActualWidth);
             Assert.InRange(button.TranslatePoint(new Point(0, button.ActualHeight), panel).Y, 1, panel.ActualHeight);
@@ -249,7 +273,7 @@ public sealed class InlineJournalViewTests
             foreach (var nested in Descendants(child)) yield return nested;
         }
     }
-    private static InlineJournalView? FindInlineView(DependencyObject node)
+    internal static InlineJournalView? FindInlineView(DependencyObject node)
     {
         if (node is InlineJournalView inline) return inline;
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)

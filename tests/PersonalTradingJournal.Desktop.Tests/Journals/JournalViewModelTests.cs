@@ -901,7 +901,5 @@ public sealed partial class JournalViewModelTests
             return Task.FromResult(new DailyJournalWriteResult(unchanged ? DailyJournalWriteStatus.Unchanged : DailyJournalWriteStatus.Updated, Journal));
         }
 
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The editor must not load revision history.");
     }
 }

@@ -1,0 +1,34 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.Journals.JournalEditorActionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+    </UserControl.Resources>
+    <StackPanel>
+        <StackPanel Visibility="{Binding CanCopyFields, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,8">
+            <Button x:Name="CopyAllFields" Content="Copy all fields" Command="{Binding CopyFieldsCommand}"
+                    Style="{DynamicResource PtjJournalActionButtonStyle}" HorizontalAlignment="Left"
+                    ToolTip="Copy the current text and all three answers to the Windows clipboard" />
+            <TextBlock Text="{Binding CopyMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <WrapPanel>
+            <Button x:Name="SaveJournal" Content="{Binding SaveLabel}" Command="{Binding SaveCommand}"
+                    Style="{DynamicResource PtjJournalSaveButtonStyle}" FontSize="16" Margin="0,0,8,8"
+                    AutomationProperties.Name="{Binding SaveLabel}" AutomationProperties.AcceleratorKey="Ctrl+S"
+                    ToolTip="Save all fields as Completed and close the editor (Ctrl+S)" />
+            <Button x:Name="SaveDraft" Content="{Binding DraftLabel}" Command="{Binding SaveDraftAndCloseCommand}"
+                    Visibility="{Binding IsDirty, Converter={StaticResource BoolVisibility}}"
+                    Style="{DynamicResource PtjJournalDraftButtonStyle}" FontSize="16" Margin="0,0,8,8"
+                    AutomationProperties.Name="{Binding DraftLabel}"
+                    ToolTip="Save all fields as Draft and close the editor" />
+            <Button x:Name="CloseJournalEditor" Content="{Binding CloseLabel}" Command="{Binding CloseEditorCommand}"
+                    Style="{DynamicResource PtjCancelButtonStyle}" FontSize="16" Margin="0,0,8,8"
+                    AutomationProperties.Name="{Binding CloseLabel}"
+                    ToolTip="Close without saving. You can keep editing when asked to discard changes." />
+        </WrapPanel>
+        <TextBlock Text="Ctrl+S saves as Completed." FontSize="14" TextWrapping="Wrap"
+                   Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+    </StackPanel>
+</UserControl>

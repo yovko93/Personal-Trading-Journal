@@ -38,7 +38,6 @@ public sealed partial class DailyJournalRepositoryTests
         await using var db = await database.ContextFactory.CreateDbContextAsync();
         Assert.Empty(await db.Trades.ToArrayAsync());
         Assert.Equal(9, await db.DailyJournals.CountAsync());
-        Assert.Equal(9, await db.DailyJournalRevisions.CountAsync());
         using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.GetDayAsync(date, cancellationToken: cancellation.Token));
         await Assert.ThrowsAsync<ArgumentException>(() => reader.GetDayAsync(date, Guid.Empty));

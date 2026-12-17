@@ -69,13 +69,7 @@ public sealed class JournalReviewSqliteTests
         await second.CompleteReviewCommand.ExecuteAsync(null);
         Assert.Equal(3L, second.Revision);
 
-        IReadOnlyList<DailyJournalRevision> history = await database.Repository.GetHistoryAsync(loaded.Entry.Id);
-        Assert.Equal(new long[] { 1, 2, 3 }, history.Select(r => r.Revision));
-        Assert.All(history, r => Assert.False(r.IsDraft));
-        Assert.Equal(new DailyReviewAnswers(well, "", ""), history[0].Review);
-        Assert.Equal(completedAnswers, history[1].Review);
-        Assert.Equal("More patience at the open.", history[2].Review!.NeedsImprovement);
-        Assert.All(history, revision => Assert.Equal("Journal", revision.Text));
+        Assert.Equal("More patience at the open.", second.SavedReview.NeedsImprovement);
         Assert.Equivalent(tradingData, await database.ReadTradeDataAsync(), strict: true);
     }
 
@@ -98,7 +92,6 @@ public sealed class JournalReviewSqliteTests
         Assert.False(stale.SaveCommand.CanExecute(null));
         Assert.False(stale.CompleteReviewCommand.CanExecute(null));
         Assert.Equal(original, (await database.Repository.GetAsync(Day))!.Entry.Review);
-        Assert.Equal(2, (await database.Repository.GetHistoryAsync(created.Journal!.Entry.Id)).Count);
 
         await stale.ReloadCommand.ExecuteAsync(null); // Keep editing does not discard the local answer.
         Assert.True(stale.IsDirty);
@@ -127,11 +120,6 @@ public sealed class JournalReviewSqliteTests
         await stale.SaveCommand.ExecuteAsync(null);
         Assert.Null(stale.ErrorMessage);
         Assert.Equal(4L, stale.Revision);
-        var history = await database.Repository.GetHistoryAsync(created.Journal.Entry.Id);
-        Assert.Equal(new[] { true, false, true, false }, history.Select(r => r.IsDraft));
-        Assert.Equal(original, history[0].Review);
-        Assert.Equal(original, history[1].Review);
-        Assert.Equal(original, history[2].Review);
-        Assert.Equal(stale.NextTradingDay, history[3].Review!.NextTradingDay);
+        Assert.Equal(stale.NextTradingDay, stale.SavedReview.NextTradingDay);
     }
 }

@@ -51,6 +51,4 @@ public sealed class FakeDailyJournalRepository : IDailyJournalRepository, IDaily
         Writes++;
         return Task.FromResult(new DailyJournalWriteResult(DailyJournalWriteStatus.Deleted, null));
     }
-    public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-        throw new InvalidOperationException("Inline Journal must not load review history.");
 }

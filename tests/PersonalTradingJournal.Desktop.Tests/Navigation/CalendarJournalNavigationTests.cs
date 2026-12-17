@@ -148,7 +148,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task ShellRefreshesExactCalendarStatusAfterCompleteAndChangedCancelOnReturn()
+    public async Task ShellRefreshesExactCalendarStatusAfterCompletionAndReturnToDraft()
     {
         var repository = new CalendarNavigationJournalRepository();
         var journal = new JournalViewModel(repository, new FakeTradingAccountReader(), new FakeDialogService { ConfirmationResult = true },
@@ -281,7 +281,5 @@ public sealed partial class MainWindowViewModelTests
                 command.Review ?? previous.Review) };
             return Task.FromResult(new DailyJournalWriteResult(WriteStatus ?? DailyJournalWriteStatus.Updated, _journal));
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Calendar navigation must not load history.");
     }
 }

@@ -86,6 +86,7 @@ public sealed class DataBackupsTests
         f.OnHandoff = () => Assert.True(vm.TryLeave());
         vm.RestoreCommand.Execute(null);
         Assert.True(f.Dialogs.ConfirmationRequest!.IsDestructive);
+        Assert.Contains("Earlier Journal edits", f.Dialogs.ConfirmationRequest.Message);
         Assert.Equal(accept ? 1 : 0, f.Handoffs);
         if (accept) { Assert.Equal(f.Target, f.Request!.ArchivePath); Assert.Equal(f.PreflightResult.Summary!.ArchiveSha256, f.Request.ConfirmedArchiveSha256); }
         Assert.DoesNotContain("Restore verified", vm.Status); Assert.False(vm.IsBusy);
@@ -189,7 +190,7 @@ internal sealed class BackupUiFixture : IBackupArchiveService, IPortableExportSe
     public BackupArchiveResult BackupResult = new(Guid.NewGuid(), BackupArchivePhase.Publish);
     public PortableExportResult ExportResult = new(Guid.NewGuid(), PortableExportStatus.Success, PortableExportPhase.Publish);
     public RestorePreflightResult PreflightResult = new(Guid.NewGuid(), RestorePreflightPhase.Summary, null, BackupSchemaCompatibility.Exact,
-        new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero), 1, "current-schema", 1, 2, 3, 4, 5, 6, 7, 7, 1000, 500,
+        new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero), 1, "current-schema", 1, 2, 3, 4, 6, 7, 7, 1000, 500,
             new string('a', 64), [RestorePreflightWarning.UnencryptedSensitiveData, RestorePreflightWarning.AiCredentialsExcluded, RestorePreflightWarning.RevalidationRequired]));
     public JournalRestoreResult RestoreResult = new(JournalRestoreStatus.Restored, Guid.NewGuid(), JournalRestorePhase.Finished);
     public DataBackupsViewModel ViewModel() => new(this, this, this, this, Dialogs, Path.GetTempPath());

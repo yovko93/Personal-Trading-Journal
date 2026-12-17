@@ -198,6 +198,7 @@ public sealed class SetupExampleTests
     [InlineData("20261122212516_RetirePlaybook")]
     [InlineData("20261123085402_AddSetupExamples")]
     [InlineData("20261204134350_AddRuleTitles")]
+    [InlineData("20261211230514_AddTradeInitialRisk")]
     public async Task SupportedOlderSchemaRestoresAndUpgradesWithAnEmptyGallery(string migration)
     {
         await using var old = await Fixture.Create(migration);
@@ -228,6 +229,7 @@ public sealed class SetupExampleTests
         var check = await new RestorePreflightService().InspectAsync(archive, target.Root);
         var expected = migration switch
         {
+            "20261211230514_AddTradeInitialRisk" => BackupSchemaCompatibility.VerifiedBeforeJournalHistoryRemoval,
             "20261204134350_AddRuleTitles" => BackupSchemaCompatibility.VerifiedBeforeInitialRisk,
             "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,
             _ => BackupSchemaCompatibility.VerifiedBeforeSetupImages

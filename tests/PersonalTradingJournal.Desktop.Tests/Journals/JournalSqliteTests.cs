@@ -25,7 +25,7 @@ public sealed class JournalSqliteTests
     private static readonly DateTimeOffset AuditTime = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task EmptyTradingDayCanSaveExactTextAndFreshEditorsReadCommittedEditsAndHistory()
+    public async Task EmptyTradingDayCanSaveExactTextAndFreshEditorsReadLatestContent()
     {
         await using JournalTestDatabase database = await JournalTestDatabase.CreateAsync();
         JournalViewModel first = await database.OpenEditorAsync(TradingDate);
@@ -67,21 +67,9 @@ public sealed class JournalSqliteTests
         Assert.Equal(TradingDate, persisted.Entry.TradingDate);
         Assert.Null(persisted.Entry.TradingAccountId);
         Assert.Equal(revised, persisted.Entry.Text);
-        Assert.Collection(await database.Repository.GetHistoryAsync(persisted.Entry.Id),
-            revision =>
-            {
-                Assert.Equal(1L, revision.Revision);
-                Assert.Equal(original, revision.Text);
-            },
-            revision =>
-            {
-                Assert.Equal(2L, revision.Revision);
-                Assert.Equal(revised, revision.Text);
-                Assert.False(revision.IsDraft);
-            });
+        Assert.Equal(2L, persisted.Entry.Revision);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(1, await context.DailyJournals.CountAsync());
-        Assert.Equal(2, await context.DailyJournalRevisions.CountAsync());
         Assert.Empty(await context.Trades.ToArrayAsync());
         Assert.Empty(await context.TradeExecutions.ToArrayAsync());
         Assert.Empty(await context.TradeBrowse.ToArrayAsync());
@@ -175,7 +163,6 @@ public sealed class JournalSqliteTests
         Assert.Equivalent(before, await database.ReadTradeDataAsync(), strict: true);
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Equal(4, await context.DailyJournals.CountAsync());
-        Assert.Equal(4, await context.DailyJournalRevisions.CountAsync());
     }
 
     [Fact]
@@ -206,7 +193,6 @@ public sealed class JournalSqliteTests
         DailyJournalDetails saved = Assert.IsType<DailyJournalDetails>(await database.Repository.GetAsync(TradingDate));
         Assert.Equal("Newer saved journal", saved.Entry.Text);
         Assert.Equal(2L, saved.Entry.Revision);
-        Assert.Equal(2, (await database.Repository.GetHistoryAsync(saved.Entry.Id)).Count);
 
         dialogs.ConfirmationResult = false;
         await stale.ReloadCommand.ExecuteAsync(null);
@@ -221,7 +207,6 @@ public sealed class JournalSqliteTests
         Assert.Equal("Newer saved journal", stale.Text);
         Assert.Equal(2L, stale.Revision);
         Assert.False(stale.IsDirty);
-        Assert.Equal(2, (await database.Repository.GetHistoryAsync(saved.Entry.Id)).Count);
     }
 
     internal sealed record TradeDataSnapshot(TradeRecord[] Trades, TradeExecutionRecord[] Executions, TradeBrowseRecord[] Browse);
@@ -282,14 +267,14 @@ public sealed class JournalSqliteTests
             editor.SelectedAccount = editor.Accounts.Single(account => account.Id == accountId);
             await editor.LoadTask;
             editor.OpenEditorCommand.Execute(null);
-            await editor.TradeContext.LoadTask;
+            await Task.WhenAll(editor.TradeContext.LoadTask, editor.FocusTask);
             return editor;
         }
 
         public JournalTradeContextViewModel CreateTradeContext()
         {
             var tradeContext = new JournalTradeContextViewModel(Provider.GetRequiredService<ITradingCalendarDayReader>(),
-                Provider.GetRequiredService<ITradingAccountReader>());
+                Provider.GetRequiredService<ITradingAccountReader>(), Provider.GetRequiredService<ITradeDetailReader>());
             _tradeContexts.Add(tradeContext);
             return tradeContext;
         }
@@ -309,7 +294,7 @@ public sealed class JournalSqliteTests
             // Cancellation is not completion. Seal new opens, then drain ALL fixture-owned
             // SQLite connections (including superseded reads) before DI/pool/file teardown.
             await Connections.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            await Task.WhenAll(_editors.Select(editor => editor.LoadTask));
+            await Task.WhenAll(_editors.Select(editor => Task.WhenAll(editor.LoadTask, editor.FocusTask)));
             await Task.WhenAll(_tradeContexts.Select(tradeContext => tradeContext.LoadTask));
             await Provider.DisposeAsync();
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder

@@ -101,7 +101,7 @@ public sealed class DataBackupsFlowTests
             var recoveryCheck = await new RestorePreflightService().InspectAsync(maintenance.RecoveryLocation, root);
             Assert.True(recoveryCheck.Validated);
             Assert.Equal(2, recoveryCheck.Summary!.JournalCount);
-            Assert.Equal(4, recoveryCheck.Summary.JournalRevisionCount);
+
             Assert.Equal(1, recoveryCheck.Summary.AnalysisCount);
             string recoveryDatabase = Path.Combine(root, "verified-recovery.db");
             using (var recovery = ZipFile.OpenRead(maintenance.RecoveryLocation))
@@ -238,7 +238,7 @@ public sealed class DataBackupsFlowTests
         Assert.Contains(tables.GetProperty("executions").EnumerateArray(), e => e.GetProperty("fees").ValueKind == JsonValueKind.Null);
         Assert.All(tables.GetProperty("executions").EnumerateArray(), e => Assert.EndsWith("Z", e.GetProperty("executedAtUtc").GetString()));
         Assert.Equal(2, tables.GetProperty("journals").GetArrayLength());
-        Assert.Equal(3, tables.GetProperty("journalRevisions").GetArrayLength());
+        Assert.False(tables.TryGetProperty("journalRevisions", out _));
         Assert.Equal(1, tables.GetProperty("analyses").GetArrayLength());
         Assert.Equal(1, tables.GetProperty("screenshots").GetArrayLength());
         Assert.All(tables.GetProperty("journals").EnumerateArray(), j => Assert.Equal("2026-11-01", j.GetProperty("tradingDateNewYork").GetString()));

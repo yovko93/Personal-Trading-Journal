@@ -451,8 +451,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (CurrentDestination == NavigationDestination.DailyReview && _dailyReviewViewModel?.TryLeave() == false) return;
         if (_disposed || !_journalViewModel.TryOpenScope(journal.TradingDate, journal.TradingAccountId,
-            journal.AccountName ?? "Unavailable account")) return;
-        Navigate(NavigationDestination.Journal);
+            journal.AccountName ?? "Unavailable account", journal.JournalId)) return;
+        Navigate(NavigationDestination.Journal, journal.JournalId);
         if (!_disposed && CurrentDestination == NavigationDestination.Journal)
             await _journalViewModel.LoadTask;
     }
@@ -461,7 +461,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (ActivePeriod?.TryLeave() == false) return;
         if (_disposed || !_journalViewModel.TryOpenScope(journal.TradingDate, journal.TradingAccountId,
-            journal.AccountName ?? "Unavailable account")) return;
+            journal.AccountName ?? "Unavailable account", journal.JournalId)) return;
         // Carry identity through the editor's independent read, not only the citation precheck.
         Navigate(NavigationDestination.Journal, journal.JournalId);
         if (!_disposed && CurrentDestination == NavigationDestination.Journal)

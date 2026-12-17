@@ -18,24 +18,20 @@ public sealed partial class DailyJournalRepositoryTests
         await using (var context = await db.ContextFactory.CreateDbContextAsync())
         {
             await context.DailyJournals.Where(j => j.Id == entry.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.Text, ""));
-            await context.DailyJournalRevisions.Where(j => j.JournalId == entry.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.Text, ""));
         }
         var loaded = (await repository.GetAsync(TradingDate))!.Entry;
         Assert.False(loaded.IsDraft);
         Assert.Empty(loaded.Text);
         Assert.Equal(CompleteReview, loaded.Review);
-        Assert.Empty(Assert.Single(await repository.GetHistoryAsync(entry.Id)).Text);
         Assert.Equal(DailyJournalWriteStatus.Unchanged, (await repository.UpdateAsync(new(entry.Id, 1, "", false))).Status);
         await repository.UpdateAsync(new(entry.Id, 1, "", true));
         await Assert.ThrowsAsync<ArgumentException>(() => repository.UpdateAsync(new(entry.Id, 2, "", false)));
-        Assert.Equal(2, (await repository.GetHistoryAsync(entry.Id)).Count);
         Assert.True((await repository.GetAsync(TradingDate))!.Entry.IsDraft);
         await repository.UpdateAsync(new(entry.Id, 2, "Now includes Journal text", false, DailyReviewAnswers.Empty));
-        var history = await repository.GetHistoryAsync(entry.Id);
-        Assert.Equal(new[] { false, true, false }, history.Select(r => r.IsDraft));
-        Assert.Empty(history[0].Text);
-        Assert.Equal(CompleteReview, history[0].Review);
-        Assert.Equal(DailyReviewAnswers.Empty, history[2].Review);
+        var current = (await repository.GetAsync(TradingDate))!.Entry;
+        Assert.False(current.IsDraft);
+        Assert.Equal(DailyReviewAnswers.Empty, current.Review);
+        Assert.Equal(3, current.Revision);
     }
 
     [Theory]
@@ -64,11 +60,8 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(TradingDate, loaded.TradingDate);
         Assert.Equal(text, loaded.Text);
         Assert.Equal(partial, loaded.Review);
-        var history = await repository.GetHistoryAsync(entry.Id);
-        Assert.Equal(new[] { false, true, false }, history.Select(r => r.IsDraft));
-        Assert.Equal(new long[] { 1, 2, 3 }, history.Select(r => r.Revision));
-        Assert.All(history, r => Assert.Equal(text, r.Text));
-        Assert.Equal(partial, history[2].Review);
+        Assert.Equal(3, loaded.Revision);
+        Assert.False(loaded.IsDraft);
         await using var context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Empty(await context.Trades.ToArrayAsync());
     }
@@ -91,9 +84,7 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal("", loaded.Entry.Text);
         Assert.Equal(edited, loaded.Entry.Review);
         Assert.True(loaded.Entry.IsDraft);
-        Assert.Collection(await repository.GetHistoryAsync(created.Entry.Id),
-            revision => Assert.Equal(partial, revision.Review),
-            revision => Assert.Equal(edited, revision.Review));
+        Assert.Equal(2, loaded.Entry.Revision);
     }
 
     [Fact]
@@ -126,10 +117,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(CreatedAtUtc.AddMinutes(3), loaded.Entry.UpdatedAtUtc);
         Assert.Equal(revisedAnswers, loaded.Entry.Review);
         Assert.True(loaded.Entry.IsDraft);
-        Assert.Equal(new[] { true, false, true, true }, (await freshRepository.GetHistoryAsync(original.Entry.Id)).Select(r => r.IsDraft));
-        Assert.Equal(new[] { 1L, 2L, 3L, 4L }, (await freshRepository.GetHistoryAsync(original.Entry.Id)).Select(r => r.Revision));
-        Assert.Equal(new[] { CompleteReview, CompleteReview, CompleteReview, revisedAnswers },
-            (await freshRepository.GetHistoryAsync(original.Entry.Id)).Select(r => r.Review));
         Assert.Null(await freshRepository.GetAsync(TradingDate));
         await using JournalDbContext context = await database.ContextFactory.CreateDbContextAsync();
         Assert.Empty(await context.Trades.ToArrayAsync());
@@ -158,7 +145,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(original.Entry.Review, loaded.Entry.Review);
         Assert.Equal(original.Entry.Text, loaded.Entry.Text);
         Assert.True(loaded.Entry.IsDraft);
-        Assert.Single(await repository.GetHistoryAsync(original.Entry.Id));
         Assert.Null(await repository.GetAsync(TradingDate.AddDays(1)));
     }
 
@@ -177,7 +163,6 @@ public sealed partial class DailyJournalRepositoryTests
             new UpdateDailyJournalCommand(completed.Entry.Id, 1, "Protected text", true, changed)));
         Assert.Equal(DailyJournalWriteStatus.Unchanged, (await repository.UpdateAsync(
             new UpdateDailyJournalCommand(completed.Entry.Id, 1, "Protected text", false, CompleteReview))).Status);
-        Assert.Single(await repository.GetHistoryAsync(completed.Entry.Id));
         Assert.Equal(CompleteReview, Assert.IsType<DailyJournalDetails>(await repository.GetAsync(TradingDate)).Entry.Review);
     }
 
@@ -203,7 +188,6 @@ public sealed partial class DailyJournalRepositoryTests
             Assert.False(latest.Entry.IsDraft);
             Assert.Equal(CompleteReview, latest.Entry.Review);
         }
-        Assert.Equal(2, (await repository.GetHistoryAsync(original.Entry.Id)).Count);
     }
 
     [Fact]
@@ -219,7 +203,6 @@ public sealed partial class DailyJournalRepositoryTests
 
         Assert.Equal(DailyJournalWriteStatus.Unchanged, noOp.Status);
         Assert.Equal(CompleteReview, Assert.IsType<DailyJournalDetails>(await repository.GetAsync(TradingDate)).Entry.Review);
-        Assert.Equal(2, (await repository.GetHistoryAsync(original.Entry.Id)).Count);
     }
 
     [Theory]
@@ -248,8 +231,5 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.Equal(CompleteReview, loaded.Entry.Review);
         Assert.Equal(original.Entry.UpdatedAtUtc, loaded.Entry.UpdatedAtUtc);
         Assert.Equal(1L, loaded.Entry.Revision);
-        DailyJournalRevision history = Assert.Single(await reader.GetHistoryAsync(original.Entry.Id));
-        Assert.Equal(CompleteReview, history.Review);
-        Assert.Equal(original.Entry.IsDraft, history.IsDraft);
     }
 }

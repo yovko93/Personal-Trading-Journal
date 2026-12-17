@@ -5,15 +5,34 @@ namespace PersonalTradingJournal.Application.Journals;
 public interface IDailyJournalHistoryReader
 {
     Task<JournalHistoryPage<JournalHistoryItem>> BrowseAsync(Guid? accountId, int page = 1, int pageSize = 20,
-        CancellationToken cancellationToken = default);
-    Task<JournalHistoryPage<JournalRevisionItem>> BrowseRevisionsAsync(Guid journalId, int page = 1, int pageSize = 20,
-        CancellationToken cancellationToken = default);
-    Task<DailyJournalRevision?> GetRevisionAsync(Guid journalId, long revision, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, JournalHistoryFilter? filter = null);
+}
+
+public sealed record JournalHistoryFilter(string Search = "", DateOnly? From = null, DateOnly? Through = null, bool? IsDraft = null,
+    bool RecentlyUpdatedFirst = false);
+
+public interface IJournalActivityReader
+{
+    Task<JournalActivity> ReadActivityAsync(Guid? accountId, DateOnly through, CancellationToken cancellationToken);
+}
+
+public sealed record JournalActivity(int TradingDays, int Streak, IReadOnlyList<DateOnly> Missing);
+
+public enum JournalHistoryField { Text, WentWell, NeedsImprovement, NextTradingDay }
+public sealed record JournalHistoryExcerpt(JournalHistoryField Field, string Text)
+{
+    public const int MaximumLength = 140;
+
+    // Both the excerpt and the visible portion of a long match must end on a character boundary.
+    public static int VisibleLength(ReadOnlySpan<char> text) => text.Length <= MaximumLength
+        ? text.Length : char.IsLowSurrogate(text[MaximumLength]) ? MaximumLength - 1 : MaximumLength;
 }
 
 public sealed record JournalHistoryItem(Guid Id, DateOnly TradingDate, Guid? AccountId,
-    string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc);
-public sealed record JournalRevisionItem(Guid JournalId, long Revision, bool IsDraft, DateTimeOffset SavedAtUtc);
+    string? AccountName, DailyJournalAccountState AccountState, bool IsDraft, long Revision, DateTimeOffset UpdatedAtUtc)
+{
+    public JournalHistoryExcerpt? Excerpt { get; init; }
+}
 public sealed record JournalHistoryPage<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize)
 {
     public bool HasNext => (long)Page * PageSize < TotalCount;

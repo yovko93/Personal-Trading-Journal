@@ -23,7 +23,7 @@ public sealed class PeriodReviewRepositoryTests
         var journal = new DailyReviewJournalEvidence(Guid.NewGuid(), q.FirstDate, q.Scope.AccountId,
             q.Scope.AccountId.HasValue ? label : null, q.Scope.AccountId.HasValue ? DailyJournalAccountState.Active : DailyJournalAccountState.AllAccounts,
             "Synthetic exact text\nБългарски", new("", "Partial answer", ""), true, 1, q.FromUtc, q.FromUtc);
-        var pair = new PeriodComparisonEvidence(new(previous, [], [], [], [], [], [], []), new(q, [], [], [journal], [], [], [], []), PeriodSourceConsistency.SingleReadTransaction);
+        var pair = new PeriodComparisonEvidence(new(previous, [], [], [], [], [], []), new(q, [], [], [journal], [], [], []), PeriodSourceConsistency.SingleReadTransaction);
         var packet = PeriodCoachingProviderTests.Packet(pair);
         return FromPacket(packet, generated ?? Now);
     }

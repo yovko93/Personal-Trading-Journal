@@ -21,8 +21,6 @@ public sealed partial class DailyJournalRepositoryTests
 
         Assert.Equal(DailyJournalWriteStatus.Deleted, (await repository.DeleteAsync(new(selected.Id, 2))).Status);
         Assert.Null(await repository.GetAsync(TradingDate, selected.TradingAccountId));
-        Assert.Empty(await repository.GetHistoryAsync(selected.Id));
-        Assert.Single(await repository.GetHistoryAsync(accountSpecific ? all.Id : scoped.Id));
         var recreated = (await repository.CreateAsync(new(TradingDate, selected.TradingAccountId, "New"))).Journal!.Entry;
         Assert.NotEqual(selected.Id, recreated.Id);
         Assert.Equal(1, recreated.Revision);
@@ -30,7 +28,6 @@ public sealed partial class DailyJournalRepositoryTests
         Assert.NotNull(await repository.GetAsync(TradingDate, selected.TradingAccountId));
         await using var context = await db.ContextFactory.CreateDbContextAsync();
         Assert.Equal(2, await context.DailyJournals.CountAsync());
-        Assert.Equal(2, await context.DailyJournalRevisions.CountAsync());
         Assert.Empty(await context.Trades.ToArrayAsync());
     }
 
@@ -46,7 +43,6 @@ public sealed partial class DailyJournalRepositoryTests
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.DeleteAsync(new(entry.Id, 2), cancellation.Token));
         Assert.Equal("Newer", (await repository.GetAsync(TradingDate))!.Entry.Text);
-        Assert.Equal(2, (await repository.GetHistoryAsync(entry.Id)).Count);
         await Assert.ThrowsAsync<ArgumentException>(() => repository.DeleteAsync(new(Guid.Empty, 1)));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => repository.DeleteAsync(new(entry.Id, 0)));
     }
@@ -69,7 +65,6 @@ public sealed partial class DailyJournalRepositoryTests
         else
             await Assert.ThrowsAsync<InvalidOperationException>(() => repository.DeleteAsync(new(entry.Id, 2)));
         Assert.Equal("Newer", (await reader.GetAsync(TradingDate))!.Entry.Text);
-        Assert.Equal(2, (await reader.GetHistoryAsync(entry.Id)).Count);
     }
 
     [Fact]
@@ -87,14 +82,12 @@ public sealed partial class DailyJournalRepositoryTests
         {
             Assert.Equal(DailyJournalWriteStatus.Conflict, deleted.Status);
             Assert.Equal("Newer", (await repository.GetAsync(TradingDate))!.Entry.Text);
-            Assert.Equal(2, (await repository.GetHistoryAsync(entry.Id)).Count);
         }
         else
         {
             Assert.Equal(DailyJournalWriteStatus.NotFound, updated.Status);
             Assert.Equal(DailyJournalWriteStatus.Deleted, deleted.Status);
             Assert.Null(await repository.GetAsync(TradingDate));
-            Assert.Empty(await repository.GetHistoryAsync(entry.Id));
         }
     }
 }

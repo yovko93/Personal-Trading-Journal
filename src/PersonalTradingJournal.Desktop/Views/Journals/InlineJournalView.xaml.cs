@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
+using PersonalTradingJournal.Desktop.ViewModels.Journals;
 
 namespace PersonalTradingJournal.Desktop.Views.Journals;
 
@@ -33,6 +34,11 @@ public partial class InlineJournalView : UserControl
         if (e.NewValue is not true) return;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
+            if (DataContext is JournalViewModel vm && (vm.HasRecoveryCopy || vm.CanRetryRecovery))
+            {
+                RecoveryHost.BringIntoView();
+                return;
+            }
             if (InlineForm.IsVisible)
                 InlineForm.BringIntoView(new Rect(0, 0, InlineForm.ActualWidth, Math.Min(InlineForm.ActualHeight, 260)));
         }));

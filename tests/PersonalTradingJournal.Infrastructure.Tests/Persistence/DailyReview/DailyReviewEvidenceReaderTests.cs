@@ -309,7 +309,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         Assert.Equal(0, observer.NonReads);
         await using var check = await db.ContextFactory.CreateDbContextAsync();
         Assert.Equal(75, await check.Trades.CountAsync()); Assert.Equal(150, await check.TradeExecutions.CountAsync());
-        Assert.Empty(await check.DailyJournals.ToListAsync()); Assert.Empty(await check.DailyJournalRevisions.ToListAsync());
+        Assert.Empty(await check.DailyJournals.ToListAsync());
     }
 
     [Fact]
@@ -347,7 +347,6 @@ public sealed partial class DailyReviewEvidenceReaderTests
             (await writer.Trades.SingleAsync()).UpdatedAtUtc = Audit.AddDays(1);
             var current = await writer.DailyJournals.SingleAsync();
             current.Text = "After"; current.Revision++;
-            writer.DailyJournalRevisions.Add(DailyJournalPersistenceMapper.ToRevision(DailyJournalPersistenceMapper.ToDomain(current)));
             await writer.SaveChangesAsync(); // WAL commit between the snapshot's Trade and Journal SELECTs.
         };
         var reader = await ObservedReader(db, observer);

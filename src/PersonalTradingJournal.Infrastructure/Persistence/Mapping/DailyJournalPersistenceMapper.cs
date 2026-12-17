@@ -18,12 +18,4 @@ public static class DailyJournalPersistenceMapper
         NextTradingDay = entry.Review.NextTradingDay,
         CreatedAtUtc = entry.CreatedAtUtc, UpdatedAtUtc = entry.UpdatedAtUtc
     };
-
-    public static DailyJournalRevisionRecord ToRevision(DailyJournalEntry entry) => new()
-    {
-        JournalId = entry.Id, Revision = entry.Revision, Text = entry.Text,
-        WentWell = entry.Review.WentWell, NeedsImprovement = entry.Review.NeedsImprovement,
-        NextTradingDay = entry.Review.NextTradingDay,
-        IsDraft = entry.IsDraft, SavedAtUtc = entry.UpdatedAtUtc
-    };
 }

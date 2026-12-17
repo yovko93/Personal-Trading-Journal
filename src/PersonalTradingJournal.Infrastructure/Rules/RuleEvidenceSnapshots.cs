@@ -68,9 +68,6 @@ internal sealed class RuleEvidenceSnapshots
             var byTrade = executions.ToLookup(e => e.TradeId);
             Guid[] journalIds = chunk.Where(r => r.Kind == TradingRuleEvidenceKind.Journal).Select(r => r.SourceId).ToArray();
             var journals = await db.DailyJournals.AsNoTracking().Where(j => journalIds.Contains(j.Id)).ToDictionaryAsync(j => j.Id, token);
-            var journalRevisions = await db.DailyJournalRevisions.AsNoTracking()
-                .Where(Pairs<DailyJournalRevisionRecord>(chunk.Where(r => r.Kind == TradingRuleEvidenceKind.Journal), "JournalId", "Revision"))
-                .ToDictionaryAsync(r => (r.JournalId, r.Revision), token);
             Guid[] accountIds = trades.Values.Select(t => t.TradingAccountId).Concat(journals.Values
                 .Where(j => j.TradingAccountId.HasValue).Select(j => j.TradingAccountId!.Value)).Distinct().ToArray();
             var accounts = await db.TradingAccounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, token);
@@ -107,27 +104,14 @@ internal sealed class RuleEvidenceSnapshots
                             Fingerprint = Hash(new { Execution = execution, trade.AccountId, trade.Currency, trade.NewYorkDate }) };
                 }
                 else if (reference.Kind == TradingRuleEvidenceKind.Journal && reference.Revision is long revision &&
-                    journals.TryGetValue(reference.SourceId, out var journal) && journalRevisions.TryGetValue((journal.Id, revision), out var saved))
+                    journals.TryGetValue(reference.SourceId, out var journal) && journal.Revision == revision)
                     snapshot = new(reference.Kind, journal.Id, revision, journal.TradingAccountId,
                         journal.TradingAccountId is Guid account ? accounts.GetValueOrDefault(account) : null,
-                        null, journal.TradingDate, null, Hash(new { journal.Id, journal.TradingAccountId, journal.TradingDate, Revision = saved }));
+                        null, journal.TradingDate, null, Hash(new { journal.Id, journal.TradingAccountId, journal.TradingDate, Revision = new { JournalId = journal.Id, journal.Revision, journal.Text,
+                            journal.WentWell, journal.NeedsImprovement, journal.NextTradingDay, journal.IsDraft, SavedAtUtc = journal.UpdatedAtUtc } }));
                 if (snapshot is not null) result.Items[reference] = snapshot;
             }
         }
         return result;
-    }
-
-    private static Expression<Func<T, bool>> Pairs<T>(IEnumerable<TradingRuleEvidenceReference> references, string idName, string revisionName)
-    {
-        var row = Expression.Parameter(typeof(T), "row");
-        Expression predicate = Expression.Constant(false);
-        foreach (var reference in references.Where(r => r.Revision.HasValue))
-        {
-            var revision = Expression.Property(row, revisionName);
-            predicate = Expression.OrElse(predicate, Expression.AndAlso(
-                Expression.Equal(Expression.Property(row, idName), Expression.Constant(reference.SourceId)),
-                Expression.Equal(revision, Expression.Constant(Convert.ChangeType(reference.Revision!.Value, revision.Type), revision.Type))));
-        }
-        return Expression.Lambda<Func<T, bool>>(predicate, row);
     }
 }

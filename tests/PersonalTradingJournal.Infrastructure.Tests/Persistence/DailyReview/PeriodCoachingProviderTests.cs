@@ -203,8 +203,8 @@ public sealed class PeriodCoachingProviderTests(ITestOutputHelper output)
     internal static PeriodComparisonEvidence Evidence(ReviewPeriodKind kind = ReviewPeriodKind.Week)
     {
         var q = new PeriodReviewQuery(kind, new(2026, 10, 8)); var p = PeriodComparisonEvidence.PreviousQuery(q);
-        return new(new(p, [], [], [], [], [], [], []), new(q, [], [],
-            [new(Guid.Parse("00000000-0000-0000-0000-000000000001"), q.FirstDate, null, null, DailyJournalAccountState.AllAccounts, "Synthetic journal-only observation", new("", "", ""), true, 1, q.FromUtc, q.FromUtc)], [], [], [], []), PeriodSourceConsistency.SingleReadTransaction);
+        return new(new(p, [], [], [], [], [], []), new(q, [], [],
+            [new(Guid.Parse("00000000-0000-0000-0000-000000000001"), q.FirstDate, null, null, DailyJournalAccountState.AllAccounts, "Synthetic journal-only observation", new("", "", ""), true, 1, q.FromUtc, q.FromUtc)], [], [], []), PeriodSourceConsistency.SingleReadTransaction);
     }
     private void LogBudget(CoachingInputBudget b) => output.WriteLine($"Groq token estimate: instructions={b.InstructionTokens}, schema={b.SchemaTokens}, evidence={b.EvidenceTokens}, framing={b.FramingTokens}, margin={b.SafetyMarginTokens}, reserve={b.ReserveTokens}, total={b.EstimatedInputTokens}, input={b.InputLimit}, output={b.OutputLimit}");
     internal static PeriodCoachingPacket Packet(PeriodComparisonEvidence pair)

@@ -40,6 +40,13 @@ public sealed class ManualReviewViewTests
         Assert.Contains("locally", AutomationProperties.GetName(Button("Prepare ChatGPT Prompt")));
         vm.PrepareCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout();
         Assert.True(Button("Copy Prompt").IsEnabled); Assert.False(Button("Save Review").IsEnabled);
+        var frozen = Assert.Single(Descendants(view).OfType<TextBlock>(), t => t.Text == vm.PendingScope);
+        Assert.Equal(TextWrapping.Wrap, frozen.TextWrapping);
+        Assert.Equal(vm.PendingScope, AutomationProperties.GetHelpText(frozen));
+        if (kind == ManualReviewKind.Daily)
+            Assert.Contains("In this prompt · 3 Journal entries · 1 Draft · 2 Completed", frozen.Text);
+        else
+            Assert.DoesNotContain("In this prompt", frozen.Text);
         var preview = Assert.Single(Descendants(view).OfType<Expander>(), e => Equals(e.Header, "Exact prompt preview"));
         preview.IsExpanded = true; Layout();
         Assert.Equal(vm.Prompt, Assert.Single(Descendants(view).OfType<TextBox>(), t => t.IsReadOnly).Text);

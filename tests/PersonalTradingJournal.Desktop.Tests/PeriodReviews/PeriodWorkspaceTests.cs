@@ -197,8 +197,8 @@ internal sealed class PeriodFixture
     internal static PeriodComparisonEvidence Pair(PeriodReviewQuery q, bool empty = false)
     {
         var d = ReviewFixture.Evidence(new(q.FirstDate, q.Scope.AccountId));
-        return new(new(PeriodComparisonEvidence.PreviousQuery(q), [], [], [], [], [], [], []),
-            new(q, empty ? [] : d.Trades, [], empty ? [] : d.Journals, [], [], [], []), PeriodSourceConsistency.SingleReadTransaction);
+        return new(new(PeriodComparisonEvidence.PreviousQuery(q), [], [], [], [], [], []),
+            new(q, empty ? [] : d.Trades, [], empty ? [] : d.Journals, [], [], []), PeriodSourceConsistency.SingleReadTransaction);
     }
     internal static SavedPeriodReview Saved(PeriodReviewQuery q)
     {

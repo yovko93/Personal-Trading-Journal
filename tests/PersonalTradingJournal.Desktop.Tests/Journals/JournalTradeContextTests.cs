@@ -4,6 +4,7 @@ using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Journals;
@@ -14,6 +15,246 @@ namespace PersonalTradingJournal.Desktop.Tests.Journals;
 public sealed class JournalTradeContextTests
 {
     private static readonly DateOnly Day = new(2026, 9, 9);
+
+    [Theory]
+    [InlineData(JournalTradePeriod.CalendarDay, "12:00:59")]
+    [InlineData(JournalTradePeriod.TradingSession, "2026-09-09\n12:00:59")]
+    public async Task JournalShowsWholeSecondsWithoutChangingTheInstantOrCalendarPrecision(JournalTradePeriod period, string expected)
+    {
+        var closed = new DateTimeOffset(2026, 9, 9, 16, 0, 59, TimeSpan.Zero).AddTicks(9_999_999);
+        var trade = Row(Day, Guid.NewGuid(), "USD", 10m, 9m) with { ClosedAtUtc = closed };
+        var reader = new FakeTradingCalendarDayReader
+        {
+            Handler = (query, ct) => Task.FromResult(TradingCalendarDayDetails.Create(query, [trade], ct))
+        };
+        var context = new JournalTradeContextViewModel(reader, new AccountsReader()) { Period = period };
+        await context.ActivateAsync(Day, null);
+        var row = Assert.Single(context.Rows);
+        Assert.Equal(expected, row.ClosingTime);
+        Assert.Equal("2026-09-09 12:00:59 UTC-4 New York", row.ClosingTimeDescription);
+        Assert.StartsWith(row.ClosingTimeDescription, row.AccessibleName);
+        Assert.Equal(closed, row.Trade.ClosedAtUtc);
+        var calendar = new CalendarTradePresentation(row.Trade);
+        Assert.Equal("12:00:59.9999999", calendar.ClosingTime);
+        Assert.Equal("2026-09-09 12:00:59.9999999 UTC-4 New York", calendar.ClosingTimeDescription);
+        context.Deactivate();
+    }
+
+    [Fact]
+    public async Task PeriodChangeSupersedesSlowReadsWithoutRereadingSavingOrRetargetingTheJournal()
+    {
+        var target = Account("Target");
+        var accounts = new AccountsReader { Items = [target] };
+        var repository = new JournalRepository();
+        var reader = RowsReader();
+        var context = new JournalTradeContextViewModel(reader, accounts);
+        var vm = Journal(repository, context, accounts);
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        vm.Text = "Keep my edits";
+        var started = Signal();
+        var pending = ResultSignal();
+        reader.Handler = (_, _) => { started.TrySetResult(); return pending.Task; };
+        vm.EditorAccount = vm.Accounts.Single(a => a.Id == target.Id);
+        var slow = context.LoadTask;
+        await Wait(started.Task);
+        var token = reader.Calls.Last().Token;
+        var reads = repository.Reads.ToArray();
+        reader.Handler = RowsReader().Handler;
+        context.Period = JournalTradePeriod.TradingSession;
+        await Wait(context.LoadTask);
+        Assert.True(token.IsCancellationRequested);
+        Assert.Equal(TradingCalendarDayQuery.ForTradingDate(Day, target.Id), reader.Calls.Last().Query);
+        pending.SetResult(TradingCalendarDayDetails.Create(Day, []));
+        await Wait(slow);
+        Assert.Single(context.Rows);
+        Assert.Equal(9m, Assert.Single(context.Summaries).Amount);
+        context.Period = JournalTradePeriod.CalendarDay;
+        await Wait(context.LoadTask);
+        Assert.Equal(new TradingCalendarDayQuery(Day, target.Id), reader.Calls.Last().Query);
+        Assert.Equal(reads, repository.Reads.ToArray());
+        Assert.Empty(repository.Creates);
+        Assert.Empty(repository.Updates);
+        Assert.True(vm.IsDirty && vm.IsEditorOpen);
+        Assert.Equal(target.Id, vm.EditorAccount.Id);
+        Assert.Null(vm.SelectedAccount.Id);
+        Assert.Equal("Keep my edits", vm.Text);
+        vm.Deactivate();
+    }
+
+    [Theory]
+    [InlineData("close")]
+    [InlineData("period")]
+    [InlineData("date")]
+    [InlineData("deactivate")]
+    public async Task InvalidatedViewCannotReopenOrOverwriteAnotherTrade(string action)
+    {
+        var started = Signal();
+        var pending = new TaskCompletionSource<TradeDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var details = new FakeTradeDetailReader();
+        details.EnqueueBehavior(_ => { started.TrySetResult(); return pending.Task; });
+        var context = new JournalTradeContextViewModel(RowsReader(), new AccountsReader(), details);
+        await context.ActivateAsync(Day, null);
+        var old = Assert.Single(context.Rows);
+        var slow = context.ViewTradeCommand.ExecuteAsync(old);
+        await Wait(started.Task);
+        Assert.True(context.IsDetailOpen && context.IsDetailLoading);
+        Assert.False(context.ViewTradeCommand.CanExecute(old));
+        var token = details.CancellationToken;
+        switch (action)
+        {
+            case "close": context.CloseTradeCommand.Execute(null); break;
+            case "period": context.Period = JournalTradePeriod.TradingSession; await context.LoadTask; break;
+            case "date": await context.SetScopeAsync(Day.AddDays(1), null); break;
+            case "deactivate": context.Deactivate(); break;
+        }
+        Assert.True(token.IsCancellationRequested);
+        Assert.False(context.IsDetailOpen || context.IsDetailLoading);
+        if (action != "close")
+        {
+            await context.ViewTradeCommand.ExecuteAsync(old);
+            Assert.Equal(1, details.CallCount);
+        }
+        TradeDetail? current = null;
+        if (action != "deactivate")
+        {
+            var next = Assert.Single(context.Rows);
+            current = Detail(next.Trade) with { Description = "Current" };
+            details.EnqueueResult(current);
+            await Wait(context.ViewTradeCommand.ExecuteAsync(next));
+            Assert.Equal(next.Trade.Id, details.RequestedTradeIds.Last());
+        }
+        pending.SetResult(Detail(old.Trade));
+        await Wait(slow);
+        Assert.Same(current, context.Detail);
+        Assert.Equal(current is not null, context.IsDetailOpen);
+        Assert.Null(context.DetailError);
+        context.Deactivate();
+        Assert.Null(context.Detail);
+    }
+
+    [Fact]
+    public async Task MissingChangedAndFailedTradeReadsStayLocalAndCanBeRetried()
+    {
+        var details = new FakeTradeDetailReader();
+        var context = new JournalTradeContextViewModel(RowsReader(), new AccountsReader(), details);
+        await context.ActivateAsync(Day, null);
+        var row = Assert.Single(context.Rows);
+        var detail = Detail(row.Trade);
+        details.EnqueueResult(null);
+        details.EnqueueResult(detail with { TradingAccountId = Guid.NewGuid() });
+        details.EnqueueResult(detail with { ClosedAtUtc = detail.ClosedAtUtc!.Value.AddDays(1) });
+        details.EnqueueResult(detail with { Status = TradeStatus.Open, ClosedAtUtc = null });
+        details.EnqueueException(new InvalidOperationException("private details"));
+        details.EnqueueResult(detail);
+        for (int i = 0; i < 5; i++)
+        {
+            await context.ViewTradeCommand.ExecuteAsync(row);
+            Assert.Null(context.Detail);
+            Assert.True(context.IsDetailOpen && !context.IsDetailLoading);
+            Assert.NotNull(context.DetailError);
+            Assert.DoesNotContain("private details", context.DetailError);
+            Assert.Null(context.ErrorMessage);
+            context.CloseTradeCommand.Execute(null);
+            Assert.Null(context.DetailError);
+            Assert.Same(row, Assert.Single(context.Rows));
+        }
+        await context.ViewTradeCommand.ExecuteAsync(row);
+        Assert.Same(detail, context.Detail);
+        await context.RefreshCommand.ExecuteAsync(null);
+        Assert.False(context.IsDetailOpen);
+        Assert.Null(context.Detail);
+    }
+
+    private static TradeDetail Detail(TradeListItem trade) => new(trade.Id, trade.TradingAccountId,
+        trade.TradingAccountName, trade.InstrumentId, trade.InstrumentSymbol, "Test", null, null, null,
+        trade.Direction, trade.Status, trade.OpenedAtUtc, trade.ClosedAtUtc, trade.OpenQuantity,
+        trade.AverageEntryPrice, trade.AverageExitPrice, trade.TotalCosts, trade.GrossPnL, trade.NetPnL,
+        1m, trade.Currency, []);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfirmedRefreshRestoresLoadedAccountAndRejectsLateTargetTrades(bool pendingTarget)
+    {
+        var a = Account("Original");
+        var b = Account("Target");
+        var accounts = new AccountsReader { Items = [a, b] };
+        var repository = new JournalRepository
+        {
+            ReadHandler = (_, account, _) => Task.FromResult<DailyJournalDetails?>(Details("Saved", account))
+        };
+        var reader = RowsReader();
+        var context = new JournalTradeContextViewModel(reader, accounts);
+        var dialogs = new FakeDialogService();
+        var vm = Journal(repository, context, accounts, dialogs);
+        vm.SelectedAccount = new(a.Id, a.Name);
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        var bStarted = Signal();
+        var aStarted = Signal();
+        var bResult = ResultSignal();
+        var aResult = ResultSignal();
+        reader.Handler = (query, _) =>
+        {
+            if (query.TradingAccountId == b.Id) { bStarted.TrySetResult(); return bResult.Task; }
+            aStarted.TrySetResult();
+            return aResult.Task;
+        };
+        var oldRows = TradingCalendarDayDetails.Create(Day, [Row(Day, b.Id, "EUR", 9m, 8m)]);
+        vm.EditorAccount = vm.Accounts.Single(x => x.Id == b.Id);
+        var old = context.LoadTask;
+        await Wait(bStarted.Task);
+        var targetToken = reader.Calls.Last().Token;
+        if (!pendingTarget)
+        {
+            bResult.SetResult(oldRows);
+            await Wait(old);
+            Assert.Equal(8m, Assert.Single(context.Summaries).Amount);
+        }
+        Assert.False(await vm.RefreshAsync());
+        Assert.Same(old, context.LoadTask);
+        Assert.Equal(b.Id, vm.EditorAccount.Id);
+        dialogs.ConfirmationResult = true;
+        var refresh = vm.RefreshAsync();
+        await Wait(aStarted.Task);
+        Assert.True(context.IsLoading);
+        Assert.Empty(context.Rows);
+        Assert.Empty(context.Summaries);
+        if (pendingTarget) Assert.True(targetToken.IsCancellationRequested);
+        aResult.SetResult(TradingCalendarDayDetails.Create(Day, [Row(Day, a.Id, "USD", 4m, 3m)]));
+        await Wait(refresh);
+        if (pendingTarget) bResult.SetResult(oldRows);
+        await Wait(old);
+        Assert.Equal(a.Id, vm.EditorAccount.Id);
+        Assert.Equal(a.Id, Assert.Single(context.Rows).Trade.TradingAccountId);
+        Assert.Equal(3m, Assert.Single(context.Summaries).Amount);
+        Assert.Contains(a.Name, context.ScopeLabel);
+        Assert.False(vm.IsDirty);
+        vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task FailedRefreshLeavesTargetTradesWithThePreservedDraft()
+    {
+        var target = Account("Target");
+        var accounts = new AccountsReader { Items = [target] };
+        var repository = new JournalRepository();
+        var context = new JournalTradeContextViewModel(RowsReader(), accounts);
+        var vm = Journal(repository, context, accounts, new FakeDialogService { ConfirmationResult = true });
+        await vm.ActivateAsync();
+        vm.OpenEditorCommand.Execute(null);
+        vm.EditorAccount = vm.Accounts.Single(x => x.Id == target.Id);
+        vm.Text = "Keep this";
+        await context.LoadTask;
+        repository.ReadHandler = (_, _, _) => throw new IOException("Synthetic failure");
+        await vm.RefreshAsync();
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.Equal("Keep this", vm.Text);
+        Assert.Equal(target.Id, vm.EditorAccount.Id);
+        Assert.Equal(target.Id, Assert.Single(context.Rows).Trade.TradingAccountId);
+        vm.Deactivate();
+    }
 
     [Theory]
     [InlineData(2026, 3, 8, 23)]
@@ -504,7 +745,5 @@ public sealed class JournalTradeContextTests
             Updates.Enqueue(command);
             throw new NotSupportedException();
         }
-        public Task<IReadOnlyList<DailyJournalRevision>> GetHistoryAsync(Guid journalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }
