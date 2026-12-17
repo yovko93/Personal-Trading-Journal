@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Analytics;
@@ -551,6 +552,85 @@ public sealed class TradovateImportStoreTests
         Assert.Empty(await context.TradeExecutions.ToArrayAsync());
         Assert.Empty(await context.TradeBrowse.ToArrayAsync());
         Assert.Empty(await context.TradovateImportedExecutions.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task ChangedAccountCannotAcceptReviewedPreparation()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var id = await SeedAccountAsync(database);
+        var request = new TradovateImportRequest(Preparation(id), ImportedAt);
+        await using var db = database.ContextFactory.CreateDbContext();
+        var account = await db.TradingAccounts.SingleAsync();
+        account.ExternalAccountId = "CHANGED";
+        await db.SaveChangesAsync();
+
+        var result = await database.ServiceProvider.GetRequiredService<ITradovateImportStore>().ImportAsync(request);
+        AssertBlockedReferenceDataWithoutImportRows(result, database);
+        Assert.Empty(db.Instruments);
+    }
+
+    [Fact]
+    public async Task ReplayUsesFullContractWithoutCaseAndBlocksHistoricalCollisions()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var id = await SeedAccountAsync(database);
+        var request = new TradovateImportRequest(Preparation(id), ImportedAt);
+        var store = database.ServiceProvider.GetRequiredService<ITradovateImportStore>();
+        Assert.Equal(TradovateImportStatus.Imported, (await store.ImportAsync(request)).Status);
+        await using var db = database.ContextFactory.CreateDbContext();
+        await db.TradovateImportedExecutions.ExecuteUpdateAsync(u => u.SetProperty(e => e.BrokerSymbol, "mnqu6"));
+        await db.TradeExecutions.ExecuteUpdateAsync(u => u.SetProperty(e => e.BrokerSymbol, "mnqu6"));
+        Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(request)).Status);
+        Assert.Single(db.Trades);
+
+        var old = await db.TradovateImportedExecutions.AsNoTracking().FirstAsync();
+        old.TradeExecutionId = Guid.NewGuid();
+        old.BrokerSymbol = "MNQU6";
+        db.TradovateImportedExecutions.Add(old);
+        await db.SaveChangesAsync();
+        Assert.Equal(TradovateImportStatus.Blocked, (await store.ImportAsync(request)).Status);
+        Assert.Single(db.Trades);
+        Assert.Equal(3, await db.TradovateImportedExecutions.CountAsync());
+    }
+
+    [Fact]
+    public async Task CancellationAfterSqlFlushRollsBackBeforeCommit()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var id = await SeedAccountAsync(database);
+        await using var reader = database.ContextFactory.CreateDbContext();
+        using var cancellation = new CancellationTokenSource();
+        var factory = new CancelFactory(new DbContextOptionsBuilder<JournalDbContext>()
+            .UseSqlite(reader.Database.GetDbConnection().ConnectionString)
+            .AddInterceptors(new CancelAfterFlush(cancellation)).Options);
+        var store = new Infrastructure.Imports.Tradovate.TradovateImportStore(factory);
+        var request = new TradovateImportRequest(Preparation(id), ImportedAt);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ImportAsync(request, cancellation.Token));
+        Assert.Empty(reader.Trades);
+        Assert.Empty(reader.Instruments);
+        Assert.Empty(reader.TradeExecutions);
+        Assert.Empty(reader.TradeBrowse);
+        Assert.Empty(reader.TradovateImportedExecutions);
+        Assert.Equal(TradovateImportStatus.Imported, (await store.ImportAsync(request)).Status);
+    }
+
+    private sealed class CancelFactory(DbContextOptions<JournalDbContext> options) : IDbContextFactory<JournalDbContext>
+    {
+        public JournalDbContext CreateDbContext() => new(options);
+    }
+
+    private sealed class CancelAfterFlush(CancellationTokenSource cancellation) : SaveChangesInterceptor
+    {
+        public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result,
+            CancellationToken cancellationToken = default)
+        {
+            var context = (JournalDbContext)data.Context!;
+            Assert.Equal(2, await context.TradovateImportedExecutions.CountAsync(cancellationToken));
+            cancellation.Cancel();
+            return result;
+        }
     }
 
     private static async Task<Guid> SeedAccountAsync(ReaderTestDatabase database)

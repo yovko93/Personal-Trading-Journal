@@ -375,6 +375,45 @@ public sealed class TradovateCsvParserTests
             _parser.ParseAsync(cancelledStream, source.Token));
     }
 
+    [Theory]
+    [InlineData(6, "1.00000000000000000000000000001")]
+    [InlineData(7, "20123.125000000000000000000000001")]
+    [InlineData(9, "$0.00000000000000000000000000001")]
+    public async Task RoundedSourceNumbersAreRejected(int column, string value)
+    {
+        var row = ReplaceField(TradovateCsvFixtures.LongLikeRow, column, value);
+        Assert.False((await ParseAsync(TradovateCsvFixtures.WithRows(row))).IsCompleteInputValid);
+    }
+
+    [Theory]
+    [InlineData(0, 64)]
+    [InlineData(4, 128)]
+    [InlineData(5, 128)]
+    public async Task RejectsIdentifiersBeyondDomainLimitAtSource(int column, int limit)
+    {
+        var row = TradovateCsvFixtures.LongLikeRow;
+        string At(int length) => TradovateCsvFixtures.WithRows(ReplaceField(row, column, new string('A', length)));
+        Assert.True((await ParseAsync(At(limit))).IsCompleteInputValid);
+        var error = Assert.Single((await ParseAsync(At(limit + 1))).Diagnostics);
+        Assert.Equal(2, error.SourceLineNumber);
+        Assert.Equal(TradovateCsvFixtures.Header.Split(',')[column], error.FieldName);
+    }
+
+    [Theory]
+    [InlineData("1,23")]
+    [InlineData("1.00000000000000000000000000001")]
+    [InlineData("123-")]
+    public async Task CashRejectsAmbiguousNumbersWithFieldAndLine(string value)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            $"X,T,09/10/2026 16:01:00,2026-09-10,{CsvEscape(value)},123,Manual Adjustment,USD,"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseCashAsync(stream));
+        Assert.Contains("Delta", error.Message);
+        Assert.Contains("line 2", error.Message);
+    }
+
     private async Task<TradovateCsvParseResult> ParseAsync(string csv)
     {
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));

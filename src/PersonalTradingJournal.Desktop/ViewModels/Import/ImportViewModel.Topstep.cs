@@ -11,7 +11,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Import;
 public sealed partial class ImportViewModel
 {
     // Separate from transient preview state and the existing Tradovate notification.
-    public event EventHandler? TopstepImportCommitted;
+    public event EventHandler<EventArgs>? TopstepImportCommitted;
     private readonly IImportCsvFormatDetector _formatDetector;
     private readonly ITopstepCsvParser _topstepParser;
     private readonly ITopstepTradeCandidateReconstructor _topstepReconstructor;
@@ -142,6 +142,7 @@ public sealed partial class ImportViewModel
         long workflow = _workflowVersion, version = _previewVersion;
         TopstepImportPreview preview = _topstepPreview!;
         Func<Stream> open = _topstepOpenRead!;
+        bool committed = false;
         try
         {
             ConfirmImportCommand.NotifyCanExecuteChanged();
@@ -159,8 +160,8 @@ public sealed partial class ImportViewModel
             TopstepImportResult result = await Task.Run(() => _topstepImport.ImportAsync(preview, confirmation, preview.SourceIdentity.FileName, source, token), token);
             // The use case has advanced retained-data generations. Notify even if navigation
             // cancelled/cleared this presentation after the transaction actually committed.
-            if (result.Status == TopstepImportStatus.Imported)
-                TopstepImportCommitted?.Invoke(this, EventArgs.Empty);
+            committed = result.Status == TopstepImportStatus.Imported;
+            bool refreshed = !committed || NotifyCommitted(TopstepImportCommitted, EventArgs.Empty);
             if (workflow != _workflowVersion || version != _previewVersion) return;
             if (result.Status == TopstepImportStatus.Blocked)
             {
@@ -171,13 +172,21 @@ public sealed partial class ImportViewModel
             }
             ImportResultStatus = result.Status == TopstepImportStatus.Imported ? "Imported" : "NoChanges";
             ImportSuccessMessage = result.Status == TopstepImportStatus.Imported
-                ? "TopstepX import completed successfully."
+                ? "TopstepX import completed successfully." + (refreshed ? "" : RefreshWarning)
                 : "No new Trades: every reviewed Trade row was already imported in this account.";
             ImportedTradeCount = result.ImportedTradeCount;
             SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
             CreatedInstrumentCount = result.CreatedInstrumentCount;
             ClearCompletedPreviewState();
             Phase = ImportWorkflowPhase.Completed;
+        }
+        catch (Exception) when (committed)
+        {
+            if (workflow == _workflowVersion && version == _previewVersion)
+            {
+                Phase = ImportWorkflowPhase.Completed;
+                ImportSuccessMessage = "TopstepX import saved." + RefreshWarning;
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

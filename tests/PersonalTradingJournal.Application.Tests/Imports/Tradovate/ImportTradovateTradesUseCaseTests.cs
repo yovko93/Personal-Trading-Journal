@@ -25,7 +25,7 @@ public sealed class ImportTradovateTradesUseCaseTests
         using var source = new CancellationTokenSource();
 
         TradovateImportResult result = await useCase.ImportAsync(
-            Reconstruction(), ExistingResolution(), AccountId, source.Token);
+            await PreviewAsync(), source.Token);
 
         Assert.Equal(TradovateImportStatus.Imported, result.Status);
         Assert.NotNull(store.Request);
@@ -45,7 +45,7 @@ public sealed class ImportTradovateTradesUseCaseTests
             new FixedTimeProvider(ImportedAt));
 
         TradovateImportResult result = await useCase.ImportAsync(
-            Reconstruction(), ExistingResolution(), AccountId);
+            await PreviewAsync());
 
         Assert.Equal(TradovateImportStatus.Blocked, result.Status);
         Assert.Equal(
@@ -63,11 +63,36 @@ public sealed class ImportTradovateTradesUseCaseTests
             new RecordingStore(expected),
             new FixedTimeProvider(ImportedAt));
 
+        var preview = await PreviewAsync();
         InvalidOperationException actual = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => useCase.ImportAsync(
-                Reconstruction(), ExistingResolution(), AccountId));
+            () => useCase.ImportAsync(preview));
 
         Assert.Same(expected, actual);
+    }
+
+    [Fact]
+    public async Task ChangedAccountAfterApprovalBlocksBeforeWriting()
+    {
+        var store = new RecordingStore();
+        var reader = new AccountReader(Account() with { IsActive = false });
+        var useCase = new ImportTradovateTradesUseCase(
+            new TradovateImportPreparationService(reader), store, TimeProvider.System);
+
+        var result = await useCase.ImportAsync(await PreviewAsync());
+        Assert.Equal(TradovateImportConflictCodes.ReferenceDataChanged, result.ConflictCode);
+        Assert.Null(store.Request);
+    }
+
+    private static async Task<TradovateImportPreview> PreviewAsync()
+    {
+        var reconstruction = Reconstruction();
+        var prepared = await new TradovateImportPreparationService(new AccountReader(Account()))
+            .PrepareAsync(reconstruction, ExistingResolution(), AccountId);
+        var opened = reconstruction.Executions[0].SourceLocalTimestamp;
+        var parsed = new TradovateCsvParseResult(
+            [new(1, 2, "MNQU6", "2", "0", 0.25m, "BUY-1", "SELL-1", 1, 100, 101, 2,
+                opened, opened.AddMinutes(1), "1min")], [], 1, 0, true);
+        return new TradovateImportPreviewBuilder().Build("test.csv", parsed, reconstruction, prepared);
     }
 
     private static TradingAccountDetails Account() => new(
@@ -95,7 +120,7 @@ public sealed class ImportTradovateTradesUseCaseTests
                 "MNQU6", TradeDirection.Long, [entry, exit], opened,
                 opened.AddMinutes(1), 1m, 1m, 0m,
                 TradovateReconstructionStatus.Reconstructed, [1], [])],
-            [], [], [], 1, TradovateReconstructionStatus.Reconstructed);
+            [new(1, 2, "MNQU6", "BUY-1", "SELL-1", 1, 2)], [], [], 1, TradovateReconstructionStatus.Reconstructed);
     }
 
     private static TradovateReconstructedExecution Execution(

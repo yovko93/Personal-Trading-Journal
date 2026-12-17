@@ -104,4 +104,5 @@ public sealed record ImportTradePreviewItem(
     decimal AverageEntry,
     decimal? AverageExit,
     string SourcePnL,
+    string Economics,
     string Resolution);

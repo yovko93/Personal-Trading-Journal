@@ -37,7 +37,10 @@ public sealed class TradovateImportPreviewBuilderTests
         Assert.Equal(3m, trade.OpeningQuantity);
         Assert.Equal(24002m, trade.WeightedAverageEntryPrice);
         Assert.Equal(24010m, trade.WeightedAverageExitPrice);
-        Assert.Equal(15.50m, trade.SourceReportedPnL);
+        Assert.Equal(48m, trade.SourceReportedPnL);
+        Assert.Equal(48m, trade.CalculatedGross);
+        Assert.Equal(0m, trade.GrossDifference);
+        Assert.Null(trade.Net);
         Assert.Equal(
             TradovateInstrumentResolutionStatus.ProposedCreation,
             trade.InstrumentResolutionStatus);
@@ -131,17 +134,47 @@ public sealed class TradovateImportPreviewBuilderTests
         Assert.Null(instrument.TickValue);
     }
 
+    [Fact]
+    public void NonDollarPricingShowsGrossWithoutInventingCurrencyConversion()
+    {
+        var fixture = CreateFixture(useExistingInstrument: true, currency: "EUR");
+        var preview = new TradovateImportPreviewBuilder().Build(
+            "fills.csv", fixture.Parse, fixture.Reconstruction, fixture.Preparation);
+        var trade = Assert.Single(preview.Trades);
+        Assert.Equal("EUR", trade.Currency);
+        Assert.Equal(48m, trade.CalculatedGross);
+        Assert.Null(trade.GrossDifference);
+        Assert.True(preview.IsReadyForConfirmation);
+        Assert.Contains(preview.Diagnostics, d => d.Code == "PNL_CURRENCY_UNVERIFIED");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SwappingSourceRowsAfterReconstructionBlocksApproval(bool changePnl)
+    {
+        var fixture = CreateFixture();
+        var rows = fixture.Parse.Rows.Select(row => changePnl
+            ? row with { SourceReportedPnL = 24m }
+            : row with { BuyFillId = row.BuyFillId + "-changed" });
+        var parsed = new TradovateCsvParseResult(rows, [], 2, 0, true);
+        var preview = new TradovateImportPreviewBuilder().Build(
+            "other.csv", parsed, fixture.Reconstruction, fixture.Preparation);
+        Assert.False(preview.IsReadyForConfirmation);
+        Assert.Contains(preview.Diagnostics, d => d.Code == "SOURCE_EVIDENCE_CHANGED");
+    }
+
     private static PreviewFixture CreateFixture(
         bool includeDiagnostics = false,
         bool useExistingInstrument = false,
-        bool unknownInstrument = false)
+        bool unknownInstrument = false, string currency = "USD")
     {
         DateTime sourceOpen = new(2026, 9, 14, 16, 30, 0, DateTimeKind.Unspecified);
         DateTime sourceClose = sourceOpen.AddMinutes(10);
         TradovateMatchedFillRow[] rows =
         [
-            Row(1, "buy-1", "sell-1", 10m, sourceOpen, sourceClose),
-            Row(2, "buy-2", "sell-2", 5.50m, sourceOpen.AddMinutes(1), sourceClose),
+            Row(1, "buy-1", "sell-1", 20m, sourceOpen, sourceClose),
+            Row(2, "buy-2", "sell-1", 28m, sourceOpen.AddMinutes(1), sourceClose),
         ];
         var parse = new TradovateCsvParseResult(
             rows,
@@ -179,7 +212,8 @@ public sealed class TradovateImportPreviewBuilderTests
         var reconstruction = new TradovateExecutionReconstructionResult(
             [entry1, entry2, exit],
             [candidate],
-            matchedPairs: [],
+            matchedPairs: rows.Select(row => new TradovateMatchedPairEvidence(row.SourceRecordIndex,
+                row.SourceLineNumber, row.BrokerSymbol, row.BuyFillId, row.SellFillId, row.MatchedQuantity, row.SourceReportedPnL)),
             symbolReconciliations: [],
             includeDiagnostics
                 ? [new TradovateReconstructionDiagnostic(
@@ -217,7 +251,7 @@ public sealed class TradovateImportPreviewBuilderTests
                 "User-entered MNQ",
                 Domain.Instruments.AssetClass.Futures,
                 "User Exchange",
-                "USD",
+                currency,
                 0.25m,
                 0.50m)
             : null;
@@ -231,7 +265,7 @@ public sealed class TradovateImportPreviewBuilderTests
                 useExistingInstrument ? [instrumentId] : [],
                 proposal,
                 [],
-                unknownInstrument ? null : "USD",
+                unknownInstrument ? null : currency,
                 existingSnapshot)],
             includeDiagnostics
                 ? [new TradovateInstrumentResolutionDiagnostic(
@@ -304,7 +338,7 @@ public sealed class TradovateImportPreviewBuilderTests
         DateTime bought,
         DateTime sold) =>
         new(index, index + 1, "MNQU6", "0.00", "Decimal", 0.25m,
-            buyId, sellId, 1m, 24000m, 24010m, pnl, bought, sold, "00:10:00");
+            buyId, sellId, index, index == 1 ? 24000m : 24003m, 24010m, pnl, bought, sold, "00:10:00");
 
     private static TradovateReconstructedExecution Execution(
         ExecutionSide side,

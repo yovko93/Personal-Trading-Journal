@@ -182,6 +182,7 @@ public sealed class TradovateTimestampWorkflowTests
             Assert.False(vm.ConfirmImportCommand.CanExecute(null)); Assert.Null(vm.VerifiedCostSummary);
             vm.ClearCostSourcesCommand.Execute(null);
             Assert.False(vm.BuildPreviewCommand.CanExecute(null)); // clearing cannot retain exact ordering evidence
+            Assert.Contains(vm.Diagnostics, d => d.Code == "TIMESTAMP_ORDER_AMBIGUOUS");
             Assert.False(vm.ConfirmImportCommand.CanExecute(null));
         }
         finally

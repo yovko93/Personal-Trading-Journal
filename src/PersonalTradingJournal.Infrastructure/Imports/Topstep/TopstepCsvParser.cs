@@ -187,7 +187,7 @@ public sealed class TopstepCsvParser : ITopstepCsvParser
 
         decimal Number(int column)
         {
-            if (TryParseExactDecimal(fields[column], out decimal value))
+            if (ExactCsvDecimal.TryParse(fields[column], out decimal value))
             {
                 return value;
             }
@@ -263,38 +263,6 @@ public sealed class TopstepCsvParser : ITopstepCsvParser
 
         return new TopstepSourceRow(recordIndex, lineNumber, fields[0], fields[1], entered!.Value, exited!.Value,
             entryPrice, exitPrice, fees, pnl, size, type!.Value, tradeDay!.Value, duration, fields[11], commissions);
-    }
-
-    private static bool TryParseExactDecimal(string text, out decimal value)
-    {
-        if (!decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out value))
-        {
-            return false;
-        }
-
-        // Decimal.TryParse can silently round over-precise values (including a
-        // tiny nonzero amount to zero). Reject those instead of changing source facts.
-        bool negative = text.StartsWith('-');
-        string magnitude = text.TrimStart('+', '-');
-        if (magnitude.Contains('.'))
-        {
-            magnitude = magnitude.TrimEnd('0').TrimEnd('.');
-        }
-
-        magnitude = magnitude.TrimStart('0');
-        if (magnitude.StartsWith('.'))
-        {
-            magnitude = "0" + magnitude;
-        }
-
-        if (magnitude.Length == 0)
-        {
-            magnitude = "0";
-        }
-
-        string canonical = negative && magnitude != "0" ? "-" + magnitude : magnitude;
-        return canonical == value.ToString("0.############################", CultureInfo.InvariantCulture);
     }
 
     private static void Error(List<TopstepCsvDiagnostic> diagnostics, string code,

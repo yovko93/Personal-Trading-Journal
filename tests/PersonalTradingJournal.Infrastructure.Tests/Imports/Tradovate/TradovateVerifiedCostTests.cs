@@ -460,6 +460,32 @@ public sealed class TradovateVerifiedCostTests
         Assert.All(await context.TradeExecutions.ToArrayAsync(), execution => Assert.Null(execution.Commission));
     }
 
+    [Fact]
+    public async Task DifferentContractCaseAcrossReportsAndReplaysPreservesCostsAndOriginalSpelling()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = new TradovateImportStore(db.ContextFactory);
+        var first = await Prepare(db, performanceCsv: Performance.Replace("MNQZ6", "mnqz6"));
+        Assert.Equal(2, (await store.ImportAsync(first)).ImportedTradeCount);
+        var replay = await Prepare(db, cashCsv: Cash.Replace("MNQZ6", "MnqZ6"),
+            accountId: first.Preparation.AccountSnapshot!.TradingAccountId);
+        Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(replay)).Status);
+        await using var context = db.ContextFactory.CreateDbContext();
+        Assert.All(await context.TradeExecutions.ToArrayAsync(), e => Assert.Equal("mnqz6", e.BrokerSymbol));
+        Assert.Equal(2.91m, (await context.TradeBrowse.ToArrayAsync()).Sum(t => t.NetPnL));
+    }
+
+    [Fact]
+    public async Task FillsRejectsOverpreciseCommissionBeforeReconciliation()
+    {
+        using var input = Stream(Fills.Replace("0.52,true", "0.52000000000000000000000000001,true"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseFillsAsync(input));
+        Assert.Contains("Fills", error.Message);
+        Assert.Contains("line 2", error.Message);
+        Assert.Contains("commission", error.Message);
+    }
+
     internal static (string Performance, string Fills, string Cash) FixedClockExports(bool singleSeason)
     {
         static string InSeptember(string csv) => csv.Replace("10/26/2026", "09/25/2026")

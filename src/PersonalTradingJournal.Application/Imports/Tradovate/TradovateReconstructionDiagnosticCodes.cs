@@ -8,6 +8,8 @@ public static class TradovateReconstructionDiagnosticCodes
     public const string ConflictingFillPrice = "CONFLICTING_FILL_PRICE";
     public const string ConflictingFillTimestamp = "CONFLICTING_FILL_TIMESTAMP";
     public const string ConflictingFillTickSize = "CONFLICTING_FILL_TICK_SIZE";
+    public const string MatchedPairConflict = "MATCHED_PAIR_CONFLICT";
+
     public const string DuplicateMatchedRow = "DUPLICATE_MATCHED_ROW";
     public const string QuantityOverflow = "QUANTITY_OVERFLOW";
     public const string QuantityReconciliationFailed = "QUANTITY_RECONCILIATION_FAILED";

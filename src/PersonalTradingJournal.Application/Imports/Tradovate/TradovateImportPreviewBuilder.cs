@@ -12,20 +12,34 @@ public sealed class TradovateImportPreviewBuilder
         string fileName,
         TradovateCsvParseResult parseResult,
         TradovateExecutionReconstructionResult reconstruction,
-        TradovateImportPreparationResult preparation)
+        TradovateImportPreparationResult preparation,
+        TradovateCostSources? sources = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(parseResult);
         ArgumentNullException.ThrowIfNull(reconstruction);
         ArgumentNullException.ThrowIfNull(preparation);
 
-        IReadOnlyList<TradovateImportPreviewDiagnostic> diagnostics =
-            BuildDiagnostics(parseResult, reconstruction, preparation);
+        var verified = sources is not null && preparation.IsReadyForPreview
+            ? TradovateCostReconciler.Reconcile(preparation, reconstruction.MatchedPairs, sources)
+            : null;
+        var diagnostics = BuildDiagnostics(parseResult, reconstruction, preparation, verified is not null).ToList();
+        var rowsByRecord = parseResult.Rows.ToDictionary(row => row.SourceRecordIndex);
         TradovateImportPreviewInstrumentItem[] instruments = preparation.InstrumentResolution
             .CanonicalInstrumentResolutions
             .OrderBy(item => item.CanonicalSymbol, StringComparer.Ordinal)
             .Select(ToInstrumentItem)
             .ToArray();
+        if (reconstruction.MatchedPairs.Count != parseResult.Rows.Count ||
+            reconstruction.MatchedPairs.Any(pair => !rowsByRecord.TryGetValue(pair.SourceRecordIndex, out var row) ||
+                !string.Equals(row.BrokerSymbol, pair.BrokerSymbol, StringComparison.OrdinalIgnoreCase) ||
+                row.BuyFillId != pair.BuyFillId || row.SellFillId != pair.SellFillId ||
+                row.MatchedQuantity != pair.MatchedQuantity || row.SourceReportedPnL != pair.SourceReportedPnL))
+            diagnostics.Add(new(TradovateImportPreviewDiagnosticStage.Preview,
+                TradovateReconstructionDiagnosticSeverity.Error, "SOURCE_EVIDENCE_CHANGED",
+                "Performance rows differ from the reconstruction. Reselect the file."));
+
+        var pricing = instruments.ToDictionary(i => i.CanonicalSymbol, StringComparer.Ordinal);
         TradovateImportPreviewTradeItem[] trades = preparation.PreparedCandidates
             .OrderBy(candidate => candidate.OpenedAtUtc)
             .ThenBy(candidate => candidate.SourceRecordIndices.DefaultIfEmpty(int.MaxValue).Min())
@@ -33,9 +47,32 @@ public sealed class TradovateImportPreviewBuilder
             .Select((candidate, index) => ToTradeItem(
                 index + 1,
                 candidate,
-                parseResult,
-                preparation.AccountSnapshot!))
+                rowsByRecord,
+                preparation.AccountSnapshot!,
+                pricing[candidate.CanonicalSymbol],
+                verified))
             .ToArray();
+
+        if (preparation.IsReadyForPreview)
+        {
+            foreach (var trade in trades)
+            {
+                if (trade.CalculatedGross is null || trade.SourceReportedPnL is null)
+                    diagnostics.Add(new(TradovateImportPreviewDiagnosticStage.Preview,
+                        TradovateReconstructionDiagnosticSeverity.Error, "GROSS_UNAVAILABLE",
+                        "Source P&L or calculated Gross is missing.", $"Trade {trade.CandidateIndex}"));
+                else if (trade.GrossDifference is null)
+                    diagnostics.Add(new(TradovateImportPreviewDiagnosticStage.Preview,
+                        TradovateReconstructionDiagnosticSeverity.Warning, "PNL_CURRENCY_UNVERIFIED",
+                        "The dollar amount cannot be compared to this Instrument currency. No FX conversion is applied.",
+                        $"Trade {trade.CandidateIndex}"));
+                else if (trade.GrossDifference != 0m)
+                    diagnostics.Add(new(TradovateImportPreviewDiagnosticStage.Preview,
+                        TradovateReconstructionDiagnosticSeverity.Error, "SOURCE_GROSS_MISMATCH",
+                        "Source P&L differs from calculated Gross. Check the export and Instrument specifications.",
+                        $"Trade {trade.CandidateIndex}"));
+            }
+        }
 
         DateTimeOffset? periodStart = trades.Length == 0
             ? null
@@ -72,15 +109,20 @@ public sealed class TradovateImportPreviewBuilder
             periodStart,
             periodEnd);
 
-        bool structurallyReady = preparation.IsReadyForPreview && trades.Length > 0;
+        bool structurallyReady = preparation.IsReadyForPreview && parseResult.IsCompleteInputValid &&
+            reconstruction.IsEligibleForAutomaticImport && trades.Length > 0;
+        bool ready = structurallyReady && summary.ErrorCount == 0;
         return new TradovateImportPreview(
             summary,
             instruments,
             trades,
-            diagnostics,
+            diagnostics.AsReadOnly(),
             structurallyReady,
-            IsReadyForConfirmation: structurallyReady && diagnostics.All(item =>
-                item.Severity != TradovateReconstructionDiagnosticSeverity.Error));
+            ready)
+        {
+            VerifiedCosts = verified,
+            Review = ready ? new(reconstruction, preparation.InstrumentResolution, account!, sources) : null,
+        };
     }
 
     private static TradovateImportPreviewInstrumentItem ToInstrumentItem(
@@ -106,8 +148,10 @@ public sealed class TradovateImportPreviewBuilder
     private static TradovateImportPreviewTradeItem ToTradeItem(
         int candidateIndex,
         TradovatePreparedTradeCandidate candidate,
-        TradovateCsvParseResult parseResult,
-        TradovateImportAccountSnapshot account)
+        IReadOnlyDictionary<int, TradovateMatchedFillRow> rowsByRecord,
+        TradovateImportAccountSnapshot account,
+        TradovateImportPreviewInstrumentItem instrument,
+        TradovateVerifiedCosts? verified)
     {
         ExecutionSide openingSide = candidate.ProvisionalDirection == TradeDirection.Long
             ? ExecutionSide.Buy
@@ -120,6 +164,12 @@ public sealed class TradovateImportPreviewBuilder
             .ToArray();
         decimal openingQuantity = entryExecutions.Sum(execution => execution.Quantity);
 
+        decimal? source = SumSourcePnL(candidate.SourceRecordIndices, rowsByRecord);
+        decimal? gross = candidate.ClosedAtUtc.HasValue && instrument.TickSize is > 0 && instrument.TickValue is > 0
+            ? Trade.CalculateClosedGross(candidate.OrderedExecutions.Select(e => (e.Side, e.Price, e.Quantity)),
+                instrument.TickValue.Value / instrument.TickSize.Value)
+            : null;
+        decimal? costs = verified is null ? null : candidate.OrderedExecutions.Sum(verified.For);
         return new TradovateImportPreviewTradeItem(
             candidateIndex,
             candidate.BrokerSymbol,
@@ -132,7 +182,8 @@ public sealed class TradovateImportPreviewBuilder
             openingQuantity,
             WeightedAverage(entryExecutions),
             exitExecutions.Length == 0 ? null : WeightedAverage(exitExecutions),
-            SumSourcePnL(candidate.SourceRecordIndices, parseResult),
+            source, gross, instrument.Currency, costs, gross - costs,
+            string.Equals(instrument.Currency, "USD", StringComparison.OrdinalIgnoreCase) ? gross - source : null,
             candidate.ExistingInstrumentId.HasValue
                 ? TradovateInstrumentResolutionStatus.ExistingInstrument
                 : TradovateInstrumentResolutionStatus.ProposedCreation);
@@ -157,13 +208,10 @@ public sealed class TradovateImportPreviewBuilder
 
     private static decimal? SumSourcePnL(
         IReadOnlyCollection<int> sourceRecordIndices,
-        TradovateCsvParseResult parseResult)
+        IReadOnlyDictionary<int, TradovateMatchedFillRow> rowsByRecord)
     {
-        Dictionary<int, decimal> pnlByRecord = parseResult.Rows.ToDictionary(
-            row => row.SourceRecordIndex,
-            row => row.SourceReportedPnL);
         int[] uniqueIndices = sourceRecordIndices.Distinct().ToArray();
-        if (uniqueIndices.Any(index => !pnlByRecord.ContainsKey(index)))
+        if (uniqueIndices.Any(index => !rowsByRecord.ContainsKey(index)))
         {
             return null;
         }
@@ -173,7 +221,7 @@ public sealed class TradovateImportPreviewBuilder
         {
             foreach (int index in uniqueIndices)
             {
-                total += pnlByRecord[index];
+                total += rowsByRecord[index].SourceReportedPnL;
             }
         }
 
@@ -186,7 +234,8 @@ public sealed class TradovateImportPreviewBuilder
     private static IReadOnlyList<TradovateImportPreviewDiagnostic> BuildDiagnostics(
         TradovateCsvParseResult parseResult,
         TradovateExecutionReconstructionResult reconstruction,
-        TradovateImportPreparationResult preparation)
+        TradovateImportPreparationResult preparation,
+        bool verified)
     {
         var diagnostics = new List<TradovateImportPreviewDiagnostic>();
         diagnostics.AddRange(parseResult.Diagnostics.Select(diagnostic => new TradovateImportPreviewDiagnostic(
@@ -230,11 +279,14 @@ public sealed class TradovateImportPreviewBuilder
                 "The matched-fill export cannot prove that the source selection is complete."));
         }
 
-        diagnostics.Add(new TradovateImportPreviewDiagnostic(
-            TradovateImportPreviewDiagnosticStage.Preview,
-            TradovateReconstructionDiagnosticSeverity.Warning,
-            "COSTS_UNAVAILABLE",
-            "Commission and fee data is unavailable from this source and will be stored as unknown."));
+        if (!verified)
+        {
+            diagnostics.Add(new TradovateImportPreviewDiagnostic(
+                TradovateImportPreviewDiagnosticStage.Preview,
+                TradovateReconstructionDiagnosticSeverity.Warning,
+                "COSTS_UNAVAILABLE",
+                "Commission and fee data is unavailable from this source and will be stored as unknown."));
+        }
 
         return diagnostics
             .DistinctBy(item => new

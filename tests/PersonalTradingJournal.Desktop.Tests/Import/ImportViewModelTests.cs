@@ -629,6 +629,42 @@ public sealed class ImportViewModelTests
         Assert.Equal(1, fixture.AccountReader.CallCount);
     }
 
+    [Fact]
+    public async Task RefreshFailureAfterCommitNeverOffersAnotherWrite()
+    {
+        var fixture = await CreateReadyFixtureAsync();
+        fixture.Dialog.ConfirmationResult = true;
+        var vm = fixture.ViewModel;
+        vm.ImportCommitted += (_, _) => throw new InvalidOperationException("private details");
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Equal(ImportWorkflowPhase.Completed, vm.Phase);
+        Assert.Equal("Imported", vm.ImportResultStatus);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("refresh", vm.ImportSuccessMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("private details", vm.ImportSuccessMessage);
+    }
+
+    [Fact]
+    public async Task LateCommitRefreshesDataWithoutReplacingNewSession()
+    {
+        var fixture = await CreateReadyFixtureAsync();
+        fixture.Dialog.ConfirmationResult = true;
+        var vm = fixture.ViewModel;
+        int commits = 0;
+        vm.ImportCommitted += (_, _) => commits++;
+        fixture.ImportStore.PendingResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.ImportStore.IgnoreLateCancellation = true;
+        var submission = vm.ConfirmImportCommand.ExecuteAsync(null);
+        await fixture.ImportStore.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.ResetTransientState(preserveSelectedAccount: true);
+        fixture.ImportStore.PendingResult.SetResult(fixture.ImportStore.Result);
+        await submission;
+        Assert.Equal(1, commits);
+        Assert.Equal(ImportWorkflowPhase.Idle, vm.Phase);
+        Assert.NotNull(vm.SelectedAccount);
+        Assert.False(vm.HasImportResult);
+    }
+
     private static async Task<Fixture> CreateReadyFixtureAsync()
     {
         Fixture fixture = CreateFixture();
@@ -787,7 +823,7 @@ public sealed class ImportViewModelTests
         new(
             [new TradovateMatchedFillRow(
                 1, 2, symbol, "0.00", "Decimal", 0.25m,
-                "buy-1", "sell-1", 1m, 24000m, 24010m, 10m,
+                "buy-1", "sell-1", 1m, 24000m, 24010m, 20m,
                 timestamp, timestamp.AddMinutes(10), "00:10:00")],
             diagnostics: [],
             sourceRecordCount: 1,
@@ -820,7 +856,7 @@ public sealed class ImportViewModelTests
         return new TradovateExecutionReconstructionResult(
             [entry, exit],
             [candidate],
-            matchedPairs: [],
+            matchedPairs: [new(1, 2, symbol, "buy-1", "sell-1", 1m, 20m)],
             symbolReconciliations: [],
             diagnostics: [],
             sourceRecordCount: 1,
@@ -901,6 +937,7 @@ public sealed class ImportViewModelTests
         public TaskCompletionSource<bool> Called { get; } = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public bool IgnoreLateCancellation { get; set; }
         public TaskCompletionSource<TradovateImportResult>? PendingResult { get; set; }
 
         public async Task<TradovateImportResult> ImportAsync(
@@ -917,7 +954,7 @@ public sealed class ImportViewModelTests
 
             return PendingResult is null
                 ? Result
-                : await PendingResult.Task.WaitAsync(cancellationToken);
+                : await PendingResult.Task.WaitAsync(IgnoreLateCancellation ? CancellationToken.None : cancellationToken);
         }
     }
 

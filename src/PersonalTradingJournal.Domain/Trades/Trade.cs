@@ -341,14 +341,18 @@ public sealed class Trade : AuditableEntity
             : weightedPrice / totalQuantity;
     }
 
-    private decimal CalculateGrossPnL()
+    private decimal CalculateGrossPnL() => CalculateClosedGross(
+        _executions.Select(e => (e.Side, e.Price, e.Quantity)), Pricing.PointValue);
+
+    public static decimal CalculateClosedGross(
+        IEnumerable<(ExecutionSide Side, decimal Price, decimal Quantity)> executions, decimal pointValue)
     {
         decimal buyQuantity = 0m;
         decimal sellQuantity = 0m;
         decimal buyNotional = 0m;
         decimal sellNotional = 0m;
 
-        foreach (TradeExecution execution in _executions)
+        foreach (var execution in executions)
         {
             decimal executionNotional = checked(execution.Price * execution.Quantity);
 
@@ -370,7 +374,7 @@ public sealed class Trade : AuditableEntity
                 "Final trade P&L can only be calculated for a flat position.");
         }
 
-        return checked(checked(sellNotional - buyNotional) * Pricing.PointValue);
+        return checked(checked(sellNotional - buyNotional) * pointValue);
     }
 
     private static ExecutionSide GetOpeningSide(TradeDirection direction)

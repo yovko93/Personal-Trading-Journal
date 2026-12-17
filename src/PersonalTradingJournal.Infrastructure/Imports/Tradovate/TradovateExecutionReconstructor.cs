@@ -23,7 +23,14 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             return BlockedByEmptySource();
         }
 
-        TradovateMatchedFillRow[] rows = parseResult.Rows.ToArray();
+        // Keep the original rows intact. Use the first spelling of each full contract
+        // throughout reconstruction so mixed-case rows share a single position.
+        var symbols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var rows = parseResult.Rows.Select(row =>
+        {
+            symbols.TryAdd(row.BrokerSymbol, row.BrokerSymbol);
+            return row with { BrokerSymbol = symbols[row.BrokerSymbol] };
+        }).ToArray();
         var diagnostics = new List<TradovateReconstructionDiagnostic>
         {
             new(
@@ -99,6 +106,30 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             blockedSymbols,
             ambiguousSymbols,
             candidates);
+        if (status == TradovateReconstructionStatus.Reconstructed)
+        {
+            // A reversal can split a fill, never an individual matched pair.
+            var owners = new Dictionary<int, int>();
+            var conflicts = new SortedSet<int>();
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (int index in candidates[i].SourceRecordIndices)
+                    if (!owners.TryAdd(index, i)) conflicts.Add(index);
+            }
+            foreach (var row in rows)
+                if (!owners.ContainsKey(row.SourceRecordIndex)) conflicts.Add(row.SourceRecordIndex);
+
+            if (conflicts.Count > 0)
+            {
+                status = TradovateReconstructionStatus.Blocked;
+                diagnostics.Add(new(TradovateReconstructionDiagnosticSeverity.Error,
+                    TradovateReconstructionDiagnosticCodes.MatchedPairConflict, null, conflicts, [],
+                    $"Matched pairs must belong to exactly one Trade. Review Performance records {string.Join(", ", conflicts.Take(10))}" +
+                    (conflicts.Count > 10 ? $" and {conflicts.Count - 10} more." : ".")));
+            }
+        }
+
         TradovateMatchedPairEvidence[] matchedPairs = rows
             .OrderBy(row => row.SourceRecordIndex)
             .Select(row => new TradovateMatchedPairEvidence(

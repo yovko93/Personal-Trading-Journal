@@ -64,6 +64,13 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
                 $"Trading Account '{accountId}' no longer exists.");
         }
 
+        var currentSnapshot = new TradovateImportAccountSnapshot(accountId, currentAccount.Name,
+            currentAccount.AccountType, currentAccount.ProviderName, currentAccount.ExternalAccountId,
+            currentAccount.Currency, currentAccount.IsActive);
+        if (currentSnapshot != request.Preparation.AccountSnapshot)
+            return TradovateImportResult.Blocked(TradovateImportConflictCodes.ReferenceDataChanged,
+                "The selected Account changed. Refresh Accounts and rebuild the preview.");
+
         var persistedIdentities = await ReadIdentitiesAsync(context, accountId, cancellationToken);
 
         Classification classification = ClassifyCandidates(
@@ -84,9 +91,6 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
         {
             try
             {
-                if (currentAccount.ExternalAccountId != request.Preparation.AccountSnapshot.ExternalAccountId ||
-                    currentAccount.Currency != request.Preparation.AccountSnapshot.Currency)
-                    throw new TradovateCostSourceException("Account identity or currency changed; rebuild the preview.");
                 costs = TradovateCostReconciler.Reconcile(request.Preparation, request.MatchedPairs ?? [], request.CostSources);
                 updatedCostTrades = await UpdateExistingCostsAsync(context, request, classification.DuplicateTradeIds,
                     persistedIdentities, costs, cancellationToken);
@@ -146,6 +150,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
             }
         }
 
+        var reported = request.MatchedPairs?.ToDictionary(p => p.SourceRecordIndex, p => p.SourceReportedPnL);
         var importedTradeIds = new List<Guid>();
         var tradeRecords = new List<TradeRecord>();
         var executionRecords = new List<TradeExecutionRecord>();
@@ -163,8 +168,11 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
                 instrument,
                 request.ImportedAtUtc, costs);
 
-            if (costs is not null && trade.GrossPnL != request.MatchedPairs!.Where(p => candidate.SourceRecordIndices.Contains(p.SourceRecordIndex)).Sum(p => p.SourceReportedPnL))
-                return TradovateImportResult.Blocked("COST_RECONCILIATION_BLOCKED", "Current Instrument economics differ from verified Gross.");
+            if (reported is not null && string.Equals(instrument.Currency, "USD", StringComparison.OrdinalIgnoreCase) &&
+                (candidate.SourceRecordIndices.Any(index => !reported.ContainsKey(index)) ||
+                 trade.GrossPnL != candidate.SourceRecordIndices.Sum(index => reported[index])))
+                return TradovateImportResult.Blocked("SOURCE_GROSS_MISMATCH",
+                    "Current Instrument economics differ from the Performance Gross. Rebuild the preview.");
             importedTradeIds.Add(trade.Id);
             tradeRecords.Add(TradePersistenceMapper.ToRecord(trade));
             browseRecords.Add(TradeBrowsePersistenceMapper.ToRecord(trade));
@@ -200,6 +208,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
         try
         {
             await context.SaveChangesAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             await transaction.CommitAsync(cancellationToken);
         }
         catch
@@ -231,6 +240,10 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
 
         var newCandidates = new List<TradovatePreparedTradeCandidate>();
         var duplicateTradeIds = new List<Guid>();
+        // Keep every historical match. Colliding case variants must block, never
+        // select an arbitrary winner or rewrite older source evidence.
+        var byIdentity = persisted.ToLookup(ExecutionIdentity.From);
+        var byTrade = persisted.ToLookup(r => r.TradeId, ExecutionIdentity.From);
         var incomingOwners = new Dictionary<ExecutionIdentity, int>();
 
         for (int candidateIndex = 0; candidateIndex < candidates.Count; candidateIndex++)
@@ -239,7 +252,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
             ExecutionIdentity[] keys = candidate.OrderedExecutions
                 .Select(execution => new ExecutionIdentity(
                     candidate.TradingAccountId,
-                    execution.BrokerSymbol,
+                    execution.BrokerSymbol.ToUpperInvariant(),
                     execution.Side,
                     execution.ExternalFillId,
                     execution.AllocationIndex))
@@ -256,9 +269,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
                 incomingOwners[key] = candidateIndex;
             }
 
-            TradovateImportedExecutionRecord[] matches = persisted
-                .Where(record => keys.Contains(ExecutionIdentity.From(record)))
-                .ToArray();
+            var matches = keys.SelectMany(key => byIdentity[key]).ToArray();
             if (matches.Length == 0)
             {
                 newCandidates.Add(candidate);
@@ -273,10 +284,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
             }
 
             Guid tradeId = matches[0].TradeId;
-            ExecutionIdentity[] persistedTradeKeys = persisted
-                .Where(record => record.TradeId == tradeId)
-                .Select(ExecutionIdentity.From)
-                .ToArray();
+            var persistedTradeKeys = byTrade[tradeId].ToArray();
             if (persistedTradeKeys.Length != keys.Length ||
                 !persistedTradeKeys.ToHashSet().SetEquals(keys))
             {
@@ -303,11 +311,13 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
             return "An import candidate belongs to a different Trading Account.";
         }
 
+        var byFill = persisted.ToLookup(record =>
+            (record.BrokerSymbol.ToUpperInvariant(), record.Side, record.ExternalExecutionId));
         var allocations = candidates.SelectMany((candidate, owner) =>
             candidate.OrderedExecutions.Select((execution, index) =>
                 new { Candidate = candidate, Owner = owner, Index = index, Execution = execution }));
         foreach (var group in allocations.GroupBy(item =>
-                     (item.Execution.BrokerSymbol, item.Execution.Side, item.Execution.ExternalFillId)))
+                     (item.Execution.BrokerSymbol.ToUpperInvariant(), item.Execution.Side, item.Execution.ExternalFillId)))
         {
             var parts = group.OrderBy(item => item.Execution.AllocationIndex).ToArray();
             TradovatePreparedExecution source = parts[0].Execution;
@@ -328,9 +338,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
                 return "Broker fill allocations do not conserve one source fill or form a closing/opening reversal pair.";
             }
 
-            TradovateImportedExecutionRecord[] existing = persisted.Where(record =>
-                record.BrokerSymbol == source.BrokerSymbol && record.Side == source.Side &&
-                record.ExternalExecutionId == source.ExternalFillId).ToArray();
+            var existing = byFill[group.Key].ToArray();
             if (existing.Length == 0)
             {
                 continue;
@@ -521,7 +529,7 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
         public static ExecutionIdentity From(TradovateImportedExecutionRecord record) =>
             new(
                 record.TradingAccountIdAtImport,
-                record.BrokerSymbol,
+                record.BrokerSymbol.ToUpperInvariant(),
                 record.Side,
                 record.ExternalExecutionId,
                 record.AllocationIndex);

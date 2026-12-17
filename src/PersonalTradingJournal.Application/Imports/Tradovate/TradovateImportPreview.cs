@@ -45,6 +45,11 @@ public sealed record TradovateImportPreviewTradeItem(
     decimal WeightedAverageEntryPrice,
     decimal? WeightedAverageExitPrice,
     decimal? SourceReportedPnL,
+    decimal? CalculatedGross,
+    string? Currency,
+    decimal? Costs,
+    decimal? Net,
+    decimal? GrossDifference,
     TradovateInstrumentResolutionStatus InstrumentResolutionStatus);
 
 public sealed record TradovateImportPreviewSummary(
@@ -75,4 +80,16 @@ public sealed record TradovateImportPreview(
     IReadOnlyList<TradovateImportPreviewTradeItem> Trades,
     IReadOnlyList<TradovateImportPreviewDiagnostic> Diagnostics,
     bool IsStructurallyReady,
-    bool IsReadyForConfirmation);
+    bool IsReadyForConfirmation)
+{
+    public TradovateVerifiedCosts? VerifiedCosts { get; internal init; }
+    internal TradovateReviewedImport? Review { get; init; }
+}
+
+// The confirmation caller cannot swap the source data, cost mode or destination
+// independently of the snapshot that produced a successful preview.
+internal sealed record TradovateReviewedImport(
+    TradovateExecutionReconstructionResult Reconstruction,
+    TradovateInstrumentResolutionResult Instruments,
+    TradovateImportAccountSnapshot Account,
+    TradovateCostSources? Sources);

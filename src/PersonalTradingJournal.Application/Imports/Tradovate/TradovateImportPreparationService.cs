@@ -95,7 +95,7 @@ public sealed class TradovateImportPreparationService
             LocalTimeConversionResult conversion;
             if (fillsById is not null)
             {
-                if (!fillsById.TryGetValue(execution.ExternalFillId, out var fill) || fill.Symbol != execution.BrokerSymbol || fill.Side != execution.Side ||
+                if (!fillsById.TryGetValue(execution.ExternalFillId, out var fill) || !string.Equals(fill.Symbol, execution.BrokerSymbol, StringComparison.OrdinalIgnoreCase) || fill.Side != execution.Side ||
                     fill.Price != execution.Price || fill.Quantity != execution.Quantity ||
                     fill.LocalTimestamp != execution.SourceLocalTimestamp)
                     throw new TradovateCostSourceException("Fill price, side, timestamp, symbol or complete matched quantity differs from Performance.");

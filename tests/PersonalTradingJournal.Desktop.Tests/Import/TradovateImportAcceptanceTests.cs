@@ -22,7 +22,7 @@ public sealed class TradovateImportAcceptanceTests
 {
     private const string Csv =
         "symbol,_priceFormat,_priceFormatType,_tickSize,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp,duration\r\n" +
-        "MNQU6,2,0,0.25,M10-7-BUY,M10-7-SELL,2,20123.125,20124.375,$125.00,09/10/2026 16:30:03,09/10/2026 16:30:15,12sec";
+        "MNQU6,2,0,0.25,M10-7-BUY,M10-7-SELL,2,20123.125,20124.375,$5.00,09/10/2026 16:30:03,09/10/2026 16:30:15,12sec";
 
     [Fact]
     public async Task ConfirmedDesktopWorkflowPersistsOnceAndReportsDuplicateReplay()
@@ -76,8 +76,22 @@ public sealed class TradovateImportAcceptanceTests
 
             await viewModel.EnsureLoadedAsync();
             viewModel.SelectedSource = viewModel.Sources.Single(s => s.Name == "Tradovate");
+            picker.Csv = Csv.Replace("$5.00", "$125.00", StringComparison.Ordinal);
             await viewModel.SelectCsvCommand.ExecuteAsync(null);
             viewModel.SelectedAccount = Assert.Single(viewModel.Accounts);
+            await viewModel.BuildPreviewCommand.ExecuteAsync(null);
+            Assert.Equal(ImportWorkflowPhase.Blocked, viewModel.Phase);
+            var mismatch = Assert.Single(viewModel.Trades);
+            Assert.Equal("125", mismatch.SourcePnL);
+            Assert.Contains("Gross 5 USD", mismatch.Economics);
+            Assert.Contains("− source -120", mismatch.Economics);
+            Assert.Contains(viewModel.Diagnostics, d => d.Code == "SOURCE_GROSS_MISMATCH");
+            Assert.False(viewModel.ConfirmImportCommand.CanExecute(null));
+            await viewModel.ConfirmImportCommand.ExecuteAsync(null);
+            Assert.Null(dialog.ConfirmationRequest);
+
+            picker.Csv = Csv;
+            await viewModel.SelectCsvCommand.ExecuteAsync(null);
             await viewModel.BuildPreviewCommand.ExecuteAsync(null);
             Assert.Equal(ImportWorkflowPhase.PreviewReady, viewModel.Phase);
             ImportTradePreviewItem candidate = Assert.Single(viewModel.Trades);
@@ -147,7 +161,7 @@ public sealed class TradovateImportAcceptanceTests
             Assert.Same(committedCalendarRead, calendar.LoadTask);
             Assert.Equal(0, viewModel.ImportedTradeCount);
             Assert.Equal(1, viewModel.SkippedDuplicateTradeCount);
-            Assert.Equal(2, picker.CallCount);
+            Assert.Equal(3, picker.CallCount);
             Assert.False(viewModel.HasAnalysis);
             Assert.False(viewModel.HasPreview);
             Assert.True(viewModel.ShowConfirmationSection);
@@ -210,7 +224,7 @@ public sealed class TradovateImportAcceptanceTests
             var accounts = provider.GetRequiredService<ITradingAccountReader>();
             var preparation = new TradovateImportPreparationService(accounts);
             var dialog = new FakeDialogService { ConfirmationResult = true };
-            var picker = new ReusableCsvFilePicker(Csv.Replace("$125.00", "$5.00"));
+            var picker = new ReusableCsvFilePicker(Csv);
             var vm = new ImportViewModel(accounts, new TradovateCsvParser(), new TradovateExecutionReconstructor(),
                 new TradovateInstrumentResolver(provider.GetRequiredService<PersonalTradingJournal.Application.Instruments.IInstrumentReader>()),
                 preparation, new TradovateImportPreviewBuilder(), picker,
@@ -230,7 +244,7 @@ public sealed class TradovateImportAcceptanceTests
 
             for (int replay = 0; replay < 2; replay++)
             {
-                picker.Csv = Csv.Replace("$125.00", "$5.00");
+                picker.Csv = Csv;
                 await vm.SelectCsvCommand.ExecuteAsync(null);
                 vm.SelectedAccount = Assert.Single(vm.Accounts);
                 picker.Csv = "_id,Fill ID,Account,Contract,B/S,Quantity,Price,Timestamp,_timestamp,_tradeDate,commission,_active\n" +
@@ -247,6 +261,8 @@ public sealed class TradovateImportAcceptanceTests
                 await vm.SelectCashHistoryCommand.ExecuteAsync(null);
                 await vm.BuildPreviewCommand.ExecuteAsync(null);
                 Assert.Equal(ImportWorkflowPhase.PreviewReady, vm.Phase);
+                Assert.Contains("Costs 2.08 · Net 2.92 USD", Assert.Single(vm.Trades).Economics);
+                Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                 Assert.Contains("Gross 5.00", vm.VerifiedCostSummary);
                 Assert.Contains("Costs 2.08", vm.VerifiedCostSummary);
                 Assert.Contains("Trade Net 2.92 for 1 reported closed Trade", vm.VerifiedCostSummary);

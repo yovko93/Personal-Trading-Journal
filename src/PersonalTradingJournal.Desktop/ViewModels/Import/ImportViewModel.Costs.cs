@@ -41,6 +41,7 @@ public sealed partial class ImportViewModel
         if (selection is null) return;
         long version = _workflowVersion;
         _previewVersion++;
+        RestorePerformanceAnalysis();
         InvalidatePreview();
         // An attempted replacement invalidates that source even if parsing fails.
         // Successfully selecting the other export must never resurrect the old one.
@@ -102,11 +103,18 @@ public sealed partial class ImportViewModel
         }
     }
 
+    private void RestorePerformanceAnalysis()
+    {
+        if (_performanceAnalysis is not { } original) return;
+        _reconstruction = original.Reconstruction;
+        _instrumentResolution = original.Resolution;
+        RefreshAnalysisPresentation(original.Resolution);
+    }
+
     private void ClearCostSources()
     {
         _costFills = null;
         _costCash = null;
-        if (_parseResult is not null) _reconstruction = _executionReconstructor.Reconstruct(_parseResult);
         _costSourceError = null;
         _fillsFileName = null;
         _cashFileName = null;

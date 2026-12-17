@@ -52,7 +52,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="1. Source file" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="The file is read in place. Its local location is retained only for this workflow so Topstep preview and confirmation can reopen and verify the source; it is not logged."
+                               Text="Tradovate uses the data read at selection. Reselect any files you edit. TopstepX reopens the CSV to verify it at preview and confirmation. Its path is kept only for this import and is never logged."
                                TextWrapping="Wrap" />
                     <TextBlock Margin="0,12,0,0" Text="Import source" Style="{StaticResource PtjFormHelperTextStyle}" />
                     <ComboBox Margin="0,4,0,0" ItemsSource="{Binding Sources}" DisplayMemberPath="Name"
@@ -325,7 +325,7 @@
                                 <Border Margin="0,5,0,5" Padding="12" Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="{StaticResource PtjCornerRadiusSm}">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="0.55*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.4*" /><ColumnDefinition Width="1*" /><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="1.7*" /></Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                         <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="CANDIDATE" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding CandidateIndex}" /></StackPanel>
                                         <StackPanel Grid.Column="1" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="BROKER → CANONICAL" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" Text="{Binding Symbols}" /></StackPanel>
                                         <StackPanel Grid.Column="2" Margin="0,0,10,10"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="ACCOUNT" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding AccountName}" TextTrimming="CharacterEllipsis" /></StackPanel>
@@ -338,6 +338,8 @@
                                         <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,0,10,0" ClipToBounds="True"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="WEIGHTED AVG EXIT" TextTrimming="CharacterEllipsis" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding AverageExit, StringFormat={}{0:F2}, TargetNullValue=—}" TextTrimming="CharacterEllipsis" /></StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,0,10,0"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="SOURCE P&amp;L" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding SourcePnL}" /></StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="5"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="INSTRUMENT RESOLUTION" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Resolution}" /></StackPanel>
+                                        <TextBlock Grid.Row="2" Grid.ColumnSpan="6" Margin="0,10,0,0" TextWrapping="Wrap"
+                                                   Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Economics}" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

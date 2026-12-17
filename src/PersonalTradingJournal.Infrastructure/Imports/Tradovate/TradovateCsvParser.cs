@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PersonalTradingJournal.Domain.Trades;
 using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Infrastructure.Imports.Csv;
@@ -244,6 +245,11 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
                 "A broker contract symbol is required.");
         }
 
+        if (brokerSymbol.Length > TradeExecution.MaximumBrokerSymbolLength)
+            AddError(diagnostics, TradovateCsvDiagnosticCodes.IdentifierTooLong,
+                sourceRecordIndex, record.StartLineNumber, "symbol",
+                $"Contract symbol exceeds {TradeExecution.MaximumBrokerSymbolLength} characters.");
+
         string buyFillId = Get("buyFillId");
         ValidateFillId(
             buyFillId,
@@ -368,6 +374,12 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
                 fieldName,
                 $"{fieldName} is required.");
         }
+        else if (value.Length > TradeExecution.MaximumExternalIdentifierLength)
+        {
+            AddError(diagnostics, TradovateCsvDiagnosticCodes.IdentifierTooLong,
+                sourceRecordIndex, sourceLineNumber, fieldName,
+                $"{fieldName} exceeds {TradeExecution.MaximumExternalIdentifierLength} characters.");
+        }
     }
 
     private static decimal ParsePositiveDecimal(
@@ -426,11 +438,7 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
     }
 
     private static bool TryParseInvariantDecimal(string value, out decimal parsed) =>
-        decimal.TryParse(
-            value,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture,
-            out parsed);
+        ExactCsvDecimal.TryParse(value, out parsed);
 
     private static DateTime ParseTimestamp(
         string value,
@@ -481,11 +489,7 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
         }
 
         if (!HasValidInvariantCurrencyNumberSyntax(numericText) ||
-            !decimal.TryParse(
-                numericText,
-                NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands,
-                CultureInfo.InvariantCulture,
-                out decimal magnitude))
+            !ExactCsvDecimal.TryParse(numericText.Replace(",", "", StringComparison.Ordinal), out decimal magnitude))
         {
             return false;
         }

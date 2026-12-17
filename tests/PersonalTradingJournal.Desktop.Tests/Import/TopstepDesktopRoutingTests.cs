@@ -164,7 +164,7 @@ public sealed class TopstepDesktopRoutingTests
     public const string Csv = "Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,TradeDuration,Commissions\n" +
         "SYNTHETIC-1,MNQZ6,07/10/2026 17:00:00 +03:00,07/10/2026 17:00:02 +03:00,20000.125,20001.375,1.44,5,2,Long,07/10/2026 00:00:00 -05:00,00:00:01.1234567,1.00";
     public const string TradovateCsv = "symbol,_priceFormat,_priceFormatType,_tickSize,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp,duration\n" +
-        "MNQU6,2,0,0.25,SYN-BUY,SYN-SELL,2,20123.125,20124.375,$125.00,09/10/2026 16:30:03,09/10/2026 16:30:15,12sec";
+        "MNQU6,2,0,0.25,SYN-BUY,SYN-SELL,2,20123.125,20124.375,$5.00,09/10/2026 16:30:03,09/10/2026 16:30:15,12sec";
 
     [Fact]
     public async Task DiagnosticVisibilityTracksPreviewAccountSourceFileAndCompletion()
@@ -215,6 +215,20 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Equal("Imported", vm.ImportResultStatus);
         Assert.Empty(vm.Diagnostics);
         Assert.False(vm.HasDiagnostics);
+    }
+
+    [Fact]
+    public async Task TopstepRefreshFailureAfterCommitDoesNotOfferRetry()
+    {
+        await using var f = await Fixture.Create();
+        await f.Preview();
+        f.Dialog.ConfirmationResult = true;
+        f.Vm.TopstepImportCommitted += (_, _) => throw new InvalidOperationException();
+        await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        await f.AssertTradeCount(1);
+        Assert.Equal(ImportWorkflowPhase.Completed, f.Vm.Phase);
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("refresh", f.Vm.ImportSuccessMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -476,6 +490,46 @@ public sealed class TopstepDesktopRoutingTests
                 foreach (var nested in Descendants(child)) yield return nested;
             }
         }
+    }
+
+    [Fact]
+    public async Task TradovateRejectsStaleAccountUntilSelectionIsRefreshedAndReviewed()
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        await vm.EnsureLoadedAsync();
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        f.Picker.Csv = TradovateCsv;
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Tradovate");
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+        await using (var db = await f.Factory.CreateDbContextAsync())
+        {
+            var account = await db.TradingAccounts.SingleAsync(a => a.ProviderName == "Tradovate");
+            account.ExternalAccountId = "NEW";
+            account.IsActive = false;
+            await db.SaveChangesAsync();
+        }
+        f.Dialog.ConfirmationResult = true;
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Contains("REFERENCE_DATA_CHANGED", vm.ImportErrorMessage);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(0);
+
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Equal("NEW", vm.SelectedAccount!.ExternalAccountId);
+        Assert.False(vm.SelectedAccount.IsActive);
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Contains("NEW", f.Dialog.ConfirmationRequest!.Message);
+        Assert.Equal("Imported", vm.ImportResultStatus);
+        await using var saved = await f.Factory.CreateDbContextAsync();
+        Assert.Single(saved.Trades);
+        Assert.Equal(2, await saved.TradovateImportedExecutions.CountAsync());
+        Assert.Empty(saved.TopstepImportedRows);
     }
 
     private sealed class GatedStore : ITopstepImportStore
