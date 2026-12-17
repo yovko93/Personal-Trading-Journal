@@ -122,6 +122,131 @@ public sealed class TradovateBoundPreviewTests
     }
 
     [Fact]
+    public async Task LinkingRequiresBothExportsAndExplicitApprovalAndNeverOverwritesAnExistingId()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"PTJ-account-link-{Guid.NewGuid():N}");
+        var paths = new LocalApplicationPaths(root);
+        paths.EnsureDirectoriesExist();
+        var services = new ServiceCollection();
+        services.AddPersistence(paths);
+        var provider = services.BuildServiceProvider();
+        try
+        {
+            await provider.GetRequiredService<JournalDatabaseInitializer>().InitializeAsync();
+            var store = provider.GetRequiredService<ITradingAccountStore>();
+            var accounts = provider.GetRequiredService<ITradingAccountReader>();
+            var factory = provider.GetRequiredService<IDbContextFactory<JournalDbContext>>();
+            var account = new TradingAccount("Practice", TradingAccountType.PropFunded, "Tradovate", null,
+                "USD", 100m, DateTimeOffset.UnixEpoch);
+            var stale = new TradingAccount("Other", TradingAccountType.Personal, null, null,
+                "USD", null, DateTimeOffset.UnixEpoch);
+            await store.AddAsync(account);
+            await store.AddAsync(stale);
+            var preparation = new TradovateImportPreparationService(accounts);
+            var picker = new Picker();
+            var dialogs = new FakeDialogService();
+            using var vm = new ImportViewModel(accounts, new TradovateCsvParser(), new TradovateExecutionReconstructor(),
+                new TradovateInstrumentResolver(provider.GetRequiredService<IInstrumentReader>()), preparation,
+                new TradovateImportPreviewBuilder(), picker,
+                new ImportTradovateTradesUseCase(preparation, provider.GetRequiredService<ITradovateImportStore>(), TimeProvider.System),
+                dialogs, new Infrastructure.Imports.Csv.ImportCsvFormatDetector(), null!, null!, null!, null!,
+                new TradovateCostCsvParser(), accountLinker: provider.GetRequiredService<ITradovateAccountLinker>());
+            int links = 0;
+            vm.AccountLinked += (_, _) => links++;
+            await vm.EnsureLoadedAsync();
+            vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+            vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);
+            await vm.SelectCsvCommand.ExecuteAsync(null);
+            Assert.True(vm.BuildPreviewCommand.CanExecute(null)); // Performance only
+            Assert.False(vm.ShowAccountLink);
+            picker.Content = CashCsv;
+            picker.FileName = "cash.csv";
+            await vm.SelectCashHistoryCommand.ExecuteAsync(null);
+            Assert.False(vm.LinkAccountCommand.CanExecute(null));
+            picker.FileName = "fills.csv";
+            picker.Content = FillsCsv.Replace("SYN-S2,SYN-S2,SYN-COST", "SYN-S2,SYN-S2,OTHER");
+            await vm.SelectFillsCommand.ExecuteAsync(null);
+            Assert.False(vm.ShowAccountLink);
+            Assert.Contains("same single account", vm.AccountCompatibility);
+            await vm.LinkAccountCommand.ExecuteAsync(null);
+            Assert.Null(dialogs.ConfirmationRequest);
+            picker.Content = FillsCsv;
+            await vm.SelectFillsCommand.ExecuteAsync(null);
+            Assert.True(vm.ShowAccountLink);
+            Assert.Contains("SYN-COST", vm.AccountCompatibility);
+            Assert.Equal("Pending · link account to verify", vm.FillsSource.Status);
+            Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+
+            picker.FileName = "cash.csv";
+            foreach (var invalid in new[] { "bad headers", CashCsv.Replace("SYN-COST,P2", "OTHER,P2"),
+                         CashCsv.Replace("SYN-COST", "OTHER"), CashCsv.Replace("USD", "EUR") })
+            {
+                picker.Content = invalid;
+                await vm.SelectCashHistoryCommand.ExecuteAsync(null);
+                Assert.False(vm.ShowAccountLink);
+                Assert.False(vm.LinkAccountCommand.CanExecute(null));
+            }
+            picker.Content = CashCsv;
+            await vm.SelectCashHistoryCommand.ExecuteAsync(null);
+            Assert.True(vm.LinkAccountCommand.CanExecute(null));
+            await vm.LinkAccountCommand.ExecuteAsync(null); // declined
+            var request = Assert.IsType<ConfirmationDialogRequest>(dialogs.ConfirmationRequest);
+            Assert.Equal("Link account", request.ConfirmButtonText);
+            Assert.Contains("Practice", request.Message);
+            Assert.Contains("SYN-COST", request.Message);
+            Assert.Contains("fills.csv", request.Message);
+            Assert.Contains("cash.csv", request.Message);
+            Assert.Null((await store.GetByIdAsync(account.Id))!.ExternalAccountId);
+            Assert.True(vm.ShowAccountLink);
+
+            // The account changes in another window after the picker loaded.
+            vm.SelectedAccount = vm.Accounts.Single(a => a.Id == stale.Id);
+            stale.UpdateDetails(stale.Name, stale.AccountType, null, "OTHER", "USD", null, DateTimeOffset.UtcNow);
+            await store.UpdateAsync(stale);
+            dialogs.ConfirmationResult = true;
+            await vm.LinkAccountCommand.ExecuteAsync(null);
+            Assert.Equal("OTHER", (await store.GetByIdAsync(stale.Id))!.ExternalAccountId);
+            Assert.Equal("OTHER", vm.SelectedAccount!.ExternalAccountId);
+            Assert.False(vm.ShowAccountLink);
+            Assert.Equal(0, links);
+
+            vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);
+            await vm.LinkAccountCommand.ExecuteAsync(null);
+            Assert.Equal(1, links);
+            Assert.Equal(account.Id, vm.SelectedAccount!.Id);
+            Assert.Equal("SYN-COST", vm.SelectedAccount.ExternalAccountId);
+            Assert.Equal("Pending · build preview to verify", vm.FillsSource.Status);
+            Assert.Equal("Pending · build preview to verify", vm.CashHistorySource.Status);
+            Assert.False(vm.ShowAccountLink);
+            Assert.False(vm.LinkAccountCommand.CanExecute(null));
+            var stored = await store.GetByIdAsync(account.Id);
+            Assert.Equal("SYN-COST", stored!.ExternalAccountId);
+            Assert.Equal(100m, stored.StartingBalance);
+            Assert.Equal(account.Name, stored.Name);
+            Assert.Equal(account.AccountType, stored.AccountType);
+            await using var db = await factory.CreateDbContextAsync();
+            Assert.Empty(await db.Trades.ToArrayAsync());
+            Assert.Empty(await db.ImportBatches.ToArrayAsync());
+            Assert.True(vm.BuildPreviewCommand.CanExecute(null));
+            await vm.BuildPreviewCommand.ExecuteAsync(null);
+            Assert.Contains("Net 1.92", vm.VerifiedCostSummary);
+            Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+            await vm.ConfirmImportCommand.ExecuteAsync(null);
+            Assert.Equal("Tradovate import successful.", vm.ImportSuccessMessage);
+            Assert.Equal(2, vm.ImportedTradeCount);
+            Assert.Equal(2, await db.Trades.CountAsync());
+        }
+        finally
+        {
+            await provider.DisposeAsync();
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = paths.DatabasePath, ForeignKeys = true }.ToString());
+            SqliteConnection.ClearPool(connection);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LiveBoundPreviewPublishesNewYorkPeriodsWithoutWritingOrConfirming()
     {
         const string host = "PTJ_TRADOVATE_BOUND_PREVIEW_HOST";
@@ -175,7 +300,8 @@ public sealed class TradovateBoundPreviewTests
                                 new TradovateInstrumentResolver(provider.GetRequiredService<IInstrumentReader>()), preparation,
                                 new TradovateImportPreviewBuilder(), picker,
                                 new ImportTradovateTradesUseCase(preparation, provider.GetRequiredService<ITradovateImportStore>(), TimeProvider.System),
-                                dialogs, new Infrastructure.Imports.Csv.ImportCsvFormatDetector(), null!, null!, null!, null!, new TradovateCostCsvParser());
+                                dialogs, new Infrastructure.Imports.Csv.ImportCsvFormatDetector(), null!, null!, null!, null!,
+                                new TradovateCostCsvParser(), accountLinker: provider.GetRequiredService<ITradovateAccountLinker>());
                             var view = new ImportView { DataContext = vm };
                             var window = new Window { Content = view, Width = 1280, Height = 900, ShowInTaskbar = false };
                             try
@@ -190,7 +316,7 @@ public sealed class TradovateBoundPreviewTests
                                 var accountPicker = Assert.Single(Descendants(view).OfType<ComboBox>(), combo =>
                                     combo.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path?.Path == "Accounts");
                                 var createdAccount = new TradingAccount("Created while Import was loaded", TradingAccountType.Personal,
-                                    "Tradovate", "SYN-NEW", "USD", 0m, now);
+                                    "Tradovate", null, "USD", 0m, now);
                                 Complete(provider.GetRequiredService<ITradingAccountStore>().AddAsync(createdAccount));
                                 Complete(vm.RefreshAccountsAsync());
                                 view.UpdateLayout();
@@ -236,7 +362,17 @@ public sealed class TradovateBoundPreviewTests
                                 picker.FileName = "synthetic-cash-history-september-through-december-2026.csv";
                                 Complete(vm.SelectCashHistoryCommand.ExecuteAsync(null));
                                 CheckRow("CashHistoryDetails", "Pending · build preview to verify");
+                                var link = Assert.IsType<Button>(view.FindName("LinkAccount"));
+                                Assert.False(link.IsVisible);
+                                vm.SelectedAccount = vm.Accounts.Single(a => a.Id == createdAccount.Id);
+                                view.UpdateLayout();
+                                Assert.True(link.IsVisible && link.IsEnabled);
+                                Complete(vm.LinkAccountCommand.ExecuteAsync(null));
+                                Assert.Contains("Also linked to", dialogs.ConfirmationRequest!.Message);
+                                Assert.Null(vm.SelectedAccount!.ExternalAccountId);
                                 vm.SelectedAccount = vm.Accounts.Single(a => a.Id == otherAccount.Id);
+                                view.UpdateLayout();
+                                Assert.False(link.IsVisible);
                                 Complete(vm.BuildPreviewCommand.ExecuteAsync(null));
                                 CheckRow("FillsDetails", "Reconciliation failed. Check the error below.");
                                 CheckRow("CashHistoryDetails", "Reconciliation failed. Check the error below.");

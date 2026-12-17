@@ -5,7 +5,7 @@
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:converters="clr-namespace:PersonalTradingJournal.Desktop.Converters">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="HistoryVisibility" />
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
         <Style TargetType="ItemsControl" x:Key="BoundedRows">
             <Setter Property="MaxHeight" Value="300" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
@@ -105,14 +105,14 @@
                 <Button HorizontalAlignment="Left" Content="{Binding ToggleLabel}" Command="{Binding ToggleCommand}"
                         Style="{StaticResource PtjButtonStyle}" />
                 <Border x:Name="ImportHistoryPanel" Style="{StaticResource PtjFormSectionStyle}" Margin="0,8,0,0"
-                        Visibility="{Binding Visible, Converter={StaticResource HistoryVisibility}}">
+                        Visibility="{Binding Visible, Converter={StaticResource VisibleWhenTrue}}">
                     <StackPanel>
                         <TextBlock Text="Saved imports" Style="{StaticResource PtjFormSectionTitleTextStyle}" />
                         <TextBlock Text="All accounts · New York time · Imports that created trades or updated costs stay here until you forget them or delete the account."
                                    TextWrapping="Wrap" Style="{StaticResource PtjFormHelperTextStyle}" />
                         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                                    Style="{StaticResource PtjBodyTextStyle}" />
-                        <StackPanel Visibility="{Binding Page.IsDetail, Converter={StaticResource HistoryVisibility}, FallbackValue=Collapsed}">
+                        <StackPanel Visibility="{Binding Page.IsDetail, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}">
                             <WrapPanel>
                                 <Button Content="Back to imports" Style="{StaticResource PtjButtonStyle}" Command="{Binding BackCommand}" />
                                 <Button Content="Forget import" Margin="8,0,0,0" Style="{StaticResource PtjButtonStyle}" Command="{Binding ForgetCommand}" />
@@ -278,7 +278,6 @@
                 </Border.Style>
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="2. Trading account" />
-                    <TextBlock Style="{StaticResource PtjFormHelperTextStyle}" Text="{Binding AccountCompatibility}" TextWrapping="Wrap" />
                     <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding MissingSource}" TextWrapping="Wrap" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
                                Text="Choose the destination account explicitly. Inactive accounts remain selectable and are clearly labeled."
@@ -297,6 +296,12 @@
                             </Style>
                         </ComboBox.Style>
                     </ComboBox>
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource PtjFormHelperTextStyle}" Text="{Binding AccountCompatibility}"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="LinkAccount" Content="Link account" Command="{Binding LinkAccountCommand}"
+                            Visibility="{Binding ShowAccountLink, Converter={StaticResource VisibleWhenTrue}}"
+                            Margin="0,10,0,0" HorizontalAlignment="Left" Style="{StaticResource PtjButtonStyle}"
+                            AutomationProperties.HelpText="Review and save the External Account ID from Fills and Cash History." />
                     <TextBlock Margin="0,12,0,0" Text="{Binding AccountErrorMessage}">
                         <TextBlock.Style>
                             <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}">
@@ -541,94 +546,55 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <TextBlock Text="3. Confirm import">
-                        <TextBlock.Style>
-                            <Style TargetType="{x:Type TextBlock}"
-                                   BasedOn="{StaticResource PtjFormSectionTitleTextStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasImportResult}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Text="Confirm import">
-                        <TextBlock.Style>
-                            <Style TargetType="{x:Type TextBlock}"
-                                   BasedOn="{StaticResource PtjFormSectionTitleTextStyle}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasImportResult}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Margin="0,4,0,0"
-                               Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="The preview is read-only. Import includes rows hidden by filters."
-                               TextWrapping="Wrap" />
-                    <StackPanel>
+                    <StackPanel x:Name="PreviewHelp">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasSavedTrades}" Value="False">
+                                    <DataTrigger Binding="{Binding HasImportResult}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="{Binding UpdatedCostCount, StringFormat=Trades with updated costs: {0}}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding UpdatedCostCount}" Value="0">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <WrapPanel Margin="0,8,0,0">
-                            <ComboBox Width="325" ItemsSource="{Binding SavedTradeIds}" SelectedIndex="{Binding SavedIndex}"
-                                      AutomationProperties.Name="Imported or updated Trade ID" Style="{StaticResource PtjComboBoxStyle}" />
-                            <Button Content="Open saved trade" Margin="8,0,0,0" Style="{StaticResource PtjButtonStyle}" Command="{Binding OpenSavedTradeCommand}" />
-                        </WrapPanel>
+                        <TextBlock Text="3. Confirm import" Style="{StaticResource PtjFormSectionTitleTextStyle}" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
+                                   Text="The preview is read-only. Import includes rows hidden by filters." TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Margin="0,12,0,0"
-                               Text="{Binding ImportSuccessMessage}"
-                               TextWrapping="Wrap">
-                        <TextBlock.Style>
-                            <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormSuccessTextStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ImportSuccessMessage}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <Border Margin="0,12,0,0"
-                            Padding="12"
+                    <TextBlock x:Name="ImportOutcome" Text="{Binding ImportSuccessMessage}" TextWrapping="Wrap"
+                               Style="{StaticResource PtjFormSuccessTextStyle}"
+                               Visibility="{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}"
+                               AutomationProperties.LiveSetting="Polite"
+                               interactions:LiveAnnouncement.Text="{Binding ImportSuccessMessage}" />
+                    <Border x:Name="ImportCounts" Margin="0,12,0,0" Padding="12"
+                            Visibility="{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}"
                             Background="{DynamicResource PtjSurfaceElevatedBrush}"
                             CornerRadius="{StaticResource PtjCornerRadiusSm}">
-                        <Border.Style>
-                            <Style TargetType="{x:Type Border}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasImportResult}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <UniformGrid Columns="4">
-                            <StackPanel Margin="0,0,12,0"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="OUTCOME" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" FontWeight="SemiBold" Text="{Binding ImportResultStatus}" /></StackPanel>
-                            <StackPanel Margin="0,0,12,0"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="IMPORTED TRADES" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding ImportedTradeCount}" /></StackPanel>
-                            <StackPanel Margin="0,0,12,0"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="DUPLICATES SKIPPED" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding SkippedDuplicateTradeCount}" /></StackPanel>
-                            <StackPanel><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="INSTRUMENTS CREATED" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding CreatedInstrumentCount}" /></StackPanel>
+                        <UniformGrid Rows="1">
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="IMPORTED TRADES" />
+                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding ImportedTradeCount}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UpdatedCostCount}" Value="0">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="COSTS UPDATED" />
+                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding UpdatedCostCount}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="DUPLICATES SKIPPED" />
+                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding SkippedDuplicateTradeCount}" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="INSTRUMENTS CREATED" />
+                                <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding CreatedInstrumentCount}" />
+                            </StackPanel>
                         </UniformGrid>
                     </Border>
                 </StackPanel>

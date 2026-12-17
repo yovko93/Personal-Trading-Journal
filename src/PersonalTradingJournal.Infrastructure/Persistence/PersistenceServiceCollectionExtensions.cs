@@ -152,6 +152,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddTransient<ITradeExistenceReader, TradeExistenceReader>();
         services.AddTransient<IImportHistory, ImportHistory>();
         services.AddTransient<ITradovateImportStore, TradovateImportStore>();
+        services.AddTransient<ITradovateAccountLinker, TradovateAccountLinker>();
         services.AddTransient<ITopstepImportStore, TopstepImportStore>();
         services.AddSingleton<TopstepImportChangeTracker>();
         services.AddTransient<ITradeScreenshotStore, TradeScreenshotStore>();

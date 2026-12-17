@@ -19,10 +19,9 @@ public static class TradovateCostReconciler
         var fills = sources.Fills;
         var cash = sources.Cash;
         Require(fills.Count > 0 && cash.Count > 0, "Both Fills and Cash History must contain complete activity.");
-        Require(!string.IsNullOrWhiteSpace(account.ExternalAccountId) &&
-            fills.All(f => f.Account == account.ExternalAccountId) && cash.All(c => c.Account == account.ExternalAccountId),
+        Require(sources.SharedAccountId is { } id && id == account.ExternalAccountId,
             "Set the selected Account's external ID to the exact export Account. Mixed or mismatched Accounts are blocked.");
-        Require(account.Currency == "USD" && cash.All(c => c.Currency == account.Currency),
+        Require(account.Currency == "USD" && sources.HasUsdCash,
             "Verified costs currently require matching USD Account, Instruments and Cash History. No FX is inferred.");
         Require(cash.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() == cash.Count,
             "Duplicate cash transaction IDs are ambiguous. Export each source once.");

@@ -179,10 +179,9 @@ public sealed partial class ImportViewModel
             }
             ImportResultStatus = result.Status == TopstepImportStatus.Imported ? "Imported" : "NoChanges";
             ImportSuccessMessage = result.Status == TopstepImportStatus.Imported
-                ? "TopstepX import saved." + (refreshed ? "" : RefreshWarning)
+                ? "TopstepX import successful." + (refreshed ? "" : RefreshWarning)
                 : "All reviewed trades already exist. Nothing to import.";
             ImportedTradeCount = result.ImportedTradeCount;
-            SetSavedTrades(result.ImportedTradeIds);
             SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
             CreatedInstrumentCount = result.CreatedInstrumentCount;
             ClearCompletedPreviewState();
@@ -194,7 +193,7 @@ public sealed partial class ImportViewModel
             if (workflow == _workflowVersion && version == _previewVersion)
             {
                 Phase = ImportWorkflowPhase.Completed;
-                ImportSuccessMessage = "TopstepX import saved." + RefreshWarning;
+                ImportSuccessMessage = "TopstepX import successful." + RefreshWarning;
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

@@ -475,7 +475,7 @@ public sealed class TopstepDesktopRoutingTests
         f.Dialog.ConfirmationResult = true;
         await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
         var saved = Assert.Single(history.Page.Rows);
-        var id = Assert.Single(f.Vm.SavedTradeIds);
+        var id = await f.SingleTradeIdAsync();
         Assert.Contains("TopstepX", saved.Label);
         Assert.Contains("UTC", saved.Label);
         Assert.DoesNotContain("synthetic.csv", saved.Label + saved.Details);
@@ -658,7 +658,7 @@ public sealed class TopstepDesktopRoutingTests
         var vm = f.Vm;
         await f.Preview();
         await vm.ConfirmImportCommand.ExecuteAsync(null);
-        Guid first = Assert.Single(vm.SavedTradeIds);
+        Guid first = await f.SingleTradeIdAsync();
         var extra = Csv.Split('\n')[1].Replace("SYNTHETIC-1", "SYNTHETIC-2");
         f.Picker.Csv = Csv + "\n" + extra;
         await f.Preview();
@@ -721,9 +721,8 @@ public sealed class TopstepDesktopRoutingTests
         await f.AssertTradeCount(23);
         Guid? opened = null;
         vm.OpenSavedTradeAsync = id => { opened = id; return Task.CompletedTask; };
-        vm.SavedIndex = 22;
-        await vm.OpenSavedTradeCommand.ExecuteAsync(null);
-        Assert.Equal(vm.SavedTradeIds[22], opened);
+        Assert.Equal(23, vm.ImportedTradeCount);
+        Assert.Equal("TopstepX import successful.", vm.ImportSuccessMessage);
 
         var history = vm.History;
         await history.ToggleCommand.ExecuteAsync(null);
@@ -733,9 +732,10 @@ public sealed class TopstepDesktopRoutingTests
         for (int i = 0; i < 4; i++) await history.NextCommand.ExecuteAsync(null);
         Assert.False(history.Page!.More);
         Assert.Equal(3, history.Page.Rows.Count);
-        opened = null;
-        await history.ShowCommand.ExecuteAsync(history.Page.Rows[^1]);
-        Assert.Equal(vm.SavedTradeIds[22], opened);
+        var last = history.Page.Rows[^1];
+        Assert.NotNull(last.TradeId);
+        await history.ShowCommand.ExecuteAsync(last);
+        Assert.Equal(last.TradeId, opened);
         await history.PreviousCommand.ExecuteAsync(null);
         Assert.Equal(15, history.Page!.Offset);
         await history.BackCommand.ExecuteAsync(null);
@@ -804,7 +804,7 @@ public sealed class TopstepDesktopRoutingTests
         await vm.ConfirmImportCommand.ExecuteAsync(null);
         Assert.Equal(1, vm.ImportedTradeCount);
         Assert.Equal(1, vm.SkippedDuplicateTradeCount);
-        Assert.Single(vm.SavedTradeIds);
+        Assert.Equal("Tradovate import successful.", vm.ImportSuccessMessage);
         var entries = vm.History.Page!.Rows;
         Assert.Equal(3, entries.Count);
         Assert.Equal("Tradovate", entries[0].Batch!.Provider);
@@ -887,6 +887,11 @@ public sealed class TopstepDesktopRoutingTests
             vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Topstep");
             Assert.True(vm.BuildPreviewCommand.CanExecute(null));
             await vm.BuildPreviewCommand.ExecuteAsync(null);
+        }
+        public async Task<Guid> SingleTradeIdAsync()
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            return await db.Trades.Select(t => t.Id).SingleAsync();
         }
         public async Task AssertTradeCount(int count)
         {

@@ -70,7 +70,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         TopstepImportPreviewBuilder topstepPreviewBuilder,
         ImportTopstepTradesUseCase topstepImport,
         ITradovateCostCsvParser? costCsvParser = null,
-        IImportHistory? history = null)
+        IImportHistory? history = null,
+        ITradovateAccountLinker? accountLinker = null)
     {
         ArgumentNullException.ThrowIfNull(accountReader);
         ArgumentNullException.ThrowIfNull(csvParser);
@@ -97,9 +98,10 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _topstepPreviewBuilder = topstepPreviewBuilder;
         _topstepImport = topstepImport;
         _costCsvParser = costCsvParser;
+        _accountLinker = accountLinker;
+        LinkAccountCommand = new AsyncRelayCommand(LinkAccountAsync, CanLinkAccount);
         PreviousReviewPageCommand = new RelayCommand(() => ShowPage(_page - 1), () => _page > 0);
         NextReviewPageCommand = new RelayCommand(() => ShowPage(_page + 1), () => (_page + 1) * PageSize < _filtered.Length);
-        OpenSavedTradeCommand = new AsyncRelayCommand(OpenSavedAsync);
         SelectFillsCommand = new AsyncRelayCommand(token => SelectCostsAsync(true, token), CanSelectCosts);
         SelectCashHistoryCommand = new AsyncRelayCommand(token => SelectCostsAsync(false, token), CanSelectCosts);
         ClearCostSourcesCommand = new RelayCommand(() => { RestorePerformanceAnalysis(); ClearCostSources(); InvalidatePreview(); WorkflowErrorMessage = null; }, CanSelectCosts);
@@ -109,6 +111,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         CancelOperationCommand = new RelayCommand(() =>
         {
             CancelAccountLoad();
+            LinkAccountCommand.Cancel();
             SelectCsvCommand.Cancel();
             SelectFillsCommand.Cancel();
             SelectCashHistoryCommand.Cancel();
@@ -141,7 +144,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         get => _accounts;
         private set
         {
-            if (SetProperty(ref _accounts, value)) OnPropertyChanged(nameof(AccountCompatibility));
+            if (SetProperty(ref _accounts, value)) NotifyAccountCompatibility();
         }
     }
 
@@ -180,15 +183,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _phase, value))
             {
-                OnPropertyChanged(nameof(IsBusy));
                 OnPropertyChanged(nameof(HasAnalysis));
                 OnPropertyChanged(nameof(HasPreview));
-                SelectCsvCommand.NotifyCanExecuteChanged();
-                BuildPreviewCommand.NotifyCanExecuteChanged();
-                ConfirmImportCommand.NotifyCanExecuteChanged();
-                SelectFillsCommand.NotifyCanExecuteChanged();
-                SelectCashHistoryCommand.NotifyCanExecuteChanged();
-                ClearCostSourcesCommand.NotifyCanExecuteChanged();
+                NotifyBusyState();
             }
         }
     }
@@ -306,7 +303,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     }
 
     public bool IsBusy =>
-        _isLoadingAccounts ||
+        _isLoadingAccounts || _isLinkingAccount ||
         Phase is ImportWorkflowPhase.AnalyzingFile or
             ImportWorkflowPhase.PreparingPreview or
             ImportWorkflowPhase.Importing;
@@ -332,6 +329,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         SelectCashHistoryCommand.Cancel();
         BuildPreviewCommand.Cancel();
         ConfirmImportCommand.Cancel();
+        LinkAccountCommand.Cancel();
         _workflowVersion++;
         _previewVersion++;
         if (!preserveSelectedAccount) SelectedAccount = null;
@@ -346,7 +344,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         Volatile.Read(ref _isImportSubmissionInProgress) == 0 &&
         SelectedAccount is not null &&
         (IsTopstep ? _topstepParse?.IsCompleteInputValid == true && _topstepOpenRead is not null :
-        _parseResult is not null && MissingSource is null &&
+        _parseResult is not null && MissingSource is null && !ShowAccountLink &&
         (_reconstruction?.IsEligibleForAutomaticImport == true ||
          _parseResult.IsCompleteInputValid && _costFills is not null && _costCash is not null));
 
@@ -715,11 +713,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         {
             case TradovateImportStatus.Imported:
                 ImportResultStatus = "Imported";
-                ImportSuccessMessage = "Tradovate import saved." + (refreshed ? "" : RefreshWarning);
+                ImportSuccessMessage = "Tradovate import successful." + (refreshed ? "" : RefreshWarning);
                 ImportedTradeCount = result.ImportedTradeCount;
                 UpdatedCostCount = result.UpdatedCostTradeCount;
-                SetSavedTrades(result.ImportedTradeIds.Concat(_preview?.Impact?.Rows
-                    .Where(c => c.Action == ImportAction.Enrich).Select(c => c.TradeId!.Value) ?? []).ToArray());
                 SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
                 CreatedInstrumentCount = result.CreatedInstrumentCount;
                 ClearCompletedPreviewState();
@@ -854,7 +850,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
     private void ClearImportResult()
     {
-        SetSavedTrades([]);
         UpdatedCostCount = 0;
         ImportSuccessMessage = null;
         ImportErrorMessage = null;

@@ -24,6 +24,7 @@ public sealed partial class ImportViewModel
     public void Deactivate()
     {
         _accountsActive = false;
+        LinkAccountCommand.Cancel();
         History.Close();
         CancelAccountLoad();
     }
@@ -46,7 +47,7 @@ public sealed partial class ImportViewModel
         BuildPreviewCommand.Cancel();
         InvalidatePreview();
         AccountErrorMessage = null;
-        NotifyAccountLoading();
+        NotifyBusyState();
         try
         {
             IReadOnlyList<AccountListItem> accounts = await _accountReader.GetAllAsync(cancellation.Token);
@@ -81,7 +82,7 @@ public sealed partial class ImportViewModel
             {
                 _accountLoadCancellation = null;
                 _isLoadingAccounts = false;
-                NotifyAccountLoading();
+                NotifyBusyState();
             }
         }
     }
@@ -118,12 +119,13 @@ public sealed partial class ImportViewModel
         if (cancellation is not null) _accountsLoaded = false;
         cancellation?.Cancel();
         _isLoadingAccounts = false;
-        NotifyAccountLoading();
+        NotifyBusyState();
     }
 
-    private void NotifyAccountLoading()
+    private void NotifyBusyState()
     {
         OnPropertyChanged(nameof(IsBusy));
+        LinkAccountCommand.NotifyCanExecuteChanged();
         SelectCsvCommand.NotifyCanExecuteChanged();
         BuildPreviewCommand.NotifyCanExecuteChanged();
         ConfirmImportCommand.NotifyCanExecuteChanged();

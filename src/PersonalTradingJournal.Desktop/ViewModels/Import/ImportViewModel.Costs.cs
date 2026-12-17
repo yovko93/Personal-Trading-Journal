@@ -9,6 +9,7 @@ public sealed partial class ImportViewModel
     private ITradovateCostCsvParser? _costCsvParser;
     private IReadOnlyList<TradovateCostFill>? _costFills;
     private IReadOnlyList<TradovateCashEntry>? _costCash;
+    private TradovateCostSources? _selectedCostSources;
     private TradovateCostSources? _verifiedSources;
     private string? _costSourceError;
     private string? _fillsFileName;
@@ -45,6 +46,7 @@ public sealed partial class ImportViewModel
         _previewVersion++;
         RestorePerformanceAnalysis();
         InvalidatePreview();
+        _selectedCostSources = null;
         // An attempted replacement invalidates that source even if parsing fails.
         // Successfully selecting the other export must never resurrect the old one.
         if (fills)
@@ -78,6 +80,8 @@ public sealed partial class ImportViewModel
                     if (version != _workflowVersion) return;
                     _costCash = parsed;
                 }
+                if (_costFills is not null && _costCash is not null)
+                    _selectedCostSources = new TradovateCostSources(_costFills, _costCash);
                 _costSourceError = null;
                 WorkflowErrorMessage = null;
             }
@@ -115,6 +119,7 @@ public sealed partial class ImportViewModel
 
     private void ClearCostSources()
     {
+        _selectedCostSources = null;
         _costFills = null;
         _costCash = null;
         _costSourceError = null;
@@ -143,7 +148,7 @@ public sealed partial class ImportViewModel
     private void NotifyCostSources()
     {
         OnPropertyChanged(nameof(MissingSource));
-        OnPropertyChanged(nameof(AccountCompatibility));
+        NotifyAccountCompatibility();
         BuildPreviewCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(FillsSource));
         OnPropertyChanged(nameof(CashHistorySource));
@@ -162,6 +167,8 @@ public sealed partial class ImportViewModel
             return new(label, fileName, "Pending · select the other export");
         if (SelectedAccount is null)
             return new(label, fileName, "Pending · select an Account");
+        if (ShowAccountLink)
+            return new(label, fileName, "Pending · link account to verify");
         return new(label, fileName, "Pending · build preview to verify");
     }
 
@@ -169,9 +176,8 @@ public sealed partial class ImportViewModel
     {
         if (_costSourceError is not null) throw new TradovateCostSourceException(_costSourceError);
         if (_costFills is null && _costCash is null) return null;
-        if (_costFills is null || _costCash is null)
-            throw new TradovateCostSourceException("Select both Fills and Cash History for verified costs, or explicitly use Performance only with unknown Net.");
-        return new TradovateCostSources(_costFills, _costCash);
+        return _selectedCostSources ?? throw new TradovateCostSourceException(
+            "Select both Fills and Cash History for verified costs, or explicitly use Performance only with unknown Net.");
     }
 
     private void ShowVerifiedCosts(TradovateCostSources sources, TradovateVerifiedCosts costs, int closedTradeCount)

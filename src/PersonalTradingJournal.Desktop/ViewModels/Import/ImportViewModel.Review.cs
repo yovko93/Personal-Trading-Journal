@@ -15,8 +15,6 @@ public sealed partial class ImportViewModel
     private string _status = "All", _search = "";
     private string? _reviewSummary;
     private int _updatedCostCount;
-    private IReadOnlyList<Guid> _savedIds = [];
-    private int _savedIndex;
 
     public IReadOnlyList<string> ReviewStatuses { get; } = ["All", "New", "Duplicate", "Enrich", "Conflict"];
     public string ReviewStatus
@@ -47,12 +45,14 @@ public sealed partial class ImportViewModel
         {
             if (SelectedSource?.Format == ImportCsvFormat.Topstep)
                 return $"TopstepX requires provider Topstep and USD. Compatible accounts: {Compatible(a => IncompatibilityReason(a) is null)}";
-            if (_costFills is not null || _costCash is not null)
-            {
-                string? id = _costFills?.FirstOrDefault()?.Account ?? _costCash?.FirstOrDefault()?.Account;
-                return $"Verified costs require USD and the export's external ID. Matching accounts: {Compatible(a => a.Currency == "USD" && a.ExternalAccountId == id)}";
-            }
-            return null;
+            if (_selectedCostSources is null) return null;
+            if (_selectedCostSources.SharedAccountId is not { } id)
+                return "Fills and Cash History must contain the same single account. Check both files.";
+            if (!_selectedCostSources.HasUsdCash || SelectedAccount is { Currency: not "USD" })
+                return "Verified costs require a USD account and USD Cash History.";
+            if (ShowAccountLink) return $"Fills and Cash History agree on External Account ID {id}. Link this account to verify costs.";
+            if (SelectedAccount?.ExternalAccountId == id) return $"External Account ID matches · {id}";
+            return $"External Account ID · {id}   Matching accounts: {Compatible(a => a.Currency == "USD" && a.ExternalAccountId == id)}";
         }
     }
 
@@ -161,20 +161,4 @@ public sealed partial class ImportViewModel
     }
 
     public Func<Guid, Task>? OpenSavedTradeAsync { get; set; }
-    public IAsyncRelayCommand OpenSavedTradeCommand { get; }
-    public IReadOnlyList<Guid> SavedTradeIds => _savedIds;
-    public bool HasSavedTrades => _savedIds.Count != 0;
-    public int SavedIndex { get => _savedIndex; set => SetProperty(ref _savedIndex, value); }
-
-    private void SetSavedTrades(IReadOnlyList<Guid> ids)
-    {
-        _savedIds = ids;
-        OnPropertyChanged(nameof(SavedTradeIds));
-        OnPropertyChanged(nameof(HasSavedTrades));
-        SavedIndex = ids.Count > 0 ? 0 : -1;
-    }
-
-    private Task OpenSavedAsync() =>
-        SavedIndex >= 0 && SavedIndex < _savedIds.Count && OpenSavedTradeAsync is { } open
-            ? open(_savedIds[SavedIndex]) : Task.CompletedTask;
 }

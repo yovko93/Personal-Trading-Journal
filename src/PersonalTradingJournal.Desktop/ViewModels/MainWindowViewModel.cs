@@ -176,6 +176,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _themeService.ThemeChanged += OnThemeChanged;
         _importViewModel.OpenSavedTradeAsync = OpenImportedTradeAsync;
         _importViewModel.ImportCommitted += OnImportCommitted;
+        _importViewModel.AccountLinked += OnImportAccountLinked;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted += OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
@@ -333,6 +334,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.Dispose();
         _importViewModel.OpenSavedTradeAsync = null;
         _importViewModel.ImportCommitted -= OnImportCommitted;
+        _importViewModel.AccountLinked -= OnImportAccountLinked;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted -= OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
@@ -755,6 +757,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(ThemeToggleToolTip));
+    }
+
+    private void OnImportAccountLinked(object? sender, EventArgs e)
+    {
+        if (!_disposed) _accountsViewModel.InvalidateBalances(CurrentDestination == NavigationDestination.Accounts);
     }
 
     private void OnImportCommitted(object? sender, ImportCommittedEventArgs e)
