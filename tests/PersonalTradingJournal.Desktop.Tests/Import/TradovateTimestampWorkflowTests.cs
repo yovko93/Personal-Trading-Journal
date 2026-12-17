@@ -128,8 +128,11 @@ public sealed class TradovateTimestampWorkflowTests
         }
     }
 
-    [Fact]
-    public async Task VerifiedSubsecondsResolveAmbiguityAndFundingIsDisclosedBeforeDeclinedConfirmation()
+    [Theory]
+    [InlineData("100", "99.48", "98.96", "102.96", "102.96")]
+    [InlineData("\"50,000.00\"", "\"49,999.48\"", "\"49,998.96\"", "\"50,002.96\"", "50,002.96")]
+    public async Task VerifiedSubsecondsResolveAmbiguityAndFundingIsDisclosedBeforeDeclinedConfirmation(
+        string opening, string first, string second, string last, string expectedBalance)
     {
         string root = Path.Combine(Path.GetTempPath(), $"FundingWorkflow-{Guid.NewGuid():N}");
         var paths = new LocalApplicationPaths(root);
@@ -159,10 +162,10 @@ public sealed class TradovateTimestampWorkflowTests
                 "TIED-BUY,TIED-BUY,SIM-FUND,MNQU6,Buy,1,100,09/10/2026 10:00:00,2026-09-10 07:00:00.720Z,2026-09-10,0.52,true";
             await vm.SelectFillsCommand.ExecuteAsync(null);
             picker.Csv = "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
-                "SIM-FUND,FUND,09/10/2026 09:00:00,2026-09-10,100,100,Fund Transaction,USD,\n" +
-                "SIM-FUND,C1,09/10/2026 10:00:00,2026-09-10,-0.52,99.48,Commission,USD,MNQU6\n" +
-                "SIM-FUND,C2,09/10/2026 10:00:00,2026-09-10,-0.52,98.96,Commission,USD,MNQU6\n" +
-                "SIM-FUND,P1,09/10/2026 10:00:00,2026-09-10,4,102.96,Trade Paired,USD,MNQU6";
+                $"SIM-FUND,FUND,09/10/2026 09:00:00,2026-09-10,{opening},{opening},Fund Transaction,USD,\n" +
+                $"SIM-FUND,C1,09/10/2026 10:00:00,2026-09-10,-0.52,{first},Commission,USD,MNQU6\n" +
+                $"SIM-FUND,C2,09/10/2026 10:00:00,2026-09-10,-0.52,{second},Commission,USD,MNQU6\n" +
+                $"SIM-FUND,P1,09/10/2026 10:00:00,2026-09-10,4,{last},Trade Paired,USD,MNQU6";
             await vm.SelectCashHistoryCommand.ExecuteAsync(null);
             Assert.True(vm.BuildPreviewCommand.CanExecute(null));
             await vm.BuildPreviewCommand.ExecuteAsync(null);
@@ -170,6 +173,7 @@ public sealed class TradovateTimestampWorkflowTests
             Assert.Single(vm.Trades);
             Assert.Contains("Trade Net 2.96 for 1 reported closed Trade", vm.VerifiedCostSummary);
             Assert.Contains("Opening Fund Transaction FUND", vm.VerifiedCostSummary);
+            Assert.Contains($"Ending cash balance {expectedBalance} USD", vm.VerifiedCostSummary);
             Assert.Contains("Account Current Balance and starting capital remain unchanged", vm.VerifiedCostSummary);
             await vm.ConfirmImportCommand.ExecuteAsync(null);
             Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);

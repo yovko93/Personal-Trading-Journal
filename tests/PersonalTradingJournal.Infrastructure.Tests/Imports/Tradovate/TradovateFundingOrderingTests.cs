@@ -22,6 +22,22 @@ public sealed class TradovateFundingOrderingTests
         "SIM-COST,C2,11/16/2026 01:00:02,2026-11-16,-0.52,98.96,Commission,USD,MNQZ6\n" +
         "SIM-COST,P1,11/16/2026 01:00:02,2026-11-16,2,100.96,Trade Paired,USD,MNQZ6";
 
+    [Theory]
+    [InlineData("Quantity")]
+    [InlineData("Price")]
+    [InlineData("commission")]
+    public async Task CashGroupingIsNotAllowedInFills(string field)
+    {
+        var lines = Fills.Split('\n');
+        var columns = lines[1].Split(',');
+        columns[Array.IndexOf(lines[0].Split(','), field)] = "\"1,234.00\"";
+        lines[1] = string.Join(',', columns);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseFillsAsync(stream));
+        Assert.Contains($"line 2, field {field}", error.Message);
+    }
+
     [Fact]
     public async Task ExactInstantsResolveShortAndFundingIsDisclosureOnlyIncludingReplay()
     {

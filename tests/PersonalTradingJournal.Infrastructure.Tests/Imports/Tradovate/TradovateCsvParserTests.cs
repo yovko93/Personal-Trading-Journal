@@ -399,6 +399,40 @@ public sealed class TradovateCsvParserTests
         Assert.Equal(TradovateCsvFixtures.Header.Split(',')[column], error.FieldName);
     }
 
+    [Fact]
+    public async Task CashAcceptsSignedGroupedDeltasAndRunningBalances()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            "X,T1,09/10/2026 10:00:00,2026-09-10,\"50,000.00\",\"50,000.00\",Fund Transaction,USD,\n" +
+            "X,T2,09/10/2026 11:00:00,2026-09-10,\"-1,234.56\",\"48,765.44\",Trade Paired,USD,MNQU6\n" +
+            "X,T3,09/10/2026 12:00:00,2026-09-10,\"+1,000,000.00\",\"1,048,765.44\",Trade Paired,USD,MNQU6"));
+        var cash = await new TradovateCostCsvParser().ParseCashAsync(stream);
+        Assert.Equal([50000m, -1234.56m, 1000000m], cash.Select(row => row.Delta));
+        Assert.Equal([50000m, 48765.44m, 1048765.44m], cash.Select(row => row.Balance));
+    }
+
+    [Theory]
+    [InlineData("1,234")]
+    [InlineData("12,34.00")]
+    [InlineData("1234,567.89")]
+    [InlineData("1,,234.00")]
+    [InlineData("1,234.56,7")]
+    [InlineData("1.234,56")]
+    [InlineData("1,234.")]
+    [InlineData("--1,234.00")]
+    [InlineData("1,234.00000000000000000000000000001")]
+    public async Task InvalidGroupingOrRoundingCannotChangeCashBalance(string amount)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            $"X,T,09/10/2026 16:01:00,2026-09-10,1.00,{CsvEscape(amount)},Trade Paired,USD,MNQU6"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseCashAsync(stream));
+        Assert.Contains("Amount", error.Message);
+        Assert.Contains("line 2", error.Message);
+    }
+
     [Theory]
     [InlineData("1,23")]
     [InlineData("1.00000000000000000000000000001")]

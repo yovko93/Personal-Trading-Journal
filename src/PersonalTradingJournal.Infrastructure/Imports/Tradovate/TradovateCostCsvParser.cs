@@ -29,7 +29,7 @@ public sealed class TradovateCostCsvParser : ITradovateCostCsvParser
         return rows.Select(r =>
         {
             var entry = new TradovateCashEntry(r["Transaction ID"], r["Account"], r["Currency"], r["Contract"],
-                Timestamp(r["Timestamp"]), Date(r["Date"]), r["Cash Change Type"], r.Number("Delta"), r.Number("Amount"));
+                Timestamp(r["Timestamp"]), Date(r["Date"]), r["Cash Change Type"], r.CashAmount("Delta"), r.CashAmount("Amount"));
             entry.ValidateMovement();
             return entry;
         }).ToArray();
@@ -57,6 +57,21 @@ public sealed class TradovateCostCsvParser : ITradovateCostCsvParser
     private sealed record CostRow(string Source, int Line, Dictionary<string, string> Fields)
     {
         public string this[string field] => Fields[field];
+
+        public decimal CashAmount(string field)
+        {
+            string text = this[field];
+            if (!text.Contains(',')) return Number(field);
+
+            // Without a decimal point, a value such as "1,234" could be a decimal comma.
+            bool negative = text.StartsWith('-');
+            string magnitude = negative || text.StartsWith('+') ? text[1..] : text;
+            if (magnitude.Contains('.') && ExactCsvDecimal.TryParseCurrencyMagnitude(magnitude, out decimal value))
+                return negative ? -value : value;
+
+            throw new TradovateCostSourceException(
+                $"Invalid {Source} number at line {Line}, field {field}. Use a decimal point and groups of three, for example \"1,234.56\".");
+        }
 
         public decimal Number(string field) => ExactCsvDecimal.TryParse(this[field], out decimal value)
             ? value
