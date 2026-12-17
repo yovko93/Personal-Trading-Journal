@@ -1,5 +1,11 @@
 # Import Account picker
 
+## Linking a Tradovate account
+
+External Account ID is optional at account creation. For verified costs, load Performance, Fills and Cash History and select a USD account. When all rows in both supporting files agree on a single ID and Cash History is in USD, **Link account** is available for an account with an empty ID. The confirmation shows the destination, ID, filenames and any accounts already using that ID.
+
+Confirming saves the ID immediately, even if you later cancel the trade import. Cancelling the link leaves the account unchanged. The picker refreshes and retains your files. Select **Build Preview** for the usual trade and cost checks. An existing ID is never replaced by this action. Use **Accounts** for corrections. Performance alone can still be imported without an ID, with costs and net P&L unknown.
+
 ## Behavior
 
 Return to **Import** after creating an Account in **Accounts**. The Account list reloads on workspace activation; no application restart or polling is involved. The first visit selects nothing. Refresh preserves the explicitly selected Account by ID when it still exists. Inactive Accounts remain labeled **Inactive** and selectable, with active Accounts listed first. Updated identity/status labels are published from the new list.

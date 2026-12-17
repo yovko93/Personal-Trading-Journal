@@ -9,6 +9,7 @@ public sealed partial class ImportViewModel
     private ITradovateCostCsvParser? _costCsvParser;
     private IReadOnlyList<TradovateCostFill>? _costFills;
     private IReadOnlyList<TradovateCashEntry>? _costCash;
+    private TradovateCostSources? _selectedCostSources;
     private TradovateCostSources? _verifiedSources;
     private string? _costSourceError;
     private string? _fillsFileName;
@@ -17,6 +18,7 @@ public sealed partial class ImportViewModel
     private string? _cashFileError;
     private bool _costReconciliationFailed;
     private string? _verifiedCostSummary;
+    private string? _verificationDetails;
 
     public IAsyncRelayCommand SelectFillsCommand { get; private set; } = null!;
     public IAsyncRelayCommand SelectCashHistoryCommand { get; private set; } = null!;
@@ -24,6 +26,7 @@ public sealed partial class ImportViewModel
     public ImportCostSourceRow FillsSource => DescribeCostSource("Fills", _fillsFileName, _fillsFileError, _costFills is not null);
     public ImportCostSourceRow CashHistorySource => DescribeCostSource("Cash History", _cashFileName, _cashFileError, _costCash is not null);
     public string? VerifiedCostSummary { get => _verifiedCostSummary; private set => SetProperty(ref _verifiedCostSummary, value); }
+    public string? VerificationDetails { get => _verificationDetails; private set => SetProperty(ref _verificationDetails, value); }
 
     private bool CanSelectCosts() => !_disposed && _costCsvParser is not null && !IsBusy && !IsTopstep &&
         _parseResult is not null && Volatile.Read(ref _isImportSubmissionInProgress) == 0;
@@ -41,7 +44,9 @@ public sealed partial class ImportViewModel
         if (selection is null) return;
         long version = _workflowVersion;
         _previewVersion++;
+        RestorePerformanceAnalysis();
         InvalidatePreview();
+        _selectedCostSources = null;
         // An attempted replacement invalidates that source even if parsing fails.
         // Successfully selecting the other export must never resurrect the old one.
         if (fills)
@@ -65,16 +70,18 @@ public sealed partial class ImportViewModel
             {
                 if (fills)
                 {
-                    var parsed = await _costCsvParser!.ParseFillsAsync(selection.Content, token);
+                    var parsed = await Task.Run(() => _costCsvParser!.ParseFillsAsync(selection.Content, token), token);
                     if (version != _workflowVersion) return;
                     _costFills = parsed;
                 }
                 else
                 {
-                    var parsed = await _costCsvParser!.ParseCashAsync(selection.Content, token);
+                    var parsed = await Task.Run(() => _costCsvParser!.ParseCashAsync(selection.Content, token), token);
                     if (version != _workflowVersion) return;
                     _costCash = parsed;
                 }
+                if (_costFills is not null && _costCash is not null)
+                    _selectedCostSources = new TradovateCostSources(_costFills, _costCash);
                 _costSourceError = null;
                 WorkflowErrorMessage = null;
             }
@@ -102,11 +109,19 @@ public sealed partial class ImportViewModel
         }
     }
 
+    private void RestorePerformanceAnalysis()
+    {
+        if (_performanceAnalysis is not { } original) return;
+        _reconstruction = original.Reconstruction;
+        _instrumentResolution = original.Resolution;
+        RefreshAnalysisPresentation(original.Resolution);
+    }
+
     private void ClearCostSources()
     {
+        _selectedCostSources = null;
         _costFills = null;
         _costCash = null;
-        if (_parseResult is not null) _reconstruction = _executionReconstructor.Reconstruct(_parseResult);
         _costSourceError = null;
         _fillsFileName = null;
         _cashFileName = null;
@@ -126,11 +141,15 @@ public sealed partial class ImportViewModel
         _verifiedSources = null;
         _costReconciliationFailed = false;
         VerifiedCostSummary = null;
+        VerificationDetails = null;
         NotifyCostSources();
     }
 
     private void NotifyCostSources()
     {
+        OnPropertyChanged(nameof(MissingSource));
+        NotifyAccountCompatibility();
+        BuildPreviewCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(FillsSource));
         OnPropertyChanged(nameof(CashHistorySource));
     }
@@ -148,6 +167,8 @@ public sealed partial class ImportViewModel
             return new(label, fileName, "Pending · select the other export");
         if (SelectedAccount is null)
             return new(label, fileName, "Pending · select an Account");
+        if (ShowAccountLink)
+            return new(label, fileName, "Pending · link account to verify");
         return new(label, fileName, "Pending · build preview to verify");
     }
 
@@ -155,29 +176,40 @@ public sealed partial class ImportViewModel
     {
         if (_costSourceError is not null) throw new TradovateCostSourceException(_costSourceError);
         if (_costFills is null && _costCash is null) return null;
-        if (_costFills is null || _costCash is null)
-            throw new TradovateCostSourceException("Select both Fills and Cash History for verified costs, or explicitly use Performance only with unknown Net.");
-        return new TradovateCostSources(_costFills, _costCash);
+        return _selectedCostSources ?? throw new TradovateCostSourceException(
+            "Select both Fills and Cash History for verified costs, or explicitly use Performance only with unknown Net.");
     }
 
     private void ShowVerifiedCosts(TradovateCostSources sources, TradovateVerifiedCosts costs, int closedTradeCount)
     {
         _verifiedSources = sources;
-        string trading = FormattableString.Invariant($"Verified USD · {costs.Start:yyyy-MM-dd}–{costs.End:yyyy-MM-dd} · Gross {costs.Gross:N2} · Costs {costs.Costs:N2} · Trade Net {costs.Net:N2} for {closedTradeCount} reported closed {(closedTradeCount == 1 ? "Trade" : "Trades")}.");
-        string cash = costs.ManualAdjustmentCount == 0 ? string.Empty : Environment.NewLine +
-            FormattableString.Invariant($"Manual Adjustment ({costs.ManualAdjustmentCount}): {costs.ManualAdjustmentTotal:N2} USD · Total cash movement {costs.TotalCashMovement:N2} USD. Adjustments are shown for reconciliation only and are excluded from Trades and Account Current Balance.");
-        string funding = costs.FundingTransactionId is null ? string.Empty : Environment.NewLine +
-            FormattableString.Invariant($"Opening Fund Transaction {costs.FundingTransactionId} at {costs.FundingTimestamp:yyyy-MM-dd HH:mm:ss} (source display): +{costs.FundingTotal:N2} USD · Total cash movement {costs.TotalCashMovement:N2} USD · Ending cash balance {costs.EndingCashBalance:N2} USD. Funding is reconciliation only: excluded from Trade Gross/Net, commissions, execution costs and payouts. Account Current Balance and starting capital remain unchanged; funding is not added again.");
-        string clock = Environment.NewLine + (costs.UsesFixedOffsetDisplay
-            ? "Fills display uses UTC+02:00 throughout this export."
-            : "Fills display agrees with Europe/Sofia throughout this export.") +
-            " Trade times use the matched Fills UTC instants.";
-        string excluded = costs.ExcludedFills.Count == 0 ? string.Empty : Environment.NewLine +
-            string.Join(Environment.NewLine, costs.ExcludedFills.Select(day => FormattableString.Invariant(
-                $"Excluded Fills on {day.Date:yyyy-MM-dd}: {day.Count} · Fills-column commission {day.Commission:N2} USD."))) +
-            Environment.NewLine + "The supplied Performance and Cash History reports show no activity on those dates. These fills and commissions are outside the verified Trade totals.";
-        VerifiedCostSummary = trading + excluded + cash + funding + clock + Environment.NewLine +
-            "Existing imports keep their saved timestamps and precision. Eligible Trades receive unknown costs only; conflicts block import.";
+        var summary = FormattableString.Invariant($"File total · {closedTradeCount} closed {(closedTradeCount == 1 ? "trade" : "trades")} · Net {costs.Net:N2} USD") +
+            Environment.NewLine + FormattableString.Invariant($"Gross {costs.Gross:N2} USD  ·  Costs {costs.Costs:N2} USD");
+        if (costs.ExcludedFills.Count > 0) summary += Environment.NewLine + ExcludedFillsNotice(costs);
+        VerifiedCostSummary = summary;
+
+        var details = new List<string>
+        {
+            FormattableString.Invariant($"{costs.Start:yyyy-MM-dd} – {costs.End:yyyy-MM-dd} · Display clock {(costs.UsesFixedOffsetDisplay ? "UTC+02:00" : "Europe/Sofia")} · Saved in UTC")
+        };
+        if (costs.FundingTransactionId is not null)
+            details.Add(FormattableString.Invariant($"Opening funding +{costs.FundingTotal:N2} USD · {costs.FundingTimestamp:yyyy-MM-dd HH:mm:ss} · ID {costs.FundingTransactionId}"));
+        if (costs.ManualAdjustmentCount > 0)
+            details.Add(FormattableString.Invariant($"Manual adjustments ({costs.ManualAdjustmentCount}) · {costs.ManualAdjustmentTotal:N2} USD"));
+        if (costs.FundingTransactionId is not null || costs.ManualAdjustmentCount > 0)
+        {
+            details.Add("Funding and adjustments are excluded from trade P&L and account balance.");
+            details.Add(FormattableString.Invariant($"Cash movement {costs.TotalCashMovement:N2} USD · Ending balance {costs.EndingCashBalance:N2} USD"));
+        }
+        foreach (var day in costs.ExcludedFills)
+            details.Add(FormattableString.Invariant($"{day.Date:yyyy-MM-dd} · {day.Count} fills excluded · {day.Commission:N2} USD commission"));
+        VerificationDetails = string.Join(Environment.NewLine, details);
+    }
+
+    private static string ExcludedFillsNotice(TradovateVerifiedCosts costs)
+    {
+        int count = costs.ExcludedFills.Sum(d => d.Count);
+        return FormattableString.Invariant($"Excluded {count} {(count == 1 ? "fill" : "fills")} and {costs.ExcludedFills.Sum(d => d.Commission):N2} USD in commissions.");
     }
 }
 

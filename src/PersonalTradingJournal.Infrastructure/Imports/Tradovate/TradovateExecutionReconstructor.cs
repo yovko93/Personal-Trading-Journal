@@ -23,7 +23,16 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             return BlockedByEmptySource();
         }
 
-        TradovateMatchedFillRow[] rows = parseResult.Rows.ToArray();
+        // Keep the original rows intact. Use the first spelling of each full contract
+        // throughout reconstruction so mixed-case rows share a single position.
+        var symbols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var rows = parseResult.Rows.Select(row =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            symbols.TryAdd(row.BrokerSymbol, row.BrokerSymbol);
+            string symbol = symbols[row.BrokerSymbol];
+            return row.BrokerSymbol == symbol ? row : row with { BrokerSymbol = symbol };
+        }).ToArray();
         var diagnostics = new List<TradovateReconstructionDiagnostic>
         {
             new(
@@ -99,6 +108,30 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             blockedSymbols,
             ambiguousSymbols,
             candidates);
+        if (status == TradovateReconstructionStatus.Reconstructed)
+        {
+            // A reversal can split a fill, never an individual matched pair.
+            var owners = new Dictionary<int, int>();
+            var conflicts = new SortedSet<int>();
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (int index in candidates[i].SourceRecordIndices)
+                    if (!owners.TryAdd(index, i)) conflicts.Add(index);
+            }
+            foreach (var row in rows)
+                if (!owners.ContainsKey(row.SourceRecordIndex)) conflicts.Add(row.SourceRecordIndex);
+
+            if (conflicts.Count > 0)
+            {
+                status = TradovateReconstructionStatus.Blocked;
+                diagnostics.Add(new(TradovateReconstructionDiagnosticSeverity.Error,
+                    TradovateReconstructionDiagnosticCodes.MatchedPairConflict, null, conflicts, [],
+                    $"Matched pairs must belong to exactly one Trade. Review Performance records {string.Join(", ", conflicts.Take(10))}" +
+                    (conflicts.Count > 10 ? $" and {conflicts.Count - 10} more." : ".")));
+            }
+        }
+
         TradovateMatchedPairEvidence[] matchedPairs = rows
             .OrderBy(row => row.SourceRecordIndex)
             .Select(row => new TradovateMatchedPairEvidence(
@@ -114,7 +147,8 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
         return new TradovateExecutionReconstructionResult(
             executions
                 .OrderBy(execution => execution.BrokerSymbol, StringComparer.Ordinal)
-                .ThenBy(execution => execution.SourceLocalTimestamp)
+                .ThenBy(execution => exactFills is null ? execution.SourceLocalTimestamp :
+                    exactFills[execution.ExternalFillId].UtcTimestamp.UtcDateTime)
                 .ThenBy(execution => execution.Side)
                 .ThenBy(execution => execution.ExternalFillId, StringComparer.Ordinal),
             candidates,
@@ -166,13 +200,23 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             TradovateReconstructionStatus.Blocked);
     }
 
+    private static IEnumerable<TradovateMatchedFillRow> ObserveCancellation(
+        IEnumerable<TradovateMatchedFillRow> rows, CancellationToken token)
+    {
+        foreach (var row in rows)
+        {
+            token.ThrowIfCancellationRequested();
+            yield return row;
+        }
+    }
+
     private static void DetectDuplicateMatchedRows(
         IReadOnlyList<TradovateMatchedFillRow> rows,
         ISet<string> ambiguousSymbols,
         List<TradovateReconstructionDiagnostic> diagnostics,
         CancellationToken cancellationToken)
     {
-        foreach (IGrouping<MatchedRowSignature, TradovateMatchedFillRow> duplicate in rows
+        foreach (IGrouping<MatchedRowSignature, TradovateMatchedFillRow> duplicate in ObserveCancellation(rows, cancellationToken)
                      .GroupBy(row => new MatchedRowSignature(
                          row.BrokerSymbol,
                          row.BuyFillId,
@@ -203,7 +247,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
         List<TradovateReconstructionDiagnostic> diagnostics,
         CancellationToken cancellationToken)
     {
-        var observations = rows.SelectMany(row => new[]
+        var observations = ObserveCancellation(rows, cancellationToken).SelectMany(row => new[]
         {
             new FillObservation(
                 row.BrokerSymbol,
@@ -466,8 +510,15 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
         var current = new List<TradovateReconstructedExecution>();
         decimal signedPosition = 0m;
         TradeDirection? direction = null;
+        // Keep all fills within a second together so the allocation search checks
+        // their exact sequence against the closing and opening roles of matched lots.
+        static DateTime UtcSecond(DateTimeOffset utc) =>
+            utc.UtcDateTime.AddTicks(-(utc.Ticks % TimeSpan.TicksPerSecond));
+        var byRecord = sourceRows.ToDictionary(row => row.SourceRecordIndex);
+        // Verified fills can span the repeated hour. Local display time is not an ordering key.
         List<IGrouping<DateTime, TradovateReconstructedExecution>> timestampGroups = executions
-            .GroupBy(execution => execution.SourceLocalTimestamp)
+            .GroupBy(execution => exactFills is null ? execution.SourceLocalTimestamp :
+                UtcSecond(exactFills[execution.ExternalFillId].UtcTimestamp))
             .OrderBy(group => group.Key)
             .ToList();
 
@@ -476,7 +527,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             cancellationToken.ThrowIfCancellationRequested();
             TradovateReconstructedExecution[] timestampGroup = timestampGroups[groupIndex].ToArray();
             TradovateTimestampOrderResolver.Result resolved = TradovateTimestampOrderResolver.Resolve(
-                timestampGroup, signedPosition, sourceRows, cancellationToken, exactFills);
+                timestampGroup, signedPosition, byRecord, cancellationToken, exactFills);
             if (resolved.Order is null)
             {
                 int[] affectedRecords = timestampGroup
@@ -525,11 +576,9 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
                 {
                     // Matched rows must corroborate both portions. Keep the original broker
                     // identity and partition evidence, so source P&L is not counted twice.
-                    TradovateMatchedFillRow[] fillRows = sourceRows
-                        .Where(row => execution.SourceRecordIndices.Contains(row.SourceRecordIndex))
-                        .ToArray();
+                    TradovateMatchedFillRow[] fillRows = execution.SourceRecordIndices.Select(index => byRecord[index]).ToArray();
                     TradovateMatchedFillRow[] closingRows = fillRows
-                        .Where(row => TradovateTimestampOrderResolver.IsClosingRow(execution, row, earlierInGroup)).ToArray();
+                        .Where(row => TradovateTimestampOrderResolver.IsClosingRow(execution, row, earlierInGroup, exactFills)).ToArray();
                     TradovateMatchedFillRow[] openingRows = fillRows.Except(closingRows).ToArray();
                     decimal closingQuantity = Math.Abs(signedPosition);
                     decimal openingQuantity = Math.Abs(nextPosition);
@@ -684,7 +733,7 @@ public sealed class TradovateExecutionReconstructor : ITradovateExecutionReconst
             brokerSymbol,
             direction,
             executions,
-            executions.Min(execution => execution.SourceLocalTimestamp),
+            executions[0].SourceLocalTimestamp,
             closingLocalTimestamp,
             openingQuantity,
             closingQuantity,

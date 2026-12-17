@@ -225,6 +225,28 @@ public sealed partial class MainWindowViewModelTests
         Assert.Empty(fixture.JournalRepository.CreateCalls);
     }
 
+    [Theory]
+    [InlineData(NavigationDestination.Trades, 0, 1)]
+    [InlineData(NavigationDestination.Trades, 1, 0)]
+    [InlineData(NavigationDestination.Instruments, 1, 0)]
+    public async Task TradovateCommitReloadsActiveWorkspaceOnce(
+        NavigationDestination destination, int newTrades, int enriched)
+    {
+        var (fixture, store) = await CreateDelayedJournalTradovateFixture();
+        Task confirmation = fixture.Import.ConfirmImportCommand.ExecuteAsync(null);
+        await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        fixture.Main.NavigateCommand.Execute(destination);
+        await fixture.Trades.EnsureLoadedAsync();
+        await fixture.Instruments.EnsureLoadedAsync();
+        int reads = fixture.TradeListReader.CallCount;
+        int instruments = fixture.InstrumentReader.CallCount;
+        store.Result.SetResult(new(TradovateImportStatus.Imported, newTrades, 0, newTrades,
+            [], [], [], UpdatedCostTradeCount: enriched));
+        await confirmation;
+        Assert.Equal(reads + (destination == NavigationDestination.Trades ? 1 : 0), fixture.TradeListReader.CallCount);
+        Assert.Equal(instruments + (destination == NavigationDestination.Instruments ? 1 : 0), fixture.InstrumentReader.CallCount);
+    }
+
     private static async Task<(ViewModelFixture Fixture, JournalTradovateStore Store)> CreateDelayedJournalTradovateFixture()
     {
         Guid id = Guid.NewGuid();

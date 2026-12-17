@@ -6,23 +6,22 @@ namespace PersonalTradingJournal.Application.Imports.Tradovate;
 /// <summary>Reconciles reported Trades to Fills and Cash History and validates any excluded Fills.</summary>
 public static class TradovateCostReconciler
 {
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new TradovateCostSourceException(message);
+    }
+
     public static TradovateVerifiedCosts Reconcile(TradovateImportPreparationResult preparation,
         IReadOnlyList<TradovateMatchedPairEvidence> pairs, TradovateCostSources sources)
     {
-        void Require(bool condition, string message)
-        {
-            if (!condition) throw new TradovateCostSourceException(message);
-        }
-
         Require(preparation.IsReadyForPreview, "Prepare an eligible Performance import first.");
         var account = preparation.AccountSnapshot!;
         var fills = sources.Fills;
         var cash = sources.Cash;
         Require(fills.Count > 0 && cash.Count > 0, "Both Fills and Cash History must contain complete activity.");
-        Require(!string.IsNullOrWhiteSpace(account.ExternalAccountId) &&
-            fills.All(f => f.Account == account.ExternalAccountId) && cash.All(c => c.Account == account.ExternalAccountId),
+        Require(sources.SharedAccountId is { } id && id == account.ExternalAccountId,
             "Set the selected Account's external ID to the exact export Account. Mixed or mismatched Accounts are blocked.");
-        Require(account.Currency == "USD" && cash.All(c => c.Currency == account.Currency),
+        Require(account.Currency == "USD" && sources.HasUsdCash,
             "Verified costs currently require matching USD Account, Instruments and Cash History. No FX is inferred.");
         Require(cash.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() == cash.Count,
             "Duplicate cash transaction IDs are ambiguous. Export each source once.");
@@ -67,7 +66,7 @@ public static class TradovateCostReconciler
         foreach (var group in executions.GroupBy(e => e.Execution.ExternalFillId))
         {
             var fill = byId[group.Key];
-            Require(group.All(a => a.Execution.BrokerSymbol == fill.Symbol && a.Execution.Side == fill.Side &&
+            Require(group.All(a => string.Equals(a.Execution.BrokerSymbol, fill.Symbol, StringComparison.OrdinalIgnoreCase) && a.Execution.Side == fill.Side &&
                 a.Execution.Price == fill.Price && a.Execution.SourceLocalTimestamp == fill.LocalTimestamp) &&
                 group.Sum(a => a.Execution.Quantity) == fill.Quantity,
                 "Fill price, side, timestamp, symbol or complete matched quantity differs from Performance.");
@@ -76,7 +75,7 @@ public static class TradovateCostReconciler
                 "Prepared execution times must use the matching Fills UTC instants. Rebuild the preview.");
             var matched = pairsByFill[fill.Id].ToArray();
             Require(matched.Sum(p => p.MatchedQuantity) == fill.Quantity && matched.All(p =>
-                p.BrokerSymbol == fill.Symbol && (fill.Side == ExecutionSide.Buy ? p.BuyFillId : p.SellFillId) == fill.Id),
+                string.Equals(p.BrokerSymbol, fill.Symbol, StringComparison.OrdinalIgnoreCase) && (fill.Side == ExecutionSide.Buy ? p.BuyFillId : p.SellFillId) == fill.Id),
                 "Performance contains partial or inconsistent matched-fill evidence.");
             // Largest remainder in cents, with immutable allocation index as the tie-breaker.
             // Each source fill is charged once even across a reversal's two Trades.
@@ -98,21 +97,19 @@ public static class TradovateCostReconciler
         // each contract/trading-date gross total to agree, without adding Trade Paired to P&L.
         // Cash posting can lag execution (observed by one second); it has no fill ID.
         // Compare exact daily charge multisets, never invent a cash-to-fill timestamp join.
-        var expectedCharges = byId.Values.GroupBy(f => (f.Symbol, f.TradingDate, Delta: -f.Commission))
+        var expectedCharges = byId.Values.GroupBy(f => (f.Symbol.ToUpperInvariant(), f.TradingDate, Delta: -f.Commission))
             .ToDictionary(g => g.Key, g => g.Count());
         var actualCharges = cash.Where(c => c.Type == "Commission")
-            .GroupBy(c => (c.Symbol, c.TradingDate, c.Delta)).ToDictionary(g => g.Key, g => g.Count());
+            .GroupBy(c => (c.Symbol.ToUpperInvariant(), c.TradingDate, c.Delta)).ToDictionary(g => g.Key, g => g.Count());
         Require(expectedCharges.Count == actualCharges.Count && expectedCharges.All(k => actualCharges.GetValueOrDefault(k.Key) == k.Value),
             "Cash commission amounts and counts do not match Fills by contract and trading date.");
-        var grossByDay = pairs.GroupBy(p => (p.BrokerSymbol, Date: Later(byId[p.BuyFillId], byId[p.SellFillId]).TradingDate))
+        var grossByDay = pairs.GroupBy(p => (p.BrokerSymbol.ToUpperInvariant(), Date: Later(byId[p.BuyFillId], byId[p.SellFillId]).TradingDate))
             .ToDictionary(g => g.Key, g => g.Sum(p => p.SourceReportedPnL));
-        var cashByDay = cash.Where(c => c.Type == "Trade Paired").GroupBy(c => (c.Symbol, Date: c.TradingDate))
+        var cashByDay = cash.Where(c => c.Type == "Trade Paired").GroupBy(c => (c.Symbol.ToUpperInvariant(), Date: c.TradingDate))
             .ToDictionary(g => g.Key, g => g.Sum(c => c.Delta));
         Require(grossByDay.Count == cashByDay.Count && grossByDay.All(k => cashByDay.TryGetValue(k.Key, out var value) && value == k.Value),
             "Cash Trade Paired totals differ from Performance by contract or trading date.");
-        Require(cash.Zip(cash.Skip(1)).All(p => p.First.LocalTimestamp <= p.Second.LocalTimestamp &&
-            p.First.Balance + p.Second.Delta == p.Second.Balance),
-            "Cash History must be chronological with continuous running balances; missing or reordered transactions are blocked.");
+        ValidateCashOrder(cash, fills, usesFixedOffsetDisplay);
 
         for (int i = 0; i < preparation.PreparedCandidates.Count; i++)
         {
@@ -121,7 +118,8 @@ public static class TradovateCostReconciler
             decimal tickValue = instrument.ExistingInstrument?.TickValue ?? instrument.CreationProposal!.TickValue;
             decimal tickSize = instrument.ExistingInstrument?.TickSize ?? instrument.CreationProposal!.TickSize;
             string currency = instrument.ExistingInstrument?.Currency ?? instrument.CreationProposal!.Currency;
-            decimal gross = candidate.OrderedExecutions.Sum(e => (e.Side == ExecutionSide.Sell ? 1m : -1m) * e.Quantity * e.Price) * tickValue / tickSize;
+            decimal gross = Trade.CalculateClosedGross(
+                candidate.OrderedExecutions.Select(e => (e.Side, e.Price, e.Quantity)), tickValue / tickSize);
             Require(currency == account.Currency && gross == candidate.SourceRecordIndices.Sum(r => pairsByRow[r].SourceReportedPnL),
                 "Instrument-derived Gross differs from source Gross or currency. No economics will be overwritten.");
         }
@@ -149,7 +147,7 @@ public static class TradovateCostReconciler
         foreach (var execution in executions)
         {
             if (!byId.TryGetValue(execution.ExternalFillId, out var fill) ||
-                fill.Symbol != execution.BrokerSymbol || fill.Side != execution.Side ||
+                !string.Equals(fill.Symbol, execution.BrokerSymbol, StringComparison.OrdinalIgnoreCase) || fill.Side != execution.Side ||
                 fill.Quantity != execution.Quantity || fill.Price != execution.Price ||
                 fill.LocalTimestamp != execution.SourceLocalTimestamp || fill.UtcTimestamp.Offset != TimeSpan.Zero)
                 throw new TradovateCostSourceException("Fills ordering evidence must match every Performance fill ID, side, quantity, price, Contract and display second exactly.");
@@ -199,13 +197,13 @@ public static class TradovateCostReconciler
     {
         if (excluded.Count == 0) return;
 
-        if (excluded.GroupBy(f => (f.TradingDate, f.Symbol))
+        if (excluded.GroupBy(f => (f.TradingDate, f.Symbol.ToUpperInvariant()))
             .Any(group => group.Sum(f => f.Side == ExecutionSide.Buy ? f.Quantity : -f.Quantity) != 0))
             throw new TradovateCostSourceException(
                 "Extra Fills leave a nonzero position on an unreported date. Verified coverage is ambiguous.");
 
-        var byContract = excluded.GroupBy(f => f.Symbol, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(f => f.UtcTimestamp).Order().ToArray(), StringComparer.Ordinal);
+        var byContract = excluded.GroupBy(f => f.Symbol, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(f => f.UtcTimestamp).Order().ToArray(), StringComparer.OrdinalIgnoreCase);
         foreach (var candidate in candidates)
         {
             if (!byContract.TryGetValue(candidate.BrokerSymbol, out var excludedTimes)) continue;
@@ -215,6 +213,30 @@ public static class TradovateCostReconciler
                 (candidate.ClosedAtUtc is null || excludedTimes[index] <= candidate.ClosedAtUtc))
                 throw new TradovateCostSourceException(
                     "An extra Fill overlaps a reported position in the same contract. Verified coverage is ambiguous.");
+        }
+    }
+
+    private static void ValidateCashOrder(IReadOnlyList<TradovateCashEntry> cash,
+        IReadOnlyList<TradovateCostFill> fills, bool fixedOffset)
+    {
+        // Cash has no UTC column. Preserve source order and require both the running
+        // balance and verified fills on opposite sides of the same Sofia rollback.
+        var rollbacks = new HashSet<DateTime>();
+        for (int i = 1; i < cash.Count; i++)
+        {
+            var previous = cash[i - 1];
+            var current = cash[i];
+            Require(previous.Balance + current.Delta == current.Balance,
+                "Cash History must be chronological with continuous running balances. Check missing or reordered transactions.");
+            if (previous.LocalTimestamp <= current.LocalTimestamp) continue;
+            var first = previous.LocalTimestamp;
+            var second = current.LocalTimestamp;
+            Require(!fixedOffset && first.Date == second.Date && rollbacks.Add(first.Date) &&
+                TradingTimePolicy.ConvertTradovateSourceToUtc(first).Status == LocalTimeConversionStatus.Ambiguous &&
+                TradingTimePolicy.ConvertTradovateSourceToUtc(second).Status == LocalTimeConversionStatus.Ambiguous &&
+                fills.Any(f => f.LocalTimestamp == first && f.UtcTimestamp.ToOffset(TimeSpan.FromHours(3)).Hour == first.Hour) &&
+                fills.Any(f => f.LocalTimestamp == second && f.UtcTimestamp.ToOffset(TimeSpan.FromHours(2)).Hour == second.Hour),
+                "Cash History is out of chronological order. A repeated Sofia hour requires matching verified fills on both sides of the clock change.");
         }
     }
 

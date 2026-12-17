@@ -24,25 +24,29 @@ public sealed class ImportTradovateTradesUseCase
         _timeProvider = timeProvider;
     }
 
-    public Task<string?> FindVerifiedImportConflictAsync(
-        TradovateImportPreparationResult preparation, CancellationToken cancellationToken) =>
-        _store.FindVerifiedImportConflictAsync(preparation, cancellationToken);
+    public async Task<TradovateImportPreview> ReviewAsync(TradovateImportPreview preview,
+        TradovateImportPreparationResult preparation, CancellationToken token = default)
+    {
+        if (preview.Review is not { } review) return preview;
+        var request = new TradovateImportRequest(preparation, _timeProvider.GetUtcNow(), review.Sources, review.Reconstruction.MatchedPairs);
+        return preview with { Impact = await _store.InspectAsync(request, token) };
+    }
 
     public async Task<TradovateImportResult> ImportAsync(
-        TradovateExecutionReconstructionResult reconstruction,
-        TradovateInstrumentResolutionResult instrumentResolution,
-        Guid selectedTradingAccountId,
-        CancellationToken cancellationToken = default,
-        TradovateCostSources? costSources = null)
+        TradovateImportPreview preview,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(reconstruction);
-        ArgumentNullException.ThrowIfNull(instrumentResolution);
+        ArgumentNullException.ThrowIfNull(preview);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!preview.IsReadyForConfirmation || preview.Review is not { } review)
+            return TradovateImportResult.Blocked(TradovateImportConflictCodes.PreparationBlocked,
+                "Rebuild and approve a valid Tradovate preview.");
 
         TradovateImportPreparationResult preparation;
         try
         {
             preparation = await _preparationService.PrepareAsync(
-                reconstruction, instrumentResolution, selectedTradingAccountId, cancellationToken, costSources);
+                review.Reconstruction, review.Instruments, review.Account.TradingAccountId, cancellationToken, review.Sources);
         }
         catch (TradovateCostSourceException error)
         {
@@ -59,9 +63,13 @@ public sealed class ImportTradovateTradesUseCase
                 error?.Message ?? "Tradovate import preparation is not ready.");
         }
 
+        if (preparation.AccountSnapshot != review.Account)
+            return TradovateImportResult.Blocked(TradovateImportConflictCodes.ReferenceDataChanged,
+                "The Account changed after preview. Refresh Accounts and review it again.");
+
         DateTimeOffset importedAtUtc = _timeProvider.GetUtcNow();
         return await _store.ImportAsync(
-            new TradovateImportRequest(preparation, importedAtUtc, costSources, reconstruction.MatchedPairs),
+            new TradovateImportRequest(preparation, importedAtUtc, review.Sources, review.Reconstruction.MatchedPairs, preview.Impact),
             cancellationToken);
     }
 }

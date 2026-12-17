@@ -86,6 +86,45 @@ public sealed class NestedTableWheelRoutingTests
     }
 
     [Fact]
+    public async Task VerticalListKeepsWheelUntilItReachesTheBoundaryInThatDirection()
+    {
+        await OnSta(() =>
+        {
+            var list = new ScrollViewer
+            {
+                Height = 100, Content = new Border { Height = 400 },
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            };
+            NestedTableWheelRouting.SetForwardVerticalWheel(list, true);
+            var content = new StackPanel();
+            content.Children.Add(list);
+            content.Children.Add(new Border { Height = 600 });
+            var page = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            Layout(page, 300, 200);
+            Assert.True(list.ScrollableHeight > 0);
+
+            RaiseWheel(list, UIElement.PreviewMouseWheelEvent, -120);
+            page.UpdateLayout();
+            Assert.Equal(0, page.VerticalOffset);
+            list.ScrollToEnd();
+            page.UpdateLayout();
+            RaiseWheel(list, UIElement.PreviewMouseWheelEvent, -120);
+            page.UpdateLayout();
+            double offset = page.VerticalOffset;
+            Assert.True(offset > 0);
+
+            RaiseWheel(list, UIElement.PreviewMouseWheelEvent, 120);
+            page.UpdateLayout();
+            Assert.Equal(offset, page.VerticalOffset);
+            list.ScrollToTop();
+            page.UpdateLayout();
+            RaiseWheel(list, UIElement.PreviewMouseWheelEvent, 120);
+            page.UpdateLayout();
+            Assert.True(page.VerticalOffset < offset);
+        });
+    }
+
+    [Fact]
     public async Task BoundaryPassesWheelToNextScrollableVerticalAncestor()
     {
         await OnSta(() =>

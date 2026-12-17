@@ -541,6 +541,28 @@ public sealed class TradovateExecutionReconstructorTests
             _reconstructor.Reconstruct(input, source.Token));
     }
 
+    [Fact]
+    public void MatchedPairsCannotSpanTwoFlatToFlatTrades()
+    {
+        var result = _reconstructor.Reconstruct(TradovateReconstructionFixtures.Complete(
+            Row(1, "MNQU6", "B1", "S1", 1m, At(9), At(9, 3), 100m, 103m, sourceReportedPnL: 6m),
+            Row(2, "MNQU6", "B2", "S2", 1m, At(9, 2), At(9, 1), 101m, 102m, sourceReportedPnL: 2m)));
+
+        Assert.False(result.IsEligibleForAutomaticImport);
+        Assert.Equal([1, 2], AssertDiagnostic(result, "MATCHED_PAIR_CONFLICT").SourceRecordIndices);
+    }
+
+    [Fact]
+    public void MixedCaseContractSharesPositionButFillIdsStayOrdinal()
+    {
+        var result = _reconstructor.Reconstruct(TradovateReconstructionFixtures.Complete(
+            Row(1, "mnqu6", "B", "S", 1m, At(9), At(9, 3)),
+            Row(2, "MNQU6", "b", "s", 1m, At(9, 1), At(9, 2))));
+
+        Assert.True(result.IsEligibleForAutomaticImport);
+        Assert.Equal(4, Assert.Single(result.Candidates).OrderedExecutions.Count);
+    }
+
     private static TradovateReconstructionDiagnostic AssertDiagnostic(
         TradovateExecutionReconstructionResult result,
         string code) =>

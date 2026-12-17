@@ -37,11 +37,23 @@ public sealed record TradovateCashEntry(string Id, string Account, string Curren
     }
 }
 
-public sealed class TradovateCostSources(
-    IEnumerable<TradovateCostFill> fills, IEnumerable<TradovateCashEntry> cash)
+public sealed class TradovateCostSources
 {
-    public IReadOnlyList<TradovateCostFill> Fills { get; } = Array.AsReadOnly(fills.ToArray());
-    public IReadOnlyList<TradovateCashEntry> Cash { get; } = Array.AsReadOnly(cash.ToArray());
+    public TradovateCostSources(IEnumerable<TradovateCostFill> fills, IEnumerable<TradovateCashEntry> cash)
+    {
+        Fills = Array.AsReadOnly(fills.ToArray());
+        Cash = Array.AsReadOnly(cash.ToArray());
+        string? id = Fills.FirstOrDefault()?.Account;
+        if (!string.IsNullOrWhiteSpace(id) && Cash.Count > 0 &&
+            Fills.All(f => f.Account == id) && Cash.All(c => c.Account == id))
+            SharedAccountId = id;
+        HasUsdCash = Cash.Count > 0 && Cash.All(c => c.Currency == "USD");
+    }
+
+    public IReadOnlyList<TradovateCostFill> Fills { get; }
+    public IReadOnlyList<TradovateCashEntry> Cash { get; }
+    public string? SharedAccountId { get; }
+    public bool HasUsdCash { get; }
 }
 
 public interface ITradovateCostCsvParser

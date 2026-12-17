@@ -37,6 +37,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     private IReadOnlyList<ImportDiagnosticItem> _analysisDiagnostics = [];
     private TradovateCsvParseResult? _parseResult;
     private TradovateExecutionReconstructionResult? _reconstruction;
+    private (TradovateExecutionReconstructionResult Reconstruction, TradovateInstrumentResolutionResult Resolution)? _performanceAnalysis;
     private TradovateInstrumentResolutionResult? _instrumentResolution;
     private TradovateImportPreview? _preview;
     private string? _importSuccessMessage;
@@ -50,6 +51,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     private int _isImportSubmissionInProgress;
     private long _workflowVersion;
     private long _previewVersion;
+
+    public ImportHistoryViewModel History { get; }
 
     public ImportViewModel(
         ITradingAccountReader accountReader,
@@ -66,7 +69,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         ITopstepTradeCandidateReconstructor topstepReconstructor,
         TopstepImportPreviewBuilder topstepPreviewBuilder,
         ImportTopstepTradesUseCase topstepImport,
-        ITradovateCostCsvParser? costCsvParser = null)
+        ITradovateCostCsvParser? costCsvParser = null,
+        IImportHistory? history = null,
+        ITradovateAccountLinker? accountLinker = null)
     {
         ArgumentNullException.ThrowIfNull(accountReader);
         ArgumentNullException.ThrowIfNull(csvParser);
@@ -86,21 +91,27 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _filePicker = filePicker;
         _importUseCase = importUseCase;
         _dialogService = dialogService;
+        History = new(history, dialogService, id => OpenSavedTradeAsync?.Invoke(id) ?? Task.CompletedTask);
         _formatDetector = formatDetector;
         _topstepParser = topstepParser;
         _topstepReconstructor = topstepReconstructor;
         _topstepPreviewBuilder = topstepPreviewBuilder;
         _topstepImport = topstepImport;
         _costCsvParser = costCsvParser;
+        _accountLinker = accountLinker;
+        LinkAccountCommand = new AsyncRelayCommand(LinkAccountAsync, CanLinkAccount);
+        PreviousReviewPageCommand = new RelayCommand(() => ShowPage(_page - 1), () => _page > 0);
+        NextReviewPageCommand = new RelayCommand(() => ShowPage(_page + 1), () => (_page + 1) * PageSize < _filtered.Length);
         SelectFillsCommand = new AsyncRelayCommand(token => SelectCostsAsync(true, token), CanSelectCosts);
         SelectCashHistoryCommand = new AsyncRelayCommand(token => SelectCostsAsync(false, token), CanSelectCosts);
-        ClearCostSourcesCommand = new RelayCommand(() => { ClearCostSources(); InvalidatePreview(); WorkflowErrorMessage = null; }, CanSelectCosts);
+        ClearCostSourcesCommand = new RelayCommand(() => { RestorePerformanceAnalysis(); ClearCostSources(); InvalidatePreview(); WorkflowErrorMessage = null; }, CanSelectCosts);
         SelectCsvCommand = new AsyncRelayCommand(SelectCsvAsync, CanSelectCsv);
         BuildPreviewCommand = new AsyncRelayCommand(BuildPreviewAsync, CanBuildPreview);
         ConfirmImportCommand = new AsyncRelayCommand(ConfirmImportAsync, CanConfirmImport);
         CancelOperationCommand = new RelayCommand(() =>
         {
             CancelAccountLoad();
+            LinkAccountCommand.Cancel();
             SelectCsvCommand.Cancel();
             SelectFillsCommand.Cancel();
             SelectCashHistoryCommand.Cancel();
@@ -123,6 +134,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _selectedSource, value)) return;
             ResetTransientState(preserveSelectedAccount: true);
             ReconcileSelectedAccount();
+            OnPropertyChanged(nameof(AccountCompatibility));
             SelectCsvCommand.NotifyCanExecuteChanged();
         }
     }
@@ -130,7 +142,10 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     public IReadOnlyList<ImportAccountOption> Accounts
     {
         get => _accounts;
-        private set => SetProperty(ref _accounts, value);
+        private set
+        {
+            if (SetProperty(ref _accounts, value)) NotifyAccountCompatibility();
+        }
     }
 
     public ImportAccountOption? SelectedAccount
@@ -168,15 +183,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _phase, value))
             {
-                OnPropertyChanged(nameof(IsBusy));
                 OnPropertyChanged(nameof(HasAnalysis));
                 OnPropertyChanged(nameof(HasPreview));
-                SelectCsvCommand.NotifyCanExecuteChanged();
-                BuildPreviewCommand.NotifyCanExecuteChanged();
-                ConfirmImportCommand.NotifyCanExecuteChanged();
-                SelectFillsCommand.NotifyCanExecuteChanged();
-                SelectCashHistoryCommand.NotifyCanExecuteChanged();
-                ClearCostSourcesCommand.NotifyCanExecuteChanged();
+                NotifyBusyState();
             }
         }
     }
@@ -241,7 +250,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         get => _diagnostics;
         private set
         {
-            if (SetProperty(ref _diagnostics, value))
+            if (SetProperty(ref _diagnostics, value.OrderByDescending(d => d.Severity == "Error").ToArray()))
             {
                 OnPropertyChanged(nameof(HasDiagnostics));
             }
@@ -294,7 +303,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     }
 
     public bool IsBusy =>
-        _isLoadingAccounts ||
+        _isLoadingAccounts || _isLinkingAccount ||
         Phase is ImportWorkflowPhase.AnalyzingFile or
             ImportWorkflowPhase.PreparingPreview or
             ImportWorkflowPhase.Importing;
@@ -320,6 +329,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         SelectCashHistoryCommand.Cancel();
         BuildPreviewCommand.Cancel();
         ConfirmImportCommand.Cancel();
+        LinkAccountCommand.Cancel();
         _workflowVersion++;
         _previewVersion++;
         if (!preserveSelectedAccount) SelectedAccount = null;
@@ -334,7 +344,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         Volatile.Read(ref _isImportSubmissionInProgress) == 0 &&
         SelectedAccount is not null &&
         (IsTopstep ? _topstepParse?.IsCompleteInputValid == true && _topstepOpenRead is not null :
-        _parseResult is not null &&
+        _parseResult is not null && MissingSource is null && !ShowAccountLink &&
         (_reconstruction?.IsEligibleForAutomaticImport == true ||
          _parseResult.IsCompleteInputValid && _costFills is not null && _costCash is not null));
 
@@ -342,6 +352,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         !_disposed && AccountErrorMessage is null && !IsBusy &&
         Volatile.Read(ref _isImportSubmissionInProgress) == 0 &&
         Phase == ImportWorkflowPhase.PreviewReady &&
+        (IsTopstep ? _topstepPreview?.Impact : _preview?.Impact) is { Blocked: false, Unchanged: false } &&
         (IsTopstep ? !_topstepReviewStale && _topstepPreview?.IsEligibleForReview == true :
         _preview?.IsReadyForConfirmation == true &&
         SelectedAccount is not null &&
@@ -402,14 +413,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                     await AnalyzeTopstepAsync(selection, buffer, version, cancellationToken);
                     return;
                 }
-                TradovateCsvParseResult parseResult = await _csvParser.ParseAsync(
-                    buffer,
-                    cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                TradovateExecutionReconstructionResult reconstruction =
-                    _executionReconstructor.Reconstruct(parseResult, cancellationToken);
-                TradovateInstrumentResolutionResult resolution =
-                    await _instrumentResolver.ResolveAsync(reconstruction, cancellationToken);
+                var parseResult = await Task.Run(() => _csvParser.ParseAsync(buffer, cancellationToken), cancellationToken);
+                var reconstruction = await Task.Run(() => _executionReconstructor.Reconstruct(parseResult, cancellationToken), cancellationToken);
+                var resolution = await Task.Run(() => _instrumentResolver.ResolveAsync(reconstruction, cancellationToken), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (version != _workflowVersion)
                 {
@@ -417,6 +423,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 }
 
                 _parseResult = parseResult;
+                _performanceAnalysis = (reconstruction, resolution);
                 _reconstruction = reconstruction;
                 _instrumentResolution = resolution;
                 AnalysisSummary = new ImportAnalysisSummary(
@@ -494,10 +501,12 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         try
         {
             var sources = GetCostSources();
-            _reconstruction = _executionReconstructor.Reconstruct(_parseResult!, cancellationToken, sources?.Fills);
+            var parsed = _parseResult!;
+            string file = SelectedFileName!;
+            var reconstruction = sources is null && _performanceAnalysis is { } original ? original.Reconstruction :
+                await Task.Run(() => _executionReconstructor.Reconstruct(parsed, cancellationToken, sources?.Fills), cancellationToken);
             diagnosticStage = "INSTRUMENTS";
-            TradovateInstrumentResolutionResult resolution =
-                await _instrumentResolver.ResolveAsync(_reconstruction!, cancellationToken);
+            var resolution = await Task.Run(() => _instrumentResolver.ResolveAsync(reconstruction, cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (version != _workflowVersion ||
                 previewVersion != _previewVersion ||
@@ -506,6 +515,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            _reconstruction = reconstruction;
             _instrumentResolution = resolution;
             diagnosticStage = "ANALYSIS-DISPLAY";
             RefreshAnalysisPresentation(resolution);
@@ -520,12 +530,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
             diagnosticStage = "ACCOUNT-PREPARATION";
             TradovateImportPreparationResult preparation =
-                await _preparationService.PrepareAsync(
-                    _reconstruction!,
-                    resolution,
-                    accountId,
-                    cancellationToken,
-                    sources);
+                await Task.Run(() => _preparationService.PrepareAsync(
+                    reconstruction, resolution, accountId, cancellationToken, sources), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (version != _workflowVersion ||
                 previewVersion != _previewVersion ||
@@ -535,35 +541,32 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             }
 
             diagnosticStage = "PROJECTION";
-            if (sources is not null && preparation.IsReadyForPreview)
+            if (preparation.AccountSnapshot is { } reviewed && SelectedAccount != new ImportAccountOption(
+                reviewed.TradingAccountId, reviewed.Name, reviewed.AccountType, reviewed.ProviderName,
+                reviewed.ExternalAccountId, reviewed.Currency, reviewed.IsActive))
             {
-                var costs = TradovateCostReconciler.Reconcile(preparation, _reconstruction!.MatchedPairs, sources);
-                string? conflict = await _importUseCase.FindVerifiedImportConflictAsync(preparation, cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (version != _workflowVersion || previewVersion != _previewVersion || SelectedAccount?.Id != accountId)
-                    return;
-                if (conflict is not null)
-                    throw new TradovateCostSourceException(conflict);
+                await RefreshAccountsAsync();
+                if (version == _workflowVersion)
+                    WorkflowErrorMessage = "Account details changed. Review the refreshed selection and rebuild preview.";
+                return;
+            }
+
+            var (preview, presentation) = await Task.Run(async () =>
+            {
+                var built = _previewBuilder.Build(file, parsed, reconstruction, preparation, sources, cancellationToken);
+                var reviewedPreview = await _importUseCase.ReviewAsync(built, preparation, cancellationToken);
+                return (reviewedPreview, BuildReview(reviewedPreview, null));
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (version != _workflowVersion || previewVersion != _previewVersion || SelectedAccount?.Id != accountId)
+                return;
+            if (sources is not null && preview.VerifiedCosts is { } costs)
                 ShowVerifiedCosts(sources, costs, preparation.PreparedCandidates.Count(candidate => candidate.ClosedAtUtc.HasValue));
-            }
-            TradovateImportPreview preview = _previewBuilder.Build(
-                SelectedFileName!,
-                _parseResult!,
-                _reconstruction!,
-                preparation);
-            if (_verifiedSources is not null)
-            {
-                var retained = preview.Diagnostics.Where(d => d.Code != "COSTS_UNAVAILABLE").ToArray();
-                preview = preview with { Diagnostics = retained,
-                    Summary = preview.Summary with { WarningCount = retained.Count(d => d.Severity == TradovateReconstructionDiagnosticSeverity.Warning) } };
-            }
             var instruments = preview.Instruments.Select(ToInstrumentItem).ToArray();
-            var trades = preview.Trades.Select(ToTradeItem).ToArray();
             var diagnostics = preview.Diagnostics.Select(ToDiagnosticItem).ToArray();
             diagnosticStage = "PREVIEW-DISPLAY";
             PreviewSummary = preview.Summary;
             Instruments = instruments;
-            Trades = trades;
             Diagnostics = diagnostics;
             _preview = preview;
             Phase = preview.IsReadyForConfirmation
@@ -571,11 +574,12 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 : preparation.Status == TradovateImportPreparationStatus.RequiresUserInput
                     ? ImportWorkflowPhase.RequiresUserInput
                     : ImportWorkflowPhase.Blocked;
+            PresentReview(presentation);
             NotifyCostSources();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            if (version == _workflowVersion)
+            if (version == _workflowVersion && previewVersion == _previewVersion)
             {
                 Phase = ImportWorkflowPhase.FileAnalyzed;
             }
@@ -630,36 +634,27 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         {
             ConfirmImportCommand.NotifyCanExecuteChanged();
             TradovateImportPreview preview = _preview!;
-            TradovateExecutionReconstructionResult reconstruction = _reconstruction!;
-            TradovateInstrumentResolutionResult resolution = _instrumentResolution!;
             ImportAccountOption account = SelectedAccount!;
             long workflowVersion = _workflowVersion;
             long previewVersion = _previewVersion;
 
-            bool confirmed = _dialogService.Confirm(new ConfirmationDialogRequest(
-                "Import Tradovate trades?",
-                _verifiedSources is null ? BuildConfirmationMessage(preview, account) :
-                    $"Account: {account.DisplayText}{Environment.NewLine}{VerifiedCostSummary}{Environment.NewLine}" +
-                    "Import new Trades or update unknown costs on exact existing imported Trades? Conflicting known costs block the entire write.",
-                "Import Trades",
-                "Cancel",
-                isDestructive: false));
-            if (!confirmed)
+            bool confirmed = _dialogService.Confirm(ImportConfirmation("Import Tradovate trades?", account,
+                preview.Summary.FileName, preview.Impact!,
+                preview.Instruments.Where(i => i.Status == TradovateInstrumentResolutionStatus.ProposedCreation)
+                    .Select(i => $"{i.CanonicalSymbol} · {i.Exchange} · {i.Currency} · Tick {FormatDecimal(i.TickSize)} / value {FormatDecimal(i.TickValue)}"),
+                preview.VerifiedCosts));
+            if (!confirmed || cancellationToken.IsCancellationRequested ||
+                workflowVersion != _workflowVersion || previewVersion != _previewVersion || !ReferenceEquals(preview, _preview))
             {
                 return;
             }
 
             ClearImportResult();
             Phase = ImportWorkflowPhase.Importing;
+            TradovateImportResult result;
             try
             {
-                TradovateImportResult result = await _importUseCase.ImportAsync(
-                    reconstruction,
-                    resolution,
-                    account.Id,
-                    cancellationToken, _verifiedSources);
-
-                await HandleImportResultAsync(result);
+                result = await Task.Run(() => _importUseCase.ImportAsync(preview, cancellationToken), cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -669,6 +664,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 {
                     Phase = ImportWorkflowPhase.PreviewReady;
                 }
+                return;
             }
             catch
             {
@@ -678,7 +674,15 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                     ImportErrorMessage = "Tradovate import could not be completed.";
                     Phase = ImportWorkflowPhase.PreviewReady;
                 }
+                return;
             }
+
+            // Refresh retained data even if the user left Import while SQLite committed.
+            bool refreshed = result.Status != TradovateImportStatus.Imported ||
+                NotifyCommitted(ImportCommitted, new ImportCommittedEventArgs(result.ImportedTradeCount, result.CreatedInstrumentCount));
+            if (workflowVersion != _workflowVersion || previewVersion != _previewVersion || !ReferenceEquals(preview, _preview))
+                return;
+            await HandleImportResultAsync(result, refreshed);
         }
         finally
         {
@@ -689,28 +693,38 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task HandleImportResultAsync(TradovateImportResult result)
+    private const string RefreshWarning = " Some views could not refresh. Reopen them to see the saved changes.";
+
+    private bool NotifyCommitted<T>(EventHandler<T>? handlers, T args) where T : EventArgs
+    {
+        bool refreshed = true;
+        if (handlers is null) return true;
+        foreach (EventHandler<T> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, args); }
+            catch { refreshed = false; }
+        }
+        return refreshed;
+    }
+
+    private async Task HandleImportResultAsync(TradovateImportResult result, bool refreshed)
     {
         switch (result.Status)
         {
             case TradovateImportStatus.Imported:
                 ImportResultStatus = "Imported";
-                ImportSuccessMessage = $"Tradovate import completed successfully. Existing Trades with costs updated: {result.UpdatedCostTradeCount}.";
+                ImportSuccessMessage = "Tradovate import successful." + (refreshed ? "" : RefreshWarning);
                 ImportedTradeCount = result.ImportedTradeCount;
+                UpdatedCostCount = result.UpdatedCostTradeCount;
                 SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
                 CreatedInstrumentCount = result.CreatedInstrumentCount;
                 ClearCompletedPreviewState();
                 Phase = ImportWorkflowPhase.Completed;
-                ImportCommitted?.Invoke(
-                    this,
-                    new ImportCommittedEventArgs(
-                        result.ImportedTradeCount,
-                        result.CreatedInstrumentCount));
+                await History.RefreshAsync();
                 break;
             case TradovateImportStatus.NoChanges:
                 ImportResultStatus = "No changes";
-                ImportSuccessMessage =
-                    "No new trades were imported. All previewed broker executions were already imported.";
+                ImportSuccessMessage = "All reviewed trades already exist. Nothing to import.";
                 SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
                 ClearCompletedPreviewState();
                 Phase = ImportWorkflowPhase.Completed;
@@ -744,8 +758,10 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         };
         if (result.ConflictCode == TradovateImportConflictCodes.TradingAccountNotFound)
         {
+            long workflowVersion = _workflowVersion;
             SelectedAccount = null;
             await RefreshAccountsAfterStaleSelectionAsync();
+            if (workflowVersion != _workflowVersion) return;
         }
         else
         {
@@ -763,21 +779,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         await EnsureLoadedAsync();
     }
 
-    private static string BuildConfirmationMessage(
-        TradovateImportPreview preview,
-        ImportAccountOption account) =>
-        $"File: {preview.Summary.FileName}{Environment.NewLine}" +
-        $"Account: {account.DisplayText}{Environment.NewLine}" +
-        $"Trades in preview: {preview.Summary.CandidateCount}{Environment.NewLine}" +
-        $"New Instruments: {preview.Summary.ProposedInstrumentCount}{Environment.NewLine}" +
-        $"Warnings: {preview.Summary.WarningCount}{Environment.NewLine}{Environment.NewLine}" +
-        "Commission and fee values are not present in this Tradovate export. " +
-        "Imported costs and Net P&L will remain unknown until supplied." +
-        $"{Environment.NewLine}{Environment.NewLine}" +
-        "The import is transactionally persisted and duplicate broker fills are detected automatically.";
-
     private void InvalidatePreview()
     {
+        if (HasImportResult && HasPreview) ClearImportResult();
         ResetCostVerification();
         ClearTopstepPreview();
         _preview = null;
@@ -804,6 +808,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _previewVersion++;
         _preview = null;
         _parseResult = null;
+        _performanceAnalysis = null;
         _reconstruction = null;
         _instrumentResolution = null;
         _analysisDiagnostics = [];
@@ -826,6 +831,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         ClearCostSources();
         ClearTopstepState();
         _parseResult = null;
+        _performanceAnalysis = null;
         _reconstruction = null;
         _instrumentResolution = null;
         _preview = null;
@@ -844,6 +850,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
     private void ClearImportResult()
     {
+        UpdatedCostCount = 0;
         ImportSuccessMessage = null;
         ImportErrorMessage = null;
         ImportResultStatus = null;
@@ -948,9 +955,16 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             item.WeightedAverageEntryPrice,
             item.WeightedAverageExitPrice,
             item.SourceReportedPnL?.ToString("G29", CultureInfo.InvariantCulture) ?? "—",
+            $"Gross {FormatDecimal(item.CalculatedGross)} {item.Currency} · Gross − source {FormatDecimal(item.GrossDifference)}" +
+                (item.Costs is null ? " · Costs and Net unknown" :
+                    $" · Costs {FormatDecimal(item.Costs)} · Net {FormatDecimal(item.Net)} {item.Currency}"),
             item.InstrumentResolutionStatus == TradovateInstrumentResolutionStatus.ExistingInstrument
                 ? "Existing"
-                : "New proposal");
+                : "New proposal")
+        {
+            Executions = item.Executions,
+            Records = item.Records
+        };
 
     private static IReadOnlyList<ImportDiagnosticItem> BuildAnalysisDiagnostics(
         TradovateCsvParseResult parse,

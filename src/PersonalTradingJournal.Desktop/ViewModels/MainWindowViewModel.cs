@@ -174,7 +174,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ];
         UpdateNavigationSelection(CurrentDestination);
         _themeService.ThemeChanged += OnThemeChanged;
+        _importViewModel.OpenSavedTradeAsync = OpenImportedTradeAsync;
         _importViewModel.ImportCommitted += OnImportCommitted;
+        _importViewModel.AccountLinked += OnImportAccountLinked;
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted += OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
@@ -330,7 +332,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _themeService.ThemeChanged -= OnThemeChanged;
         _importViewModel.Dispose();
+        _importViewModel.OpenSavedTradeAsync = null;
         _importViewModel.ImportCommitted -= OnImportCommitted;
+        _importViewModel.AccountLinked -= OnImportAccountLinked;
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted -= OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
@@ -481,6 +485,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _journalViewModel.SelectedAccount.Id == account.Id)
                 _journalViewModel.OpenEditorCommand.Execute(null);
         }
+    }
+
+    private async Task OpenImportedTradeAsync(Guid id)
+    {
+        Navigate(NavigationDestination.Trades);
+        await _tradeNavigationLoad;
+        if (!_disposed && CurrentDestination == NavigationDestination.Trades)
+            await _tradesViewModel.ShowTradeByIdAsync(id);
     }
 
     private async Task OpenReadOnlyTradeAsync(PersonalTradingJournal.Application.Trades.TradeListItem trade)
@@ -747,14 +759,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeToggleToolTip));
     }
 
+    private void OnImportAccountLinked(object? sender, EventArgs e)
+    {
+        if (!_disposed) _accountsViewModel.InvalidateBalances(CurrentDestination == NavigationDestination.Accounts);
+    }
+
     private void OnImportCommitted(object? sender, ImportCommittedEventArgs e)
     {
-        OnTradeDataCommitted(sender, EventArgs.Empty);
+        if (_disposed) return;
+        if (_dispatcher is not null && !_dispatcher.CheckAccess())
+        {
+            _ = _dispatcher.BeginInvoke(() => OnImportCommitted(sender, e));
+            return;
+        }
         _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         if (e.CreatedInstrumentCount > 0)
-        {
             _instrumentsViewModel.InvalidateLoadedDataAfterExternalImport();
-        }
+        OnTradeDataCommitted(sender, EventArgs.Empty);
+        if (CurrentDestination == NavigationDestination.Trades)
+            _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
+        if (e.CreatedInstrumentCount > 0 && CurrentDestination == NavigationDestination.Instruments)
+            _ = _instrumentsViewModel.EnsureLoadedAsync();
     }
 
     private void OnCalendarTradeCommitted(object? sender, EventArgs e)

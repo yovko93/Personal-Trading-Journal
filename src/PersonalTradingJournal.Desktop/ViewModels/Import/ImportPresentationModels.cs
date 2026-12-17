@@ -1,3 +1,4 @@
+using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Domain.Accounts;
 
@@ -104,4 +105,18 @@ public sealed record ImportTradePreviewItem(
     decimal AverageEntry,
     decimal? AverageExit,
     string SourcePnL,
-    string Resolution);
+    string Economics,
+    string Resolution)
+{
+    public ImportChange? Change { get; init; }
+    public string Action => Change?.Action.ToString() ?? "Unresolved";
+    public IReadOnlyList<int> Records { get; init; } = [];
+    public TradovateVerifiedCosts? Costs { get; init; }
+    public IReadOnlyList<TradovatePreparedExecution> Executions { get; init; } = [];
+    public string Detail => $"Source records {string.Join(", ", Records)} · Average prices {AverageEntry:G29} → {AverageExit:G29}\n" +
+        string.Join("\n", Executions.Select(e =>
+            $"{e.Side} {e.Quantity:G29} @ {e.Price:G29} · " +
+            FormattableString.Invariant($"UTC {e.ExecutedAtUtc:HH:mm:ss} · New York {e.TradingLocalTimestamp:HH:mm:ss}") +
+            (Costs is null ? "" : $" · Commission {Costs.For(e):G29} USD"))) +
+        (Change?.Conflict is { } conflict ? "\n" + conflict : "");
+}

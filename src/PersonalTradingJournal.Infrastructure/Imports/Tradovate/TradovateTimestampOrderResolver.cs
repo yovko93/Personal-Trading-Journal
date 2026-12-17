@@ -20,7 +20,7 @@ internal static class TradovateTimestampOrderResolver
     public static Result Resolve(
         IReadOnlyList<TradovateReconstructedExecution> group,
         decimal initialPosition,
-        IReadOnlyList<TradovateMatchedFillRow> rows,
+        IReadOnlyDictionary<int, TradovateMatchedFillRow> rows,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, TradovateCostFill>? exactFills = null)
     {
@@ -34,16 +34,15 @@ internal static class TradovateTimestampOrderResolver
             return new(stable, null);
         }
 
-        var evidence = stable.ToDictionary(fill => fill, fill => rows
-            .Where(row => fill.SourceRecordIndices.Contains(row.SourceRecordIndex)).ToArray());
+        var evidence = stable.ToDictionary(fill => fill, fill => fill.SourceRecordIndices.Select(index => rows[index]).ToArray());
         int Rank(TradovateReconstructedExecution fill)
         {
             var pairs = evidence[fill];
-            if (pairs.All(row => CounterpartTime(fill, row) < fill.SourceLocalTimestamp))
+            if (pairs.All(row => CompareTimes(fill, row, exactFills) < 0))
             {
                 return 0;
             }
-            if (pairs.All(row => CounterpartTime(fill, row) > fill.SourceLocalTimestamp))
+            if (pairs.All(row => CompareTimes(fill, row, exactFills) > 0))
             {
                 return 2;
             }
@@ -51,7 +50,7 @@ internal static class TradovateTimestampOrderResolver
         }
 
         bool HasSameSecondMatch(TradovateReconstructedExecution fill) =>
-            evidence[fill].Any(row => CounterpartTime(fill, row) == fill.SourceLocalTimestamp);
+            evidence[fill].Any(row => CompareTimes(fill, row, exactFills) == 0);
 
         if (exactFills is null && !stable.Any(HasSameSecondMatch))
         {
@@ -63,7 +62,7 @@ internal static class TradovateTimestampOrderResolver
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 decimal expectedClosing = evidence[fill]
-                    .Where(row => CounterpartTime(fill, row) < fill.SourceLocalTimestamp)
+                    .Where(row => CompareTimes(fill, row, exactFills) < 0)
                     .Sum(row => row.MatchedQuantity);
                 if (expectedClosing != ClosingQuantity(position, fill))
                 {
@@ -133,7 +132,7 @@ internal static class TradovateTimestampOrderResolver
                 }
 
                 TradovateMatchedFillRow[] closing = evidence[fill]
-                    .Where(row => IsClosingRow(fill, row, path)).ToArray();
+                    .Where(row => IsClosingRow(fill, row, path, exactFills)).ToArray();
                 decimal expectedClosing = closing.Sum(row => row.MatchedQuantity);
                 decimal actualClosing = ClosingQuantity(position, fill);
                 if (expectedClosing != actualClosing)
@@ -182,14 +181,22 @@ internal static class TradovateTimestampOrderResolver
     public static bool IsClosingRow(
         TradovateReconstructedExecution fill,
         TradovateMatchedFillRow row,
-        IEnumerable<TradovateReconstructedExecution> earlierInGroup) =>
-        CounterpartTime(fill, row) < fill.SourceLocalTimestamp ||
-        (CounterpartTime(fill, row) == fill.SourceLocalTimestamp && earlierInGroup.Any(other =>
+        IEnumerable<TradovateReconstructedExecution> earlierInGroup,
+        IReadOnlyDictionary<string, TradovateCostFill>? exactFills) =>
+        CompareTimes(fill, row, exactFills) < 0 ||
+        (CompareTimes(fill, row, exactFills) == 0 && earlierInGroup.Any(other =>
             other.Side != fill.Side && other.ExternalFillId ==
                 (fill.Side == ExecutionSide.Buy ? row.SellFillId : row.BuyFillId)));
 
-    private static DateTime CounterpartTime(TradovateReconstructedExecution fill, TradovateMatchedFillRow row) =>
-        fill.Side == ExecutionSide.Buy ? row.SoldLocalTimestamp : row.BoughtLocalTimestamp;
+    private static int CompareTimes(TradovateReconstructedExecution fill, TradovateMatchedFillRow row,
+        IReadOnlyDictionary<string, TradovateCostFill>? exactFills)
+    {
+        bool buy = fill.Side == ExecutionSide.Buy;
+        if (exactFills is null)
+            return (buy ? row.SoldLocalTimestamp : row.BoughtLocalTimestamp).CompareTo(fill.SourceLocalTimestamp);
+        return exactFills[buy ? row.SellFillId : row.BuyFillId].UtcTimestamp
+            .CompareTo(exactFills[fill.ExternalFillId].UtcTimestamp);
+    }
 
     private static decimal ClosingQuantity(decimal position, TradovateReconstructedExecution fill) =>
         position != 0m && (position > 0m) != (fill.Side == ExecutionSide.Buy)

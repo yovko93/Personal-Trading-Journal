@@ -10,6 +10,7 @@ public static class TradovateCsvDiagnosticCodes
     public const string DuplicateHeader = "DUPLICATE_HEADER";
     public const string AdditionalHeader = "ADDITIONAL_HEADER";
     public const string InvalidRowShape = "INVALID_ROW_SHAPE";
+    public const string IdentifierTooLong = "IDENTIFIER_TOO_LONG";
     public const string MissingSymbol = "MISSING_SYMBOL";
     public const string MissingFillId = "MISSING_FILL_ID";
     public const string InvalidQuantity = "INVALID_QUANTITY";

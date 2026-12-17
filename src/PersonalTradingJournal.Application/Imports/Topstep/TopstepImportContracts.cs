@@ -26,6 +26,9 @@ public sealed record TopstepImportRequest(TopstepImportPreview Preview, TopstepI
 
 public interface ITopstepImportStore
 {
+    Task<ImportImpact> InspectAsync(TopstepImportPreview preview, CancellationToken token = default) =>
+        Task.FromResult(ImportImpact.New(preview.Candidates.Select(c => c.SourceRecordIndex)));
+
     Task<TopstepImportResult> ImportAsync(TopstepImportRequest request, CancellationToken cancellationToken = default);
 }
 

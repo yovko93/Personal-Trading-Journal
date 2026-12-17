@@ -7,8 +7,8 @@ namespace PersonalTradingJournal.Domain.Trades;
 /// </summary>
 public sealed class TradeExecution : Entity
 {
-    private const int MaximumExternalIdentifierLength = 128;
-    private const int MaximumBrokerSymbolLength = 64;
+    public const int MaximumExternalIdentifierLength = 128;
+    public const int MaximumBrokerSymbolLength = 64;
 
     public TradeExecution(
         Guid tradeId,

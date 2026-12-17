@@ -3,7 +3,6 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Topstep;
-using PersonalTradingJournal.Desktop.Dialogs;
 using PersonalTradingJournal.Desktop.Imports;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Import;
@@ -11,7 +10,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Import;
 public sealed partial class ImportViewModel
 {
     // Separate from transient preview state and the existing Tradovate notification.
-    public event EventHandler? TopstepImportCommitted;
+    public event EventHandler<EventArgs>? TopstepImportCommitted;
     private readonly IImportCsvFormatDetector _formatDetector;
     private readonly ITopstepCsvParser _topstepParser;
     private readonly ITopstepTradeCandidateReconstructor _topstepReconstructor;
@@ -94,8 +93,14 @@ public sealed partial class ImportViewModel
                 TopstepCostInterpretation.SeparateReportedRoundTurnTotalsUsd, cancellationToken: token), token);
             token.ThrowIfCancellationRequested();
             if (workflow != _workflowVersion || version != _previewVersion || SelectedAccount?.Id != account) return;
+            var presentation = await Task.Run(async () =>
+            {
+                preview = await _topstepImport.ReviewAsync(preview, token);
+                return BuildReview(null, preview);
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (workflow != _workflowVersion || version != _previewVersion || SelectedAccount?.Id != account) return;
             _topstepPreview = preview;
-            TopstepCandidates = preview.Candidates.Select(c => new TopstepCandidatePresentation(c)).ToArray();
             AnalysisSummary = new(preview.Summary.SourceRowCount, preview.Summary.AcceptedRowCount, preview.Summary.RejectedRowCount, 0, 0,
                 preview.Summary.ClosedRowCandidateCount, preview.Instruments.Count, preview.Summary.ExistingContractResolutionCount, preview.Summary.ProposedInstrumentCount);
             Instruments = preview.Instruments.Select(i => new ImportInstrumentItem(i.Identity?.CanonicalSymbol ?? i.SourceContract,
@@ -107,9 +112,10 @@ public sealed partial class ImportViewModel
                 FormatDecimal(i.ExistingInstrument?.TickValue ?? i.CreationProposal?.TickValue),
                 i.CreationProposal is null ? "" : "Will be created only when the import is confirmed.", i.Status == TopstepInstrumentResolutionStatus.Blocked)).ToArray();
             Diagnostics = preview.Diagnostics.Select(d => new ImportDiagnosticItem(d.Stage.ToString(), d.Severity.ToString(), d.Code,
-                $"{d.Message} {d.RecoveryGuidance}", SourceLines(d.SourceReferences))).ToArray();
+                d.RecoveryGuidance.StartsWith(d.Message, StringComparison.Ordinal) ? d.RecoveryGuidance : $"{d.Message} {d.RecoveryGuidance}", SourceLines(d.SourceReferences))).ToArray();
             NotifyTopstepPresentation();
             Phase = preview.IsEligibleForReview ? ImportWorkflowPhase.PreviewReady : ImportWorkflowPhase.Blocked;
+            PresentReview(presentation);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -142,12 +148,14 @@ public sealed partial class ImportViewModel
         long workflow = _workflowVersion, version = _previewVersion;
         TopstepImportPreview preview = _topstepPreview!;
         Func<Stream> open = _topstepOpenRead!;
+        bool committed = false;
         try
         {
             ConfirmImportCommand.NotifyCanExecuteChanged();
-            if (!_dialogService.Confirm(new ConfirmationDialogRequest("Confirm TopstepX import?",
-                $"Account: {preview.DestinationAccount!.Name}\nFile: {preview.SourceIdentity.FileName}\nTrades: {preview.Candidates.Count}\n{TopstepTotals}\n\nTopstepX Trades rows are imported individually. Exact duplicates are skipped.{InstrumentApprovalMessage(preview)}",
-                "Import Trades", "Cancel", isDestructive: false))) return;
+            if (!_dialogService.Confirm(ImportConfirmation("Confirm TopstepX import?", SelectedAccount!,
+                preview.SourceIdentity.FileName, preview.Impact!,
+                preview.CreationProposals.Select(p => FormattableString.Invariant(
+                    $"{p.CanonicalSymbol} · {p.Exchange} · {p.Currency} · Tick {p.TickSize:G29} / value {p.TickValue:G29} · Point value {p.PointValue:G29}"))))) return;
             token.ThrowIfCancellationRequested();
             if (workflow != _workflowVersion || version != _previewVersion) return;
             ClearImportResult();
@@ -159,8 +167,8 @@ public sealed partial class ImportViewModel
             TopstepImportResult result = await Task.Run(() => _topstepImport.ImportAsync(preview, confirmation, preview.SourceIdentity.FileName, source, token), token);
             // The use case has advanced retained-data generations. Notify even if navigation
             // cancelled/cleared this presentation after the transaction actually committed.
-            if (result.Status == TopstepImportStatus.Imported)
-                TopstepImportCommitted?.Invoke(this, EventArgs.Empty);
+            committed = result.Status == TopstepImportStatus.Imported;
+            bool refreshed = !committed || NotifyCommitted(TopstepImportCommitted, EventArgs.Empty);
             if (workflow != _workflowVersion || version != _previewVersion) return;
             if (result.Status == TopstepImportStatus.Blocked)
             {
@@ -171,13 +179,22 @@ public sealed partial class ImportViewModel
             }
             ImportResultStatus = result.Status == TopstepImportStatus.Imported ? "Imported" : "NoChanges";
             ImportSuccessMessage = result.Status == TopstepImportStatus.Imported
-                ? "TopstepX import completed successfully."
-                : "No new Trades: every reviewed Trade row was already imported in this account.";
+                ? "TopstepX import successful." + (refreshed ? "" : RefreshWarning)
+                : "All reviewed trades already exist. Nothing to import.";
             ImportedTradeCount = result.ImportedTradeCount;
             SkippedDuplicateTradeCount = result.SkippedDuplicateTradeCount;
             CreatedInstrumentCount = result.CreatedInstrumentCount;
             ClearCompletedPreviewState();
             Phase = ImportWorkflowPhase.Completed;
+            if (committed) await History.RefreshAsync();
+        }
+        catch (Exception) when (committed)
+        {
+            if (workflow == _workflowVersion && version == _previewVersion)
+            {
+                Phase = ImportWorkflowPhase.Completed;
+                ImportSuccessMessage = "TopstepX import successful." + RefreshWarning;
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -216,6 +233,7 @@ public sealed partial class ImportViewModel
 
     private void ClearTopstepPreview()
     {
+        ResetReview();
         _topstepPreview = null;
         _topstepReviewStale = false;
         TopstepCandidates = [];
@@ -246,18 +264,20 @@ public sealed partial class ImportViewModel
     }
 
     internal static string SourceLines(IReadOnlyList<TopstepSourceReference> rows) =>
-        rows.Count == 0 ? "" : "Source lines: " + string.Join(", ", rows.Select(r => r.SourceLineNumber).Distinct());
+        rows.Count == 0 ? "" : "Source lines: " + string.Join(", ", rows.Take(12).Select(r => r.SourceLineNumber).Distinct()) +
+        (rows.Count > 12 ? $" … ({rows.Count} records)" : "");
     private static string Money(decimal value, string currency) => $"{value.ToString("G29", CultureInfo.CurrentCulture)} {currency}";
-    private static string InstrumentApprovalMessage(TopstepImportPreview preview) => preview.CreationProposals.Count == 0
-        ? ""
-        : "\n\nConfirming also approves creation of these exact Instruments:\n" +
-            string.Join("\n", preview.CreationProposals.Select(ProposalDescription));
-    private static string ProposalDescription(TopstepInstrumentCreationProposal p) =>
-        $"{p.CanonicalSymbol} · {p.DisplayName} · {p.AssetClass} · {p.Exchange} · {p.Currency} · Tick {p.TickSize:G29} / value {p.TickValue:G29} · Point value {p.PointValue:G29}. Evidence: {p.MetadataSource}";
 }
 
-public sealed class TopstepCandidatePresentation(TopstepPreviewCandidate candidate)
+public sealed class TopstepCandidatePresentation(TopstepPreviewCandidate candidate, ImportChange? change = null)
 {
+    public string Action => change?.Action.ToString() ?? "Unresolved";
+    public string Detail => $"Record {Candidate.SourceRecordIndex} · Prices {Candidate.EntryPrice:G29} → {Candidate.ExitPrice:G29}\n" +
+        FormattableString.Invariant($"UTC {Candidate.EnteredAtUtc:HH:mm:ss} – {Candidate.ExitedAtUtc:HH:mm:ss}\n") +
+        FormattableString.Invariant($"New York {NewYork(Candidate.EnteredAtUtc):HH:mm:ss} – {NewYork(Candidate.ExitedAtUtc):HH:mm:ss}") +
+        (change?.Conflict is { } conflict ? "\n" + conflict : "");
+    private static DateTimeOffset NewYork(DateTimeOffset utc) =>
+        PersonalTradingJournal.Application.Common.Time.TradingTimePolicy.ConvertUtcToTradingTime(utc);
     public TopstepPreviewCandidate Candidate { get; } = candidate;
     public string Identity => $"Source line {Candidate.SourceLineNumber} · {Candidate.ContractName} · {Candidate.Direction} · {Candidate.ResolutionState}";
     public string Quantity => $"Quantity: {Candidate.ClosedRowQuantity.ToString("G29", CultureInfo.CurrentCulture)}";

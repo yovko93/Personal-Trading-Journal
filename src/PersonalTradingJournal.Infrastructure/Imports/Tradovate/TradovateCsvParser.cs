@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PersonalTradingJournal.Domain.Trades;
 using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Infrastructure.Imports.Csv;
@@ -244,6 +245,11 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
                 "A broker contract symbol is required.");
         }
 
+        if (brokerSymbol.Length > TradeExecution.MaximumBrokerSymbolLength)
+            AddError(diagnostics, TradovateCsvDiagnosticCodes.IdentifierTooLong,
+                sourceRecordIndex, record.StartLineNumber, "symbol",
+                $"Contract symbol exceeds {TradeExecution.MaximumBrokerSymbolLength} characters.");
+
         string buyFillId = Get("buyFillId");
         ValidateFillId(
             buyFillId,
@@ -368,6 +374,12 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
                 fieldName,
                 $"{fieldName} is required.");
         }
+        else if (value.Length > TradeExecution.MaximumExternalIdentifierLength)
+        {
+            AddError(diagnostics, TradovateCsvDiagnosticCodes.IdentifierTooLong,
+                sourceRecordIndex, sourceLineNumber, fieldName,
+                $"{fieldName} exceeds {TradeExecution.MaximumExternalIdentifierLength} characters.");
+        }
     }
 
     private static decimal ParsePositiveDecimal(
@@ -426,11 +438,7 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
     }
 
     private static bool TryParseInvariantDecimal(string value, out decimal parsed) =>
-        decimal.TryParse(
-            value,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture,
-            out parsed);
+        ExactCsvDecimal.TryParse(value, out parsed);
 
     private static DateTime ParseTimestamp(
         string value,
@@ -480,41 +488,13 @@ public sealed class TradovateCsvParser : ITradovateCsvParser
             numericText = numericText[1..];
         }
 
-        if (!HasValidInvariantCurrencyNumberSyntax(numericText) ||
-            !decimal.TryParse(
-                numericText,
-                NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands,
-                CultureInfo.InvariantCulture,
-                out decimal magnitude))
+        if (!ExactCsvDecimal.TryParseCurrencyMagnitude(numericText, out decimal magnitude))
         {
             return false;
         }
 
         parsed = isNegative ? -magnitude : magnitude;
         return true;
-    }
-
-    private static bool HasValidInvariantCurrencyNumberSyntax(string value)
-    {
-        string[] decimalParts = value.Split('.');
-        if (decimalParts.Length > 2 ||
-            decimalParts[0].Length == 0 ||
-            (decimalParts.Length == 2 &&
-             (decimalParts[1].Length == 0 || !decimalParts[1].All(char.IsAsciiDigit))))
-        {
-            return false;
-        }
-
-        string[] integerGroups = decimalParts[0].Split(',');
-        if (integerGroups.Length == 1)
-        {
-            return integerGroups[0].All(char.IsAsciiDigit);
-        }
-
-        return integerGroups[0].Length is >= 1 and <= 3 &&
-               integerGroups[0].All(char.IsAsciiDigit) &&
-               integerGroups.Skip(1).All(group =>
-                   group.Length == 3 && group.All(char.IsAsciiDigit));
     }
 
     private static TradovateCsvParseResult Failure(string code, string message) =>

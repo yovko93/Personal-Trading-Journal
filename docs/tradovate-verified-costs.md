@@ -239,7 +239,7 @@ One Cash commission posting is one second later than its fill's display timestam
 
 ## Confirmation and existing imports
 
-The source panel offers separate Fills and Cash History selectors. Building the preview exposes verified period, currency, Gross, costs and Net. The confirmation repeats those totals and explains existing-Trade handling. Selecting only one supporting file or a malformed replacement blocks confirmation rather than reusing stale verified evidence. Changing Account invalidates the preview. Clearing supporting evidence is an explicit **Use Performance only** action.
+The source panel shows the file’s closed trades, net P&L, gross P&L and costs. Open **Verification details** for the period, display clock and any funding, adjustments or excluded commissions. The confirmation shows profit and loss on new trades and lists cost updates separately. A missing supporting file or a malformed replacement blocks confirmation. Changing the account invalidates the preview. Choose **Use Performance only** to clear both supporting files.
 
 The store revalidates the Account identity/currency and all reconciliation within the existing atomic import transaction. Existing immutable allocation identities must match completely. An enrichment additionally checks persisted execution IDs, Account, pricing currency, quantities, prices, sides, symbols, timestamps and actual Gross. Legacy records without immutable source facts cannot be enriched automatically.
 

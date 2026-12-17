@@ -151,6 +151,12 @@ public sealed class TopstepImportStoreTests
         Assert.Equal(TopstepImportStatus.NoChanges, replay.Status);
         Assert.Equal(1, replay.SkippedDuplicateTradeCount);
         Assert.Equal(result.ImportedTradeIds, replay.DuplicateTradeIds);
+        var history = f.Database.ServiceProvider.GetRequiredService<IImportHistory>();
+        var batch = Assert.Single(await history.ReadAsync(0, 2));
+        Assert.Equal(("TopstepX", f.AccountId, ImportedAt), (batch.Provider, batch.TradingAccountId, batch.ImportedAtUtc));
+        Assert.Equal(preview.SourceIdentity.ContentSha256, batch.SourceSha256);
+        Assert.Equal((1, 0, 0, proposal ? 1 : 0), (batch.Imported, batch.Updated, batch.Skipped, batch.CreatedInstruments));
+        Assert.Equal(Assert.Single(result.ImportedTradeIds), Assert.Single(await history.ReadTradesAsync(batch.Id, 0, 2)).TradeId);
         Assert.Equal(1, f.Changes.TradesVersion);
         await f.AssertCounts(1, 1);
     }
@@ -312,6 +318,8 @@ public sealed class TopstepImportStoreTests
         else await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.ImportAsync(preview, Review(preview), "synthetic.csv", stream));
         Assert.Equal(2, fault.TradesObservedInsideTransaction);
         Assert.Equal(2, fault.LedgerRowsObservedInsideTransaction);
+        Assert.Empty(sample.ImportBatches);
+        Assert.Empty(sample.ImportBatchTrades);
         await f.AssertCounts(0, 0);
         Assert.Equal(0, f.Changes.TradesVersion);
         Assert.Equal(0, f.Changes.InstrumentsVersion);

@@ -22,6 +22,22 @@ public sealed class TradovateFundingOrderingTests
         "SIM-COST,C2,11/16/2026 01:00:02,2026-11-16,-0.52,98.96,Commission,USD,MNQZ6\n" +
         "SIM-COST,P1,11/16/2026 01:00:02,2026-11-16,2,100.96,Trade Paired,USD,MNQZ6";
 
+    [Theory]
+    [InlineData("Quantity")]
+    [InlineData("Price")]
+    [InlineData("commission")]
+    public async Task CashGroupingIsNotAllowedInFills(string field)
+    {
+        var lines = Fills.Split('\n');
+        var columns = lines[1].Split(',');
+        columns[Array.IndexOf(lines[0].Split(','), field)] = "\"1,234.00\"";
+        lines[1] = string.Join(',', columns);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseFillsAsync(stream));
+        Assert.Contains($"line 2, field {field}", error.Message);
+    }
+
     [Fact]
     public async Task ExactInstantsResolveShortAndFundingIsDisclosureOnlyIncludingReplay()
     {
@@ -153,6 +169,33 @@ public sealed class TradovateFundingOrderingTests
         var exact = new TradovateExecutionReconstructor().Reconstruct(parsed, fills: fills);
         Assert.False(exact.IsEligibleForAutomaticImport);
         Assert.Contains(exact.Diagnostics, d => d.Code == TradovateReconstructionDiagnosticCodes.TimestampOrderAmbiguous);
+    }
+
+    [Fact]
+    public async Task SofiaRepeatedHourUsesVerifiedUtcForBothSidesAndRequiresCashEvidence()
+    {
+        const string first = "10/25/2026 03:55:00";
+        const string second = "10/25/2026 03:05:00";
+        var performance = Performance.Split('\n')[0] + $"\nMNQZ6,-2,0,0.25,BUY,SELL,1,100,101,$2.00,{first},{second},10min";
+        var fills = Fills.Split('\n')[0] +
+            $"\nSELL,SELL,SIM-COST,MNQZ6,Sell,1,101,{second},2026-10-25 01:05:00.000Z,2026-10-25,0.52,true" +
+            $"\nBUY,BUY,SIM-COST,MNQZ6,Buy,1,100,{first},2026-10-25 00:55:00.000Z,2026-10-25,0.52,true";
+        var cash = Cash.Split('\n')[0] +
+            $"\nSIM-COST,C1,{first},2026-10-25,-0.52,99.48,Commission,USD,MNQZ6" +
+            $"\nSIM-COST,C2,{second},2026-10-25,-0.52,98.96,Commission,USD,MNQZ6" +
+            $"\nSIM-COST,P1,{second},2026-10-25,2,100.96,Trade Paired,USD,MNQZ6";
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var request = await TradovateVerifiedCostTests.Prepare(db, performance, fills, cash);
+        var trade = Assert.Single(request.Preparation.PreparedCandidates);
+        Assert.Equal(TradeDirection.Long, trade.ProvisionalDirection);
+        Assert.Equal(TimeSpan.FromMinutes(10), trade.ClosedAtUtc - trade.OpenedAtUtc);
+        var store = new TradovateImportStore(db.ContextFactory);
+        var unsupported = request.CostSources!.Cash.ToArray();
+        unsupported[0] = unsupported[0] with { LocalTimestamp = unsupported[0].LocalTimestamp.AddMinutes(-1) };
+        var blocked = await store.ImportAsync(request with { CostSources = new(request.CostSources.Fills, unsupported) });
+        Assert.Equal(TradovateImportStatus.Blocked, blocked.Status);
+        Assert.Contains("repeated Sofia hour", blocked.Message);
+        Assert.Equal(1, (await store.ImportAsync(request)).ImportedTradeCount);
     }
 
     private static MemoryStream Stream(string text) => new(Encoding.UTF8.GetBytes(text));

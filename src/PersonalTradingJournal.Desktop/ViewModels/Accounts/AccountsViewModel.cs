@@ -933,7 +933,7 @@ public sealed partial class AccountsViewModel : ObservableObject
                 "This removes their executions, classifications/mistake assignments and screenshot attachments. " +
                 "Import provenance is removed, so importing the same source rows again can recreate these Trades.\n\n" +
                 "The Account, Journals, classification definitions and saved AI review snapshots are kept. " +
-                "Snapshot links to deleted Trades will be unavailable. This cannot be undone.",
+                "Snapshot links to deleted Trades will be unavailable. Import history keeps its counts and marks these Trades as deleted. This cannot be undone.",
                 "Delete All Trades", isDestructive: true))) return;
             var result = await _deleteAccountTrades.ExecuteAsync(plan, token);
             if (result.Status != AccountTradeDeletionStatus.Deleted)
@@ -970,7 +970,7 @@ public sealed partial class AccountsViewModel : ObservableObject
         string accountName = listItem?.Name ?? SelectedAccount?.Name ?? "this account";
         bool confirmed = _dialogService.Confirm(new ConfirmationDialogRequest(
             title: "Delete account?",
-            message: $"Delete \"{accountName}\"? This action cannot be undone.",
+            message: $"Delete \"{accountName}\" and its import history? This action cannot be undone.",
             confirmButtonText: "Delete Account",
             isDestructive: true));
 

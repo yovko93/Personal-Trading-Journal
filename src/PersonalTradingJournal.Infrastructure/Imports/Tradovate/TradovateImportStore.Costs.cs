@@ -1,3 +1,4 @@
+using PersonalTradingJournal.Application.Imports;
 using Microsoft.EntityFrameworkCore;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Infrastructure.Persistence;
@@ -8,53 +9,74 @@ namespace PersonalTradingJournal.Infrastructure.Imports.Tradovate;
 
 public sealed partial class TradovateImportStore
 {
-    private static async Task<int> UpdateExistingCostsAsync(JournalDbContext context, TradovateImportRequest request,
-        IReadOnlyList<Guid> duplicateIds, TradovateImportedExecutionRecord[] ledger, TradovateVerifiedCosts costs,
-        CancellationToken token)
+    private static async Task EvaluateCostsAsync(JournalDbContext context, TradovateImportRequest request,
+        ImportChange[] changes, TradovateImportedExecutionRecord[] ledger, TradovateVerifiedCosts costs,
+        bool apply, CancellationToken token)
     {
-        int updated = 0;
-        foreach (Guid id in duplicateIds)
+        var byTrade = ledger.ToLookup(e => e.TradeId);
+        var reported = request.MatchedPairs!.ToDictionary(p => p.SourceRecordIndex, p => p.SourceReportedPnL);
+        var account = request.Preparation.AccountSnapshot!;
+        var duplicates = Enumerable.Range(0, changes.Length).Where(i => changes[i].Action == ImportAction.Duplicate);
+        foreach (var batch in duplicates.Chunk(400))
         {
-            var record = await context.Trades.SingleAsync(t => t.Id == id, token);
-            var executions = await context.TradeExecutions.Where(e => e.TradeId == id).ToArrayAsync(token);
-            var identities = ledger.Where(e => e.TradeId == id).ToArray();
-            var candidate = request.Preparation.PreparedCandidates.Single(c => c.OrderedExecutions.Any(e =>
-                identities.Any(i => i.ExternalExecutionId == e.ExternalFillId && i.AllocationIndex == e.AllocationIndex)));
-            if (record.TradingAccountId != request.Preparation.AccountSnapshot!.TradingAccountId ||
-                record.PricingCurrency != request.Preparation.AccountSnapshot.Currency ||
-                executions.Length != identities.Length || executions.Any(e => !identities.Any(i =>
-                    i.TradeExecutionId == e.Id && i.SourceFillPrice == e.Price && i.AllocatedQuantity == e.Quantity &&
-                    i.SourceFillExecutedAtUtc == e.ExecutedAtUtc && i.Side == e.Side && i.BrokerSymbol == e.BrokerSymbol &&
-                    i.ExternalExecutionId == e.ExternalExecutionId)))
-                throw new TradovateCostSourceException("Previously imported executions or Account were edited, or immutable source facts are missing. Costs were not changed.");
-            // Classification checks incoming UTC against the ledger. The equality check above
-            // protects the actual saved execution from having changed since the original import.
-            var original = TradePersistenceMapper.ToDomain(record, executions);
-            decimal expectedGross = request.MatchedPairs!.Where(p => candidate.SourceRecordIndices.Contains(p.SourceRecordIndex)).Sum(p => p.SourceReportedPnL);
-            if (original.GrossPnL != expectedGross)
-                throw new TradovateCostSourceException("Existing Trade Gross differs from verified source Gross. Economics were not changed.");
-            bool changed = false;
-            foreach (var execution in executions)
+            token.ThrowIfCancellationRequested();
+            Guid[] ids = batch.Select(i => changes[i].TradeId!.Value).ToArray();
+            var records = await context.Trades.Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, token);
+            var savedExecutions = (await context.TradeExecutions.Where(e => ids.Contains(e.TradeId))
+                .ToArrayAsync(token)).ToLookup(e => e.TradeId);
+            var projections = await context.TradeBrowse.Where(t => ids.Contains(t.TradeId))
+                .ToDictionaryAsync(t => t.TradeId, token);
+            foreach (int i in batch)
             {
-                var identity = identities.Single(i => i.TradeExecutionId == execution.Id);
-                decimal commission = costs.For(identity.ExternalExecutionId, identity.AllocationIndex);
-                if (execution.Commission == commission && execution.Fees == 0m) continue; // replay, no overwrite
-                if (execution.Commission.HasValue || execution.Fees.HasValue)
-                    throw new TradovateCostSourceException("Existing known or manually edited costs differ from the source. No costs were overwritten.");
-                if (record.UpdatedAtUtc != identity.ImportedAtUtc)
-                    throw new TradovateCostSourceException("This previously imported Trade was edited after import. Unknown costs require separate review and were not changed.");
-                execution.Commission = commission;
-                // Zero additional fees is established by complete Cash History, not inferred from Performance.
-                execution.Fees = 0m;
-                changed = true;
+                token.ThrowIfCancellationRequested();
+                Guid id = changes[i].TradeId!.Value;
+                var candidate = request.Preparation.PreparedCandidates[i];
+                var identities = byTrade[id].ToDictionary(e => e.TradeExecutionId);
+                var executions = savedExecutions[id].ToArray();
+                try
+                {
+                    if (!records.TryGetValue(id, out var record) || !projections.TryGetValue(id, out var browse) ||
+                        record.TradingAccountId != account.TradingAccountId || record.PricingCurrency != account.Currency ||
+                        executions.Length != identities.Count || executions.Any(e =>
+                            !identities.TryGetValue(e.Id, out var source) || source.SourceFillPrice != e.Price ||
+                            source.AllocatedQuantity != e.Quantity || source.SourceFillExecutedAtUtc != e.ExecutedAtUtc ||
+                            source.Side != e.Side || source.BrokerSymbol != e.BrokerSymbol || source.ExternalExecutionId != e.ExternalExecutionId))
+                        throw new TradovateCostSourceException("Previously imported executions or Account were edited, or immutable source facts are missing. Costs were not changed.");
+
+                    var original = TradePersistenceMapper.ToDomain(record, executions);
+                    if (original.GrossPnL != candidate.SourceRecordIndices.Sum(index => reported[index]))
+                        throw new TradovateCostSourceException("Existing Trade Gross differs from verified source Gross. Economics were not changed.");
+
+                    bool changed = false;
+                    decimal additional = 0m;
+                    foreach (var execution in executions)
+                    {
+                        var identity = identities[execution.Id];
+                        decimal commission = costs.For(identity.ExternalExecutionId, identity.AllocationIndex);
+                        if (execution.Commission == commission && execution.Fees == 0m) continue;
+                        if (execution.Commission.HasValue || execution.Fees.HasValue)
+                            throw new TradovateCostSourceException("Existing known or manually edited costs differ from the source. No costs were overwritten.");
+                        if (record.UpdatedAtUtc != identity.ImportedAtUtc)
+                            throw new TradovateCostSourceException("This previously imported Trade was edited after import. Unknown costs require separate review and were not changed.");
+                        changed = true;
+                        additional += commission;
+                        if (!apply) continue;
+                        execution.Commission = commission;
+                        execution.Fees = 0m;
+                    }
+                    if (!changed) continue;
+                    changes[i] = changes[i] with { Action = ImportAction.Enrich, AdditionalCosts = additional };
+                    if (!apply) continue;
+                    record.UpdatedAtUtc = request.ImportedAtUtc;
+                    var updated = TradePersistenceMapper.ToDomain(record, executions);
+                    context.Entry(browse).CurrentValues.SetValues(TradeBrowsePersistenceMapper.ToRecord(updated));
+                }
+                catch (TradovateCostSourceException error)
+                {
+                    changes[i] = changes[i] with { Action = ImportAction.Conflict, Conflict = error.Message };
+                }
             }
-            if (!changed) continue;
-            record.UpdatedAtUtc = request.ImportedAtUtc;
-            var updatedTrade = TradePersistenceMapper.ToDomain(record, executions);
-            var browse = await context.TradeBrowse.SingleAsync(b => b.TradeId == id, token);
-            context.Entry(browse).CurrentValues.SetValues(TradeBrowsePersistenceMapper.ToRecord(updatedTrade));
-            updated++;
+            if (!apply) context.ChangeTracker.Clear();
         }
-        return updated;
     }
 }
