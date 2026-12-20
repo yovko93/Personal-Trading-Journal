@@ -20,6 +20,40 @@ public sealed class PerformancePresentationTests
         new(PerformanceCalculator.Calculate(Query, facts), "All", "All", default);
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancellationInterruptsTheScanForEitherEpisodeBoundary(bool beforeDecline)
+    {
+        var report = PerformanceCalculator.Calculate(Query, Enumerable.Range(0, 100)
+            .Select(i => Close(Start.AddSeconds(i), beforeDecline && i < 99 ? 1 : -1)));
+        using var owner = new CancellationTokenSource();
+        var observations = new CancellingPath(report.Current.Observations, owner);
+        report = report with { Current = report.Current with { Observations = observations } };
+        var cancelled = Assert.Throws<OperationCanceledException>(() =>
+            new PerformancePresentation(report, "All", "All", owner.Token));
+        Assert.Equal(owner.Token, cancelled.CancellationToken);
+        Assert.InRange(observations.LastIndex, 10, 11);
+    }
+
+    private sealed class CancellingPath(IReadOnlyList<CloseObservation> path, CancellationTokenSource owner)
+        : IReadOnlyList<CloseObservation>
+    {
+        public int LastIndex { get; private set; }
+        public int Count => path.Count;
+        public CloseObservation this[int index]
+        {
+            get
+            {
+                LastIndex = index;
+                if (index == 10) owner.Cancel();
+                return path[index];
+            }
+        }
+        public IEnumerator<CloseObservation> GetEnumerator() => path.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Theory]
     [InlineData(1, ChangeDirection.Favorable)]
     [InlineData(-1, ChangeDirection.Unfavorable)]
     [InlineData(0, ChangeDirection.Neutral)]
@@ -153,6 +187,23 @@ public sealed class PerformancePresentationTests
     }
 
     [Fact]
+    public void DetailsFollowInclusiveEpisodeBoundsEvenWhenInspectedOutOfOrder()
+    {
+        var view = Present(new decimal[] { 1, -3, 3, 2, -4 }
+            .Select((amount, i) => Close(Start.AddSeconds(i), amount)).ToArray());
+        var points = view.Drawdown.Current;
+        Assert.Contains("Ongoing at", points[4].Target.Details);
+        Assert.EndsWith(view.Episodes[1].Details, points[4].Target.Details);
+        Assert.EndsWith("At the high-water mark.", points[3].Target.Details);
+        Assert.Contains("Recovered", points[2].Target.Details);
+        Assert.EndsWith(view.Episodes[0].Details, points[2].Target.Details);
+        Assert.EndsWith(view.Episodes[0].Details, points[1].Target.Details);
+        Assert.EndsWith("At the high-water mark.", points[0].Target.Details);
+        Assert.Same(points[2].Target.Details, view.Drawdown.Inspect(2, false));
+        Assert.Same(view.Episodes[0].Label, view.Episodes[0].ToString());
+    }
+
+    [Fact]
     public void SelectionMatchesExactDayOrInstantAndUnorderedContributors()
     {
         var first = Close(Start, 10);
@@ -164,8 +215,15 @@ public sealed class PerformancePresentationTests
         Assert.True(day.SameSelection(reversed.Curve.Current.Single().Target));
         Assert.True(close.SameSelection(reversed.Drawdown.Current.Single().Target));
         Assert.False(day.SameSelection(close));
-        Assert.False(day.SameSelection(day with { Previous = true }));
-        Assert.False(day.SameSelection(day with { Day = Date.AddDays(1) }));
+        var tomorrow = Date.AddDays(1);
+        var next = new PerformanceQuery("USD", PerformancePreset.Custom, tomorrow, tomorrow);
+        var prior = PerformanceCalculator.Calculate(next, [first, second]);
+        Assert.False(day.SameSelection(new PerformancePresentation(prior, "All", "All", default)
+            .Curve.Previous.Single().Target));
+        var nextDay = PerformanceCalculator.Calculate(next, [first with { ClosedAtUtc = next.Current.ClosedFromUtc },
+            second with { ClosedAtUtc = next.Current.ClosedFromUtc }]);
+        Assert.False(day.SameSelection(new PerformancePresentation(nextDay, "All", "All", default)
+            .Curve.Current.Single().Target));
         var moved = Present(first with { ClosedAtUtc = Start.AddTicks(1) }, second with { ClosedAtUtc = Start.AddTicks(1) });
         Assert.True(day.SameSelection(moved.Curve.Current.Single().Target));
         Assert.False(close.SameSelection(moved.Drawdown.Current.Single().Target));

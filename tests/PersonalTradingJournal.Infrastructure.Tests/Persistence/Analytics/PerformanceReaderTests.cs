@@ -9,6 +9,38 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Analytics;
 public sealed partial class BreakdownAnalyticsReaderTests
 {
     [Fact]
+    public async Task PerformanceReadsBothPeriodsWithDenseClosesAndAnOngoingDecline()
+    {
+        bool measure = Environment.GetEnvironmentVariable("PTJ_PERFORMANCE_TIMINGS") == "1";
+        int count = measure ? 50_000 : 100;
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await References(db);
+        var observer = new ReadObserver();
+        var (_, factory) = await Observed(db, observer);
+        var reader = new PerformanceReader(factory);
+        // October alone, then two equally busy months. Leave December empty before January.
+        foreach (var date in new[] { new DateOnly(2026, 10, 1), new(2026, 11, 1), new(2027, 1, 1) })
+        {
+            var query = new PerformanceQuery("USD", PerformancePreset.Month, date);
+            var start = query.Current.ClosedFromUtc!.Value.AddHours(9);
+            foreach (var chunk in Enumerable.Range(0, count).Chunk(1000))
+                await Add(db, chunk.Select(n => TradeFact(account, instrument,
+                    date.Month == 1 || n % 2 == 0 ? -1 : 1, start.AddSeconds(n))).ToArray());
+
+            for (int run = 0; run < (measure ? 4 : 1); run++)
+            {
+                var report = await reader.GetAsync(query);
+                Assert.Equal(count, report.Current.Observations.Count);
+                Assert.Equal(date.Month == 11 ? count : 0, report.Previous!.Observations.Count);
+                Assert.Equal(date.Month == 1 ? 1 : count / 2, report.Current.Episodes.Count);
+                if (run > 0) System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory,
+                    "performance-sqlite.log"), $"{date:yyyy-MM} {observer.ReadDuration.TotalMilliseconds:F2} ms\n");
+            }
+        }
+        AssertReleased(factory);
+    }
+
+    [Fact]
     public async Task PerformanceReadsBothPeriodsAndAllMatchingTradesInOneReadOnlyStatement()
     {
         await using var db = await ReaderTestDatabase.CreateAsync();

@@ -404,7 +404,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         get => _episode;
         set
         {
-            if (value is not null && Applied?.Episodes.Any(e => ReferenceEquals(e, value)) == true &&
+            if (value is { Index: >= 0 } && Applied is { } view && value.Index < view.Episodes.Count &&
+                ReferenceEquals(view.Episodes[value.Index], value) &&
                 SetProperty(ref _episode, value)) ViewTradesCommand.NotifyCanExecuteChanged();
         }
     }
@@ -412,9 +413,15 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private bool CanOpen(PerformanceTarget? target) =>
         _active && !_stale && !IsLoading && Applied is { } view && target is { Cohort.TradeIds.Count: > 0 } &&
         (ReferenceEquals(target, view.Current) || ReferenceEquals(target, view.Previous) || ReferenceEquals(target, _episode)
-         || view.Curve.Current.Any(p => ReferenceEquals(p.Target, target))
-         || view.Curve.Previous.Any(p => ReferenceEquals(p.Target, target))
-         || view.Drawdown.Current.Any(p => ReferenceEquals(p.Target, target)));
+         || IsAppliedPoint(view, target));
+
+    // Ordinals are a lookup hint only. Reject targets from a replaced snapshot even at the same index.
+    private static bool IsAppliedPoint(PerformancePresentation view, PerformanceTarget target)
+    {
+        var points = target.Close.HasValue ? view.Drawdown.Current
+            : target.Previous ? view.Curve.Previous : view.Curve.Current;
+        return target.Index >= 0 && target.Index < points.Count && ReferenceEquals(points[target.Index].Target, target);
+    }
 
     internal string? ReturnFocus { get; private set; }
 
@@ -425,7 +432,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         ReturnFocus = ReferenceEquals(target, view.Current) ? "current"
             : ReferenceEquals(target, view.Previous) ? "previous"
             : ReferenceEquals(target, _episode) ? "episode"
-            : view.Drawdown.Current.Any(p => ReferenceEquals(p.Target, target)) ? "drawdown" : "curve";
+            : target!.Close.HasValue ? "drawdown" : "curve";
         if (ReturnFocus == "drawdown") RememberPoint(view.Drawdown, false, target);
         if (ReturnFocus == "curve") RememberPoint(view.Curve, target!.Previous, target);
         var period = target!.Previous ? view.Report.Previous! : view.Report.Current;

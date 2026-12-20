@@ -10,12 +10,22 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
 public sealed record ComparisonRow(string Label, string Current, string Previous, string Change,
     ChangeDirection Direction, string Note, string PriorLine, bool Negative, bool Comparing);
 
-public sealed record PerformanceTarget(string Label, string Details, TradeIdCohort Cohort, bool Previous = false)
+// Built on the report worker, then inspected on the UI thread. Keep selection identity
+// independent of the text cache, including when WPF asks for just a picker label.
+public abstract class PerformanceTarget(TradeIdCohort cohort, int index, bool previous = false)
 {
-    internal DateOnly? Day { get; init; }
-    internal DateTimeOffset? Close { get; init; }
-    internal DrawdownEpisode? Episode { get; init; }
-    internal (int First, int Last)? CloseRange { get; init; }
+    private string? _label, _details;
+    public string Label => _label ??= FormatLabel();
+    public string Details => _details ??= FormatDetails();
+    protected abstract string FormatLabel();
+    protected abstract string FormatDetails();
+    public TradeIdCohort Cohort { get; } = cohort;
+    public bool Previous { get; } = previous;
+    internal int Index { get; } = index;
+    internal virtual DateOnly? Day => null;
+    internal virtual DateTimeOffset? Close => null;
+    internal virtual DrawdownEpisode? Episode => null;
+    internal virtual (int First, int Last)? CloseRange => null;
 
     public override string ToString() => Label;
 
@@ -126,6 +136,7 @@ public sealed class PerformancePresentation
 
     public PerformancePresentation(PerformanceReport report, string account, string instrument, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         Report = report;
         var c = report.Current;
         var p = report.Previous;
@@ -147,8 +158,8 @@ public sealed class PerformancePresentation
             : !c.IsComplete || !p.IsComplete ? "Financial changes require complete values in both periods."
             : !report.ComparableEconomics ? "P&L basis or cost coverage differs or is mixed. Changes are indicative only."
             : "";
-        Current = new("Current period", Scope, c.Cohort);
-        if (p is not null) Previous = new("Previous period", Range(p.Range), p.Cohort, true);
+        Current = new PeriodTarget(Scope, c.Cohort, false);
+        if (p is not null) Previous = new PeriodTarget(Range(p.Range), p.Cohort, true);
         var rows = Enum.GetValues<PerformanceMetric>().ToDictionary(m => m, BuildRow);
         Rows = rows.Values.ToArray();
         Cards = [rows[PerformanceMetric.Realized], rows[PerformanceMetric.Expectancy],
@@ -179,6 +190,7 @@ public sealed class PerformancePresentation
         DrawdownNote = !c.IsComplete ? "A complete closed-Trade path is required."
             : c.Ongoing is { } ongoing ? $"Ongoing · {Money(ongoing.Last.Drawdown)} · {Count(ongoing.ActiveDays, "trading day")} below peak."
             : c.Episodes.Count == 0 ? "No drawdown." : "Recovered · current drawdown " + Money(0);
+        token.ThrowIfCancellationRequested();
         Episodes = BuildEpisodes(c, token);
         Ongoing = c.Ongoing is null ? null : Episodes[^1];
         Deepest = Episodes.MaxBy(t => t.Episode!.Depth);
@@ -186,23 +198,32 @@ public sealed class PerformancePresentation
         Longest = longest is null ? null : Episodes.First(t => ReferenceEquals(t.Episode, longest));
         Drawdown = new(Closes(c, token), [], report.Query.Currency, true,
             $"Max {Money(-c.MaxDrawdown)} · {Count(c.Episodes.Count, "episode")}. {DrawdownNote}");
+        token.ThrowIfCancellationRequested();
     }
 
     private PerformanceTarget[] BuildEpisodes(PerformancePeriod period, CancellationToken token)
     {
         var targets = new PerformanceTarget[period.Episodes.Count];
         int cursor = 0;
+        // A single episode or a stretch at the high-water mark can span the whole history.
+        int AdvanceTo(DateTimeOffset boundary)
+        {
+            while (period.Observations[cursor].Instant < boundary)
+            {
+                token.ThrowIfCancellationRequested();
+                cursor++;
+            }
+            return cursor;
+        }
+
         for (int i = 0; i < targets.Length; i++)
         {
             token.ThrowIfCancellationRequested();
             var e = period.Episodes[i];
             // Both collections are chronological. The preceding peak is context only.
-            while (period.Observations[cursor].Instant < e.FirstUnderwater.Instant) cursor++;
-            int first = cursor;
-            while (period.Observations[cursor].Instant < e.Last.Instant) cursor++;
-            string status = e.Recovery is null ? "Ongoing" : "Recovered";
-            targets[i] = new($"#{i + 1} · {Money(-e.Depth)} · {Count(e.ActiveDays, "trading day")} · {status} · {Time(e.FirstUnderwater.Instant)}",
-                EpisodeDetail(e), e.Cohort) { Episode = e, CloseRange = (first, cursor) };
+            int first = AdvanceTo(e.FirstUnderwater.Instant);
+            int last = AdvanceTo(e.Last.Instant);
+            targets[i] = new EpisodeTarget(e, i, (first, last), Report.Query.Currency);
         }
         return targets;
     }
@@ -274,34 +295,74 @@ public sealed class PerformancePresentation
         return period.Days.Select((day, i) =>
         {
             token.ThrowIfCancellationRequested();
-            string label = string.Create(CalendarDateFormat.Current,
-                $"{(previous ? "Previous" : "Current")} · Day {i + 1} · {day.Date:dd MMM yyyy}");
-            return new PlotPoint(day.Cumulative!.Value, new(label,
-                $"{label} · New York\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
-                $"{Count(day.Cohort.TradeIds.Count, "Trade")} closed on this date · {Basis(period)}", day.Cohort, previous)
-                { Day = day.Date });
+            return new PlotPoint(day.Cumulative!.Value,
+                new DayTarget(day, i, previous, Report.Query.Currency, Basis(period)));
         }).ToArray();
     }
-
-    private string EpisodeDetail(DrawdownEpisode e) =>
-        $"Peak {Money(e.Peak?.Cumulative ?? 0m)} · {Time(e.PeakTime)}{(e.Peak is null ? " (baseline)" : "")}\n" +
-        $"First below peak {Time(e.FirstUnderwater.Instant)} · Trough {Money(-e.Depth)} at {Time(e.Trough.Instant)}\n" +
-        (e.Recovery is null ? $"Ongoing at {Time(e.Last.Instant)}" : $"Recovered {Time(e.Last.Instant)}") +
-        $" · {Count(e.ActiveDays, "trading day")} · elapsed {e.Elapsed:c} · New York";
 
     private PlotPoint[] Closes(PerformancePeriod period, CancellationToken token)
     {
         int episode = 0;
-        return period.Observations.Select((point, i) =>
+        var points = new PlotPoint[period.Observations.Count];
+        for (int i = 0; i < points.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            while (episode < period.Episodes.Count && point.Instant > period.Episodes[episode].Last.Instant) episode++;
-            var detail = episode < period.Episodes.Count && point.Instant >= period.Episodes[episode].FirstUnderwater.Instant
-                ? Episodes[episode].Details : "At the high-water mark.";
-            string label = $"Close {i + 1} · {Time(point.Instant)}";
-            return new PlotPoint(point.Drawdown, new(label,
-                $"{label} · {Count(point.Cohort.TradeIds.Count, "Trade")}\nDrawdown {Money(point.Drawdown)} · Cumulative {Money(point.Cumulative)}\n{detail}",
-                point.Cohort) { Close = point.Instant });
-        }).ToArray();
+            var point = period.Observations[i];
+            var target = episode < Episodes.Count ? Episodes[episode] : null;
+            var range = target?.CloseRange;
+            points[i] = new(point.Drawdown, new CloseTarget(point, i, Report.Query.Currency,
+                i >= range?.First ? target : null));
+            if (i == range?.Last) episode++;
+        }
+        return points;
+    }
+
+    private sealed class PeriodTarget(string details, TradeIdCohort cohort, bool previous)
+        : PerformanceTarget(cohort, -1, previous)
+    {
+        protected override string FormatLabel() => Previous ? "Previous period" : "Current period";
+        protected override string FormatDetails() => details;
+    }
+
+    private abstract class ObservationTarget(TradeIdCohort cohort, int index, string currency, bool previous = false)
+        : PerformanceTarget(cohort, index, previous)
+    {
+        protected string Money(decimal? amount) => DashboardCurrencyPresentation.Money(amount, currency);
+    }
+
+    private sealed class DayTarget(PerformanceDay day, int index, bool previous, string currency, string basis)
+        : ObservationTarget(day.Cohort, index, currency, previous)
+    {
+        internal override DateOnly? Day => day.Date;
+        protected override string FormatLabel() => string.Create(CalendarDateFormat.Current,
+            $"{(Previous ? "Previous" : "Current")} · Day {Index + 1} · {day.Date:dd MMM yyyy}");
+        protected override string FormatDetails() =>
+            $"{Label} · New York\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
+            $"{Count(Cohort.TradeIds.Count, "Trade")} closed on this date · {basis}";
+    }
+
+    private sealed class EpisodeTarget(DrawdownEpisode e, int index, (int First, int Last) range, string currency)
+        : ObservationTarget(e.Cohort, index, currency)
+    {
+        internal override DrawdownEpisode Episode => e;
+        internal override (int First, int Last)? CloseRange => range;
+        protected override string FormatLabel() =>
+            $"#{Index + 1} · {Money(-e.Depth)} · {Count(e.ActiveDays, "trading day")} · " +
+            $"{(e.Recovery is null ? "Ongoing" : "Recovered")} · {Time(e.FirstUnderwater.Instant)}";
+        protected override string FormatDetails() =>
+            $"Peak {Money(e.Peak?.Cumulative ?? 0m)} · {Time(e.PeakTime)}{(e.Peak is null ? " (baseline)" : "")}\n" +
+            $"First below peak {Time(e.FirstUnderwater.Instant)} · Trough {Money(-e.Depth)} at {Time(e.Trough.Instant)}\n" +
+            (e.Recovery is null ? $"Ongoing at {Time(e.Last.Instant)}" : $"Recovered {Time(e.Last.Instant)}") +
+            $" · {Count(e.ActiveDays, "trading day")} · elapsed {e.Elapsed:c} · New York";
+    }
+
+    private sealed class CloseTarget(CloseObservation point, int index, string currency, PerformanceTarget? episode)
+        : ObservationTarget(point.Cohort, index, currency)
+    {
+        internal override DateTimeOffset? Close => point.Instant;
+        protected override string FormatLabel() => $"Close {Index + 1} · {Time(point.Instant)}";
+        protected override string FormatDetails() =>
+            $"{Label} · {Count(Cohort.TradeIds.Count, "Trade")}\nDrawdown {Money(point.Drawdown)} · Cumulative {Money(point.Cumulative)}\n" +
+            (episode?.Details ?? "At the high-water mark.");
     }
 }

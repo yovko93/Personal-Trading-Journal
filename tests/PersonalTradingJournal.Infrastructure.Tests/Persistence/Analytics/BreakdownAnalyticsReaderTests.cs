@@ -447,6 +447,13 @@ public sealed partial class BreakdownAnalyticsReaderTests
         public List<string> Sql { get; } = [];
         public bool Tracked { get; private set; }
         public Action? BeforeExecute { get; set; }
+        public TimeSpan ReadDuration { get; private set; }
+        public override InterceptionResult DataReaderDisposing(DbCommand command,
+            DataReaderDisposingEventData eventData, InterceptionResult result)
+        {
+            ReadDuration = eventData.Duration;
+            return result;
+        }
         public Func<Task>? AfterExecute { get; set; }
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)

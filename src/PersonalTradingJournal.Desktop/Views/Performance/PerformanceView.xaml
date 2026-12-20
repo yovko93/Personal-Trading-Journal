@@ -387,7 +387,12 @@
                             </WrapPanel>
                             <ComboBox x:Name="EpisodePicker" ItemsSource="{Binding Applied.Episodes}" SelectedItem="{Binding SelectedEpisode}"
                                       IsEnabled="{Binding ReportReady}" ToolTip="{Binding SelectedEpisode.Label}"
-                                      AutomationProperties.Name="Current period drawdown episode"/>
+                                      AutomationProperties.Name="Current period drawdown episode"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ComboBox.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                </ComboBox.ItemsPanel>
+                            </ComboBox>
                             <TextBlock Text="{Binding SelectedEpisode.Details}" Style="{StaticResource Caption}" Margin="0,8,0,0"
                                        AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding SelectedEpisode.Details}"/>
                             <Button x:Name="EpisodeTrades" Content="View episode Trades" HorizontalAlignment="Left" Command="{Binding ViewTradesCommand}"

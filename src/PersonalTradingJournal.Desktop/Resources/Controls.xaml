@@ -731,8 +731,7 @@
                                     CornerRadius="{StaticResource PtjCornerRadiusSm}">
                                 <ScrollViewer CanContentScroll="True"
                                               SnapsToDevicePixels="True">
-                                    <StackPanel IsItemsHost="True"
-                                                KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                                 </ScrollViewer>
                             </Border>
                         </Popup>

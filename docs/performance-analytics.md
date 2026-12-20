@@ -12,7 +12,7 @@ Open **Analysis → Performance** to compare two periods, then inspect the close
 | M23.4 | Implemented | Four cards, comparative daily curve and close-by-close drawdown |
 | M23.5 | Implemented | Seven comparison rows, consistency, denominators and change explanations |
 | M23.6 | Implemented | Period, date, close and episode membership, Back and Exit |
-| M23.7 | Integration implemented, acceptance pending | Release cross-build and portable checks ran. Windows execution, render inspection and a passing complete gate are outstanding. |
+| M23.7 | Integration implemented, acceptance pending | Focused Windows tests and selected render inspections are complete. Manual shell and Narrator checks and the complete Release gate remain outstanding. |
 
 ## Read a report
 
@@ -103,6 +103,12 @@ Trading days count **distinct active New York close dates after the peak date th
 
 The [view](../src/PersonalTradingJournal.Desktop/Views/Performance/PerformanceView.xaml) reuses the shell, theme resources, calendar controls, Dashboard currency formatting and focus conventions. The existing single-series charts cannot overlay unequal active-day ranges or inspect one point per distinct close. The [WPF plot](../src/PersonalTradingJournal.Desktop/Views/Performance/PerformanceChart.cs) therefore reuses Dashboard's scale and tooltip positioning with a frozen geometry per series. Only drawing coordinates use floating point. The report retains decimal amounts and exact IDs.
 
+### Large histories
+
+The report keeps each distinct close, decimal value, timestamp and Trade ID. It formats labels and details separately on first use. All closes in a drawdown share the episode details, including the recovery close. The picker creates rows for the visible part of the list and reuses them as you scroll. **End** selects the final chart observation and **Enter** opens its contributors. The command checks the indexed object against the applied report, so an old point at the same position cannot open a replacement Trade.
+
+Cancelling a load also interrupts the search for the start or end of a long episode. The previous successful report remains available. The read query, grouping and financial calculations are unchanged.
+
 ## Verification
 
 The implementation started from clean develop `965d6db` on 11 December 2026. Checks used synthetic data on Linux with .NET SDK 10.0.302 and Windows targeting enabled. The Release solution cross-build finished with zero warnings and errors. EF reported no pending model change.
@@ -139,6 +145,31 @@ The shared focus helper also ran through four Breakdown cases. Three accessibili
 ### Stage 3 Windows checks
 
 The Release solution build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 27 Desktop cases. The WPF tests cover both themes at three widths, compact rows at 440 DIP, changes to the applied comparison mode, empty and previous-only reports, and opening Trades from the deepest episode. Selected Light and Dark renders were inspected. Tests also cover a leap-year draft preview, resetting across midnight, incomplete coverage and groups of simultaneous closes. Full Release and manual shell and Narrator acceptance remain pending.
+
+### Stage 4 Windows checks
+
+With SDK 10.0.303 the Release build passed with zero warnings and errors. The three filters below passed 26 Application, two SQLite and 31 Desktop cases. Three additional Breakdown and Dashboard view tests passed after the shared ComboBox template began honoring its items panel. The Performance navigation test opened a 1,000-episode picker, checked that the last row was initially unrealized and selected it. Tests also cover cancellation inside both boundary scans, inspecting closes out of order and rejecting a stale chart target.
+
+The [history test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceHistoryTests.cs) uses a precomputed report, Windows Release, en-US and a 1280 × 1000 DIP Light view. Each period has 50,000 USD Trades one second apart. The alternating case has 25,000 recoveries. The ongoing case has one continuous decline. The last case repeats the alternating pattern in both periods. Each cell compares stage 3 (`4b9ed57`) with stage 4 using the same measurement code, one warm-up and the median of three runs per scenario.
+
+| History | Presentation MiB | Preparation ms | First view ms | WPF alone ms | End + Enter ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Alternating | 108.94 → 7.64 | 650 → 47 | 840 → 310 | 241 → 266 | 3.586 → 0.165 |
+| Ongoing | 62.34 → 5.73 | 263 → 20 | 459 → 241 | 207 → 226 | 3.753 → 0.123 |
+| Both periods | 100.91 → 7.65 | 290 → 56 | 506 → 342 | 219 → 308 | 3.493 → 0.139 |
+
+Presentation allocations use `GC.GetAllocatedBytesForCurrentThread` around the constructor. This excludes the calculator, WPF and peak process memory. The alternating case saved 93% against stage 3 and 91% against the original review's 87.90 MiB. The test enforces the review's 40% reduction threshold of 52.74 MiB. Timings are diagnostic. First view includes activation from the prepared report through the first offscreen bitmap. WPF alone includes view creation, binding, layout and rendering within that interval. Its medians were higher and varied across runs. End + Enter measures inspection through delivery of the exact Trade IDs to a callback. Actual shell startup and the Trades page are outside the measurement.
+
+The separate [SQLite test](../tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/PerformanceReaderTests.cs) uses a migrated synthetic database. EF reader durations through materialization were 926 ms for alternating, 767 ms for ongoing and 1,401 ms for two periods. These medians exclude seeding, calculation and rendering. The first SQLite series overlapped other local work. No SQL speedup is claimed.
+
+After building Release, run the following in a fresh PowerShell session to append three samples per scenario to `performance-sqlite.log` and `performance-wpf.log` in the respective test output folders. Without the timing flag SQLite uses 100 Trades per populated period and the Desktop test still checks the full allocation budget.
+
+```powershell
+$env:PTJ_PERFORMANCE_TIMINGS = '1'
+dotnet test tests/PersonalTradingJournal.Infrastructure.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceReadsBothPeriodsWithDense
+dotnet test tests/PersonalTradingJournal.Desktop.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceHistoryTests
+Remove-Item Env:PTJ_PERFORMANCE_TIMINGS
+```
 
 ### Repeat on Windows
 

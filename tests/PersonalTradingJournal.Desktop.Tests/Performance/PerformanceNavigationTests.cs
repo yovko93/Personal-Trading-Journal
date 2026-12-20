@@ -279,6 +279,28 @@ public sealed class PerformanceNavigationTests
         Idle();
         Assert.True(drawdown.OpenAt(drawdown.Position(1000, -50) + new Vector(2, -1)));
         Assert.Same(drawdown.Plot!.Current[1000].Target.Cohort, opened.Last().Cohort);
+        var oldPoint = drawdown.Plot.Current[1000].Target;
+        fixture.Read = (q, token) =>
+        {
+            var start = q.Current.ClosedFromUtc!.Value.AddHours(9);
+            return Task.FromResult(PerformanceCalculator.Calculate(q, Enumerable.Range(0, 2000)
+                .Select(i => Close(start.AddSeconds(i), i % 2 == 0 ? -1 : 1)), token));
+        };
+        Pump(vm.RefreshAsync());
+        Assert.False(vm.ViewTradesCommand.CanExecute(oldPoint));
+        var picker = (ComboBox)view.FindName("EpisodePicker");
+        picker.BringIntoView();
+        Idle();
+        picker.IsDropDownOpen = true;
+        Idle();
+        Assert.Equal(1000, picker.Items.Count);
+        Assert.NotNull(picker.ItemContainerGenerator.ContainerFromIndex(0));
+        Assert.Null(picker.ItemContainerGenerator.ContainerFromIndex(999));
+        picker.SelectedIndex = 999;
+        picker.IsDropDownOpen = false;
+        Idle();
+        Assert.Same(vm.Applied!.Episodes[^1], vm.SelectedEpisode);
+        Assert.Contains("#1000", vm.SelectedEpisode!.Label);
         window.Content = null;
         Idle();
     }
