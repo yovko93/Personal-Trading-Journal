@@ -62,7 +62,7 @@ public sealed class PerformancePresentationTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
             var first = Start.AddMinutes(90).AddTicks(1234567);
             var view = Present(Close(first.AddDays(-1), 2), Close(first, -1), Close(first.AddHours(1), 1));
-            foreach (var text in new[] { view.Scope, view.PreviousScope, view.Coverage, view.Previous!.Details,
+            foreach (var text in new[] { view.Scope, view.PreviousScope, view.Samples, view.Previous!.Details,
                          view.Curve.Current.Single().Target.Label, view.Curve.Previous.Single().Target.Details,
                          view.Episodes.Single().Label, view.Episodes.Single().Details })
             {
@@ -102,6 +102,54 @@ public sealed class PerformancePresentationTests
             Assert.Contains("2026", opened.Selection);
         }
         finally { CultureInfo.CurrentCulture = original; }
+    }
+
+    [Fact]
+    public void CardsAndInspectionUseAppliedSamplesAndKeepUnequalSeriesIndependent()
+    {
+        var fixture = new PerformanceFixture();
+        var month = new PerformanceQuery("USD", PerformancePreset.Month, Date);
+        var view = new PerformancePresentation(fixture.Sample(month), "All", "All", default);
+        Assert.Equal(new[] { "Realized P&L", "Expectancy / Trade", "Profit factor", "Max drawdown" },
+            view.Cards.Select(card => card.Label));
+        Assert.Equal(7, view.Rows.Count);
+        Assert.Contains("4 closed Trades", view.Samples);
+        Assert.Contains("2 active days", view.Samples);
+        Assert.Contains("1 active day", view.Samples);
+        Assert.Contains("Mixed Net/Gross", view.Coverage);
+        Assert.Contains("indicative", view.ComparisonNote);
+        Assert.Equal("2 / 2 / 0", view.Consistency.Single(p => p.Key == "Valued Trades (4)").Value);
+        Assert.Equal("2 / 0 / 0", view.Consistency.Single(p => p.Key == "Complete days (2)").Value);
+        Assert.Contains(view.Curve.Previous[0].Target.Details, view.Curve.Inspect(0, false));
+        Assert.Contains(view.Curve.Current[0].Target.Details, view.Curve.Inspect(0, true));
+        Assert.Equal(view.Curve.Current[1].Target.Details, view.Curve.Inspect(1, false));
+        Assert.DoesNotContain("Up and Down", view.Drawdown.Help);
+        Assert.Contains("Up and Down", view.Curve.Help);
+    }
+
+    [Fact]
+    public void EmptyOpenOnlyPreviousOnlyAndIncompleteReportsHaveDifferentActions()
+    {
+        var empty = Present();
+        Assert.False(empty.HasData);
+        Assert.Contains("currency", empty.EmptyMessage);
+        var open = Present(new TradeAnalyticsFact(Guid.NewGuid(), TradeStatus.Open, Start, null, "USD", null, null, null, null));
+        Assert.False(open.HasData);
+        Assert.Contains("1 open Trade", open.EmptyMessage);
+        var previous = Present(Close(Start.AddMinutes(-1), 2));
+        Assert.True(previous.HasData);
+        Assert.False(previous.HasCurrent);
+        Assert.True(previous.HasPrevious);
+        Assert.True(previous.Curve.HasPrevious);
+        Assert.False(previous.Curve.HasCurrent);
+        Assert.DoesNotContain("Up and Down", previous.Curve.Help);
+        Assert.Contains("previous period", previous.EmptyMessage);
+        var partial = Present(Close(Start, 1), Close(Start, null));
+        Assert.True(partial.HasCurrent);
+        Assert.False(partial.Curve.HasPoints);
+        Assert.Contains("1 unvalued", partial.Coverage);
+        Assert.Equal("1 / 0 / 0", partial.Consistency.Single(p => p.Key == "Valued Trades (1)").Value);
+        Assert.Equal("—", partial.Consistency.Single(p => p.Key == "Complete days (0)").Value);
     }
 
     [Fact]

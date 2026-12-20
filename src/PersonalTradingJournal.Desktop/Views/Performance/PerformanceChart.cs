@@ -31,6 +31,13 @@ public sealed class PerformanceChart : Control
         typeof(PerformancePlot), typeof(PerformanceChart), new FrameworkPropertyMetadata(null,
             FrameworkPropertyMetadataOptions.AffectsRender, (o, _) => ((PerformanceChart)o).Reset()));
     public PerformancePlot? Plot { get => (PerformancePlot?)GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
+    public static readonly DependencyProperty SelectedEpisodeProperty = DependencyProperty.Register(nameof(SelectedEpisode),
+        typeof(PerformanceTarget), typeof(PerformanceChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public PerformanceTarget? SelectedEpisode
+    {
+        get => (PerformanceTarget?)GetValue(SelectedEpisodeProperty);
+        set => SetValue(SelectedEpisodeProperty, value);
+    }
 
     public PerformanceChart()
     {
@@ -43,7 +50,6 @@ public sealed class PerformanceChart : Control
         _follower = new(this, _tip);
         Unloaded += (_, _) => ClosePopups();
         IsEnabledChanged += (_, _) => { if (!IsEnabled) ClosePopups(); };
-        AutomationProperties.SetHelpText(this, "Use Left and Right for observations, Up and Down for periods. Enter opens the selected Trades.");
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new ChartPeer(this);
@@ -62,6 +68,7 @@ public sealed class PerformanceChart : Control
 
     private void Reset()
     {
+        AutomationProperties.SetHelpText(this, Plot?.Help ?? "");
         _currentPath = _priorPath = null;
         _bounds = Rect.Empty;
         _hover = null;
@@ -140,6 +147,15 @@ public sealed class PerformanceChart : Control
         double left = Math.Min(ActualWidth * .42, labels.Max(l => l.Width) + 10);
         var bounds = new Rect(left, 15, ActualWidth - left - 12, ActualHeight - 44);
         if (_bounds != bounds) { _bounds = bounds; _currentPath = _priorPath = null; }
+        if (plot.IsDrawdown && SelectedEpisode?.CloseRange is { } range && range.Last < plot.Current.Count)
+        {
+            double padding = Math.Clamp(bounds.Width / plot.Count / 2, 2, 10);
+            double start = Math.Max(bounds.Left, X(range.First + 1) - padding);
+            double end = Math.Min(bounds.Right, X(range.Last + 1) + padding);
+            dc.PushOpacity(.15);
+            dc.DrawRectangle(Foreground, null, new Rect(start, bounds.Top, end - start, bounds.Height));
+            dc.Pop();
+        }
         for (int i = 0; i < ticks.Length; i++)
         {
             double y = ScaledY(ticks[i]);
@@ -186,7 +202,7 @@ public sealed class PerformanceChart : Control
         if (Active.Count == 0) return;
         _detail.Text = DisplayIndex < 0
             ? "The selected observation is no longer available. Use the arrow keys to select another."
-            : DisplayPoint.Target.Details;
+            : Plot!.Inspect(DisplayIndex, DisplayPrevious);
         AutomationProperties.SetItemStatus(this, _detail.Text);
         InvalidateVisual();
     }

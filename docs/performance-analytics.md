@@ -20,6 +20,18 @@ The initial report selects all Accounts and Instruments, USD, this month to date
 
 The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. If an import commits while Apply is loading, Performance rereads the submitted period and keeps any later edits in the draft. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
 
+### Overview
+
+When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. **Reset draft** restores the last successful report's filters without a new read. After midnight it restores the prior dates until you explicitly apply a relative preset again.
+
+The applied scope shows closed Trade and active-day counts. The four cards show **Realized P&L**, **Expectancy / Trade**, **Profit factor** and **Max drawdown**. Check the Net/Gross counts below the cards and any warning above them before interpreting changes. When the current period is empty, the report explains how to adjust the filters and keeps any previous results accessible.
+
+The cumulative chart pairs each active day with the same numbered day of the other series when available. Hover or use the keyboard to inspect the two dates, daily results, cumulative totals and counts. Only plotted series appear in the legend. **Consistency** lists wins, losses and breakevens in that order. The totals in parentheses count valued Trades and complete days respectively.
+
+The seven rows of **Period comparison** stack their values under each metric when the table is narrower than 620 DIP. Tab to a row for its definition. With comparison off, **Period metrics** shows only the metric and its current value. The layout changes on successful Apply.
+
+Under **Recovery**, select **Ongoing**, **Deepest** or **Longest completed** when available, or choose any episode by depth and duration. If multiple episodes share the greatest depth, Deepest selects the first. Shading follows the selected closes on the drawdown chart. **View episode Trades** opens their exact contributors.
+
 ### Period boundaries
 
 Each domain Trade counts once on final closure. A partial exit leaves an open Trade out of the report until its final close. A reversal follows the existing flat-to-flat Trade identities. The excluded open count covers the Account, Instrument and historical currency across dates because an open Trade has no final close date.
@@ -83,7 +95,7 @@ Trading days count **distinct active New York close dates after the peak date th
 - Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
 - Within the same applied report, an earlier import may renumber days, closes or episodes. Stage 2 matches points by period, New York date or exact close instant, and the set of Trade IDs. An episode must retain its contributors, peak, first decline, trough, depth, end and recovery status. A lost selection stays cleared across refreshes. Use an arrow key or click a point to select again. Hover alone cannot re-enable Enter.
 - After a journal change, a failed or cancelled reload keeps the last successful report and blocks opening Trades. **Retry** reloads the applied period and preserves draft edits. A successful reload clears the warning. Obsolete loads cannot publish over another request or mutate an inactive page.
-- In a narrow window, tab to the **Period comparison** table and use the Left and Right keys to scroll through the columns. Back waits for the report before focusing the original period button, chart or episode picker. If the control is no longer available, focus moves to the drawdown chart or Refresh. A stale report offers Retry. Newer user input takes priority.
+- Back waits for the report before focusing the original period button, chart or episode picker. If the control is no longer available, focus moves to the drawdown chart or Refresh. A stale report offers Retry. Newer user input takes priority.
 
 ## Implementation
 
@@ -110,7 +122,7 @@ Focused Application and SQLite cases are included in their project totals. A cle
 
 ### PR 30 regression checks
 
-On the original PR, two ViewModel tests reproduced the interrupted Apply and the episode selection changing on a second refresh. Five tied-close test cases also reproduced incorrect streak results. After the fixes, all 26 Performance calculation cases and nine isolated ViewModel cases passed on Linux. The Windows test suite also includes a chart-point deletion scenario, keyboard scrolling in the comparison table, and focus restoration during a delayed return from Trades.
+On the original PR, two ViewModel tests reproduced the interrupted Apply and the episode selection changing on a second refresh. Five tied-close test cases also reproduced incorrect streak results. After the fixes, all 26 Performance calculation cases and nine isolated ViewModel cases passed on Linux. The Windows test suite also covers chart-point deletion, compact comparison rows and focus restoration during a delayed return from Trades.
 
 ### Stage 1 Windows checks
 
@@ -123,6 +135,10 @@ The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/Perf
 The Release build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 22 Desktop cases. The [navigation test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) exercises delayed Back, Retry, the two dated menu actions, clicks between observations, unequal series and a trough among 2,000 closes. The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks renumbering and deletion across reloads. [ViewModel tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewModelTests.cs) cover episode boundaries and cancellation with unapplied filters.
 
 The shared focus helper also ran through four Breakdown cases. Three accessibility cases initially failed to capture input on Space in the sandbox. All four passed in the interactive Windows session with the same binaries. Full Release and manual Narrator acceptance remain pending.
+
+### Stage 3 Windows checks
+
+The Release solution build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 27 Desktop cases. The WPF tests cover both themes at three widths, compact rows at 440 DIP, changes to the applied comparison mode, empty and previous-only reports, and opening Trades from the deepest episode. Selected Light and Dark renders were inspected. Tests also cover a leap-year draft preview, resetting across midnight, incomplete coverage and groups of simultaneous closes. Full Release and manual shell and Narrator acceptance remain pending.
 
 ### Repeat on Windows
 
@@ -141,7 +157,7 @@ pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
 
 EF requires the repository-compatible dotnet-ef tool. The [Release runner](../scripts/Test-Release.ps1) remains unchanged, including the [existing Rules quarantine](rules-view-quarantine.md). Review all five top-level TRX files and the exit code. The [WPF test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) writes PNGs beneath the Desktop test output's `performance-renders` directory. No render was generated on Linux.
 
-1. Inspect both themes at 1280 DIP / 96 DPI, 1024 DIP / 192 DPI and 440 DIP / 240 DPI. Check card wrapping, negative amounts, long reference names, chart legends, episode details, table scrolling and keyboard access. Also resize the actual shell to its minimum size.
+1. Inspect both themes at 1280 DIP / 96 DPI, 1024 DIP / 192 DPI and 440 DIP / 240 DPI. Check card wrapping, negative amounts, long reference names, chart legends, episode shading, compact table values and keyboard access. Also resize the actual shell to its minimum size.
 2. In an isolated test journal compare the preset examples. Enter invalid dates, correct them and switch currency. Check earlier results retain their labels until a successful Apply. Switch comparison off and back on. Test empty, Gross, Mixed and incomplete cases.
 3. Use mouse, keyboard and Narrator to inspect a point on each curve, a tied close and an ongoing episode. Verify exact IDs, button names, scope announcements and focus on return. Compare a same-day recovery with an initial loss across several dates.
 4. Set an ordinary Trading Setup filter and sort order. Traverse Breakdown, Performance and Trades. Check replacement, form guards, Back and Exit. Edit or delete a contributor, import another Trade and refresh. Check the original list excludes new matches while the refreshed report reflects committed changes.

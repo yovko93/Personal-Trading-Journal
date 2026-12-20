@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
@@ -16,7 +17,7 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 public sealed class PerformanceNavigationTests
 {
     [Fact]
-    public async Task ReturnWaitsForPeriodActionsAndComparisonScrollsFromKeyboard()
+    public async Task ReturnWaitsForPeriodActionsAndRespectsNewInputInCompactLayout()
     {
         const string host = "PTJ_PERFORMANCE_NAVIGATION_HOST";
         if (Environment.GetEnvironmentVariable(host) != "1")
@@ -55,39 +56,113 @@ public sealed class PerformanceNavigationTests
                     Idle();
                     var target = (Button)view.FindName(previous ? "PreviousButton" : "CurrentButton");
                     Assert.False(target.IsEnabled);
-                    var scroll = (ScrollViewer)view.FindName("ComparisonScroll");
+                    var currency = (TextBox)view.FindName("CurrencyPicker");
                     if (newInput)
                     {
-                        Assert.True(scroll.Focusable && KeyboardNavigation.GetIsTabStop(scroll));
-                        FocusManager.SetFocusedElement(view, scroll);
-                        var source = PresentationSource.FromVisual(scroll)!;
-                        scroll.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Right)
+                        FocusManager.SetFocusedElement(view, currency);
+                        var source = PresentationSource.FromVisual(currency)!;
+                        currency.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Right)
                             { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-                        Assert.True(scroll.ScrollableWidth > 0);
-                        while (scroll.HorizontalOffset < scroll.ScrollableWidth)
-                        {
-                            double before = scroll.HorizontalOffset;
-                            var right = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Right)
-                                { RoutedEvent = Keyboard.KeyDownEvent };
-                            scroll.RaiseEvent(right);
-                            window.UpdateLayout();
-                            Idle();
-                            Assert.True(right.Handled && scroll.HorizontalOffset > before);
-                        }
+                        Assert.Equal(0, ((ScrollViewer)view.FindName("PageScroll")).ScrollableWidth);
                     }
                     release.SetResult();
                     Pump(refresh);
                     Idle();
                     Assert.True(target.IsEnabled);
-                    Assert.Same(newInput ? (IInputElement)scroll : target, FocusManager.GetFocusedElement(view));
+                    Assert.Same(newInput ? (IInputElement)currency : target, FocusManager.GetFocusedElement(view));
                     window.Content = null;
                     Idle();
                 }
                 VerifyChartAndEpisodeFocus(window);
                 VerifyPointerSelection(window);
+                VerifyOverviewStates(window);
             }
             finally { window.Close(); }
         });
+    }
+
+    private static void VerifyOverviewStates(Window window)
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var view = new PerformanceView { DataContext = vm };
+        window.Content = view;
+        Pump(vm.ActivateAsync());
+        Idle();
+        FrameworkElement Element(string name) => (FrameworkElement)view.FindName(name);
+        static IEnumerable<TextBlock> VisibleText(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is TextBlock { IsVisible: true } text) yield return text;
+                else foreach (var nested in VisibleText(child)) yield return nested;
+            }
+        }
+        var rows = Element("ComparisonRows");
+        Assert.False(Element("ComparisonHeader").IsVisible);
+        Assert.Equal(7, VisibleText(rows).Count(t => t.Text == "Previous"));
+        Assert.Equal(7, VisibleText(rows).Count(t => t.Text == "Change"));
+        vm.Compare = false;
+        Idle();
+        Assert.True(Element("DraftPreview").IsVisible);
+        Assert.True(Element("PreviousLegend").IsVisible);
+        Assert.True(Element("PreviousButton").IsVisible);
+        Pump(vm.ApplyAsync());
+        Idle();
+        Assert.False(Element("DraftPreview").IsVisible);
+        Assert.True(Element("ComparisonHeader").IsVisible);
+        foreach (var name in new[] { "PreviousHeader", "ChangeHeader", "PreviousButton", "PreviousLegend" })
+            Assert.False(Element(name).IsVisible);
+        Assert.Equal(14, VisibleText(rows).Count());
+        Assert.Equal("Period metrics", vm.Applied!.TableTitle);
+        vm.Currency = "XTEST";
+        Idle();
+        ((Button)Element("ResetDraftButton")).Command.Execute(null);
+        Assert.Equal("USD", vm.Currency);
+
+        var t = vm.Applied.Report.Query.Current.ClosedFromUtc!.Value.AddHours(9);
+        TradeAnalyticsFact Close(int hours, decimal value) =>
+            new(Guid.NewGuid(), TradeStatus.Closed, t.AddHours(hours), t.AddHours(hours), "USD", null, value, 0, value);
+        var facts = new[] { Close(0, 10), Close(1, -2), Close(2, 2), Close(3, -8) };
+        fixture.Read = (q, token) => Task.FromResult(PerformanceCalculator.Calculate(q, facts, token));
+        Pump(vm.RefreshAsync());
+        Idle();
+        var dd = (PerformanceChart)Element("DrawdownChart");
+        var deepest = (Button)Element("DeepestButton");
+        Assert.True(deepest.IsVisible && deepest.IsEnabled);
+        deepest.Command.Execute(deepest.CommandParameter);
+        Idle();
+        Assert.Same(vm.Applied!.Deepest, dd.SelectedEpisode);
+        Assert.Same(vm.Applied.Ongoing, ((ComboBox)Element("EpisodePicker")).SelectedItem);
+        PerformanceTradeContext? opened = null;
+        vm.OpenTradesAsync = context => { opened = context; return Task.CompletedTask; };
+        var open = (Button)Element("EpisodeTrades");
+        open.Command.Execute(open.CommandParameter);
+        Assert.Equal(facts[3].TradeId, Assert.Single(opened!.Cohort.TradeIds));
+
+        fixture.Read = (q, token) => Task.FromResult(PerformanceCalculator.Calculate(q, [], token));
+        Pump(vm.RefreshAsync());
+        Idle();
+        Assert.True(Element("EmptyMessage").IsVisible);
+        Assert.False(Element("ReportDetails").IsVisible);
+        vm.Compare = true;
+        fixture.Read = (q, token) =>
+        {
+            var prior = q.Previous!.ClosedFromUtc!.Value.AddHours(9);
+            return Task.FromResult(PerformanceCalculator.Calculate(q,
+                [new(Guid.NewGuid(), TradeStatus.Closed, prior, prior, q.Currency, null, 2, 0, 2)], token));
+        };
+        Pump(vm.ApplyAsync());
+        Idle();
+        Assert.True(Element("PreviousLegend").IsVisible);
+        Assert.True(Element("PreviousButton").IsVisible);
+        Assert.False(Element("CurrentLegend").IsVisible);
+        Assert.False(Element("CurrentButton").IsVisible);
+        Assert.False(Element("Cards").IsVisible);
+        Assert.False(dd.IsVisible);
+        window.Content = null;
+        Idle();
     }
 
     private static void VerifyChartAndEpisodeFocus(Window window)

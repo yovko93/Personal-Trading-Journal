@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using PersonalTradingJournal.Desktop.Interactions;
 using PersonalTradingJournal.Desktop.ViewModels.Performance;
@@ -35,8 +36,8 @@ public partial class PerformanceView : UserControl
             }
             _focus.Request(() => vm.NeedsRetry ? RetryButton : vm.ReturnFocus switch
             {
-                "previous" when PreviousButton.IsEnabled => PreviousButton,
-                "current" when CurrentButton.IsEnabled => CurrentButton,
+                "previous" when PreviousButton.IsVisible && PreviousButton.IsEnabled => PreviousButton,
+                "current" when CurrentButton.IsVisible && CurrentButton.IsEnabled => CurrentButton,
                 "episode" when vm.Applied?.HasEpisodes == true => EpisodePicker,
                 "episode" or "drawdown" when DrawdownChart.Plot?.Count > 0 => DrawdownChart,
                 "curve" when CumulativeChart.Plot?.Count > 0 => CumulativeChart,
@@ -49,6 +50,23 @@ public partial class PerformanceView : UserControl
 
     private void OnCardWidth(object sender, SizeChangedEventArgs e) =>
         Cards.Tag = e.NewSize.Width < 480 ? 1 : e.NewSize.Width < 940 ? 2 : 4;
+
+    private void OnTableWidth(object sender, SizeChangedEventArgs e) =>
+        ComparisonRows.Tag = e.NewSize.Width < 620 ? "Compact" : "Wide";
+
+    private void ShowCurrencies(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PerformanceViewModel vm) return;
+        var menu = new ContextMenu { PlacementTarget = CurrencyPicker, Placement = PlacementMode.Bottom };
+        menu.SetResourceReference(StyleProperty, "PtjEntityActionMenuStyle");
+        foreach (var currency in vm.Currencies)
+        {
+            var item = new MenuItem { Header = currency };
+            item.Click += (_, _) => vm.Currency = currency;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
 
     private void OnRowWidth(object sender, SizeChangedEventArgs e)
     {

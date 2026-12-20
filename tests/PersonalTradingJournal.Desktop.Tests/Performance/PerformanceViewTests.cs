@@ -70,7 +70,9 @@ public sealed class PerformanceViewTests
                     Assert.Equal(7, ((ItemsControl)view.FindName("ComparisonRows")).Items.Count);
                     var a = curve.TransformToAncestor(view).TransformBounds(new Rect(curve.RenderSize));
                     var b = dd.TransformToAncestor(view).TransformBounds(new Rect(dd.RenderSize));
-                    Assert.True(width < 950 ? b.Top > a.Bottom : b.Left > a.Right);
+                    Assert.True(b.Top > a.Bottom);
+                    Assert.Same(vm.SelectedEpisode, dd.SelectedEpisode);
+                    Assert.Equal(width >= 620, ((Border)view.FindName("ComparisonHeader")).Visibility == Visibility.Visible);
                     Assert.True(a.Width > 140 && b.Width > 140 && a.Left >= 0 && b.Right <= width);
                     Assert.Same(vm.Applied.Previous, ((Button)view.FindName("PreviousButton")).CommandParameter);
                     Assert.Same(vm.SelectedEpisode, ((ComboBox)view.FindName("EpisodePicker")).SelectedItem);
@@ -133,10 +135,13 @@ public sealed class PerformanceViewTests
         foreach (var name in new[] { "Cards", "ComparisonRows", "ConsistencyRows" })
         {
             var items = Assert.IsType<ItemsControl>(view.FindName(name));
-            var labels = Labels(items).Where(t => t.Text.Length > 0).ToArray();
+            var labels = Labels(items).Where(t => t.Text.Length > 0 && t.Visibility == Visibility.Visible).ToArray();
             Assert.NotEmpty(labels);
             foreach (var text in labels)
             {
+                var location = text.TransformToAncestor(items).TransformBounds(new Rect(text.RenderSize));
+                Assert.True(location.Left >= -1 && location.Right <= items.ActualWidth + 1,
+                    $"{text.Text} spans {location.Left} to {location.Right} in {items.ActualWidth} DIP.");
                 DependencyObject ancestor = text;
                 while (ancestor is not Border { Background: SolidColorBrush })
                     ancestor = VisualTreeHelper.GetParent(ancestor) ?? throw new InvalidOperationException(text.Text);

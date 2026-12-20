@@ -23,6 +23,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private bool _compare = true;
     private PerformancePreset _preset;
     private DateOnly _week, _month;
+    private DateOnly? _restoredAsOf;
     private BreakdownReferenceOption _account = new(null, "All accounts"), _instrument = new(null, "All instruments");
     private PerformanceTarget? _episode;
     // No selection yet uses the first point. A lost selection keeps its period
@@ -61,6 +62,9 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         }, () => IsLoading);
         EarlierCommand = new RelayCommand(() => Move(-1), () => CanMove(-1));
         LaterCommand = new RelayCommand(() => Move(1), () => CanMove(1));
+        ResetDraftCommand = new RelayCommand(ResetDraft, () => ReportReady && HasUnappliedChanges);
+        SelectEpisodeCommand = new RelayCommand<PerformanceTarget>(target => SelectedEpisode = target,
+            target => ReportReady && target?.Episode is not null);
         ViewTradesCommand = new AsyncRelayCommand<PerformanceTarget>(OpenAsync, CanOpen);
     }
 
@@ -69,6 +73,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public IRelayCommand CancelCommand { get; }
     public IRelayCommand EarlierCommand { get; }
     public IRelayCommand LaterCommand { get; }
+    public IRelayCommand ResetDraftCommand { get; }
+    public IRelayCommand<PerformanceTarget> SelectEpisodeCommand { get; }
     public IAsyncRelayCommand<PerformanceTarget> ViewTradesCommand { get; }
     public Func<PerformanceTradeContext, Task>? OpenTradesAsync { get; set; }
     public Task LoadTask { get; private set; } = Task.CompletedTask;
@@ -86,7 +92,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private string Retained => HasReport ? " Showing the last successful report." : "";
     public IReadOnlyList<BreakdownReferenceOption> Accounts { get; private set; }
     public IReadOnlyList<BreakdownReferenceOption> Instruments { get; private set; }
-    public string CurrencyHelp { get; private set; } = "Enter a historical pricing currency. No FX conversion.";
+    public string CurrencyHelp => "Choose a currency or enter another historical code. No FX conversion.";
+    public IReadOnlyList<string> Currencies { get; private set; } = ["USD"];
     public BreakdownReferenceOption Account
     {
         get => _account;
@@ -112,11 +119,37 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public PerformancePreset Preset
     {
         get => _preset;
-        set { if (SetProperty(ref _preset, value)) DraftChanged(); }
+        set { if (SetProperty(ref _preset, value)) { _restoredAsOf = null; DraftChanged(); } }
     }
     public bool IsCustom => Preset == PerformancePreset.Custom;
     public bool CanNavigate => Preset is PerformancePreset.Month or PerformancePreset.Week;
-    public string DraftDates => CanNavigate && TryDraft(out var q, out _) ? PerformancePresentation.Range(q!.Current) : "";
+    public string DraftDates
+    {
+        get
+        {
+            if (!TryDraft(out var query, out _) || query == Applied?.Report.Query) return "";
+            return $"Draft · {PerformancePresentation.Range(query!.Current)}" +
+                (query.Previous is { } p ? $"    Previous · {PerformancePresentation.Range(p)}" : "    Comparison off");
+        }
+    }
+
+    private void ResetDraft()
+    {
+        if (!ReportReady || Applied is null) return;
+        var q = Applied.Report.Query;
+        Account = Accounts.Single(a => a.Id == q.Current.TradingAccountId);
+        Instrument = Instruments.Single(i => i.Id == q.Current.InstrumentId);
+        Currency = q.Currency;
+        Compare = q.Previous is not null;
+        Preset = q.Preset;
+        if (Preset == PerformancePreset.Week) _week = q.Anchor;
+        if (Preset == PerformancePreset.Month) _month = q.Anchor;
+        StartText = Iso(q.Current.ClosedFromNewYork!.Value);
+        EndText = Iso(q.Current.ClosedThroughNewYork!.Value);
+        // A report may have been left open across New York midnight.
+        _restoredAsOf = !IsCustom && !CanNavigate && q.Anchor != Today ? q.Anchor : null;
+        DraftChanged();
+    }
     public string StartText
     {
         get => _start;
@@ -165,6 +198,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanNavigate));
         OnPropertyChanged(nameof(DraftDates));
         OnPropertyChanged(nameof(HasUnappliedChanges));
+        ResetDraftCommand.NotifyCanExecuteChanged();
         EarlierCommand.NotifyCanExecuteChanged();
         LaterCommand.NotifyCanExecuteChanged();
     }
@@ -186,7 +220,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             PerformancePreset.Week => _week,
             PerformancePreset.Month => _month,
             PerformancePreset.Custom => from!.Value,
-            _ => Today
+            _ => _restoredAsOf ?? Today
         };
         try
         {
@@ -235,6 +269,12 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public Task ApplyAsync()
     {
         if (_disposed || !_active) return Task.CompletedTask;
+        if (_restoredAsOf.HasValue)
+        {
+            // Reset restores the old report. Explicit Apply still advances relative presets.
+            _restoredAsOf = null;
+            DraftChanged();
+        }
         if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!);
         Stop();
         Validation = error;
@@ -259,6 +299,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ReportReady));
         OnPropertyChanged(nameof(NeedsRetry));
         OnPropertyChanged(nameof(StaleNotice));
+        ResetDraftCommand.NotifyCanExecuteChanged();
+        SelectEpisodeCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
         ViewTradesCommand.NotifyCanExecuteChanged();
     }
@@ -290,7 +332,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
                 return (View: new PerformancePresentation(report, account, instrument, token), accounts, instruments);
             }, token);
             if (_load?.Source != owner || !_active) return;
-            PublishOptions(result.accounts, result.instruments);
+            PublishOptions(result.accounts, result.instruments, query);
             bool sameScope = Applied?.Report.Query == query;
             if (!sameScope)
             {
@@ -307,8 +349,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(HasReport));
             OnPropertyChanged(nameof(SelectedEpisode));
             OnPropertyChanged(nameof(HasUnappliedChanges));
-            Status = Applied.Current.Cohort.TradeIds.Count == 0 ? "No matching closed Trades in the current period."
-                : prior is not null && _episode is null ? "The selected episode changed. Review the refreshed results."
+            OnPropertyChanged(nameof(DraftDates));
+            Status = Applied.HasCurrent && prior is not null && _episode is null ? "The selected episode changed. Review the refreshed results."
                 : "";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -324,30 +366,36 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void PublishOptions(IReadOnlyList<AccountListItem> accounts, IReadOnlyList<InstrumentListItem> instruments)
+    private void PublishOptions(IReadOnlyList<AccountListItem> accounts, IReadOnlyList<InstrumentListItem> instruments,
+        PerformanceQuery query)
     {
         _updating = true;
         try
         {
-            Accounts = Options(accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), Account, "All accounts");
-            Instruments = Options(instruments.Select(i => new BreakdownReferenceOption(i.Id, i.Symbol + (i.IsActive ? "" : " · inactive"))), Instrument, "All instruments");
+            Accounts = Options(accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))),
+                Account, "All accounts", query.Current.TradingAccountId);
+            Instruments = Options(instruments.Select(i => new BreakdownReferenceOption(i.Id, i.Symbol + (i.IsActive ? "" : " · inactive"))),
+                Instrument, "All instruments", query.Current.InstrumentId);
             _account = Accounts.Single(x => x.Id == Account.Id);
             _instrument = Instruments.Single(x => x.Id == Instrument.Id);
-            var currencies = accounts.Select(a => a.Currency).Concat(instruments.Select(i => i.Currency)).Distinct().Order();
-            CurrencyHelp = $"Catalog currencies {string.Join(", ", currencies)}. You can enter another historical currency. No conversion.";
-            foreach (var name in new[] { nameof(Accounts), nameof(Instruments), nameof(Account), nameof(Instrument), nameof(CurrencyHelp) })
+            Currencies = accounts.Select(a => a.Currency).Concat(instruments.Select(i => i.Currency))
+                .Append(query.Currency).Distinct().Order().ToArray();
+            OnPropertyChanged(nameof(Currencies));
+            foreach (var name in new[] { nameof(Accounts), nameof(Instruments), nameof(Account), nameof(Instrument) })
                 OnPropertyChanged(name);
         }
         finally { _updating = false; }
     }
 
     private static List<BreakdownReferenceOption> Options(IEnumerable<BreakdownReferenceOption> items,
-        BreakdownReferenceOption selected, string all)
+        BreakdownReferenceOption selected, string all, Guid? appliedId)
     {
         var values = items.OrderBy(i => i.Name).ThenBy(i => i.Id).ToList();
         values.Insert(0, new(null, all));
         if (values.All(x => x.Id != selected.Id))
             values.Add(selected.Available ? new(selected.Id, selected.Name + " · unavailable", false) : selected);
+        if (appliedId.HasValue && values.All(x => x.Id != appliedId))
+            values.Add(new(appliedId, $"Unavailable ({appliedId})", false));
         return values;
     }
 

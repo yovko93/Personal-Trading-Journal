@@ -13,6 +13,98 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 public sealed class PerformanceViewModelTests
 {
     [Fact]
+    public async Task DraftPreviewUsesClippedPreviousMonthAndResetRestoresAppliedFiltersWithoutReading()
+    {
+        var fixture = new PerformanceFixture { Now = new(2024, 3, 30, 15, 0, 0, TimeSpan.Zero) };
+        using var vm = fixture.Create();
+        await vm.ActivateAsync();
+        vm.Account = vm.Accounts[1];
+        vm.Instrument = vm.Instruments[1];
+        vm.Currency = "HIST";
+        var preview = vm.DraftDates;
+        await vm.ApplyAsync();
+        var report = vm.Applied!.Report;
+        Assert.Contains(PerformancePresentation.Range(report.Query.Current), preview);
+        Assert.Contains(PerformancePresentation.Range(report.Query.Previous!), preview);
+        Assert.Equal(new DateOnly(2024, 2, 29), report.Query.Previous!.ClosedThroughNewYork);
+        Assert.Contains("USD", vm.Currencies);
+        Assert.Contains("HIST", vm.Currencies);
+        vm.Preset = PerformancePreset.Custom;
+        vm.Account = vm.Accounts[0];
+        vm.Instrument = vm.Instruments[0];
+        vm.StartText = "bad";
+        vm.Currency = "GBP";
+        vm.Compare = false;
+        fixture.Now = fixture.Now.AddDays(1);
+        Assert.True(vm.ResetDraftCommand.CanExecute(null));
+        vm.ResetDraftCommand.Execute(null);
+        Assert.Equal(2, fixture.Calls.Count);
+        Assert.Equal("HIST", vm.Currency);
+        Assert.Equal(fixture.AccountId, vm.Account.Id);
+        Assert.Equal(fixture.InstrumentId, vm.Instrument.Id);
+        Assert.True(vm.Compare);
+        Assert.Equal(PerformancePreset.MonthToDate, vm.Preset);
+        Assert.Empty(vm.Validation);
+        Assert.Empty(vm.DraftDates);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Same(report, vm.Applied.Report);
+        await vm.ApplyAsync();
+        Assert.Equal(new DateOnly(2024, 3, 31), vm.Applied.Report.Query.Anchor);
+    }
+
+    [Fact]
+    public async Task FailedApplyKeepsComparisonAndResetReturnsToTheAppliedCustomDates()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        vm.Preset = PerformancePreset.Custom;
+        vm.StartText = "2026-03-01";
+        vm.EndText = "2026-03-17";
+        await vm.ActivateAsync();
+        vm.StartText = "2026-03-09";
+        vm.Compare = false;
+        Assert.Contains("Comparison off", vm.DraftDates);
+        fixture.Read = (_, _) => throw new IOException();
+        await vm.ApplyAsync();
+        Assert.True(vm.Applied!.Comparing);
+        Assert.Equal("Period comparison", vm.Applied.TableTitle);
+        vm.ResetDraftCommand.Execute(null);
+        Assert.Equal("2026-03-01", vm.StartText);
+        Assert.True(vm.Compare);
+        Assert.False(vm.HasUnappliedChanges);
+    }
+
+    [Fact]
+    public async Task EpisodeShortcutsSelectExactContributorsAndUseDistinctCloseIndices()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var at = new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero);
+        TradeAnalyticsFact Close(int hours, decimal value) =>
+            new(Guid.NewGuid(), TradeStatus.Closed, at.AddHours(hours), at.AddHours(hours), "USD", null, value, 0, value);
+        var facts = new[] { Close(0, 10), Close(1, -3), Close(24, 3), Close(25, -5), Close(25, -7),
+            Close(26, 12), Close(27, -2) };
+        fixture.Read = (q, token) => Task.FromResult(PerformanceCalculator.Calculate(q, facts, token));
+        PerformanceTradeContext? opened = null;
+        vm.OpenTradesAsync = context => { opened = context; return Task.CompletedTask; };
+        await vm.ActivateAsync();
+        var view = vm.Applied!;
+        Assert.Same(view.Episodes[0], view.Longest);
+        Assert.Same(view.Episodes[2], view.Ongoing);
+        Assert.Equal("1 trading day", view.LongestRecovery);
+        vm.SelectEpisodeCommand.Execute(view.Deepest);
+        Assert.Same(view.Episodes[1], vm.SelectedEpisode);
+        Assert.Equal((3, 4), vm.SelectedEpisode!.CloseRange);
+        Assert.Contains("0 trading days", vm.SelectedEpisode.Label);
+        await vm.ViewTradesCommand.ExecuteAsync(vm.SelectedEpisode);
+        Assert.True(facts[3..6].Select(f => f.TradeId).ToHashSet().SetEquals(opened!.Cohort.TradeIds));
+        vm.SelectEpisodeCommand.Execute(view.Ongoing);
+        Assert.Equal((5, 5), vm.SelectedEpisode!.CloseRange);
+        vm.SelectEpisodeCommand.Execute(view.Longest);
+        Assert.Equal((1, 2), vm.SelectedEpisode!.CloseRange);
+    }
+
+    [Fact]
     public async Task DraftValidationRefreshAndFailureKeepOneAppliedSnapshot()
     {
         var reader = new PerformanceFixture();
@@ -196,7 +288,7 @@ public sealed class PerformanceViewModelTests
         using var vm = reader.Create();
         reader.Read = (q, _) => Task.FromResult(PerformanceCalculator.Calculate(q, []));
         await vm.ActivateAsync();
-        Assert.Contains("No matching", vm.Status);
+        Assert.Contains("No matching", vm.Applied!.EmptyMessage);
         Assert.Contains("No previous", vm.Applied!.ComparisonNote);
         Assert.False(vm.ViewTradesCommand.CanExecute(vm.Applied.Current));
         reader.Read = (q, _) =>
@@ -303,7 +395,8 @@ internal sealed class PerformanceFixture : TimeProvider, IPerformanceReader, ITr
     public Func<PerformanceQuery, CancellationToken, Task<PerformanceReport>>? Read;
     public List<PerformanceQuery> Calls { get; } = [];
     public PerformanceViewModel Create() => new(this, this, this, this);
-    public override DateTimeOffset GetUtcNow() => new(2026, 12, 12, 1, 0, 0, TimeSpan.Zero);
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 12, 1, 0, 0, TimeSpan.Zero);
+    public override DateTimeOffset GetUtcNow() => Now;
 
     public PerformanceReport Sample(PerformanceQuery q)
     {
