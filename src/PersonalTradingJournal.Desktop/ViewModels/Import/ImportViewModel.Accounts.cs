@@ -8,6 +8,7 @@ public sealed partial class ImportViewModel
     private AccountReadCancellation? _accountLoadCancellation;
     private bool _disposed;
     private bool _accountsActive = true;
+    private bool _accountSelectedFromFiles;
     public Task AccountLoadTask { get; private set; } = Task.CompletedTask;
 
     public Task EnsureLoadedAsync() => _disposed || !_accountsActive ? Task.CompletedTask :
@@ -54,17 +55,20 @@ public sealed partial class ImportViewModel
             if (_disposed || version != _accountLoadVersion || cancellation.Token.IsCancellationRequested) return;
             // Read the user's current selection after awaiting. Never restore an older selection.
             var selected = SelectedAccount;
+            bool automatic = _accountSelectedFromFiles;
             var options = accounts.OrderByDescending(a => a.IsActive)
                 .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.Id)
                 .Select(a => new ImportAccountOption(a.Id, a.Name, a.AccountType, a.ProviderName,
                     a.ExternalAccountId, a.Currency, a.IsActive))
                 .Select(a => a == selected ? selected! : a).ToArray();
-            // ItemsSource replacement can synchronously clear WPF SelectedItem. Restore only
-            // the explicitly chosen ID, and only if it is in the refreshed list (inactive is valid).
+            // Replacing ItemsSource can synchronously clear WPF SelectedItem.
             Accounts = options;
             var retained = selected is null ? null : options.SingleOrDefault(a => a.Id == selected.Id);
-            SelectedAccount = retained;
-            if (selected is not null && retained is null)
+            if (!HasImportResult && (automatic || selected is null))
+                SelectAccountFromFiles();
+            else
+                SelectedAccount = retained;
+            if (!automatic && selected is not null && retained is null)
                 AccountErrorMessage = "Account selection cleared: the selected Account no longer exists. Select an available Account.";
             _accountsLoaded = true;
         }
@@ -84,6 +88,33 @@ public sealed partial class ImportViewModel
                 _isLoadingAccounts = false;
                 NotifyBusyState();
             }
+        }
+    }
+
+    private void ClearCompletedDestination()
+    {
+        // The normal selection setter would also clear the result we just published.
+        _accountSelectedFromFiles = false;
+        SetProperty(ref _selectedAccount, null, nameof(SelectedAccount));
+    }
+
+    private void SelectAccountFromFiles()
+    {
+        if (_accountSelectedFromFiles) SelectedAccount = null;
+        if (_selectedCostSources is not { SharedAccountId: { } id, HasUsdCash: true }) return;
+
+        // Count every exact match before checking eligibility, including inactive accounts.
+        var matches = Accounts.Where(a => a.ExternalAccountId == id).Take(2).ToArray();
+        if (matches.Length > 1)
+        {
+            SelectedAccount = null;
+            return;
+        }
+
+        if (matches is [{ Currency: "USD" } match] && SelectedAccount != match)
+        {
+            SelectedAccount = match;
+            _accountSelectedFromFiles = true;
         }
     }
 

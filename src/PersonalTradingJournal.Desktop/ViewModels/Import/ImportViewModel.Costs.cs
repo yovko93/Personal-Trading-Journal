@@ -46,7 +46,7 @@ public sealed partial class ImportViewModel
         _previewVersion++;
         RestorePerformanceAnalysis();
         InvalidatePreview();
-        _selectedCostSources = null;
+        DiscardCostPair();
         // An attempted replacement invalidates that source even if parsing fails.
         // Successfully selecting the other export must never resurrect the old one.
         if (fills)
@@ -66,24 +66,25 @@ public sealed partial class ImportViewModel
         NotifyCostSources();
         try
         {
+            var nextFills = _costFills;
+            var nextCash = _costCash;
             await using (selection)
             {
                 if (fills)
-                {
-                    var parsed = await Task.Run(() => _costCsvParser!.ParseFillsAsync(selection.Content, token), token);
-                    if (version != _workflowVersion) return;
-                    _costFills = parsed;
-                }
+                    nextFills = await Task.Run(() => _costCsvParser!.ParseFillsAsync(selection.Content, token), token);
                 else
-                {
-                    var parsed = await Task.Run(() => _costCsvParser!.ParseCashAsync(selection.Content, token), token);
-                    if (version != _workflowVersion) return;
-                    _costCash = parsed;
-                }
-                if (_costFills is not null && _costCash is not null)
-                    _selectedCostSources = new TradovateCostSources(_costFills, _costCash);
-                _costSourceError = null;
-                WorkflowErrorMessage = null;
+                    nextCash = await Task.Run(() => _costCsvParser!.ParseCashAsync(selection.Content, token), token);
+            }
+            if (version != _workflowVersion) return;
+            token.ThrowIfCancellationRequested();
+            _costFills = nextFills;
+            _costCash = nextCash;
+            _costSourceError = null;
+            WorkflowErrorMessage = null;
+            if (_costFills is not null && _costCash is not null)
+            {
+                _selectedCostSources = new TradovateCostSources(_costFills, _costCash);
+                SelectAccountFromFiles();
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -117,9 +118,15 @@ public sealed partial class ImportViewModel
         RefreshAnalysisPresentation(original.Resolution);
     }
 
-    private void ClearCostSources()
+    private void DiscardCostPair()
     {
         _selectedCostSources = null;
+        if (_accountSelectedFromFiles) SelectedAccount = null;
+    }
+
+    private void ClearCostSources()
+    {
+        DiscardCostPair();
         _costFills = null;
         _costCash = null;
         _costSourceError = null;

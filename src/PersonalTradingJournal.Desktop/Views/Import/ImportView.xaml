@@ -70,6 +70,8 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Center"
                             Command="{Binding ConfirmImportCommand}" Content="Import Trades"
+                            ToolTip="Import includes rows hidden by filters."
+                            AutomationProperties.HelpText="Import includes rows hidden by filters."
                             Style="{StaticResource PtjPrimaryButtonStyle}" />
                     <TextBlock Text="{Binding ReviewSummary, TargetNullValue=Review the blocking issues below.}"
                                TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}"
@@ -280,7 +282,7 @@
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="2. Trading account" />
                     <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding MissingSource}" TextWrapping="Wrap" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="Choose the destination account explicitly. Inactive accounts remain selectable and are clearly labeled."
+                               Text="Review the destination account. Inactive accounts are labeled and remain selectable."
                                TextWrapping="Wrap" />
                     <ComboBox Margin="0,12,0,0"
                               ItemsSource="{Binding Accounts}"
@@ -504,7 +506,8 @@
                                         <StackPanel Grid.Row="1" Grid.Column="5"><TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="INSTRUMENT RESOLUTION" /><TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Resolution}" /></StackPanel>
                                         <TextBlock Grid.Row="2" Grid.ColumnSpan="6" Margin="0,10,0,0" TextWrapping="Wrap"
                                                    Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Economics}" />
-                                        <Expander Grid.Row="3" Grid.ColumnSpan="6" Header="Records, prices and times" Margin="0,6,0,0">
+                                        <Expander Grid.Row="3" Grid.ColumnSpan="6" Header="Records, prices and times" Margin="0,6,0,0"
+                                                  Foreground="{DynamicResource PtjTextPrimaryBrush}">
                                             <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Detail}" TextWrapping="Wrap" />
                                         </Expander>
                                     </Grid>
@@ -532,41 +535,14 @@
                 </local:TopstepReviewView.Style>
             </local:TopstepReviewView>
 
-
-
-            <Border Margin="0,16,0,0">
-                <Border.Style>
-                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ShowConfirmationSection}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
+            <Border x:Name="ImportResult" Margin="0,16,0,0" Style="{StaticResource PtjFormSectionStyle}"
+                    Visibility="{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}">
                 <StackPanel>
-                    <StackPanel x:Name="PreviewHelp">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasImportResult}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <TextBlock Text="3. Confirm import" Style="{StaticResource PtjFormSectionTitleTextStyle}" />
-                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjFormHelperTextStyle}"
-                                   Text="The preview is read-only. Import includes rows hidden by filters." TextWrapping="Wrap" />
-                    </StackPanel>
                     <TextBlock x:Name="ImportOutcome" Text="{Binding ImportSuccessMessage}" TextWrapping="Wrap"
                                Style="{StaticResource PtjFormSuccessTextStyle}"
-                               Visibility="{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}"
                                AutomationProperties.LiveSetting="Polite"
                                interactions:LiveAnnouncement.Text="{Binding ImportSuccessMessage}" />
                     <Border x:Name="ImportCounts" Margin="0,12,0,0" Padding="12"
-                            Visibility="{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}"
                             Background="{DynamicResource PtjSurfaceElevatedBrush}"
                             CornerRadius="{StaticResource PtjCornerRadiusSm}">
                         <UniformGrid Rows="1">

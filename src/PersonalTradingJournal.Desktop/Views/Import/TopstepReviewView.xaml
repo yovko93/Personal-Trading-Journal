@@ -19,7 +19,8 @@
                                 <TextBlock Text="{Binding Times}" TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}" />
                                 <TextBlock Text="{Binding Prices}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
                                 <TextBlock Text="{Binding Economics}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
-                                <Expander Header="Record, prices and times" Margin="0,6,0,0">
+                                <Expander Header="Record, prices and times" Margin="0,6,0,0"
+                                          Foreground="{DynamicResource PtjTextPrimaryBrush}">
                                     <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Style="{StaticResource PtjBodyTextStyle}" />
                                 </Expander>
                             </StackPanel>

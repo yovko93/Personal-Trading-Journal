@@ -373,7 +373,8 @@ public sealed class ImportViewModelTests
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.NotNull(fixture.ViewModel.PreviewSummary);
         Assert.True(fixture.ViewModel.HasAnalysis);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.True(fixture.ViewModel.HasPreview);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.Null(fixture.ViewModel.ImportErrorMessage);
     }
@@ -475,14 +476,12 @@ public sealed class ImportViewModelTests
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.False(fixture.ViewModel.HasPreview);
         Assert.Single(fixture.ViewModel.Instruments);
-        Assert.False(fixture.ViewModel.ShowConfirmationSection);
         fixture.ViewModel.SelectedAccount = Assert.Single(fixture.ViewModel.Accounts);
 
         await fixture.ViewModel.BuildPreviewCommand.ExecuteAsync(null);
 
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.False(fixture.ViewModel.HasImportResult);
         Assert.True(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
@@ -502,7 +501,7 @@ public sealed class ImportViewModelTests
         Assert.Equal(ImportWorkflowPhase.FileAnalyzed, fixture.ViewModel.Phase);
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.False(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
         Assert.Contains(
@@ -583,7 +582,6 @@ public sealed class ImportViewModelTests
         Assert.False(fixture.ViewModel.IsBusy);
         Assert.False(fixture.ViewModel.HasImportResult);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
         Assert.Null(fixture.ViewModel.ImportErrorMessage);
         Assert.Equal(0, eventCount);
         Assert.True(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
@@ -606,7 +604,7 @@ public sealed class ImportViewModelTests
 
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.Equal(
             "Tradovate import could not be completed.",
@@ -684,7 +682,6 @@ public sealed class ImportViewModelTests
         Assert.False(viewModel.HasAnalysis);
         Assert.False(viewModel.HasPreview);
         Assert.True(viewModel.HasImportResult);
-        Assert.True(viewModel.ShowConfirmationSection);
         Assert.Null(viewModel.SelectedFileName);
         Assert.Null(viewModel.SelectedAccount);
         Assert.Null(viewModel.AnalysisSummary);

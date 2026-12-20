@@ -56,7 +56,9 @@ public sealed class ImportViewXamlTests
         Assert.Contains("Will be created only when the import is confirmed.", xaml, StringComparison.Ordinal);
         Assert.Contains("Trade candidates", xaml, StringComparison.Ordinal);
         Assert.Contains("Diagnostics", xaml, StringComparison.Ordinal);
-        Assert.Contains("The preview is read-only.", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("3. Confirm import", xaml);
+        Assert.Equal(1, Count(xaml, "Command=\"{Binding ConfirmImportCommand}\""));
+        Assert.Contains("Import includes rows hidden by filters.", xaml);
         Assert.Contains("Command=\"{Binding ConfirmImportCommand}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"Import Trades\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DUPLICATES SKIPPED", xaml, StringComparison.Ordinal);
@@ -110,7 +112,7 @@ public sealed class ImportViewXamlTests
     }
 
     [Fact]
-    public void CompletedResultHidesAccountSectionButKeepsConfirmationSectionVisible()
+    public void OnlyTheCompletedResultShowsTheOutcomeCard()
     {
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XDocument document = XDocument.Load(Path.Combine(
@@ -124,14 +126,10 @@ public sealed class ImportViewXamlTests
                 (string?)setter.Attribute("Property") == "Visibility" &&
                 (string?)setter.Attribute("Value") == "Collapsed"));
 
-        XElement confirmation = document.Descendants(presentation + "TextBlock")
-            .Single(t => (string?)t.Attribute("Text") == "3. Confirm import").Ancestors(presentation + "Border").First();
-        Assert.Contains(confirmation.Descendants(presentation + "DataTrigger"), trigger =>
-            (string?)trigger.Attribute("Binding") == "{Binding ShowConfirmationSection}" &&
-            (string?)trigger.Attribute("Value") == "True" &&
-            trigger.Descendants(presentation + "Setter").Any(setter =>
-                (string?)setter.Attribute("Property") == "Visibility" &&
-                (string?)setter.Attribute("Value") == "Visible"));
+        XElement result = document.Descendants(presentation + "TextBlock")
+            .Single(t => (string?)t.Attribute("Text") == "{Binding ImportSuccessMessage}")
+            .Ancestors(presentation + "Border").First();
+        Assert.Equal("{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}", (string?)result.Attribute("Visibility"));
 
         XElement source = FindSection(document, presentation, "1. Source file");
         Assert.DoesNotContain(source.Descendants(presentation + "DataTrigger"), trigger =>
@@ -147,12 +145,7 @@ public sealed class ImportViewXamlTests
         var outcome = Assert.Single(document.Descendants(p + "TextBlock"), t =>
             (string?)t.Attribute("Text") == "{Binding ImportSuccessMessage}");
         var card = outcome.Parent!;
-        var preview = Assert.Single(outcome.ElementsBeforeSelf());
-        Assert.Contains(preview.Descendants(p + "DataTrigger"), t =>
-            (string?)t.Attribute("Binding") == "{Binding HasImportResult}" &&
-            (string?)t.Attribute("Value") == "True" &&
-            t.Descendants(p + "Setter").Any(s => (string?)s.Attribute("Value") == "Collapsed"));
-        Assert.Contains("The preview is read-only", preview.ToString());
+        Assert.Empty(outcome.ElementsBeforeSelf());
         var counts = Assert.Single(outcome.ElementsAfterSelf());
         foreach (string field in new[] { "ImportedTradeCount", "SkippedDuplicateTradeCount", "CreatedInstrumentCount", "UpdatedCostCount" })
             Assert.Contains($"{{Binding {field}}}", counts.ToString());

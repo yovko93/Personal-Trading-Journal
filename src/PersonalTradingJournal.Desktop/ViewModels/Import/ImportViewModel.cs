@@ -164,6 +164,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            _accountSelectedFromFiles = false;
             _previewVersion++;
             BuildPreviewCommand.Cancel();
             ConfirmImportCommand.Cancel();
@@ -228,7 +229,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _previewSummary, value))
             {
                 OnPropertyChanged(nameof(HasPreview));
-                OnPropertyChanged(nameof(ShowConfirmationSection));
             }
         }
     }
@@ -279,7 +279,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _importResultStatus, value))
             {
                 OnPropertyChanged(nameof(HasImportResult));
-                OnPropertyChanged(nameof(ShowConfirmationSection));
             }
         }
     }
@@ -313,8 +312,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
     public bool HasPreview => PreviewSummary is not null || TopstepPreview is not null;
 
     public bool HasImportResult => ImportResultStatus is not null;
-
-    public bool ShowConfirmationSection => HasPreview || HasImportResult;
 
     public IAsyncRelayCommand SelectCsvCommand { get; }
 
@@ -802,6 +799,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
     private void ClearCompletedPreviewState()
     {
+        ClearCompletedDestination();
         ClearCostSources();
         ClearTopstepState();
         _workflowVersion++;
@@ -812,8 +810,6 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _reconstruction = null;
         _instrumentResolution = null;
         _analysisDiagnostics = [];
-        // Avoid SelectedAccount's change handler, which clears the completed result.
-        SetProperty(ref _selectedAccount, null, nameof(SelectedAccount));
         SelectedFileName = null;
         AnalysisSummary = null;
         PreviewSummary = null;
@@ -955,7 +951,9 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             item.WeightedAverageEntryPrice,
             item.WeightedAverageExitPrice,
             item.SourceReportedPnL?.ToString("G29", CultureInfo.InvariantCulture) ?? "—",
-            $"Gross {FormatDecimal(item.CalculatedGross)} {item.Currency} · Gross − source {FormatDecimal(item.GrossDifference)}" +
+            $"Gross {FormatDecimal(item.CalculatedGross)} {item.Currency}" +
+                (item.GrossDifference is decimal difference && difference != 0m
+                    ? $" · Gross − source {FormatDecimal(difference)}" : "") +
                 (item.Costs is null ? " · Costs and Net unknown" :
                     $" · Costs {FormatDecimal(item.Costs)} · Net {FormatDecimal(item.Net)} {item.Currency}"),
             item.InstrumentResolutionStatus == TradovateInstrumentResolutionStatus.ExistingInstrument

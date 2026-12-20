@@ -260,7 +260,6 @@ public sealed partial class ImportViewModel
         OnPropertyChanged(nameof(TopstepCandidates));
         OnPropertyChanged(nameof(TopstepTotals));
         OnPropertyChanged(nameof(HasPreview));
-        OnPropertyChanged(nameof(ShowConfirmationSection));
     }
 
     internal static string SourceLines(IReadOnlyList<TopstepSourceReference> rows) =>

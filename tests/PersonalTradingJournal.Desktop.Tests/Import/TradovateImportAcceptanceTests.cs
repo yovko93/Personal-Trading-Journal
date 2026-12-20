@@ -97,6 +97,11 @@ public sealed class TradovateImportAcceptanceTests
             ImportTradePreviewItem candidate = Assert.Single(viewModel.Trades);
             Assert.Equal(20123.125m, candidate.AverageEntry);
             Assert.Equal(20124.375m, candidate.AverageExit);
+            Assert.Contains("Average prices 20123.13 → 20124.38", candidate.Detail);
+            Assert.DoesNotContain("− source", candidate.Economics);
+            var fractional = candidate with { AverageEntry = 26444.805555555555555555556m, AverageExit = 26434.722222222222222222222m };
+            Assert.Contains("Average prices 26444.81 → 26434.72", fractional.Detail);
+            Assert.Contains("Average prices 26444.81 → —", (fractional with { AverageExit = null }).Detail);
 
             IDbContextFactory<JournalDbContext> contextFactory =
                 provider.GetRequiredService<IDbContextFactory<JournalDbContext>>();
@@ -134,7 +139,7 @@ public sealed class TradovateImportAcceptanceTests
             Assert.Equal(1, viewModel.CreatedInstrumentCount);
             Assert.False(viewModel.HasAnalysis);
             Assert.False(viewModel.HasPreview);
-            Assert.True(viewModel.ShowConfirmationSection);
+            Assert.True(viewModel.HasImportResult);
 
             await using (JournalDbContext context =
                          await contextFactory.CreateDbContextAsync())
@@ -165,7 +170,7 @@ public sealed class TradovateImportAcceptanceTests
             Assert.True(viewModel.HasPreview);
             Assert.Equal("Duplicate", Assert.Single(viewModel.Trades).Action);
             Assert.False(viewModel.ConfirmImportCommand.CanExecute(null));
-            Assert.True(viewModel.ShowConfirmationSection);
+            Assert.True(viewModel.HasImportResult);
 
             picker.Csv = Csv.Replace("M10-7-SELL", "M10-7-OVERLAPPING-SELL", StringComparison.Ordinal);
             await viewModel.SelectCsvCommand.ExecuteAsync(null);
@@ -265,6 +270,7 @@ public sealed class TradovateImportAcceptanceTests
                 Assert.Equal(replay == 0 ? "Enrich" : "Duplicate", Assert.Single(vm.Trades).Action);
                 Assert.Equal(replay == 0, vm.ConfirmImportCommand.CanExecute(null));
                 Assert.Contains("Costs 2.08 · Net 2.92 USD", Assert.Single(vm.Trades).Economics);
+                Assert.DoesNotContain("− source", Assert.Single(vm.Trades).Economics);
                 Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                 Assert.Contains("Gross 5.00", vm.VerifiedCostSummary);
                 Assert.Contains("Costs 2.08", vm.VerifiedCostSummary);

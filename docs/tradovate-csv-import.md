@@ -2,10 +2,10 @@
 
 ## Checks before confirmation
 
-- Select Performance alone or provide both supporting files. With one missing, select the indicated export or choose **Use Performance only**.
+- Select Performance alone or provide both supporting files. With one missing, select the indicated export or choose **Use Performance only**. A unique matching USD account is preselected once both supporting files agree on the ID. If several accounts share the ID, select one manually.
 - If the account has no External Account ID, check the ID detected in Fills and Cash History. Choose [**Link account**](import-account-picker.md#linking-a-tradovate-account) to save the ID, then **Build Preview**. Linking does not import any trades.
 - **To add** includes only new trades. When the file includes existing trades, **File** also shows the full totals. **New** adds a trade. **Duplicate** skips a matching trade. **Enrich** fills unknown costs on an eligible saved trade. Its amount is the additional cost, separate from new-trade totals. A **Conflict** blocks the entire batch. The review starts with conflicts and keeps all rows available through filters and pages of 20.
-- Expand a trade for record numbers, execution prices, verified commissions and times in UTC and New York (`HH:mm:ss`). Matching and storage retain the original precision.
+- Expand a trade for record numbers, execution prices, verified commissions and times in UTC and New York (`HH:mm:ss`). Average entry and exit prices display two decimals. The candidate shows the gross difference only for a mismatch. Matching and storage retain the original precision.
 - **Import Trades** shows the account, filenames and new trades. Profit and loss sum winning and losing trades separately, after costs when verified and before costs otherwise. Cost updates and skipped duplicates are listed separately. Changing filters never changes the import. Complete replays need no confirmation. The result shows one message above the counts. Open **Import history** to revisit the trades.
 - **Import history** lists confirmed changes, including cost-only updates. Its [fingerprints](backup-restore.md#import-history) describe prepared data. **Forget import** keeps the saved trades and their duplicate identities.
 - The store repeats the review against current records in the write transaction. A change to the expected actions, saved trade identities, cost amounts or cross-provider warning requires another review. The warning looks for other-provider activity in this account and never infers cross-provider duplicates.
@@ -23,7 +23,7 @@
 
 ### Account selection
 
-Returning from Accounts to Import refreshes the Account picker in the same process. It preserves a compatible explicit selection across source and CSV selection, never selects a newly created Account automatically, and keeps inactive Accounts labeled and selectable. Refresh invalidates any existing preview; select the destination and rebuild before confirmation. See the [shared Import Account-picker guide](import-account-picker.md) for cancellation, removal and verification behavior.
+Returning from Accounts to Import refreshes the list. Inactive accounts remain labeled and selectable. Changing accounts invalidates the preview. See the [account picker guide](import-account-picker.md) for automatic matches and manual selection.
 
 ### Source panel
 
@@ -179,7 +179,7 @@ The Import page uses one retained `ImportViewModel`. Entering it clears prior fi
 
 `Select CSV` uses a Desktop-only picker that exposes only the base filename and a caller-owned stream. The ViewModel disposes that stream immediately after parsing, retains no raw CSV content or full path, and then invokes the approved parser, reconstruction, and Instrument-resolution stages without waiting for an Account selection. A newly selected file clears the preceding analysis and preview before work begins. Cancellation, operation gating, and workflow version checks prevent stale or overlapping completion from replacing newer state.
 
-`Build Preview` requires structurally eligible reconstruction and an explicit Account selection. It reruns Instrument resolution, then calls `TradovateImportPreparationService` and a deterministic, side-effect-free `TradovateImportPreviewBuilder`; unresolved Instrument decisions prevent a confirmation-ready preview. Changing the selected Account invalidates the prepared preview while preserving file analysis. A reconstruction blocker cannot be bypassed by selecting an Account. Selecting a different CSV replaces the old analysis; cancelling the file picker preserves it.
+`Build Preview` requires structurally eligible reconstruction and a selected account. It reruns Instrument resolution, then calls `TradovateImportPreparationService` and a deterministic, side-effect-free `TradovateImportPreviewBuilder`; unresolved Instrument decisions prevent a confirmation-ready preview. Changing the selected Account invalidates the prepared preview while preserving file analysis. A reconstruction blocker cannot be bypassed by selecting an Account. Selecting a different CSV replaces the old analysis; cancelling the file picker preserves it.
 
 The preview reports source/valid/rejected row counts, unique buy/sell fills, candidate counts, canonical/existing/proposed Instrument counts, Account and timezone context, the New York preview period, and diagnostic totals. Existing Instrument rows show the PTJ display metadata and tick economics preserved by resolution; the preview builder does not re-read them. Proposed rows show the verified creation proposal and state that creation waits for confirmation. Trade rows show broker and canonical symbols, direction, New York open/close time, execution count, opening quantity, weighted entry/exit prices, and source-reported P&L attributed once by source-record index. Weighted averages display two culture-aware decimal places, while calculations, preview identity, and confirmation retain full precision. Source P&L is reconciliation evidence, not authoritative Domain P&L. Desktop reads the durable ledger during preview and checks it again before commit.
 
@@ -197,7 +197,7 @@ After selecting the Account and CSV and reviewing **Build Preview**, choose **Im
 | Cancelled operation | Retains usable workflow state; cancellation before commit performs no import |
 | Unexpected failure | Shows a safe failure message and permits retry; database failures roll back the transaction |
 
-Both completed outcomes clear the selected file/Account, candidates, diagnostics, Instrument-resolution presentation, and active preview. Only the source section and final counts remain, under **Confirm import**. During active review the heading is **3. Confirm import**. An old completed preview cannot be submitted again. Selecting a new file clears the old result and starts a new review. Command gating and a submission guard prevent concurrent/repeated acceptance; the backend still owns durable idempotency. Cancellation is supported during asynchronous analysis, preview, and import work; a committed import is reported as success rather than undone.
+Use **Import Trades** above the preview to confirm. A successful write clears the active preview and shows one message above the counts. A duplicate-only review retains the rows for inspection. Starting a new file clears the old result. A submission guard and duplicate checks prevent repeated writes. Cancelling an operation after the commit leaves the saved changes intact.
 
 Common recovery paths:
 

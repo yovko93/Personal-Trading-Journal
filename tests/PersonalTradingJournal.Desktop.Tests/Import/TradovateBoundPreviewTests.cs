@@ -37,6 +37,80 @@ public sealed class TradovateBoundPreviewTests
         "MNQU6,2,0,0.25,SYN-B1,SYN-S1,1,20000,20001,$2.00,09/10/2026 16:30:03,09/10/2026 16:30:15,12sec\r\n" +
         "MNQZ6,2,0,0.25,SYN-B2,SYN-S2,1,20000,20001,$2.00,12/10/2026 16:30:03,12/10/2026 16:30:15,12sec";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SupportingFilesSelectOnlyOneExactAccountAndNeverChooseAmongDuplicates(bool cashFirst)
+    {
+        var accounts = new FakeTradingAccountReader();
+        var match = new AccountListItem(Guid.NewGuid(), "First", TradingAccountType.PropEvaluation,
+            "Tradovate", "SYN-COST", "USD", null, true);
+        var second = match with { Id = Guid.NewGuid(), Name = "Second", IsActive = false };
+        var other = match with { Id = Guid.NewGuid(), Name = "Other", ExternalAccountId = "syn-cost" };
+        accounts.EnqueueResult([other, match]);
+        var picker = new Picker();
+        var preparation = new TradovateImportPreparationService(accounts);
+        using var vm = new ImportViewModel(accounts, new TradovateCsvParser(), new TradovateExecutionReconstructor(),
+            new TradovateInstrumentResolver(new FakeInstrumentReader()), preparation, new TradovateImportPreviewBuilder(), picker,
+            new ImportTradovateTradesUseCase(preparation, new ReadOnlyImportStore(), TimeProvider.System), new FakeDialogService(),
+            new Infrastructure.Imports.Csv.ImportCsvFormatDetector(), null!, null!, null!, null!, new TradovateCostCsvParser());
+        await vm.EnsureLoadedAsync();
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+
+        async Task Select(bool cash, string? content = null)
+        {
+            picker.Content = content ?? (cash ? CashCsv : FillsCsv);
+            await (cash ? vm.SelectCashHistoryCommand : vm.SelectFillsCommand).ExecuteAsync(null);
+        }
+
+        await Select(cashFirst);
+        Assert.Null(vm.SelectedAccount);
+        await Select(!cashFirst);
+        Assert.Equal(match.Id, vm.SelectedAccount!.Id);
+        Assert.True(vm.BuildPreviewCommand.CanExecute(null));
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.False(vm.HasPreview);
+
+        await Select(true, CashCsv.Replace("SYN-COST,P2", "OTHER,P2"));
+        Assert.Null(vm.SelectedAccount);
+        await Select(true, CashCsv.Replace("USD", "EUR"));
+        Assert.Null(vm.SelectedAccount);
+        await Select(true, CashCsv.Replace("SYN-COST", "syn-cost"));
+        Assert.Null(vm.SelectedAccount);
+        await Select(false, FillsCsv.Replace("SYN-COST", "syn-cost"));
+        Assert.Equal(other.Id, vm.SelectedAccount!.Id);
+        await Select(false);
+        Assert.Null(vm.SelectedAccount);
+        await Select(true);
+        Assert.Equal(match.Id, vm.SelectedAccount!.Id);
+        await Select(false, "bad headers");
+        Assert.Null(vm.SelectedAccount);
+        await Select(false);
+        Assert.Equal(match.Id, vm.SelectedAccount!.Id);
+
+        accounts.EnqueueResult([match, second]);
+        await vm.RefreshAccountsAsync();
+        Assert.Null(vm.SelectedAccount);
+        Assert.Contains("Multiple accounts", vm.AccountCompatibility);
+        Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+        await Select(cashFirst);
+        Assert.Null(vm.SelectedAccount);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == second.Id);
+        Assert.True(vm.BuildPreviewCommand.CanExecute(null));
+        accounts.EnqueueResult([second, match]);
+        await vm.RefreshAccountsAsync();
+        Assert.Equal(second.Id, vm.SelectedAccount!.Id);
+
+        await Select(!cashFirst);
+        Assert.Null(vm.SelectedAccount);
+        accounts.EnqueueResult([other, match]);
+        await vm.RefreshAccountsAsync();
+        Assert.Equal(match.Id, vm.SelectedAccount!.Id);
+        vm.ClearCostSourcesCommand.Execute(null);
+        Assert.Null(vm.SelectedAccount);
+    }
+
     [Fact]
     public async Task CostSourceRowsRequireMatchingAccountAndCurrentPreview()
     {
@@ -340,6 +414,8 @@ public sealed class TradovateBoundPreviewTests
                                 Assert.Equal(TimeSpan.FromHours(-4), vm.PreviewSummary!.PeriodStartNewYork!.Value.Offset);
                                 Assert.Equal(TimeSpan.FromHours(-5), vm.PreviewSummary.PeriodEndNewYork!.Value.Offset);
                                 Assert.Equal(20000m, vm.Trades[0].AverageEntry);
+                                CheckCandidateDetails(view);
+                                Assert.False(Assert.IsType<Border>(view.FindName("ImportResult")).IsVisible);
                                 CheckWheelRouting(view);
                                 var notice = Assert.IsType<TextBlock>(view.FindName("PerformanceOnlyNotice"));
                                 Assert.True(notice.IsVisible);
@@ -349,7 +425,8 @@ public sealed class TradovateBoundPreviewTests
                                 Assert.NotNull(dialogs.ConfirmationRequest);
                                 Complete(AssertReadOnly());
 
-                                // Supporting exports remain read-only until the same explicit confirmation.
+                                // A unique matching ID should replace an unrelated destination in the bound picker.
+                                vm.SelectedAccount = vm.Accounts.Single(a => a.Id == otherAccount.Id);
                                 picker.Content = existing ? FillsCsv.Replace("2026-09-10 13:", "2026-09-10 14:") : FillsCsv;
                                 picker.FileName = "synthetic-fills-september-through-december-2026.csv";
                                 Complete(vm.SelectFillsCommand.ExecuteAsync(null));
@@ -362,6 +439,8 @@ public sealed class TradovateBoundPreviewTests
                                 picker.FileName = "synthetic-cash-history-september-through-december-2026.csv";
                                 Complete(vm.SelectCashHistoryCommand.ExecuteAsync(null));
                                 CheckRow("CashHistoryDetails", "Pending · build preview to verify");
+                                Assert.Same(matchingAccount, vm.SelectedAccount);
+                                Assert.Same(matchingAccount, accountPicker.SelectedItem);
                                 var link = Assert.IsType<Button>(view.FindName("LinkAccount"));
                                 Assert.False(link.IsVisible);
                                 vm.SelectedAccount = vm.Accounts.Single(a => a.Id == createdAccount.Id);
@@ -494,6 +573,25 @@ public sealed class TradovateBoundPreviewTests
         task.GetAwaiter().GetResult();
     }
 
+    private static void CheckCandidateDetails(ImportView view)
+    {
+        var rows = Descendants(view).OfType<Expander>().Where(e => Equals(e.Header, "Records, prices and times")).ToArray();
+        Assert.Equal(2, rows.Length);
+        foreach (var row in rows)
+        {
+            row.IsExpanded = true;
+            view.UpdateLayout();
+            var card = Assert.IsType<Border>(Assert.IsType<Grid>(row.Parent).Parent);
+            var background = BrushColor(card.Background);
+            var header = Assert.Single(Descendants(row).OfType<TextBlock>(), text => Equals(text.Text, row.Header));
+            Assert.True(Contrast(BrushColor(header.Foreground), background) >= 4.5);
+            var detail = Assert.IsType<TextBlock>(row.Content);
+            Assert.True(Contrast(BrushColor(detail.Foreground), background) >= 4.5);
+            Assert.Contains("Average prices 20000.00 → 20001.00", detail.Text);
+            row.IsExpanded = false;
+        }
+    }
+
     private static void CheckWheelRouting(ImportView view)
     {
         var page = Assert.IsType<ScrollViewer>(view.FindName("ImportPage"));
@@ -604,21 +702,21 @@ public sealed class TradovateBoundPreviewTests
                 point.X + element.ActualWidth <= panel.ActualWidth + 1, $"{element} exceeds the panel width.");
             Assert.True(element.DesiredSize.Height <= element.ActualHeight + element.Margin.Top + element.Margin.Bottom + 1);
         }
+    }
 
-        static Color BrushColor(Brush brush) => Assert.IsType<SolidColorBrush>(brush).Color;
-        static byte Blend(byte background, byte tint) => (byte)Math.Round(background * 0.84 + tint * 0.16);
-        static double Contrast(Color first, Color second)
-        {
-            double a = Luminance(first);
-            double b = Luminance(second);
-            return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
-        }
-        static double Luminance(Color color) => .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
-        static double Linear(byte channel)
-        {
-            double value = channel / 255d;
-            return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
-        }
+    private static Color BrushColor(Brush brush) => Assert.IsType<SolidColorBrush>(brush).Color;
+    private static byte Blend(byte background, byte tint) => (byte)Math.Round(background * 0.84 + tint * 0.16);
+    private static double Contrast(Color first, Color second)
+    {
+        double a = Luminance(first);
+        double b = Luminance(second);
+        return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+    }
+    private static double Luminance(Color color) => .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+    private static double Linear(byte channel)
+    {
+        double value = channel / 255d;
+        return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
     }
 
     private sealed class ReadOnlyImportStore : ITradovateImportStore

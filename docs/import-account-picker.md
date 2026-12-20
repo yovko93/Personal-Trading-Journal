@@ -2,7 +2,11 @@
 
 ## Linking a Tradovate account
 
-External Account ID is optional at account creation. For verified costs, load Performance, Fills and Cash History and select a USD account. When all rows in both supporting files agree on a single ID and Cash History is in USD, **Link account** is available for an account with an empty ID. The confirmation shows the destination, ID, filenames and any accounts already using that ID.
+Load Performance and then Fills and Cash History in either order. If every row in both exports gives the same External Account ID and Cash History is in USD, Import checks the exact ID across all accounts, including inactive ones. A single match in USD is selected automatically. If multiple accounts share the ID, the picker clears and waits for your choice.
+
+You can change the selection before building the preview. Replacing either file removes an automatic choice until the new pair agrees. Refreshing the list rechecks automatic choices and preserves manual selections that are still available. Selecting an account does not save changes or import trades.
+
+External Account ID is optional at account creation. Choose an unlinked USD account to use **Link account**. The confirmation shows the destination, ID, filenames and any accounts already using that ID.
 
 Confirming saves the ID immediately, even if you later cancel the trade import. Cancelling the link leaves the account unchanged. The picker refreshes and retains your files. Select **Build Preview** for the usual trade and cost checks. An existing ID is never replaced by this action. Use **Accounts** for corrections. Performance alone can still be imported without an ID, with costs and net P&L unknown.
 

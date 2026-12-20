@@ -52,6 +52,8 @@ public sealed partial class ImportViewModel
                 return "Verified costs require a USD account and USD Cash History.";
             if (ShowAccountLink) return $"Fills and Cash History agree on External Account ID {id}. Link this account to verify costs.";
             if (SelectedAccount?.ExternalAccountId == id) return $"External Account ID matches · {id}";
+            if (Accounts.Count(a => a.ExternalAccountId == id) > 1)
+                return $"Multiple accounts match {id}. Choose the destination account.";
             return $"External Account ID · {id}   Matching accounts: {Compatible(a => a.Currency == "USD" && a.ExternalAccountId == id)}";
         }
     }
@@ -147,8 +149,7 @@ public sealed partial class ImportViewModel
             ImportResultStatus = !IsTopstep ? "No changes" : "NoChanges";
             ImportSuccessMessage = "All reviewed trades already exist. Nothing to import.";
             SkippedDuplicateTradeCount = impact.Rows.Count;
-            // Keep the read-only rows available for inspection, clear the completed destination.
-            SetProperty(ref _selectedAccount, null, nameof(SelectedAccount));
+            ClearCompletedDestination();
             Phase = ImportWorkflowPhase.Completed;
         }
     }
