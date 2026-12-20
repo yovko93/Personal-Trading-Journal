@@ -55,7 +55,15 @@ A dash denotes unavailable data. The shared complete-coverage policy withholds t
 | Profitable trading days | Positive daily sums / fully valued New York close dates. Flat and losing days enter the denominator. Empty dates do not. |
 | Streaks | Consecutive positive or negative Trades. A breakeven ends both. Trades with the same close instant count individually. The longest winning and losing streaks are evaluated independently. A streak shows a dash if changing the order of tied closes can change its length. |
 
-Changes are signed current minus previous using unrounded decimal values. Monetary results display two decimals in the selected currency. Win rate changes use percentage points (pp). Profit factor changes require two finite factors. Closed-count changes are neutral. A less negative drawdown yields a positive change. Shorter completed recovery yields a negative change and is favorable. Both periods must have a completed episode to compare duration. Different sources or cost coverage and mixed results keep numerical changes neutral and carry a warning.
+Changes are signed current minus previous using unrounded decimal values. Monetary results normally display two decimals in the selected currency. Win rate changes use percentage points (pp). Profit factor changes require two finite factors. Closed-count changes are neutral. A less negative drawdown yields a positive change. Shorter completed recovery yields a negative change and is favorable. Both periods must have a completed episode to compare duration. Different sources or cost coverage and mixed results keep numerical changes neutral and carry a warning.
+
+### Readability and precision
+
+Stage 1 of the [Performance review](performance-review.md) keeps card labels, comparison values and Consistency rows readable when switching themes. Counts use singular or plural forms throughout the report and the Trades banner.
+
+If a nonzero change would round to zero, the card and table show two significant digits, such as **+0.0033 USD** or **−0.0099 pp**. Very small values may use scientific notation. The metric tooltip and accessibility help include the unrounded decimal change. An exact zero stays unsigned.
+
+Period labels, chart points, recovery details and the report context in Trades use the same Gregorian dates as custom date entry, with regional month names. Close times retain fractional seconds and the New York UTC offset to distinguish repeated hours. The period selector explains the midnight boundary and the 18:00 cutoff used by Calendar and ordinary Trades filters.
 
 ## Curves and recovery
 
@@ -101,6 +109,12 @@ Focused Application and SQLite cases are included in their project totals. A cle
 ### PR 30 regression checks
 
 On the original PR, two ViewModel tests reproduced the interrupted Apply and the episode selection changing on a second refresh. Five tied-close test cases also reproduced incorrect streak results. After the fixes, all 26 Performance calculation cases and nine isolated ViewModel cases passed on Linux. The Windows test suite also includes a chart-point deletion scenario, keyboard scrolling in the comparison table, and focus restoration during a delayed return from Trades.
+
+### Stage 1 Windows checks
+
+On 20 December 2026 the Release solution build with SDK 10.0.303 and existing restored packages completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 19 Desktop cases. The additional `BreakdownDrillDownViewTests` case passed for the shared Trades banner. The [presentation tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformancePresentationTests.cs) cover signed changes, counts, Gregorian dates, the repeated New York hour and evening closes opened in Trades.
+
+The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks a minimum contrast ratio of 4.5 to 1 for the generated card, comparison and Consistency text in both themes at three widths. At 1280 DIP it also changes the palette on the existing view. Before the fix the Expectancy label measured 1.39 to 1. Selected Light and Dark renders were inspected. The full Release gate and manual shell and Narrator checks remain pending.
 
 ### Repeat on Windows
 

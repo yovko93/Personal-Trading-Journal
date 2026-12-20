@@ -93,6 +93,8 @@
                 <StackPanel Style="{StaticResource Filter}">
                     <Label Content="Closed date (New York)" Target="{Binding ElementName=PeriodPicker}"/>
                     <ComboBox x:Name="PeriodPicker" ItemsSource="{Binding Presets}" SelectedValuePath="Value"
+                              ToolTip="Performance days start at midnight in New York. Calendar and standard Trades filters start the next day at 18:00."
+                              AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
                               SelectedValue="{Binding Preset}" DisplayMemberPath="Name" AutomationProperties.Name="Closed date (New York)"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource Filter}" Width="104">
@@ -151,7 +153,7 @@
                         <DataTemplate>
                             <Border Style="{StaticResource Card}" Margin="0,0,10,10" ToolTip="{Binding Note}" AutomationProperties.HelpText="{Binding Note}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource {x:Type TextBlock}}" FontWeight="SemiBold"/>
                                     <TextBlock Text="{Binding Current}" FontSize="23" FontWeight="SemiBold" Margin="0,3">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -227,9 +229,9 @@
                                                         ToolTip="{Binding Note}" AutomationProperties.HelpText="{Binding Note}">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="1.65*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding Label}"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Current}" TextAlignment="Right" Margin="5,0,0,0"/>
-                                                        <TextBlock Grid.Column="2" Text="{Binding Previous}" TextAlignment="Right" Margin="5,0,0,0"/>
+                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource {x:Type TextBlock}}"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Current}" Style="{StaticResource {x:Type TextBlock}}" TextAlignment="Right" Margin="5,0,0,0"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Previous}" Style="{StaticResource {x:Type TextBlock}}" TextAlignment="Right" Margin="5,0,0,0"/>
                                                         <TextBlock Grid.Column="3" Text="{Binding Change}" Style="{StaticResource Change}" Margin="5,0,0,0"/>
                                                     </Grid>
                                                 </Border>
@@ -252,14 +254,14 @@
                     <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0">
                         <StackPanel>
                             <TextBlock Text="Consistency" Style="{StaticResource Title}"/>
-                            <ItemsControl ItemsSource="{Binding Applied.Consistency}">
+                            <ItemsControl x:Name="ConsistencyRows" ItemsSource="{Binding Applied.Consistency}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="0,0,0,1" Padding="0,9">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Key}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextAlignment="Right"/>
+                                <TextBlock Text="{Binding Key}" Style="{StaticResource {x:Type TextBlock}}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource {x:Type TextBlock}}" FontWeight="SemiBold" TextAlignment="Right"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

@@ -1,0 +1,127 @@
+using System.Globalization;
+using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Performance;
+using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Desktop.ViewModels.Performance;
+using PersonalTradingJournal.Domain.Trades;
+
+namespace PersonalTradingJournal.Desktop.Tests.Performance;
+
+public sealed class PerformancePresentationTests
+{
+    private static readonly DateOnly Date = new(2026, 11, 1);
+    private static readonly PerformanceQuery Query = new("USD", PerformancePreset.Custom, Date, Date);
+    private static readonly DateTimeOffset Start = Query.Current.ClosedFromUtc!.Value;
+
+    private static TradeAnalyticsFact Close(DateTimeOffset at, decimal? amount) =>
+        new(Guid.NewGuid(), TradeStatus.Closed, at, at, "USD", null, amount, 0, amount);
+
+    private static PerformancePresentation Present(params TradeAnalyticsFact[] facts) =>
+        new(PerformanceCalculator.Calculate(Query, facts), "All", "All", default);
+
+    [Theory]
+    [InlineData(1, ChangeDirection.Favorable)]
+    [InlineData(-1, ChangeDirection.Unfavorable)]
+    [InlineData(0, ChangeDirection.Neutral)]
+    public void ExpectancyPreservesSmallSignedChangesOnCardsAndInTable(int sign, ChangeDirection direction)
+    {
+        var prior = Start.AddHours(-1);
+        var view = Present(Close(Start, 100 + sign * .01m), Close(Start, 0), Close(Start, 0),
+            Close(prior, 100), Close(prior, 0), Close(prior, 0));
+        var row = view.Cards.Single(r => r.Label == "Expectancy / Trade");
+        Assert.Contains(row, view.Rows);
+        Assert.Equal(direction, row.Direction);
+        string expected = sign == 0 ? $"{0:N2} USD" : (sign > 0 ? "+" : "") + $"{sign * .0033m} USD";
+        Assert.Equal(expected, row.Change);
+        Assert.Contains("Change " + expected, row.PriorLine);
+        if (sign != 0)
+            Assert.Contains($"{PerformanceComparison.For(view.Report, PerformanceMetric.Expectancy).Change:G29}", row.Note);
+    }
+
+    [Fact]
+    public void SmallRateAndFactorChangesKeepTheirUnitsAndVerySmallValuesRemainVisible()
+    {
+        var prior = Start.AddHours(-1);
+        var view = Present([Close(Start, 100.01m), Close(Start, -100),
+            Close(prior, 100), Close(prior, -100),
+            .. Enumerable.Range(0, 98).Select(_ => Close(Start, 0)),
+            .. Enumerable.Range(0, 99).Select(_ => Close(prior, 0))]);
+        Assert.Equal($"+{.0099m} pp", view.Rows.Single(r => r.Label == "Win rate").Change);
+        Assert.Equal($"+{.0001m}", view.Rows.Single(r => r.Label == "Profit factor").Change);
+        var tiny = Present(Close(Start, 1), Close(Start, -10000000), Close(prior, 2), Close(prior, -10000000));
+        var factor = tiny.Rows.Single(r => r.Label == "Profit factor");
+        Assert.Equal(-.0000001m, decimal.Parse(factor.Change, NumberStyles.Float, CultureInfo.CurrentCulture));
+    }
+
+    [Fact]
+    public void GregorianDatesAndRepeatedNewYorkHourRemainDistinctInThaiCulture()
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+            var first = Start.AddMinutes(90).AddTicks(1234567);
+            var view = Present(Close(first.AddDays(-1), 2), Close(first, -1), Close(first.AddHours(1), 1));
+            foreach (var text in new[] { view.Scope, view.PreviousScope, view.Coverage, view.Previous!.Details,
+                         view.Curve.Current.Single().Target.Label, view.Curve.Previous.Single().Target.Details,
+                         view.Episodes.Single().Label, view.Episodes.Single().Details })
+            {
+                Assert.Contains("2026", text);
+                Assert.DoesNotContain("2569", text);
+            }
+            Assert.Contains("01:30:00.1234567 -04:00", view.Drawdown.Current[0].Target.Label);
+            Assert.Contains("01:30:00.1234567 -05:00", view.Drawdown.Current[1].Target.Label);
+        }
+        finally { CultureInfo.CurrentCulture = original; }
+    }
+
+    [Fact]
+    public async Task EveningClosesKeepTheAppliedGregorianDateWhenOpeningTrades()
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+            var fixture = new PerformanceFixture();
+            var midnight = Query.Current.ClosedBeforeUtc!.Value;
+            fixture.Read = (q, _) => Task.FromResult(PerformanceCalculator.Calculate(q,
+                [Close(midnight.AddHours(-6).AddMinutes(-1), 1), Close(midnight.AddHours(-6), 2),
+                 Close(midnight.AddTicks(-1), 3), Close(midnight, 4)]));
+            using var vm = fixture.Create();
+            vm.Preset = PerformancePreset.Custom;
+            vm.StartText = vm.EndText = "2026-11-01";
+            await vm.ActivateAsync();
+            var day = Assert.Single(vm.Applied!.Curve.Current);
+            Assert.Equal(6m, day.Value);
+            PerformanceTradeContext? opened = null;
+            vm.OpenTradesAsync = context => { opened = context; return Task.CompletedTask; };
+            await vm.ViewTradesCommand.ExecuteAsync(day.Target);
+            Assert.NotNull(opened);
+            Assert.Equal(3, opened.Cohort.TradeIds.Count);
+            Assert.Contains("2026", opened.AppliedContext);
+            Assert.Contains("2026", opened.Selection);
+        }
+        finally { CultureInfo.CurrentCulture = original; }
+    }
+
+    [Fact]
+    public void CountsUseSingularForOneAndPluralForZeroOrMany()
+    {
+        var view = Present(Close(Start, -1), Close(Start.AddMinutes(1), 1),
+            new(Guid.NewGuid(), TradeStatus.Open, Start, null, "USD", null, null, null, null));
+        Assert.Contains("1 open Trade excluded", view.Coverage);
+        Assert.Contains("1 episode.", view.Drawdown.Summary);
+        Assert.Contains("1 close date ", view.Curve.Summary);
+        Assert.Contains("0 close dates", view.Curve.Summary);
+        Assert.Contains("1 Trade\n", view.Drawdown.Current[0].Target.Details);
+        Assert.Contains("2 Trades closed", view.Curve.Current.Single().Target.Details);
+        Assert.Contains("1 win and 1 loss.", view.ConsistencyNote);
+        Assert.Equal("1 Trade", view.Consistency.Single(pair => pair.Key == "Best winning streak").Value);
+        Assert.Contains("1 incomplete day excluded", Present(Close(Start, null)).ConsistencyNote);
+        var fixture = new PerformanceFixture();
+        var month = new PerformanceQuery("USD", PerformancePreset.Month, Date);
+        var sample = new PerformancePresentation(fixture.Sample(month), "All", "All", default);
+        Assert.Contains("1 trading day ·", sample.Episodes.Single().Details);
+        Assert.Contains("1 Trade closed", sample.Curve.Current[0].Target.Details);
+    }
+}

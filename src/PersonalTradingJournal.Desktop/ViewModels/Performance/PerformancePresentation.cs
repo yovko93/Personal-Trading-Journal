@@ -2,6 +2,7 @@ using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
@@ -49,10 +50,13 @@ public sealed class PerformancePresentation
     public bool HasEpisodes => Episodes.Count != 0;
 
     private string Money(decimal? amount) => DashboardCurrencyPresentation.Money(amount, Report.Query.Currency);
+    private static string Count(int count, string noun, string? plural = null) =>
+        $"{count:N0} {(count == 1 ? noun : plural ?? noun + "s")}";
+
     private static string Time(DateTimeOffset utc) =>
-        TradingTimePolicy.ConvertUtcToTradingTime(utc).ToString("dd MMM yyyy HH:mm:ss.FFFFFFF zzz");
+        TradingTimePolicy.ConvertUtcToTradingTime(utc).ToString("dd MMM yyyy HH:mm:ss.FFFFFFF zzz", CalendarDateFormat.Current);
     public static string Range(DashboardAnalyticsQuery range) =>
-        $"{range.ClosedFromNewYork:dd MMM yyyy} – {range.ClosedThroughNewYork:dd MMM yyyy}";
+        string.Create(CalendarDateFormat.Current, $"{range.ClosedFromNewYork:dd MMM yyyy} – {range.ClosedThroughNewYork:dd MMM yyyy}");
     public static string Basis(PerformancePeriod period) => period.Basis switch
     {
         PerformanceBasis.Mixed => "Mixed Net/Gross",
@@ -67,7 +71,7 @@ public sealed class PerformancePresentation
         if (m.Coverage.ClosedTradeCount == 0) return "No closed Trades";
         return $"{Basis(period)} · {m.Coverage.KnownTradeCount}/{m.Coverage.ClosedTradeCount} evaluable · " +
             $"{m.VerifiedTradeCount} Net · {m.EstimatedTradeCount} Gross · {m.Coverage.UnknownTradeCount} unavailable" +
-            (period.UnknownCostCount == 0 ? "" : $" · {period.UnknownCostCount} missing costs") +
+            (period.UnknownCostCount == 0 ? "" : $" · {Count(period.UnknownCostCount, "Trade")} with missing costs") +
             (m.Coverage.UnknownTradeCount == 0 ? "" : " · Incomplete coverage. Full-period metrics and curve unavailable.");
     }
 
@@ -79,7 +83,7 @@ public sealed class PerformancePresentation
         Scope = $"Closed date (New York) · {Range(c.Range)} · {account} · {instrument} · {report.Query.Currency}";
         PreviousScope = p is null ? "" : $"Closed date (New York) · {Range(p.Range)} · {account} · {instrument} · {report.Query.Currency}";
         Coverage = $"Current · {CoverageFor(c)}" +
-            (report.ExcludedOpenCount == 0 ? "" : $" · {report.ExcludedOpenCount} open Trades excluded (no final close)") +
+            (report.ExcludedOpenCount == 0 ? "" : $" · {Count(report.ExcludedOpenCount, "open Trade")} excluded (no final close)") +
             (p is null ? "" : $"\nPrevious · {Range(p.Range)} · {CoverageFor(p)}");
         ComparisonNote = p is null ? "" : p.Cohort.TradeIds.Count == 0 ? "No previous closed Trades. Only the count can be compared."
             : !c.IsComplete || !p.IsComplete ? "Financial changes require complete values in both periods."
@@ -93,7 +97,7 @@ public sealed class PerformancePresentation
             rows[PerformanceMetric.Recovery], rows[PerformanceMetric.ProfitFactor]];
 
         var days = c.ProfitableDays + c.LosingDays + c.FlatDays;
-        string Trades(int? n) => n is null ? "—" : $"{n:N0} Trades";
+        static string Trades(int? n) => n is null ? "—" : Count(n.Value, "Trade");
         Consistency = new Dictionary<string, string>
         {
             ["Profitable trading days"] = days == 0 ? "—" : $"{c.ProfitableDays} / {days}",
@@ -102,21 +106,21 @@ public sealed class PerformancePresentation
             ["Average win"] = Money(c.Metrics.AverageWin.Value),
             ["Average loss magnitude"] = Money(c.Metrics.AverageLoss.Value)
         }.ToArray();
-        ConsistencyNote = $"{c.LosingDays} losing · {c.FlatDays} breakeven · {c.Days.Count - days} incomplete days excluded." +
+        ConsistencyNote = $"{c.LosingDays} losing · {c.FlatDays} breakeven · {Count(c.Days.Count - days, "incomplete day")} excluded." +
             (c.IsComplete && (c.BestWinningStreak is null || c.LongestLosingStreak is null)
                 ? " A streak is unavailable because simultaneous closes have no verified order." : "") +
-            $" Averages use {c.Metrics.KnownWins} wins and {c.Metrics.KnownLosses} losses. {Basis(c)} · {report.Query.Currency}.";
+            $" Averages use {Count(c.Metrics.KnownWins, "win")} and {Count(c.Metrics.KnownLosses, "loss", "losses")}. {Basis(c)} · {report.Query.Currency}.";
         Curve = new(Daily(c, false, token), p is null ? [] : Daily(p, true, token), report.Query.Currency, false,
-            $"Current {Money(c.Metrics.Total)} · {c.Days.Count} close dates" +
-            (p is null ? "" : $"   |   Previous {Money(p.Metrics.Total)} · {p.Days.Count} close dates"));
+            $"Current {Money(c.Metrics.Total)} · {Count(c.Days.Count, "close date")}" +
+            (p is null ? "" : $"   |   Previous {Money(p.Metrics.Total)} · {Count(p.Days.Count, "close date")}"));
         DrawdownNote = !c.IsComplete ? "A complete closed-Trade path is required."
-            : c.Ongoing is { } ongoing ? $"Ongoing · {Money(ongoing.Last.Drawdown)} · {ongoing.ActiveDays} trading days below peak."
+            : c.Ongoing is { } ongoing ? $"Ongoing · {Money(ongoing.Last.Drawdown)} · {Count(ongoing.ActiveDays, "trading day")} below peak."
             : c.Episodes.Count == 0 ? "No drawdown." : "Recovered · current drawdown " + Money(0);
         Episodes = c.Episodes.Select((e, i) => new PerformanceTarget(
             $"#{i + 1} · {Time(e.FirstUnderwater.Instant)} · {(e.Recovery is null ? "Ongoing" : "Recovered")}",
             EpisodeDetail(e), e.Cohort)).ToArray();
         Drawdown = new(Closes(c, token), [], report.Query.Currency, true,
-            $"Max {Money(-c.MaxDrawdown)} · {c.Episodes.Count} episodes. {DrawdownNote}");
+            $"Max {Money(-c.MaxDrawdown)} · {Count(c.Episodes.Count, "episode")}. {DrawdownNote}");
     }
 
     private ComparisonRow BuildRow(PerformanceMetric metric)
@@ -157,6 +161,19 @@ public sealed class PerformancePresentation
 
         string previous = Format(d.Previous, Report.Previous);
         string change = Format(d.Change, null, true);
+        // Keep the sign and direction meaningful when the normal display would round to zero.
+        if (d.Change is { } delta && delta != 0 && Math.Abs(delta) < (metric == PerformanceMetric.WinRate ? .05m : .005m))
+        {
+            string unit = metric switch
+            {
+                PerformanceMetric.WinRate => " pp",
+                PerformanceMetric.ProfitFactor => "",
+                _ => " " + Report.Query.Currency
+            };
+            string sign = delta > 0 ? "+" : "";
+            change = $"{sign}{delta:G2}{unit}";
+            note += $" Unrounded change {sign}{delta:G29}{unit}.";
+        }
         string reason = d.Change.HasValue || !Comparing ? "" : metric switch
         {
             PerformanceMetric.Recovery => "Both periods need completed recoveries.",
@@ -174,10 +191,11 @@ public sealed class PerformancePresentation
         return period.Days.Select((day, i) =>
         {
             token.ThrowIfCancellationRequested();
-            string label = $"{(previous ? "Previous" : "Current")} · Day {i + 1} · {day.Date:dd MMM yyyy}";
+            string label = string.Create(CalendarDateFormat.Current,
+                $"{(previous ? "Previous" : "Current")} · Day {i + 1} · {day.Date:dd MMM yyyy}");
             return new PlotPoint(day.Cumulative!.Value, new(label,
                 $"{label} · New York\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
-                $"{day.Cohort.TradeIds.Count} Trades closed on this date · {Basis(period)}", day.Cohort, previous));
+                $"{Count(day.Cohort.TradeIds.Count, "Trade")} closed on this date · {Basis(period)}", day.Cohort, previous));
         }).ToArray();
     }
 
@@ -185,7 +203,7 @@ public sealed class PerformancePresentation
         $"Peak {Money(e.Peak?.Cumulative ?? 0m)} · {Time(e.PeakTime)}{(e.Peak is null ? " (baseline)" : "")}\n" +
         $"First below peak {Time(e.FirstUnderwater.Instant)} · Trough {Money(-e.Depth)} at {Time(e.Trough.Instant)}\n" +
         (e.Recovery is null ? $"Ongoing at {Time(e.Last.Instant)}" : $"Recovered {Time(e.Last.Instant)}") +
-        $" · {e.ActiveDays} trading days · elapsed {e.Elapsed:c} · New York";
+        $" · {Count(e.ActiveDays, "trading day")} · elapsed {e.Elapsed:c} · New York";
 
     private PlotPoint[] Closes(PerformancePeriod period, CancellationToken token)
     {
@@ -198,7 +216,7 @@ public sealed class PerformancePresentation
                 ? Episodes[episode].Details : "At the high-water mark.";
             string label = $"Close {i + 1} · {Time(point.Instant)}";
             return new PlotPoint(point.Drawdown, new(label,
-                $"{label} · {point.Cohort.TradeIds.Count} Trades\nDrawdown {Money(point.Drawdown)} · Cumulative {Money(point.Cumulative)}\n{detail}",
+                $"{label} · {Count(point.Cohort.TradeIds.Count, "Trade")}\nDrawdown {Money(point.Drawdown)} · Cumulative {Money(point.Cumulative)}\n{detail}",
                 point.Cohort));
         }).ToArray();
     }

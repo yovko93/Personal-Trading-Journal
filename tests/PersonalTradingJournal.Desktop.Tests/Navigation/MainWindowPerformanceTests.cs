@@ -32,6 +32,8 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(NavigationDestination.Trades, shell.CurrentDestination);
         Assert.False(f.Trades.HasBreakdownScope);
         Assert.Equal("Back to Performance", f.Trades.ReturnLabel);
+        Assert.Contains("of 1 original contributor ·", f.Trades.AnalyticsScopeSummary);
+        Assert.Contains(original.PreviousScope, f.Trades.AnalyticsScopeSummary);
         Assert.Same(original.Previous!.Cohort, f.TradeListReader.RequestedQueries.Last().Cohort);
         Assert.Null(f.TradeListReader.RequestedQueries.Last().Setup);
         f.Trades.ShowManualEntryCommand.Execute(null);

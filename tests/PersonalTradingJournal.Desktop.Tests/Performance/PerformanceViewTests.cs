@@ -74,6 +74,7 @@ public sealed class PerformanceViewTests
                     Assert.True(a.Width > 140 && b.Width > 140 && a.Left >= 0 && b.Right <= width);
                     Assert.Same(vm.Applied.Previous, ((Button)view.FindName("PreviousButton")).CommandParameter);
                     Assert.Same(vm.SelectedEpisode, ((ComboBox)view.FindName("EpisodePicker")).SelectedItem);
+                    VerifyContrast(view);
                     string folder = Path.Combine(AppContext.BaseDirectory, "performance-renders");
                     Directory.CreateDirectory(folder);
                     var scroll = (ScrollViewer)view.FindName("PageScroll");
@@ -89,6 +90,14 @@ public sealed class PerformanceViewTests
                         using var file = File.Create(Path.Combine(folder, $"{theme}-{width}-{dpi}-{page}.png"));
                         encoder.Save(file);
                     }
+                    if (width == 1280)
+                    {
+                        // Switch the palette on the same visual tree, including already generated rows.
+                        var alternate = CalendarViewLayoutTests.SharedThemeResources(theme == "Light" ? "Dark" : "Light");
+                        view.Resources.MergedDictionaries.Add(alternate);
+                        view.UpdateLayout();
+                        VerifyContrast(view);
+                    }
                     view.DataContext = null;
                 }
                 vm.Preset = PerformancePreset.Custom;
@@ -100,6 +109,45 @@ public sealed class PerformanceViewTests
             }
             finally { SynchronizationContext.SetSynchronizationContext(previous); }
         });
+    }
+
+    private static void VerifyContrast(PerformanceView view)
+    {
+        static double Linear(byte component)
+        {
+            double c = component / 255d;
+            return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+        }
+        static double Luminance(Color c) => .2126 * Linear(c.R) + .7152 * Linear(c.G) + .0722 * Linear(c.B);
+        static IEnumerable<TextBlock> Labels(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is TextBlock text) yield return text;
+                else foreach (var nested in Labels(child)) yield return nested;
+            }
+        }
+
+        var surface = ((SolidColorBrush)view.FindResource("PtjSurfaceBrush")).Color;
+        foreach (var name in new[] { "Cards", "ComparisonRows", "ConsistencyRows" })
+        {
+            var items = Assert.IsType<ItemsControl>(view.FindName(name));
+            var labels = Labels(items).Where(t => t.Text.Length > 0).ToArray();
+            Assert.NotEmpty(labels);
+            foreach (var text in labels)
+            {
+                DependencyObject ancestor = text;
+                while (ancestor is not Border { Background: SolidColorBrush })
+                    ancestor = VisualTreeHelper.GetParent(ancestor) ?? throw new InvalidOperationException(text.Text);
+                var background = ((SolidColorBrush)((Border)ancestor).Background).Color;
+                Assert.Equal(surface, background);
+                var foreground = Assert.IsType<SolidColorBrush>(text.Foreground).Color;
+                double a = Luminance(foreground), b = Luminance(background);
+                double ratio = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+                Assert.True(ratio >= 4.5, $"{text.Text} uses {foreground} on {background}, contrast {ratio:F2}");
+            }
+        }
     }
 
     private static void VerifyReturnAfterTradeDeletion(bool drawdown)

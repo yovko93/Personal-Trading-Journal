@@ -34,7 +34,9 @@ public sealed partial class TradesViewModel
                 PerformanceTradeContext p => p.Selection,
                 _ => throw new InvalidOperationException("Unknown analysis scope.")
             };
-            return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {scope.Cohort.TradeIds.Count} original contributors · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
+            int original = scope.Cohort.TradeIds.Count;
+            string contributors = original == 1 ? "1 original contributor" : $"{original} original contributors";
+            return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {contributors} · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
         }
     }
     public Func<Task>? ReturnToPerformanceAsync { get; set; }
