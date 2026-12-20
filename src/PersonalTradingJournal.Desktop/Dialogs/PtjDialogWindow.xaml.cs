@@ -13,6 +13,15 @@ public partial class PtjDialogWindow : Window
         InitializeComponent();
         _isConfirmation = true;
         ConfigureCommonContent(request.Title, request.Message);
+        if (request.Fields.Count > 0)
+        {
+            Width = Math.Min(MaxWidth, SystemParameters.WorkArea.Width);
+            DialogMessage.Visibility = Visibility.Collapsed;
+            FieldScroller.MaxHeight = Math.Clamp(SystemParameters.WorkArea.Height - 220, 100, 460);
+            FieldScroller.Visibility = Visibility.Visible;
+            DialogFields.ItemsSource = request.Fields;
+        }
+
         CancelButton.Content = request.CancelButtonText;
         PrimaryButton.Content = request.ConfirmButtonText;
         string action = request.ConfirmButtonText.Split(' ', 2)[0];

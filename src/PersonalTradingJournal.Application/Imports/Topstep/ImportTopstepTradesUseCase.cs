@@ -3,6 +3,9 @@ namespace PersonalTradingJournal.Application.Imports.Topstep;
 public sealed class ImportTopstepTradesUseCase(
     ITopstepImportStore store, TimeProvider timeProvider, TopstepImportChangeTracker changes)
 {
+    public async Task<TopstepImportPreview> ReviewAsync(TopstepImportPreview preview, CancellationToken token = default) =>
+        preview.IsEligibleForReview ? preview.WithImpact(await store.InspectAsync(preview, token)) : preview;
+
     public async Task<TopstepImportResult> ImportAsync(TopstepImportPreview preview, TopstepImportConfirmation confirmation,
         string fileName, Stream source, CancellationToken cancellationToken = default)
     {

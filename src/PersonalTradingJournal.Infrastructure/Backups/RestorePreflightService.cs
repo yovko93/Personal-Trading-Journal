@@ -110,6 +110,7 @@ public sealed class RestorePreflightService : IRestorePreflightService
             if (compatibility == BackupSchemaCompatibility.RequiresStagedMigration)
                 compatibility = manifest!.DatabaseSchema.AppliedMigrations[^1] switch
                 {
+                    "20261216112525_RemoveJournalRevisions" => BackupSchemaCompatibility.VerifiedBeforeImportHistory,
                     "20261211230514_AddTradeInitialRisk" => BackupSchemaCompatibility.VerifiedBeforeJournalHistoryRemoval,
                     "20261204134350_AddRuleTitles" => BackupSchemaCompatibility.VerifiedBeforeInitialRisk,
                     "20261123085402_AddSetupExamples" => BackupSchemaCompatibility.VerifiedBeforeRuleTitles,

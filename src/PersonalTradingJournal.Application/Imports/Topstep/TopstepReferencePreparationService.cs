@@ -8,7 +8,6 @@ namespace PersonalTradingJournal.Application.Imports.Topstep;
 /// <summary>Fresh read-only reference resolution on every call; no cached selection or write services.</summary>
 public sealed class TopstepReferencePreparationService
 {
-    private const string MnqEvidence = "CME MNQ specifications / quarterly cycle, reviewed 2026-09-28: https://www.cmegroup.com/markets/equities/nasdaq/micro-e-mini-nasdaq-100.contractSpecs.html";
     private readonly IInstrumentReader _instruments;
     private readonly ITradingAccountReader _accounts;
 
@@ -75,10 +74,12 @@ public sealed class TopstepReferencePreparationService
         IReadOnlyList<InstrumentListItem> catalog = await _instruments.GetAllAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var verifiedSnapshots = (verifiedExistingInstruments ?? []).ToHashSet();
-        foreach (string contract in source.Candidates.Select(c => c.ContractName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        foreach (var group in source.Candidates.GroupBy(c => c.ContractName, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TopstepInstrumentResolution resolution = Resolve(contract, catalog, verifiedSnapshots, diagnostics);
+            string contract = group.Key;
+            TopstepInstrumentResolution resolution = Resolve(contract, catalog, verifiedSnapshots, diagnostics,
+                group.Min(c => c.OpenedAtUtc).UtcDateTime);
             resolutions.Add(resolution);
             if (resolution.Pricing is not null) pricing.Add(contract, resolution.Pricing);
         }
@@ -101,7 +102,7 @@ public sealed class TopstepReferencePreparationService
     }
 
     private static TopstepInstrumentResolution Resolve(string contract, IReadOnlyList<InstrumentListItem> catalog,
-        IReadOnlySet<TopstepInstrumentVerification> verifiedSnapshots, List<TopstepReferenceDiagnostic> diagnostics)
+        IReadOnlySet<TopstepInstrumentVerification> verifiedSnapshots, List<TopstepReferenceDiagnostic> diagnostics, DateTime firstTrade)
     {
         TopstepContractIdentity? identity = TopstepContractIdentity.Parse(contract);
         InstrumentListItem[] matches = identity is null ? [] : catalog
@@ -119,20 +120,20 @@ public sealed class TopstepReferencePreparationService
         if (matches.Length > 1)
             return Block(TopstepReferenceDiagnosticCodes.MultipleInstrumentMatches, "Multiple Instruments share this canonical symbol, including inactive/invalid records. Resolve the catalog ambiguity and rerun; none is chosen.");
 
-        bool mnq = identity.CanonicalSymbol == "MNQ";
-        if (mnq && !"HMUZ".Contains(identity.MonthCode))
-            return Block(TopstepReferenceDiagnosticCodes.UnrecognizedContract, "The verified MNQ profile lists March/June/September/December (H/M/U/Z). Verify the source contract; no different expiry is substituted.");
+        var profile = MicroIndexProfile.ForCanonicalSymbol(identity.CanonicalSymbol);
+        if (profile is not null && (!profile.SupportsContract(contract) || firstTrade < MicroIndexProfile.FirstSession))
+            return Block(TopstepReferenceDiagnosticCodes.UnrecognizedContract, MicroIndexProfile.Unsupported);
 
         if (matches.Length == 0)
         {
-            if (!mnq)
-                return Block(TopstepReferenceDiagnosticCodes.InstrumentMetadataRequired, "No canonical Instrument or verified creation profile exists. Supply independently verified contract identity, Futures classification, display name, exchange, currency, tick size/value and point value; create/verify the catalog entry separately and rerun.");
-            var proposal = new TopstepInstrumentCreationProposal("MNQ", "Micro E-mini Nasdaq-100", AssetClass.Futures,
-                "CME", "USD", 0.25m, 0.50m, 2m, MnqEvidence);
+            if (profile is null)
+                return Block(TopstepReferenceDiagnosticCodes.InstrumentMetadataRequired, "TopstepX Desktop supports MNQ and MES. Other roots require independent verification which Desktop cannot collect.");
+            var proposal = new TopstepInstrumentCreationProposal(profile.Symbol, profile.DisplayName, AssetClass.Futures,
+                profile.Exchange, profile.Currency, profile.TickSize, profile.TickValue, profile.PointValue, profile.MetadataSource);
             diagnostics.Add(new(TopstepReferenceDiagnosticSeverity.Warning, TopstepReferenceDiagnosticCodes.InstrumentCreationProposed,
-                contract, "A fully specified MNQ creation proposal is available for review. No Instrument has been created; explicit approval is required in the later confirmation workflow."));
+                contract, $"A fully specified {profile.Symbol} creation proposal is available for review. No Instrument has been created; explicit approval is required in the later confirmation workflow."));
             return new(contract, identity, TopstepInstrumentResolutionStatus.ProposedCreation, [], proposal,
-                new(proposal.PointValue, proposal.Currency), MnqEvidence);
+                new(proposal.PointValue, proposal.Currency), profile.MetadataSource);
         }
 
         InstrumentListItem instrument = matches[0];
@@ -152,16 +153,16 @@ public sealed class TopstepReferencePreparationService
             return Block(TopstepReferenceDiagnosticCodes.InstrumentSpecificationMismatch, "Instrument tick/point economics exceed supported decimal arithmetic. Correct the verified catalog specifications.");
         }
 
-        if (mnq && (!string.Equals(instrument.Currency, "USD", StringComparison.OrdinalIgnoreCase) ||
+        if (profile is not null && (!string.Equals(instrument.Currency, "USD", StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(instrument.Exchange, "CME", StringComparison.OrdinalIgnoreCase) ||
-                    instrument.TickSize != 0.25m || instrument.TickValue != 0.50m || instrument.PointValue != 2m))
-            return Block(TopstepReferenceDiagnosticCodes.InstrumentSpecificationMismatch, "Existing MNQ specifications conflict with verified CME/USD metadata: tick size 0.25, tick value 0.50, point value 2. Correct reference data explicitly; source PnL is not a specification source.");
-        if (!mnq && !verifiedSnapshots.Contains(new(contract, instrument)))
-            return Block(TopstepReferenceDiagnosticCodes.InstrumentVerificationRequired, "This root has no built-in verified profile. Explicitly verify the existing Instrument's contract identity and full specifications before supplying its verification attestation; matching PnL or catalog existence is insufficient.");
+                    instrument.TickSize != profile.TickSize || instrument.TickValue != profile.TickValue || instrument.PointValue != profile.PointValue))
+            return Block(TopstepReferenceDiagnosticCodes.InstrumentSpecificationMismatch, $"Existing {profile.Symbol} specifications conflict with CME/USD tick size {profile.TickSize}, tick value {profile.TickValue} and point value {profile.PointValue}. Verify the catalog.");
+        if (profile is null && !verifiedSnapshots.Contains(new(contract, instrument)))
+            return Block(TopstepReferenceDiagnosticCodes.InstrumentVerificationRequired, "This root requires independent verification. TopstepX Desktop supports MNQ and MES and cannot attest other catalog entries.");
         if (!instrument.IsActive)
             diagnostics.Add(new(TopstepReferenceDiagnosticSeverity.Warning, TopstepReferenceDiagnosticCodes.InstrumentInactive,
                 contract, "The uniquely resolved, verified Instrument is inactive and is reused for historical review without reactivation."));
-        string evidence = mnq ? MnqEvidence : "Explicit caller verification of existing Instrument identity/specifications";
+        string evidence = profile?.MetadataSource ?? "Explicit caller verification of existing Instrument identity/specifications";
         return new(contract, identity, TopstepInstrumentResolutionStatus.ExistingInstrument, matches, null,
             new(instrument.PointValue, instrument.Currency), evidence);
     }

@@ -73,6 +73,8 @@ public sealed class SqlitePersistenceIntegrityTests
             typeof(TradeMistakeRecord),
             typeof(TradovateImportedExecutionRecord),
             typeof(TopstepImportedRowRecord),
+            typeof(ImportBatchRecord),
+            typeof(ImportBatchTradeRecord),
             typeof(DailyJournalRecord),
             typeof(CoachingAnalysisRecord),
             typeof(PeriodReviewRecord),
@@ -201,13 +203,19 @@ public sealed class SqlitePersistenceIntegrityTests
         AssertForeignKey(model, typeof(NotebookTagAssignmentRecord), nameof(NotebookTagAssignmentRecord.TagId), typeof(NotebookTagRecord), true, DeleteBehavior.Restrict);
         AssertForeignKey(model, typeof(AccountPayoutRecord), nameof(AccountPayoutRecord.AccountId), typeof(TradingAccountRecord), true, DeleteBehavior.Restrict);
         AssertForeignKey(model, typeof(SetupExampleRecord), nameof(SetupExampleRecord.SetupId), typeof(TradingSetupRecord), true, DeleteBehavior.Cascade);
-        Assert.Equal(24, foreignKeys.Count);
+        AssertForeignKey(model, typeof(ImportBatchRecord), nameof(ImportBatchRecord.TradingAccountId),
+            typeof(TradingAccountRecord), isRequired: true, DeleteBehavior.Cascade);
+        AssertForeignKey(model, typeof(ImportBatchTradeRecord), nameof(ImportBatchTradeRecord.BatchId),
+            typeof(ImportBatchRecord), isRequired: true, DeleteBehavior.Cascade);
+        AssertForeignKey(model, typeof(ImportBatchTradeRecord), nameof(ImportBatchTradeRecord.TradeId),
+            typeof(TradeRecord), isRequired: false, DeleteBehavior.SetNull);
+        Assert.Equal(27, foreignKeys.Count);
 
         IForeignKey[] cascades = foreignKeys
             .Where(foreignKey =>
                 foreignKey.DeleteBehavior == DeleteBehavior.Cascade)
             .ToArray();
-        Assert.Equal(5, cascades.Length);
+        Assert.Equal(7, cascades.Length);
         Assert.Contains(cascades, foreignKey =>
             foreignKey.DeclaringEntityType.ClrType == typeof(TradeExecutionRecord) &&
             foreignKey.Properties.Single().Name == nameof(TradeExecutionRecord.TradeId));

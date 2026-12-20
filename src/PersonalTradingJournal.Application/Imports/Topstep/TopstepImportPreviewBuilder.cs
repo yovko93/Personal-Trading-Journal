@@ -51,7 +51,7 @@ public sealed class TopstepImportPreviewBuilder
                 .Distinct().OrderBy(v => JsonSerializer.Serialize(v, FingerprintJson), StringComparer.Ordinal).ToArray();
             using var bytes = await CsvImportLimits.ReadSnapshotAsync(source, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            string contentHash = Convert.ToHexString(SHA256.HashData(bytes.GetBuffer().AsSpan(0, checked((int)bytes.Length))));
+            string contentHash = Convert.ToHexString(SHA256.HashData(bytes));
             var identity = new TopstepPreviewSourceIdentity(displayName, bytes.Length, contentHash);
             bytes.Position = 0;
             TopstepCsvParseResult parsed = await _parser.ParseAsync(bytes, cancellationToken);
@@ -84,7 +84,14 @@ public sealed class TopstepImportPreviewBuilder
         }
     }
 
-    private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, FingerprintJson)));
+    private static string Hash<T>(T value)
+    {
+        using var hash = SHA256.Create();
+        using var sink = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        JsonSerializer.Serialize(sink, value, FingerprintJson);
+        sink.FlushFinalBlock();
+        return Convert.ToHexString(hash.Hash!);
+    }
 
     private sealed class CanonicalDecimalConverter : JsonConverter<decimal>
     {

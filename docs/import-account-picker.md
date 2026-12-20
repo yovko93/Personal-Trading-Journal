@@ -1,6 +1,18 @@
 # Import Account picker
 
+## Linking a Tradovate account
+
+Load Performance and then Fills and Cash History in either order. If every row in both exports gives the same External Account ID and Cash History is in USD, Import checks the exact ID across all accounts, including inactive ones. A single match in USD is selected automatically. If multiple accounts share the ID, the picker clears and waits for your choice.
+
+You can change the selection before building the preview. Replacing either file removes an automatic choice until the new pair agrees. Refreshing the list rechecks automatic choices and preserves manual selections that are still available. Selecting an account does not save changes or import trades.
+
+External Account ID is optional at account creation. Choose an unlinked USD account to use **Link account**. The confirmation shows the destination, ID, filenames and any accounts already using that ID.
+
+Confirming saves the ID immediately, even if you later cancel the trade import. Cancelling the link leaves the account unchanged. The picker refreshes and retains your files. Select **Build Preview** for the usual trade and cost checks. An existing ID is never replaced by this action. Use **Accounts** for corrections. Performance alone can still be imported without an ID, with costs and net P&L unknown.
+
 ## Behavior
+
+Selecting a CSV retries an interrupted account load. Both providers compare the destination shown in the picker with the account read during preview. If the details changed, check the refreshed selection and rebuild the preview. If the account was removed, choose another destination. The selected files stay available in both cases.
 
 Return to **Import** after creating an Account in **Accounts**. The Account list reloads on workspace activation; no application restart or polling is involved. The first visit selects nothing. Refresh preserves the explicitly selected Account by ID when it still exists. Inactive Accounts remain labeled **Inactive** and selectable, with active Accounts listed first. Updated identity/status labels are published from the new list.
 

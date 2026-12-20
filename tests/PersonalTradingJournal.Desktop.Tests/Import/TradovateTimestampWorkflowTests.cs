@@ -128,8 +128,11 @@ public sealed class TradovateTimestampWorkflowTests
         }
     }
 
-    [Fact]
-    public async Task VerifiedSubsecondsResolveAmbiguityAndFundingIsDisclosedBeforeDeclinedConfirmation()
+    [Theory]
+    [InlineData("100", "99.48", "98.96", "102.96", "102.96")]
+    [InlineData("\"50,000.00\"", "\"49,999.48\"", "\"49,998.96\"", "\"50,002.96\"", "50,002.96")]
+    public async Task VerifiedSubsecondsResolveAmbiguityAndFundingIsDisclosedBeforeDeclinedConfirmation(
+        string opening, string first, string second, string last, string expectedBalance)
     {
         string root = Path.Combine(Path.GetTempPath(), $"FundingWorkflow-{Guid.NewGuid():N}");
         var paths = new LocalApplicationPaths(root);
@@ -159,20 +162,33 @@ public sealed class TradovateTimestampWorkflowTests
                 "TIED-BUY,TIED-BUY,SIM-FUND,MNQU6,Buy,1,100,09/10/2026 10:00:00,2026-09-10 07:00:00.720Z,2026-09-10,0.52,true";
             await vm.SelectFillsCommand.ExecuteAsync(null);
             picker.Csv = "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
-                "SIM-FUND,FUND,09/10/2026 09:00:00,2026-09-10,100,100,Fund Transaction,USD,\n" +
-                "SIM-FUND,C1,09/10/2026 10:00:00,2026-09-10,-0.52,99.48,Commission,USD,MNQU6\n" +
-                "SIM-FUND,C2,09/10/2026 10:00:00,2026-09-10,-0.52,98.96,Commission,USD,MNQU6\n" +
-                "SIM-FUND,P1,09/10/2026 10:00:00,2026-09-10,4,102.96,Trade Paired,USD,MNQU6";
+                $"SIM-FUND,FUND,09/10/2026 09:00:00,2026-09-10,{opening},{opening},Fund Transaction,USD,\n" +
+                $"SIM-FUND,C1,09/10/2026 10:00:00,2026-09-10,-0.52,{first},Commission,USD,MNQU6\n" +
+                $"SIM-FUND,C2,09/10/2026 10:00:00,2026-09-10,-0.52,{second},Commission,USD,MNQU6\n" +
+                $"SIM-FUND,P1,09/10/2026 10:00:00,2026-09-10,4,{last},Trade Paired,USD,MNQU6";
             await vm.SelectCashHistoryCommand.ExecuteAsync(null);
             Assert.True(vm.BuildPreviewCommand.CanExecute(null));
             await vm.BuildPreviewCommand.ExecuteAsync(null);
             Assert.Equal(ImportWorkflowPhase.PreviewReady, vm.Phase);
             Assert.Single(vm.Trades);
-            Assert.Contains("Trade Net 2.96 for 1 reported closed Trade", vm.VerifiedCostSummary);
-            Assert.Contains("Opening Fund Transaction FUND", vm.VerifiedCostSummary);
-            Assert.Contains("Account Current Balance and starting capital remain unchanged", vm.VerifiedCostSummary);
+            Assert.Contains("1 closed trade · Net 2.96 USD", vm.VerifiedCostSummary);
+            Assert.Equal(2, vm.VerifiedCostSummary!.Split('\n').Length);
+            Assert.DoesNotContain("funding", vm.VerifiedCostSummary);
+            Assert.Contains("ID FUND", vm.VerificationDetails);
+            Assert.Contains($"Ending balance {expectedBalance} USD", vm.VerificationDetails);
+            Assert.Contains("excluded from trade P&L and account balance", vm.VerificationDetails);
+            var trade = Assert.Single(vm.Trades);
+            Assert.Contains("UTC 07:00:00 · New York 03:00:00", trade.Detail);
+            Assert.DoesNotContain(".649", trade.Detail);
+            Assert.DoesNotContain(".720", trade.Detail);
+            Assert.DoesNotContain("2026-", trade.Detail);
+            Assert.Equal(649, trade.Executions[0].ExecutedAtUtc.Millisecond);
+            Assert.Equal(720, trade.Executions[1].ExecutedAtUtc.Millisecond);
             await vm.ConfirmImportCommand.ExecuteAsync(null);
-            Assert.Contains(vm.VerifiedCostSummary!, dialog.ConfirmationRequest!.Message);
+            var confirmation = dialog.ConfirmationRequest!;
+            Assert.Equal("2.96 USD", Assert.Single(confirmation.Fields, f => f.Label == "Net P&L").Value);
+            Assert.DoesNotContain("Ending balance", confirmation.Message);
+            Assert.DoesNotContain("ID FUND", confirmation.Message);
             await using var db = await provider.GetRequiredService<IDbContextFactory<JournalDbContext>>().CreateDbContextAsync();
             Assert.Empty(await db.Trades.ToArrayAsync()); Assert.Empty(await db.TradovateImportedExecutions.ToArrayAsync());
             var balance = Assert.Single(await provider.GetRequiredService<ITradingAccountBalanceReader>().GetAllWithBalancesAsync()).CurrentBalance!;
@@ -180,8 +196,10 @@ public sealed class TradovateTimestampWorkflowTests
             picker.Csv = "invalid";
             await vm.SelectFillsCommand.ExecuteAsync(null);
             Assert.False(vm.ConfirmImportCommand.CanExecute(null)); Assert.Null(vm.VerifiedCostSummary);
+            Assert.Null(vm.VerificationDetails);
             vm.ClearCostSourcesCommand.Execute(null);
             Assert.False(vm.BuildPreviewCommand.CanExecute(null)); // clearing cannot retain exact ordering evidence
+            Assert.Contains(vm.Diagnostics, d => d.Code == "TIMESTAMP_ORDER_AMBIGUOUS");
             Assert.False(vm.ConfirmImportCommand.CanExecute(null));
         }
         finally

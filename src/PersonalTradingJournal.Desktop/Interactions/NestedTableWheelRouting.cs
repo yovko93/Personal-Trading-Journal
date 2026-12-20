@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace PersonalTradingJournal.Desktop.Interactions;
 
-/// <summary>Lets a horizontal-only table pass ordinary vertical wheel input to its page.</summary>
+/// <summary>Passes wheel input to the page when a nested list cannot scroll further.</summary>
 public static class NestedTableWheelRouting
 {
     public static readonly DependencyProperty ForwardVerticalWheelProperty = DependencyProperty.RegisterAttached(
@@ -31,13 +31,16 @@ public static class NestedTableWheelRouting
     {
         if (e.Handled || e.Delta == 0 || (Keyboard.Modifiers & ModifierKeys.Shift) != 0) return;
 
+        bool CanScroll(ScrollViewer viewer) =>
+            viewer.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled &&
+            (e.Delta > 0 ? viewer.VerticalOffset > 0 : viewer.VerticalOffset < viewer.ScrollableHeight);
+
         var table = (ScrollViewer)sender;
+        if (CanScroll(table)) return;
+
         for (DependencyObject? parent = VisualTreeHelper.GetParent(table); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
-            if (parent is not ScrollViewer page || page.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled)
-                continue;
-            bool canMove = e.Delta > 0 ? page.VerticalOffset > 0 : page.VerticalOffset < page.ScrollableHeight;
-            if (!canMove) continue;
+            if (parent is not ScrollViewer page || !CanScroll(page)) continue;
 
             e.Handled = true;
             page.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)

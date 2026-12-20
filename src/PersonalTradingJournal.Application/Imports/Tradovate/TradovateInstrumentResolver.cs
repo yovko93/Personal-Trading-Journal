@@ -184,8 +184,15 @@ public sealed class TradovateInstrumentResolver
                 diagnostics);
         }
 
-        TradovateKnownInstrumentProfile? profile =
-            TradovateKnownInstrumentProfile.ForCanonicalSymbol(canonicalSymbol);
+        MicroIndexProfile? profile =
+            MicroIndexProfile.ForCanonicalSymbol(canonicalSymbol);
+        if (profile is not null && (brokerSymbols.Any(s => !profile.SupportsContract(s)) ||
+            executions.Any(e => brokerSymbolSet.Contains(e.BrokerSymbol) && e.SourceLocalTimestamp < MicroIndexProfile.FirstSofiaSession)))
+            return Failure(canonicalSymbol, brokerSymbols, sourceTickSize,
+                TradovateInstrumentResolutionStatus.Blocked,
+                TradovateInstrumentResolutionDiagnosticCodes.UnrecognizedContractSymbol,
+                MicroIndexProfile.Unsupported, [], diagnostics);
+
         if (profile is not null && sourceTickSize != profile.TickSize)
         {
             return Failure(
@@ -252,7 +259,7 @@ public sealed class TradovateInstrumentResolver
         string canonicalSymbol,
         IReadOnlyList<string> brokerSymbols,
         decimal sourceTickSize,
-        TradovateKnownInstrumentProfile? profile,
+        MicroIndexProfile? profile,
         List<TradovateInstrumentResolutionDiagnostic> diagnostics)
     {
         var codes = new List<string>();
@@ -394,24 +401,4 @@ public sealed class TradovateInstrumentResolver
                     message),
             ],
             TradovateInstrumentResolutionOverallStatus.Blocked);
-
-    private sealed record TradovateKnownInstrumentProfile(
-        string DisplayName,
-        string Exchange,
-        string Currency,
-        decimal TickSize,
-        decimal TickValue,
-        string MetadataSource)
-    {
-        public static TradovateKnownInstrumentProfile? ForCanonicalSymbol(string symbol) =>
-            symbol == "MNQ"
-                ? new(
-                    "Micro E-mini Nasdaq-100",
-                    "CME",
-                    "USD",
-                    0.25m,
-                    0.50m,
-                    "CME Group Micro E-mini Nasdaq-100 contract specifications")
-                : null;
-    }
 }

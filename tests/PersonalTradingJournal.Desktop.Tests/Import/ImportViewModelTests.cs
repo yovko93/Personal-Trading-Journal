@@ -373,7 +373,8 @@ public sealed class ImportViewModelTests
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.NotNull(fixture.ViewModel.PreviewSummary);
         Assert.True(fixture.ViewModel.HasAnalysis);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.True(fixture.ViewModel.HasPreview);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.Null(fixture.ViewModel.ImportErrorMessage);
     }
@@ -422,9 +423,12 @@ public sealed class ImportViewModelTests
         Assert.False(request.IsDestructive);
         Assert.Contains("fills.csv", request.Message, StringComparison.Ordinal);
         Assert.Contains("Tradovate Account", request.Message, StringComparison.Ordinal);
-        Assert.Contains("Trades in preview: 1", request.Message, StringComparison.Ordinal);
-        Assert.Contains("New Instruments: 1", request.Message, StringComparison.Ordinal);
-        Assert.Contains("remain unknown", request.Message, StringComparison.Ordinal);
+        Assert.Equal("1", Assert.Single(request.Fields, f => f.Label == "New trades").Value);
+        Assert.Single(request.Fields, f => f.Label == "Create instrument");
+        Assert.Single(request.Fields, f => f.Label == "Gross P&L");
+        Assert.DoesNotContain(request.Fields, f => f.Label == "Net P&L");
+        Assert.DoesNotContain("transactionally persisted", request.Message);
+        Assert.Equal("Unknown · Net P&L unavailable", Assert.Single(request.Fields, f => f.Label == "Costs").Value);
     }
 
     [Fact]
@@ -472,14 +476,12 @@ public sealed class ImportViewModelTests
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.False(fixture.ViewModel.HasPreview);
         Assert.Single(fixture.ViewModel.Instruments);
-        Assert.False(fixture.ViewModel.ShowConfirmationSection);
         fixture.ViewModel.SelectedAccount = Assert.Single(fixture.ViewModel.Accounts);
 
         await fixture.ViewModel.BuildPreviewCommand.ExecuteAsync(null);
 
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.False(fixture.ViewModel.HasImportResult);
         Assert.True(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
@@ -499,7 +501,7 @@ public sealed class ImportViewModelTests
         Assert.Equal(ImportWorkflowPhase.FileAnalyzed, fixture.ViewModel.Phase);
         Assert.True(fixture.ViewModel.HasAnalysis);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.False(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
         Assert.Contains(
@@ -508,6 +510,12 @@ public sealed class ImportViewModelTests
             StringComparison.Ordinal);
         Assert.Contains("Rebuild the preview", fixture.ViewModel.ImportErrorMessage, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsafe implementation", fixture.ViewModel.ImportErrorMessage, StringComparison.Ordinal);
+
+        fixture.ViewModel.ReviewSearch = "no matches";
+        Assert.Empty(fixture.ViewModel.Trades);
+        fixture.ViewModel.ReviewSearch = "";
+        Assert.Single(fixture.ViewModel.Trades);
+        Assert.False(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
 
         await fixture.ViewModel.BuildPreviewCommand.ExecuteAsync(null);
 
@@ -571,16 +579,24 @@ public sealed class ImportViewModelTests
         int eventCount = 0;
         fixture.ViewModel.ImportCommitted += (_, _) => eventCount++;
 
+        var vm = fixture.ViewModel;
+        bool? fillsEnabled = null, cashEnabled = null, clearEnabled = null;
+        vm.SelectFillsCommand.CanExecuteChanged += (_, _) => fillsEnabled = vm.SelectFillsCommand.CanExecute(null);
+        vm.SelectCashHistoryCommand.CanExecuteChanged += (_, _) => cashEnabled = vm.SelectCashHistoryCommand.CanExecute(null);
+        vm.ClearCostSourcesCommand.CanExecuteChanged += (_, _) => clearEnabled = vm.ClearCostSourcesCommand.CanExecute(null);
         Task submission = fixture.ViewModel.ConfirmImportCommand.ExecuteAsync(null);
         await fixture.ImportStore.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        fixture.ViewModel.ConfirmImportCommand.Cancel();
+        Assert.False(fillsEnabled);
+        vm.CancelOperationCommand.Execute(null);
         await submission.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(fillsEnabled);
+        Assert.True(cashEnabled);
+        Assert.True(clearEnabled);
 
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.False(fixture.ViewModel.IsBusy);
         Assert.False(fixture.ViewModel.HasImportResult);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
         Assert.Null(fixture.ViewModel.ImportErrorMessage);
         Assert.Equal(0, eventCount);
         Assert.True(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
@@ -603,7 +619,7 @@ public sealed class ImportViewModelTests
 
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.True(fixture.ViewModel.HasPreview);
-        Assert.True(fixture.ViewModel.ShowConfirmationSection);
+        Assert.False(fixture.ViewModel.HasImportResult);
         Assert.Single(fixture.ViewModel.Trades);
         Assert.Equal(
             "Tradovate import could not be completed.",
@@ -629,6 +645,42 @@ public sealed class ImportViewModelTests
         Assert.Equal(1, fixture.AccountReader.CallCount);
     }
 
+    [Fact]
+    public async Task RefreshFailureAfterCommitNeverOffersAnotherWrite()
+    {
+        var fixture = await CreateReadyFixtureAsync();
+        fixture.Dialog.ConfirmationResult = true;
+        var vm = fixture.ViewModel;
+        vm.ImportCommitted += (_, _) => throw new InvalidOperationException("private details");
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        Assert.Equal(ImportWorkflowPhase.Completed, vm.Phase);
+        Assert.Equal("Imported", vm.ImportResultStatus);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("refresh", vm.ImportSuccessMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("private details", vm.ImportSuccessMessage);
+    }
+
+    [Fact]
+    public async Task LateCommitRefreshesDataWithoutReplacingNewSession()
+    {
+        var fixture = await CreateReadyFixtureAsync();
+        fixture.Dialog.ConfirmationResult = true;
+        var vm = fixture.ViewModel;
+        int commits = 0;
+        vm.ImportCommitted += (_, _) => commits++;
+        fixture.ImportStore.PendingResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.ImportStore.IgnoreLateCancellation = true;
+        var submission = vm.ConfirmImportCommand.ExecuteAsync(null);
+        await fixture.ImportStore.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.ResetTransientState(preserveSelectedAccount: true);
+        fixture.ImportStore.PendingResult.SetResult(fixture.ImportStore.Result);
+        await submission;
+        Assert.Equal(1, commits);
+        Assert.Equal(ImportWorkflowPhase.Idle, vm.Phase);
+        Assert.NotNull(vm.SelectedAccount);
+        Assert.False(vm.HasImportResult);
+    }
+
     private static async Task<Fixture> CreateReadyFixtureAsync()
     {
         Fixture fixture = CreateFixture();
@@ -645,7 +697,6 @@ public sealed class ImportViewModelTests
         Assert.False(viewModel.HasAnalysis);
         Assert.False(viewModel.HasPreview);
         Assert.True(viewModel.HasImportResult);
-        Assert.True(viewModel.ShowConfirmationSection);
         Assert.Null(viewModel.SelectedFileName);
         Assert.Null(viewModel.SelectedAccount);
         Assert.Null(viewModel.AnalysisSummary);
@@ -770,7 +821,8 @@ public sealed class ImportViewModelTests
                 preparationService,
                 importStore,
                 new FixedTimeProvider()),
-            dialog, new TradovateOnlyFormatDetector(), null!, null!, null!, null!);
+            dialog, new TradovateOnlyFormatDetector(), null!, null!, null!, null!,
+            new Infrastructure.Imports.Tradovate.TradovateCostCsvParser());
         viewModel.SelectedSource = viewModel.Sources.Single(s => s.Name == "Tradovate");
         return new Fixture(
             viewModel,
@@ -787,7 +839,7 @@ public sealed class ImportViewModelTests
         new(
             [new TradovateMatchedFillRow(
                 1, 2, symbol, "0.00", "Decimal", 0.25m,
-                "buy-1", "sell-1", 1m, 24000m, 24010m, 10m,
+                "buy-1", "sell-1", 1m, 24000m, 24010m, 20m,
                 timestamp, timestamp.AddMinutes(10), "00:10:00")],
             diagnostics: [],
             sourceRecordCount: 1,
@@ -820,7 +872,7 @@ public sealed class ImportViewModelTests
         return new TradovateExecutionReconstructionResult(
             [entry, exit],
             [candidate],
-            matchedPairs: [],
+            matchedPairs: [new(1, 2, symbol, "buy-1", "sell-1", 1m, 20m)],
             symbolReconciliations: [],
             diagnostics: [],
             sourceRecordCount: 1,
@@ -901,6 +953,7 @@ public sealed class ImportViewModelTests
         public TaskCompletionSource<bool> Called { get; } = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public bool IgnoreLateCancellation { get; set; }
         public TaskCompletionSource<TradovateImportResult>? PendingResult { get; set; }
 
         public async Task<TradovateImportResult> ImportAsync(
@@ -917,7 +970,7 @@ public sealed class ImportViewModelTests
 
             return PendingResult is null
                 ? Result
-                : await PendingResult.Task.WaitAsync(cancellationToken);
+                : await PendingResult.Task.WaitAsync(IgnoreLateCancellation ? CancellationToken.None : cancellationToken);
         }
     }
 

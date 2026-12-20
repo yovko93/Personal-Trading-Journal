@@ -127,6 +127,8 @@ public sealed class TopstepReferencePreparationTests
     [InlineData("MNQZ2026")]
     [InlineData("MNQ1!")]
     [InlineData("MNQF6")]
+    [InlineData("MESF6")]
+    [InlineData("MESH18")]
     [InlineData("MNQZ6 extra")]
     public async Task UnverifiedOrUnsupportedContractCodesAreNotGuessed(string contract)
     {
@@ -286,9 +288,18 @@ public sealed class TopstepReferencePreparationTests
     private static TopstepTradeReconstructionResult Source(params TopstepSourceRow[] rows) => new(new(rows, [], rows.Length, 0, true),
         rows.Select(r => new TopstepTradeCandidate(r)), [new(TopstepReconstructionDiagnosticSeverity.Warning,
             TopstepReconstructionDiagnosticCodes.PositionBoundariesUnverified, rows.Select(r => new TopstepSourceReference(r.SourceRecordIndex, r.SourceLineNumber)), "Unverified boundaries")]);
+    [Fact]
+    public async Task PreLaunchActivityCannotCreateAMicroIndexInstrument()
+    {
+        var row = Row(1) with { SourceEnteredAt = DateTimeOffset.UnixEpoch, SourceExitedAt = DateTimeOffset.UnixEpoch.AddSeconds(1) };
+        AssertBlocked(await Service.PrepareAsync(Source(row), AccountId, Costs),
+            TopstepReferenceDiagnosticCodes.UnrecognizedContract);
+    }
+
+    private static readonly DateTimeOffset Session = new(2026, 9, 1, 13, 0, 0, TimeSpan.Zero);
     private static TopstepSourceRow Row(int index) => new(index, index + 1, $"SYNTH-{index}", "MNQZ6",
-        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(1), 20000.125m, 20001.375m, 1.44m, 5m, 2m,
-        TopstepTradeType.Long, DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1), "00:00:01", 1m);
+        Session, Session.AddSeconds(1), 20000.125m, 20001.375m, 1.44m, 5m, 2m,
+        TopstepTradeType.Long, Session, TimeSpan.FromSeconds(1), "00:00:01", 1m);
 
     private sealed class Catalog : IInstrumentReader
     {

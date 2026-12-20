@@ -375,6 +375,79 @@ public sealed class TradovateCsvParserTests
             _parser.ParseAsync(cancelledStream, source.Token));
     }
 
+    [Theory]
+    [InlineData(6, "1.00000000000000000000000000001")]
+    [InlineData(7, "20123.125000000000000000000000001")]
+    [InlineData(9, "$0.00000000000000000000000000001")]
+    public async Task RoundedSourceNumbersAreRejected(int column, string value)
+    {
+        var row = ReplaceField(TradovateCsvFixtures.LongLikeRow, column, value);
+        Assert.False((await ParseAsync(TradovateCsvFixtures.WithRows(row))).IsCompleteInputValid);
+    }
+
+    [Theory]
+    [InlineData(0, 64)]
+    [InlineData(4, 128)]
+    [InlineData(5, 128)]
+    public async Task RejectsIdentifiersBeyondDomainLimitAtSource(int column, int limit)
+    {
+        var row = TradovateCsvFixtures.LongLikeRow;
+        string At(int length) => TradovateCsvFixtures.WithRows(ReplaceField(row, column, new string('A', length)));
+        Assert.True((await ParseAsync(At(limit))).IsCompleteInputValid);
+        var error = Assert.Single((await ParseAsync(At(limit + 1))).Diagnostics);
+        Assert.Equal(2, error.SourceLineNumber);
+        Assert.Equal(TradovateCsvFixtures.Header.Split(',')[column], error.FieldName);
+    }
+
+    [Fact]
+    public async Task CashAcceptsSignedGroupedDeltasAndRunningBalances()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            "X,T1,09/10/2026 10:00:00,2026-09-10,\"50,000.00\",\"50,000.00\",Fund Transaction,USD,\n" +
+            "X,T2,09/10/2026 11:00:00,2026-09-10,\"-1,234.56\",\"48,765.44\",Trade Paired,USD,MNQU6\n" +
+            "X,T3,09/10/2026 12:00:00,2026-09-10,\"+1,000,000.00\",\"1,048,765.44\",Trade Paired,USD,MNQU6"));
+        var cash = await new TradovateCostCsvParser().ParseCashAsync(stream);
+        Assert.Equal([50000m, -1234.56m, 1000000m], cash.Select(row => row.Delta));
+        Assert.Equal([50000m, 48765.44m, 1048765.44m], cash.Select(row => row.Balance));
+    }
+
+    [Theory]
+    [InlineData("1,234")]
+    [InlineData("12,34.00")]
+    [InlineData("1234,567.89")]
+    [InlineData("1,,234.00")]
+    [InlineData("1,234.56,7")]
+    [InlineData("1.234,56")]
+    [InlineData("1,234.")]
+    [InlineData("--1,234.00")]
+    [InlineData("1,234.00000000000000000000000000001")]
+    public async Task InvalidGroupingOrRoundingCannotChangeCashBalance(string amount)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            $"X,T,09/10/2026 16:01:00,2026-09-10,1.00,{CsvEscape(amount)},Trade Paired,USD,MNQU6"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseCashAsync(stream));
+        Assert.Contains("Amount", error.Message);
+        Assert.Contains("line 2", error.Message);
+    }
+
+    [Theory]
+    [InlineData("1,23")]
+    [InlineData("1.00000000000000000000000000001")]
+    [InlineData("123-")]
+    public async Task CashRejectsAmbiguousNumbersWithFieldAndLine(string value)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+            "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
+            $"X,T,09/10/2026 16:01:00,2026-09-10,{CsvEscape(value)},123,Manual Adjustment,USD,"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseCashAsync(stream));
+        Assert.Contains("Delta", error.Message);
+        Assert.Contains("line 2", error.Message);
+    }
+
     private async Task<TradovateCsvParseResult> ParseAsync(string csv)
     {
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));

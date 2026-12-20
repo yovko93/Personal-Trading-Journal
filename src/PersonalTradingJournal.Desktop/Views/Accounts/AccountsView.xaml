@@ -160,6 +160,8 @@
                         </StackPanel>
                         <TextBox Text="{Binding ExternalAccountId, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PtjTextBoxStyle}" />
+                        <TextBlock Style="{StaticResource PtjFormHelperTextStyle}" TextWrapping="Wrap"
+                                   Text="For Tradovate, you can link this ID later in Import using Fills and Cash History." />
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,8,0">

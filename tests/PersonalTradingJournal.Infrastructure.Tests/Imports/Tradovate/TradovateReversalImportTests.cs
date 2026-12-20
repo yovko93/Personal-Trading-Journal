@@ -48,8 +48,7 @@ public sealed class TradovateReversalImportTests
 
         ITradovateImportStore store = database.ServiceProvider.GetRequiredService<ITradovateImportStore>();
         var useCase = new ImportTradovateTradesUseCase(workflow.Service, store, new FixedTimeProvider());
-        TradovateImportResult imported = await useCase.ImportAsync(workflow.Reconstruction,
-            workflow.Preparation.InstrumentResolution, workflow.AccountId);
+        TradovateImportResult imported = await useCase.ImportAsync(workflow.Preview);
 
         Assert.Equal(TradovateImportStatus.Imported, imported.Status);
         Assert.Equal(2, imported.ImportedTradeCount);
@@ -94,7 +93,9 @@ public sealed class TradovateReversalImportTests
         // Rebuild against the now-existing Instrument, as Desktop does on a new file selection.
         TradovateInstrumentResolutionResult resolution = await new TradovateInstrumentResolver(
             database.ServiceProvider.GetRequiredService<IInstrumentReader>()).ResolveAsync(workflow.Reconstruction);
-        TradovateImportResult replay = await useCase.ImportAsync(workflow.Reconstruction, resolution, workflow.AccountId);
+        var prepared = await workflow.Service.PrepareAsync(workflow.Reconstruction, resolution, workflow.AccountId);
+        var preview = new TradovateImportPreviewBuilder().Build("replay.csv", workflow.Parsed, workflow.Reconstruction, prepared);
+        TradovateImportResult replay = await useCase.ImportAsync(preview);
         Assert.Equal(TradovateImportStatus.NoChanges, replay.Status);
         Assert.Equal(2, replay.SkippedDuplicateTradeCount);
         await using JournalDbContext fresh = await database.ContextFactory.CreateDbContextAsync();
@@ -214,7 +215,7 @@ public sealed class TradovateReversalImportTests
 
     private static async Task<(Guid AccountId, TradovateExecutionReconstructionResult Reconstruction,
         TradovateImportPreparationService Service, TradovateImportPreparationResult Preparation,
-        TradovateImportPreview Preview)> PrepareAsync(ReaderTestDatabase database, bool startsShort = false, bool tiedClosures = false)
+        TradovateImportPreview Preview, TradovateCsvParseResult Parsed)> PrepareAsync(ReaderTestDatabase database, bool startsShort = false, bool tiedClosures = false)
     {
         var account = new TradingAccount("Reversal test", TradingAccountType.Personal,
             "Tradovate", "SYNTHETIC", "USD", 10000m, Now.AddDays(-1));
@@ -230,7 +231,7 @@ public sealed class TradovateReversalImportTests
         var service = new TradovateImportPreparationService(database.ServiceProvider.GetRequiredService<ITradingAccountReader>());
         TradovateImportPreparationResult preparation = await service.PrepareAsync(reconstruction, resolution, account.Id);
         TradovateImportPreview preview = new TradovateImportPreviewBuilder().Build("synthetic-reversal.csv", parsed, reconstruction, preparation);
-        return (account.Id, reconstruction, service, preparation, preview);
+        return (account.Id, reconstruction, service, preparation, preview, parsed);
     }
 
     private sealed class FixedTimeProvider : TimeProvider

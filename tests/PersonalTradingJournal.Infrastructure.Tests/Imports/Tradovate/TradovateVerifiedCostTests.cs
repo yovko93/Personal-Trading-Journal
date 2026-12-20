@@ -6,6 +6,7 @@ using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Common.Time;
+using PersonalTradingJournal.Application.Imports;
 using PersonalTradingJournal.Application.Imports.Tradovate;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Trades;
@@ -96,6 +97,18 @@ public sealed class TradovateVerifiedCostTests
         Assert.False(balance.IsEstimated);
         Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(request)).Status);
         Assert.Equal(0, (await store.ImportAsync(request)).UpdatedCostTradeCount);
+        var history = db.ServiceProvider.GetRequiredService<IImportHistory>();
+        var batches = (await history.ReadAsync(0, 3)).Items;
+        Assert.Equal(existing ? 2 : 1, batches.Count);
+        var latest = batches[0];
+        Assert.Equal("Verified costs", latest.Mode);
+        Assert.Equal(existing ? "Costs updated" : "Imported", latest.Status);
+        Assert.Equal((result.ImportedTradeCount, result.UpdatedCostTradeCount, 0), (latest.Imported, latest.Updated, latest.Skipped));
+        Assert.All(new[] { latest.SourceSha256, latest.FillsSha256, latest.CashSha256 }, hash => Assert.Matches("^[0-9a-f]{64}$", hash));
+        var links = await history.ReadTradesAsync(latest.Id, 0, 2);
+        Assert.Equal((oldIds ?? result.ImportedTradeIds).Order(), links.Select(l => l.TradeId!.Value).Order());
+        Assert.All(links, link => Assert.Equal(latest.Status, link.Action));
+        Assert.Equal(links[1], Assert.Single(await history.ReadTradesAsync(latest.Id, 1, 1)));
         if (existing)
         {
             await using var context = await db.ContextFactory.CreateDbContextAsync();
@@ -460,6 +473,32 @@ public sealed class TradovateVerifiedCostTests
         Assert.All(await context.TradeExecutions.ToArrayAsync(), execution => Assert.Null(execution.Commission));
     }
 
+    [Fact]
+    public async Task DifferentContractCaseAcrossReportsAndReplaysPreservesCostsAndOriginalSpelling()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = new TradovateImportStore(db.ContextFactory);
+        var first = await Prepare(db, performanceCsv: Performance.Replace("MNQZ6", "mnqz6"));
+        Assert.Equal(2, (await store.ImportAsync(first)).ImportedTradeCount);
+        var replay = await Prepare(db, cashCsv: Cash.Replace("MNQZ6", "MnqZ6"),
+            accountId: first.Preparation.AccountSnapshot!.TradingAccountId);
+        Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(replay)).Status);
+        await using var context = db.ContextFactory.CreateDbContext();
+        Assert.All(await context.TradeExecutions.ToArrayAsync(), e => Assert.Equal("mnqz6", e.BrokerSymbol));
+        Assert.Equal(2.91m, (await context.TradeBrowse.ToArrayAsync()).Sum(t => t.NetPnL));
+    }
+
+    [Fact]
+    public async Task FillsRejectsOverpreciseCommissionBeforeReconciliation()
+    {
+        using var input = Stream(Fills.Replace("0.52,true", "0.52000000000000000000000000001,true"));
+        var error = await Assert.ThrowsAsync<TradovateCostSourceException>(() =>
+            new TradovateCostCsvParser().ParseFillsAsync(input));
+        Assert.Contains("Fills", error.Message);
+        Assert.Contains("line 2", error.Message);
+        Assert.Contains("commission", error.Message);
+    }
+
     internal static (string Performance, string Fills, string Cash) FixedClockExports(bool singleSeason)
     {
         static string InSeptember(string csv) => csv.Replace("10/26/2026", "09/25/2026")
@@ -492,6 +531,59 @@ public sealed class TradovateVerifiedCostTests
         var preparation = await new TradovateImportPreparationService(db.ServiceProvider.GetRequiredService<ITradingAccountReader>())
             .PrepareAsync(reconstruction, resolution, accountId.Value, costSources: useFillsTimes ? sources : null);
         return new(preparation, Now, sources, reconstruction.MatchedPairs);
+    }
+
+    [Fact]
+    public async Task PerformanceReplayAfterVerifiedImportUsesDisplaySecondsAndKeepsPreciseFills()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = new TradovateImportStore(db.ContextFactory);
+        var verified = await Prepare(db);
+        var accountId = verified.Preparation.AccountSnapshot!.TradingAccountId;
+        Assert.Equal(2, (await store.ImportAsync(verified)).ImportedTradeCount);
+
+        var performance = await Prepare(db, useFillsTimes: false, accountId: accountId);
+        var replay = performance with { CostSources = null };
+        var impact = await store.InspectAsync(replay);
+        Assert.True(impact.Unchanged);
+        var result = await store.ImportAsync(replay with { ReviewedImpact = impact });
+        Assert.Equal(TradovateImportStatus.NoChanges, result.Status);
+        Assert.Equal(2, result.SkippedDuplicateTradeCount);
+
+        var differentSecond = await Prepare(db, Performance.Replace("15:00:00", "15:00:01"),
+            useFillsTimes: false, accountId: accountId);
+        Assert.True((await store.InspectAsync(differentSecond with { CostSources = null })).Blocked);
+        var differentFraction = await Prepare(db, fillsCsv: Fills.Replace(".123Z", ".124Z"), accountId: accountId);
+        Assert.True((await store.InspectAsync(differentFraction)).Blocked);
+        await using var read = db.ContextFactory.CreateDbContext();
+        Assert.Single(await read.ImportBatches.ToArrayAsync());
+        var executions = await read.TradeExecutions.ToArrayAsync();
+        Assert.Equal(4, executions.Length);
+        Assert.All(executions, e =>
+        {
+            Assert.Equal(verified.CostSources!.Fills.Single(f => f.Id == e.ExternalExecutionId).UtcTimestamp, e.ExecutedAtUtc);
+            Assert.NotNull(e.Commission);
+        });
+    }
+
+    [Fact]
+    public async Task ReviewedCostOnlyChangeCannotSilentlyBecomeDuplicate()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var request = await Prepare(db);
+        var store = new TradovateImportStore(db.ContextFactory);
+        var original = await store.ImportAsync(request with { CostSources = null });
+        var impact = await store.InspectAsync(request);
+        Assert.All(impact.Rows, c => Assert.Equal(PersonalTradingJournal.Application.Imports.ImportAction.Enrich, c.Action));
+        Assert.Equal(1.09m, impact.Rows.Sum(c => c.AdditionalCosts));
+        await using (var read = db.ContextFactory.CreateDbContext())
+            Assert.All(read.TradeExecutions, e => Assert.Null(e.Commission));
+        Assert.Equal(2, (await store.ImportAsync(request)).UpdatedCostTradeCount);
+        var stale = await store.ImportAsync(request with { ReviewedImpact = impact });
+        Assert.Equal(TradovateImportStatus.Blocked, stale.Status);
+        Assert.Equal(TradovateImportConflictCodes.ReferenceDataChanged, stale.ConflictCode);
+        Assert.True((await store.InspectAsync(request)).Unchanged);
+        Assert.Equal(2, original.ImportedTradeCount);
     }
 
     private static MemoryStream Stream(string csv) => new(Encoding.UTF8.GetBytes(csv));

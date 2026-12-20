@@ -10,21 +10,29 @@ public static class CsvImportLimits
     public const int FieldCharacters = 4_096; // Decoded UTF-16 code units.
     public const int RecordCharacters = 16_384; // Includes CSV syntax and embedded newlines.
 
+    // Only this type guarantees privately owned bytes. Never reuse arbitrary caller MemoryStreams.
+    private sealed class Snapshot : MemoryStream
+    {
+        private readonly byte[] _bytes;
+        public Snapshot(byte[] bytes, int length) : base(bytes, 0, length, false, false) => _bytes = bytes;
+        public MemoryStream Open() => new Snapshot(_bytes, checked((int)Length));
+    }
+
     /// <summary>Reads the complete stream or throws; never returns a truncated import source.</summary>
     public static async Task<MemoryStream> ReadSnapshotAsync(Stream source, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (source is Snapshot existing && existing.Position == 0) return existing.Open();
         using var limited = new CsvLimitedReadStream(source, SourceBytes);
         var snapshot = new MemoryStream();
         try
         {
             await limited.CopyToAsync(snapshot, 16 * 1024, cancellationToken).ConfigureAwait(false);
-            snapshot.Position = 0;
-            return snapshot;
+            return new Snapshot(snapshot.GetBuffer(), checked((int)snapshot.Length));
         }
-        catch
+        finally
         {
             snapshot.Dispose();
-            throw;
         }
     }
 }

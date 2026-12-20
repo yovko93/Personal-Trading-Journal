@@ -41,7 +41,12 @@ public sealed class ImportViewXamlTests
             "Import",
             "ImportView.xaml"));
 
-        Assert.Equal(1, Count(xaml, "<ScrollViewer "));
+        Assert.Equal(2, Count(xaml, "<ScrollViewer ")); // page plus the reusable virtualized list template
+        Assert.Contains("VirtualizingStackPanel", xaml);
+        Assert.Contains("{Binding ReviewSummary", xaml);
+        Assert.Contains("{Binding NextReviewPageCommand}", xaml);
+        Assert.DoesNotContain("SavedTradeIds", xaml);
+        Assert.DoesNotContain("Open saved trade", xaml);
         Assert.Contains("Select CSV", xaml, StringComparison.Ordinal);
         Assert.Contains("Build Preview", xaml, StringComparison.Ordinal);
         Assert.Contains("Analysis summary", xaml, StringComparison.Ordinal);
@@ -51,7 +56,9 @@ public sealed class ImportViewXamlTests
         Assert.Contains("Will be created only when the import is confirmed.", xaml, StringComparison.Ordinal);
         Assert.Contains("Trade candidates", xaml, StringComparison.Ordinal);
         Assert.Contains("Diagnostics", xaml, StringComparison.Ordinal);
-        Assert.Contains("The preview is read-only.", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("3. Confirm import", xaml);
+        Assert.Equal(1, Count(xaml, "Command=\"{Binding ConfirmImportCommand}\""));
+        Assert.Contains("Import includes rows hidden by filters.", xaml);
         Assert.Contains("Command=\"{Binding ConfirmImportCommand}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"Import Trades\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DUPLICATES SKIPPED", xaml, StringComparison.Ordinal);
@@ -67,7 +74,7 @@ public sealed class ImportViewXamlTests
             RepositoryRoot, "src", "PersonalTradingJournal.Desktop", "Views", "Import", "ImportView.xaml"));
         XElement message = Assert.Single(document.Descendants(presentation + "TextBlock"),
             element => (string?)element.Attribute("Text") == "{Binding ImportErrorMessage}");
-        XElement page = document.Root!.Element(presentation + "ScrollViewer")!
+        XElement page = document.Root!.Element(presentation + "DockPanel")!.Element(presentation + "ScrollViewer")!
             .Element(presentation + "StackPanel")!;
 
         // Account-not-found clears HasPreview. Recovery must remain a direct page child,
@@ -105,7 +112,7 @@ public sealed class ImportViewXamlTests
     }
 
     [Fact]
-    public void CompletedResultHidesAccountSectionButKeepsConfirmationSectionVisible()
+    public void OnlyTheCompletedResultShowsTheOutcomeCard()
     {
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XDocument document = XDocument.Load(Path.Combine(
@@ -119,13 +126,10 @@ public sealed class ImportViewXamlTests
                 (string?)setter.Attribute("Property") == "Visibility" &&
                 (string?)setter.Attribute("Value") == "Collapsed"));
 
-        XElement confirmation = FindSection(document, presentation, "3. Confirm import");
-        Assert.Contains(confirmation.Descendants(presentation + "DataTrigger"), trigger =>
-            (string?)trigger.Attribute("Binding") == "{Binding ShowConfirmationSection}" &&
-            (string?)trigger.Attribute("Value") == "True" &&
-            trigger.Descendants(presentation + "Setter").Any(setter =>
-                (string?)setter.Attribute("Property") == "Visibility" &&
-                (string?)setter.Attribute("Value") == "Visible"));
+        XElement result = document.Descendants(presentation + "TextBlock")
+            .Single(t => (string?)t.Attribute("Text") == "{Binding ImportSuccessMessage}")
+            .Ancestors(presentation + "Border").First();
+        Assert.Equal("{Binding HasImportResult, Converter={StaticResource VisibleWhenTrue}}", (string?)result.Attribute("Visibility"));
 
         XElement source = FindSection(document, presentation, "1. Source file");
         Assert.DoesNotContain(source.Descendants(presentation + "DataTrigger"), trigger =>
@@ -133,29 +137,21 @@ public sealed class ImportViewXamlTests
     }
 
     [Fact]
-    public void ConfirmationHeadingUsesStepNumberOnlyForActivePreview()
+    public void CompletedResultShowsOnlyOneOutcomeAboveTheCountsAndNoTradePicker()
     {
-        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace p = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XDocument document = XDocument.Load(Path.Combine(
             RepositoryRoot, "src", "PersonalTradingJournal.Desktop", "Views", "Import", "ImportView.xaml"));
-        XElement confirmation = FindSection(document, presentation, "3. Confirm import");
-        XElement numbered = Assert.Single(confirmation.Descendants(presentation + "TextBlock"), item =>
-            (string?)item.Attribute("Text") == "3. Confirm import");
-        XElement completed = Assert.Single(confirmation.Descendants(presentation + "TextBlock"), item =>
-            (string?)item.Attribute("Text") == "Confirm import");
-
-        Assert.Contains(numbered.Descendants(presentation + "DataTrigger"), trigger =>
-            (string?)trigger.Attribute("Binding") == "{Binding HasImportResult}" &&
-            (string?)trigger.Attribute("Value") == "True" &&
-            trigger.Descendants(presentation + "Setter").Any(setter =>
-                (string?)setter.Attribute("Property") == "Visibility" &&
-                (string?)setter.Attribute("Value") == "Collapsed"));
-        Assert.Contains(completed.Descendants(presentation + "DataTrigger"), trigger =>
-            (string?)trigger.Attribute("Binding") == "{Binding HasImportResult}" &&
-            (string?)trigger.Attribute("Value") == "True" &&
-            trigger.Descendants(presentation + "Setter").Any(setter =>
-                (string?)setter.Attribute("Property") == "Visibility" &&
-                (string?)setter.Attribute("Value") == "Visible"));
+        var outcome = Assert.Single(document.Descendants(p + "TextBlock"), t =>
+            (string?)t.Attribute("Text") == "{Binding ImportSuccessMessage}");
+        var card = outcome.Parent!;
+        Assert.Empty(outcome.ElementsBeforeSelf());
+        var counts = Assert.Single(outcome.ElementsAfterSelf());
+        foreach (string field in new[] { "ImportedTradeCount", "SkippedDuplicateTradeCount", "CreatedInstrumentCount", "UpdatedCostCount" })
+            Assert.Contains($"{{Binding {field}}}", counts.ToString());
+        Assert.Empty(card.Descendants(p + "ComboBox"));
+        Assert.Empty(card.Descendants(p + "Button"));
+        Assert.DoesNotContain("ImportResultStatus", card.ToString());
     }
 
     [Fact]
