@@ -534,6 +534,39 @@ public sealed class TradovateVerifiedCostTests
     }
 
     [Fact]
+    public async Task PerformanceReplayAfterVerifiedImportUsesDisplaySecondsAndKeepsPreciseFills()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = new TradovateImportStore(db.ContextFactory);
+        var verified = await Prepare(db);
+        var accountId = verified.Preparation.AccountSnapshot!.TradingAccountId;
+        Assert.Equal(2, (await store.ImportAsync(verified)).ImportedTradeCount);
+
+        var performance = await Prepare(db, useFillsTimes: false, accountId: accountId);
+        var replay = performance with { CostSources = null };
+        var impact = await store.InspectAsync(replay);
+        Assert.True(impact.Unchanged);
+        var result = await store.ImportAsync(replay with { ReviewedImpact = impact });
+        Assert.Equal(TradovateImportStatus.NoChanges, result.Status);
+        Assert.Equal(2, result.SkippedDuplicateTradeCount);
+
+        var differentSecond = await Prepare(db, Performance.Replace("15:00:00", "15:00:01"),
+            useFillsTimes: false, accountId: accountId);
+        Assert.True((await store.InspectAsync(differentSecond with { CostSources = null })).Blocked);
+        var differentFraction = await Prepare(db, fillsCsv: Fills.Replace(".123Z", ".124Z"), accountId: accountId);
+        Assert.True((await store.InspectAsync(differentFraction)).Blocked);
+        await using var read = db.ContextFactory.CreateDbContext();
+        Assert.Single(await read.ImportBatches.ToArrayAsync());
+        var executions = await read.TradeExecutions.ToArrayAsync();
+        Assert.Equal(4, executions.Length);
+        Assert.All(executions, e =>
+        {
+            Assert.Equal(verified.CostSources!.Fills.Single(f => f.Id == e.ExternalExecutionId).UtcTimestamp, e.ExecutedAtUtc);
+            Assert.NotNull(e.Commission);
+        });
+    }
+
+    [Fact]
     public async Task ReviewedCostOnlyChangeCannotSilentlyBecomeDuplicate()
     {
         await using var db = await ReaderTestDatabase.CreateAsync();

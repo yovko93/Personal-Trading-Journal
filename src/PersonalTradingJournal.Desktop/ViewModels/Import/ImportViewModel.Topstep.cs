@@ -93,6 +93,18 @@ public sealed partial class ImportViewModel
                 TopstepCostInterpretation.SeparateReportedRoundTurnTotalsUsd, cancellationToken: token), token);
             token.ThrowIfCancellationRequested();
             if (workflow != _workflowVersion || version != _previewVersion || SelectedAccount?.Id != account) return;
+            if (preview.Diagnostics.Any(d => d.Code == TopstepReferenceDiagnosticCodes.AccountNotFound))
+            {
+                await RefreshChangedAccountAsync(TopstepReferenceDiagnosticCodes.AccountNotFound);
+                return;
+            }
+            if (preview.DestinationAccount is { } reviewed && SelectedAccount != new ImportAccountOption(
+                reviewed.Id, reviewed.Name, reviewed.AccountType, reviewed.ProviderName,
+                reviewed.ExternalAccountId, reviewed.Currency, reviewed.IsActive))
+            {
+                await RefreshChangedAccountAsync();
+                return;
+            }
             var presentation = await Task.Run(async () =>
             {
                 preview = await _topstepImport.ReviewAsync(preview, token);
@@ -224,10 +236,7 @@ public sealed partial class ImportViewModel
         finally
         {
             _topstepConfirmationCancellation = null;
-            Volatile.Write(ref _isImportSubmissionInProgress, 0);
-            SelectCsvCommand.NotifyCanExecuteChanged();
-            BuildPreviewCommand.NotifyCanExecuteChanged();
-            ConfirmImportCommand.NotifyCanExecuteChanged();
+            EndImportSubmission();
         }
     }
 

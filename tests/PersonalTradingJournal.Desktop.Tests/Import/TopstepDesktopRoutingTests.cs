@@ -327,6 +327,12 @@ public sealed class TopstepDesktopRoutingTests
         Assert.True(notifiedBuildAvailable); // WPF must receive recovery-command availability after the guard is released.
         await f.AssertTradeCount(0);
         await f.Vm.BuildPreviewCommand.ExecuteAsync(null);
+        if (change == "account")
+        {
+            Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+            Assert.Equal("Changed", f.Vm.SelectedAccount!.Name);
+            await f.Vm.BuildPreviewCommand.ExecuteAsync(null);
+        }
 
         Assert.True(f.Vm.ConfirmImportCommand.CanExecute(null));
     }
@@ -683,6 +689,68 @@ public sealed class TopstepDesktopRoutingTests
                 foreach (var nested in Descendants(child)) yield return nested;
             }
         }
+    }
+
+    [Theory]
+    [InlineData("TopstepX")]
+    [InlineData("Tradovate")]
+    public async Task DeletedDestinationBeforePreviewRefreshesAccountsAndKeepsTheFile(string source)
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == source);
+        if (source == "Tradovate") f.Picker.Csv = TradovateCsv;
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        var removed = vm.Accounts.Single(a => a.ProviderName == "Topstep");
+        vm.SelectedAccount = removed;
+        await using (var db = await f.Factory.CreateDbContextAsync())
+            await db.TradingAccounts.Where(a => a.Id == removed.Id).ExecuteDeleteAsync();
+
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.Null(vm.SelectedAccount);
+        Assert.DoesNotContain(vm.Accounts, a => a.Id == removed.Id);
+        Assert.Equal("synthetic.csv", vm.SelectedFileName);
+        Assert.False(vm.HasPreview);
+        Assert.False(vm.BuildPreviewCommand.CanExecute(null));
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("no longer exists", vm.AccountErrorMessage);
+        Assert.DoesNotContain(vm.Diagnostics, d => d.Message.Contains(removed.Id.ToString()));
+        await f.AssertTradeCount(0);
+    }
+
+    [Fact]
+    public async Task TopstepAccountChangedBeforePreviewCannotBeConfirmedWithStalePickerDetails()
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "TopstepX");
+        vm.SelectedAccount = vm.Accounts.Single(a => a.ProviderName == "Topstep");
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        await using (var db = await f.Factory.CreateDbContextAsync())
+        {
+            var account = await db.TradingAccounts.SingleAsync(a => a.ProviderName == "Topstep");
+            account.Name = "Revised destination";
+            account.ExternalAccountId = "NEW";
+            account.IsActive = false;
+            await db.SaveChangesAsync();
+        }
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.False(vm.HasPreview);
+        Assert.Equal("Revised destination", vm.SelectedAccount!.Name);
+        Assert.False(vm.SelectedAccount.IsActive);
+        Assert.Contains("Account details changed", vm.WorkflowErrorMessage);
+        await f.AssertTradeCount(0);
+
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.Contains("Revised destination", vm.ReviewSummary);
+        await vm.ConfirmImportCommand.ExecuteAsync(null);
+        var identity = Assert.Single(f.Dialog.ConfirmationRequest!.Fields, field => field.Label == "Account").Value;
+        Assert.Contains("Revised destination", identity);
+        Assert.Contains("NEW", identity);
+        Assert.Contains("Inactive", identity);
+        await f.AssertTradeCount(1);
     }
 
     [Fact]

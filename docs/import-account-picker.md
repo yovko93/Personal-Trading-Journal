@@ -12,6 +12,8 @@ Confirming saves the ID immediately, even if you later cancel the trade import. 
 
 ## Behavior
 
+Selecting a CSV retries an interrupted account load. Both providers compare the destination shown in the picker with the account read during preview. If the details changed, check the refreshed selection and rebuild the preview. If the account was removed, choose another destination. The selected files stay available in both cases.
+
 Return to **Import** after creating an Account in **Accounts**. The Account list reloads on workspace activation; no application restart or polling is involved. The first visit selects nothing. Refresh preserves the explicitly selected Account by ID when it still exists. Inactive Accounts remain labeled **Inactive** and selectable, with active Accounts listed first. Updated identity/status labels are published from the new list.
 
 If the selected Account has been removed, selection is cleared. A failed refresh clears the unavailable list and selection, displays an Account-loading error, and blocks preview/confirmation until a successful load. Refresh invalidates an existing preview, and changing Account also invalidates it through the existing selection handler. Opening Import still resets its prior source/preview workflow; the valid Account choice is preserved across that navigation reset. Compatible selections also survive choosing or reselecting an Import source and selecting its CSV. Source changes still clear CSV snapshots, analysis, previews and confirmation state.

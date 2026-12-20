@@ -511,6 +511,12 @@ public sealed class ImportViewModelTests
         Assert.Contains("Rebuild the preview", fixture.ViewModel.ImportErrorMessage, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsafe implementation", fixture.ViewModel.ImportErrorMessage, StringComparison.Ordinal);
 
+        fixture.ViewModel.ReviewSearch = "no matches";
+        Assert.Empty(fixture.ViewModel.Trades);
+        fixture.ViewModel.ReviewSearch = "";
+        Assert.Single(fixture.ViewModel.Trades);
+        Assert.False(fixture.ViewModel.ConfirmImportCommand.CanExecute(null));
+
         await fixture.ViewModel.BuildPreviewCommand.ExecuteAsync(null);
 
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
@@ -573,10 +579,19 @@ public sealed class ImportViewModelTests
         int eventCount = 0;
         fixture.ViewModel.ImportCommitted += (_, _) => eventCount++;
 
+        var vm = fixture.ViewModel;
+        bool? fillsEnabled = null, cashEnabled = null, clearEnabled = null;
+        vm.SelectFillsCommand.CanExecuteChanged += (_, _) => fillsEnabled = vm.SelectFillsCommand.CanExecute(null);
+        vm.SelectCashHistoryCommand.CanExecuteChanged += (_, _) => cashEnabled = vm.SelectCashHistoryCommand.CanExecute(null);
+        vm.ClearCostSourcesCommand.CanExecuteChanged += (_, _) => clearEnabled = vm.ClearCostSourcesCommand.CanExecute(null);
         Task submission = fixture.ViewModel.ConfirmImportCommand.ExecuteAsync(null);
         await fixture.ImportStore.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        fixture.ViewModel.ConfirmImportCommand.Cancel();
+        Assert.False(fillsEnabled);
+        vm.CancelOperationCommand.Execute(null);
         await submission.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(fillsEnabled);
+        Assert.True(cashEnabled);
+        Assert.True(clearEnabled);
 
         Assert.Equal(ImportWorkflowPhase.PreviewReady, fixture.ViewModel.Phase);
         Assert.False(fixture.ViewModel.IsBusy);
@@ -806,7 +821,8 @@ public sealed class ImportViewModelTests
                 preparationService,
                 importStore,
                 new FixedTimeProvider()),
-            dialog, new TradovateOnlyFormatDetector(), null!, null!, null!, null!);
+            dialog, new TradovateOnlyFormatDetector(), null!, null!, null!, null!,
+            new Infrastructure.Imports.Tradovate.TradovateCostCsvParser());
         viewModel.SelectedSource = viewModel.Sources.Single(s => s.Name == "Tradovate");
         return new Fixture(
             viewModel,

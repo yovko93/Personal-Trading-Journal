@@ -36,6 +36,24 @@ public sealed partial class ImportViewModel
         return AccountLoadTask = LoadAccountsAsync();
     }
 
+    private async Task RefreshChangedAccountAsync(string? missingAccountCode = null)
+    {
+        long workflow = _workflowVersion;
+        await RefreshAccountsAsync();
+        if (workflow != _workflowVersion || !_accountsActive || !_accountsLoaded) return;
+        if (missingAccountCode is not null)
+        {
+            // A different account, including one with the same external ID, needs a fresh choice.
+            SelectedAccount = null;
+            const string message = "The selected account no longer exists. Choose another account and rebuild the preview.";
+            AccountErrorMessage = message;
+            Diagnostics = [.. _analysisDiagnostics, new("Account", "Error", missingAccountCode, message, null)];
+            Phase = ImportWorkflowPhase.Blocked;
+        }
+        else if (AccountErrorMessage is null)
+            WorkflowErrorMessage = "Account details changed. Review the refreshed selection and rebuild preview.";
+    }
+
     private async Task LoadAccountsAsync()
     {
         long version = ++_accountLoadVersion;

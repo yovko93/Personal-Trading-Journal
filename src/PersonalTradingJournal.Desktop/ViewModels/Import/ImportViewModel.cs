@@ -340,6 +340,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         _workflowVersion++;
         _previewVersion++;
         if (!preserveSelectedAccount) SelectedAccount = null;
+        if (_accountsLoaded) AccountErrorMessage = null;
         ClearAnalysis();
         Phase = ImportWorkflowPhase.Idle;
     }
@@ -413,10 +414,12 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
                     return;
                 }
                 SourceFormat = selectedFormat;
+                if (IsTopstep) _accountsLoaded = false;
+                await EnsureLoadedAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (version != _workflowVersion) return;
                 if (IsTopstep)
                 {
-                    _accountsLoaded = false;
-                    await EnsureLoadedAsync();
                     await AnalyzeTopstepAsync(selection, buffer, version, cancellationToken);
                     return;
                 }
@@ -548,13 +551,16 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             }
 
             diagnosticStage = "PROJECTION";
+            if (preparation.Diagnostics.Any(d => d.Code == TradovateImportPreparationDiagnosticCodes.TradingAccountNotFound))
+            {
+                await RefreshChangedAccountAsync(TradovateImportPreparationDiagnosticCodes.TradingAccountNotFound);
+                return;
+            }
             if (preparation.AccountSnapshot is { } reviewed && SelectedAccount != new ImportAccountOption(
                 reviewed.TradingAccountId, reviewed.Name, reviewed.AccountType, reviewed.ProviderName,
                 reviewed.ExternalAccountId, reviewed.Currency, reviewed.IsActive))
             {
-                await RefreshAccountsAsync();
-                if (version == _workflowVersion)
-                    WorkflowErrorMessage = "Account details changed. Review the refreshed selection and rebuild preview.";
+                await RefreshChangedAccountAsync();
                 return;
             }
 
@@ -693,11 +699,15 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            Volatile.Write(ref _isImportSubmissionInProgress, 0);
-            SelectCsvCommand.NotifyCanExecuteChanged();
-            BuildPreviewCommand.NotifyCanExecuteChanged();
-            ConfirmImportCommand.NotifyCanExecuteChanged();
+            EndImportSubmission();
         }
+    }
+
+    private void EndImportSubmission()
+    {
+        Volatile.Write(ref _isImportSubmissionInProgress, 0);
+        // The last phase transition happened while file and account commands were still guarded.
+        NotifyBusyState();
     }
 
     private const string RefreshWarning = " Some views could not refresh. Reopen them to see the saved changes.";
@@ -747,7 +757,7 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
     private async Task HandleBlockedImportAsync(TradovateImportResult result)
     {
-        _preview = null;
+        // Keep the reviewed rows available to paging and filters. Only PreviewReady can submit.
         bool hadVerifiedCosts = _verifiedSources is not null;
         ResetCostVerification();
         _costReconciliationFailed = hadVerifiedCosts &&

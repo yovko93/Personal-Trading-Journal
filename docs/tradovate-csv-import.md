@@ -2,6 +2,8 @@
 
 ## Checks before confirmation
 
+When replaying Performance alone after a verified import, the importer compares each whole-second timestamp with the UTC second of the saved fill. A matching replay keeps the original subsecond timestamps, costs and history. A different UTC second or a disagreement between two precise timestamps still blocks the import.
+
 - Select Performance alone or provide both supporting files. With one missing, select the indicated export or choose **Use Performance only**. A unique matching USD account is preselected once both supporting files agree on the ID. If several accounts share the ID, select one manually.
 - If the account has no External Account ID, check the ID detected in Fills and Cash History. Choose [**Link account**](import-account-picker.md#linking-a-tradovate-account) to save the ID, then **Build Preview**. Linking does not import any trades.
 - **To add** includes only new trades. When the file includes existing trades, **File** also shows the full totals. **New** adds a trade. **Duplicate** skips a matching trade. **Enrich** fills unknown costs on an eligible saved trade. Its amount is the additional cost, separate from new-trade totals. A **Conflict** blocks the entire batch. The review starts with conflicts and keeps all rows available through filters and pages of 20.

@@ -125,6 +125,29 @@ public sealed class ImportAccountRefreshTests
     }
 
     [Fact]
+    public async Task SelectingPerformanceRetriesCancelledAccountLoadWithoutLeavingImport()
+    {
+        var reader = new ControlledReader();
+        using var vm = CreateImport(reader);
+        var loading = reader.Enqueue();
+        var initial = vm.ActivateAsync();
+        vm.CancelOperationCommand.Execute(null);
+        loading.Complete([Account("Cancelled")]);
+        await initial;
+        Assert.Empty(vm.Accounts);
+
+        var current = Account("Current");
+        reader.Detail = Details(current);
+        reader.Enqueue().Complete([current]);
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        vm.SelectedAccount = Assert.Single(vm.Accounts);
+        Assert.Equal(current.Id, vm.SelectedAccount.Id);
+        await vm.BuildPreviewCommand.ExecuteAsync(null);
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task DisposeCancelsReadAndIgnoresLateCompletionWithoutNewLoads()
     {
         var reader = new ControlledReader(); var call = reader.Enqueue();
@@ -264,6 +287,10 @@ public sealed class ImportAccountRefreshTests
         Assert.Null(vm.SelectedAccount); Assert.NotNull(vm.AccountErrorMessage);
         Assert.Null(vm.SelectedFileName); Assert.False(vm.HasAnalysis); Assert.False(vm.HasPreview);
         Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+
+        vm.SelectedSource = vm.Sources.Single(s => s.Name == "Tradovate");
+        Assert.Null(vm.AccountErrorMessage);
+        Assert.Null(vm.SelectedAccount);
     }
 
     private static AccountListItem Account(string name) => new(Guid.NewGuid(), name,

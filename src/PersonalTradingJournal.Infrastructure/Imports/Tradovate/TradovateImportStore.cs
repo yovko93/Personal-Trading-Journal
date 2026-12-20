@@ -401,10 +401,13 @@ public sealed partial class TradovateImportStore : ITradovateImportStore
 
     private static bool MatchesRecordedTime(DateTimeOffset? recorded, DateTimeOffset incoming, bool verifiedTimes)
     {
-        // Performance exports recorded whole seconds. A verified cost update may use that
-        // same second, while keeping the original persisted timestamp and precision intact.
-        return recorded == incoming || (verifiedTimes &&
-            recorded == incoming.AddTicks(-(incoming.Ticks % TimeSpan.TicksPerSecond)));
+        // Performance has whole seconds. Allow the more precise Fills instant on either
+        // side of a replay, but never round two precise instants into a match.
+        if (recorded is not { } saved) return false;
+        if (saved == incoming) return true;
+        var performance = verifiedTimes ? saved : incoming;
+        return performance.UtcTicks % TimeSpan.TicksPerSecond == 0 &&
+            saved.ToUnixTimeSeconds() == incoming.ToUnixTimeSeconds();
     }
 
     private static InstrumentResolution ResolveInstrument(
