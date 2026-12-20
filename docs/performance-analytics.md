@@ -78,10 +78,12 @@ Trading days count **distinct active New York close dates after the peak date th
 ## Navigation and refresh
 
 - **View current Trades** and **View previous Trades** use the full period's closed IDs, including unvalued Trades for review.
-- Select a chart point or use Left/Right, Home/End, Up/Down for periods and Enter. A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
+- Hover to inspect values. Click within 8 device-independent pixels of an observation to open its Trades. Blank space, the virtual starting point and crossings away from observations do nothing. When both series are within reach, choose the current or previous period from a menu showing each date. With the keyboard, use Left/Right or Home/End for observations, Up/Down for periods and Enter to open Trades.
+- A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
 - Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
-- Changing data triggers the shared invalidation path. Reloading after a commit blocks stale navigation until successful. The chart restores an opened point when its observation and contributors still match. If it disappears, select another point before pressing Enter. A changed episode stays unselected across refreshes until you choose another. Obsolete loads cannot publish over another request or mutate an inactive page.
-- In a narrow window, tab to the **Period comparison** table and use the Left and Right keys to scroll through the columns. Returning from a period’s Trades restores focus to its button when the report is ready.
+- Within the same applied report, an earlier import may renumber days, closes or episodes. Stage 2 matches points by period, New York date or exact close instant, and the set of Trade IDs. An episode must retain its contributors, peak, first decline, trough, depth, end and recovery status. A lost selection stays cleared across refreshes. Use an arrow key or click a point to select again. Hover alone cannot re-enable Enter.
+- After a journal change, a failed or cancelled reload keeps the last successful report and blocks opening Trades. **Retry** reloads the applied period and preserves draft edits. A successful reload clears the warning. Obsolete loads cannot publish over another request or mutate an inactive page.
+- In a narrow window, tab to the **Period comparison** table and use the Left and Right keys to scroll through the columns. Back waits for the report before focusing the original period button, chart or episode picker. If the control is no longer available, focus moves to the drawdown chart or Refresh. A stale report offers Retry. Newer user input takes priority.
 
 ## Implementation
 
@@ -115,6 +117,12 @@ On the original PR, two ViewModel tests reproduced the interrupted Apply and the
 On 20 December 2026 the Release solution build with SDK 10.0.303 and existing restored packages completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 19 Desktop cases. The additional `BreakdownDrillDownViewTests` case passed for the shared Trades banner. The [presentation tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformancePresentationTests.cs) cover signed changes, counts, Gregorian dates, the repeated New York hour and evening closes opened in Trades.
 
 The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks a minimum contrast ratio of 4.5 to 1 for the generated card, comparison and Consistency text in both themes at three widths. At 1280 DIP it also changes the palette on the existing view. Before the fix the Expectancy label measured 1.39 to 1. Selected Light and Dark renders were inspected. The full Release gate and manual shell and Narrator checks remain pending.
+
+### Stage 2 Windows checks
+
+The Release build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 22 Desktop cases. The [navigation test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) exercises delayed Back, Retry, the two dated menu actions, clicks between observations, unequal series and a trough among 2,000 closes. The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks renumbering and deletion across reloads. [ViewModel tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewModelTests.cs) cover episode boundaries and cancellation with unapplied filters.
+
+The shared focus helper also ran through four Breakdown cases. Three accessibility cases initially failed to capture input on Space in the sandbox. All four passed in the interactive Windows session with the same binaries. Full Release and manual Narrator acceptance remain pending.
 
 ### Repeat on Windows
 

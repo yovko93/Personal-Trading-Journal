@@ -140,6 +140,12 @@
                        AutomationProperties.LiveSetting="Assertive" interactions:LiveAnnouncement.Text="{Binding Error}"/>
             <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" AutomationProperties.LiveSetting="Polite"
                        interactions:LiveAnnouncement.Text="{Binding Status}"/>
+            <DockPanel Visibility="{Binding NeedsRetry, Converter={StaticResource Visible}}" Margin="0,6">
+                <Button x:Name="RetryButton" Content="Retry" Command="{Binding RefreshCommand}" Margin="0,0,10,0"
+                        AutomationProperties.Name="Retry loading the applied Performance period"/>
+                <TextBlock Text="{Binding StaleNotice}" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Assertive" interactions:LiveAnnouncement.Text="{Binding StaleNotice}"/>
+            </DockPanel>
             <StackPanel Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
                 <TextBlock Text="{Binding Applied.Scope}" FontWeight="SemiBold" Margin="0,6,0,3"
                            AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding Applied.Scope}"/>
@@ -183,7 +189,7 @@
                                 <TextBlock Text="━━ Current    " Foreground="{DynamicResource PtjAccentBrush}"/>
                                 <TextBlock Text="┄┄ Previous" Style="{StaticResource Caption}" Visibility="{Binding Applied.Comparing, Converter={StaticResource Visible}}"/>
                             </WrapPanel>
-                            <local:PerformanceChart x:Name="CumulativeChart" Height="206" Plot="{Binding Applied.Curve}"
+                            <local:PerformanceChart x:Name="CumulativeChart" Height="206" Plot="{Binding Applied.Curve}" IsEnabled="{Binding ReportReady}"
                                 Foreground="{DynamicResource PtjAccentBrush}" Background="{DynamicResource PtjSurfaceBrush}"
                                 AutomationProperties.Name="{Binding Applied.Curve.Summary, StringFormat=Cumulative realized P&amp;L. {0}}"/>
                             <TextBlock Style="{StaticResource Caption}" Text="Active trading day from each period’s start · end-of-day values"/>
@@ -193,14 +199,14 @@
                         <StackPanel>
                             <TextBlock Text="Closed-trade drawdown" Style="{StaticResource Title}"/>
                             <TextBlock Text="{Binding Applied.Drawdown.Summary}" Style="{StaticResource Caption}"/>
-                            <local:PerformanceChart x:Name="DrawdownChart" Height="206" Plot="{Binding Applied.Drawdown}"
+                            <local:PerformanceChart x:Name="DrawdownChart" Height="206" Plot="{Binding Applied.Drawdown}" IsEnabled="{Binding ReportReady}"
                                 Foreground="{DynamicResource PtjDangerBrush}" Background="{DynamicResource PtjSurfaceBrush}"
                                 AutomationProperties.Name="{Binding Applied.Drawdown.Summary, StringFormat=Closed-trade drawdown. {0}}"/>
                             <TextBlock Style="{StaticResource Caption}" Text="Close sequence · starts at zero each period. Measured only at realized closes."/>
                         </StackPanel>
                     </Border>
                 </Grid>
-                <TextBlock Margin="0,5,0,10" Style="{StaticResource Caption}" Text="Select a point to view its Trades. Use ← and → to inspect dates or closes, ↑ and ↓ to switch periods, and Enter to open Trades."/>
+                <TextBlock Margin="0,5,0,10" Style="{StaticResource Caption}" Text="Click a point to view its Trades. If points overlap, choose a period. Use ← and → to inspect, ↑ and ↓ to switch periods, and Enter to open Trades."/>
                 <Grid SizeChanged="OnRowWidth">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -240,7 +246,7 @@
                                     </ItemsControl>
                                 </StackPanel>
                             </ScrollViewer>
-                            <WrapPanel>
+                            <WrapPanel x:Name="PeriodActions" IsEnabled="{Binding ReportReady}">
                                 <Button x:Name="CurrentButton" Content="View current Trades" Style="{StaticResource PtjViewButtonStyle}"
                                         Margin="0,6,8,0" Padding="10,5" FontSize="13"
                                         Command="{Binding ViewTradesCommand}" CommandParameter="{Binding Applied.Current}"/>
@@ -274,7 +280,7 @@
                 <Border Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="{Binding Applied.HasEpisodes, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource Title}" Text="Drawdown episodes"/>
-                        <ComboBox x:Name="EpisodePicker" ItemsSource="{Binding Applied.Episodes}" SelectedItem="{Binding SelectedEpisode}"
+                        <ComboBox x:Name="EpisodePicker" ItemsSource="{Binding Applied.Episodes}" SelectedItem="{Binding SelectedEpisode}" IsEnabled="{Binding ReportReady}"
                                   ToolTip="{Binding SelectedEpisode.Label}" AutomationProperties.Name="Current period drawdown episode"/>
                         <TextBlock Text="{Binding SelectedEpisode.Details}" Margin="0,8,0,4"/>
                         <TextBlock Style="{StaticResource Caption}" Text="Includes closes from the first decline through recovery or the final close. Trading days count active New York dates after the peak."/>

@@ -26,15 +26,23 @@ public partial class PerformanceView : UserControl
             picker.CalendarClosed += (_, _) =>
                 _focus.Request(() => picker.Template.FindName("DraftDateText", picker) as FrameworkElement);
         }
-        Loaded += (_, _) => _focus.Request(() => (DataContext as PerformanceViewModel)?.ReturnFocus switch
+        Loaded += (_, _) =>
         {
-            "previous" => PreviousButton,
-            "current" => CurrentButton,
-            "episode" => EpisodePicker,
-            "drawdown" => DrawdownChart,
-            "curve" => CumulativeChart,
-            _ => AccountPicker
-        }, waitForEnabled: (DataContext as PerformanceViewModel)?.ReturnFocus is "current" or "previous");
+            if (DataContext is not PerformanceViewModel { ReturnFocus: not null } vm)
+            {
+                _focus.Request(() => AccountPicker);
+                return;
+            }
+            _focus.Request(() => vm.NeedsRetry ? RetryButton : vm.ReturnFocus switch
+            {
+                "previous" when PreviousButton.IsEnabled => PreviousButton,
+                "current" when CurrentButton.IsEnabled => CurrentButton,
+                "episode" when vm.Applied?.HasEpisodes == true => EpisodePicker,
+                "episode" or "drawdown" when DrawdownChart.Plot?.Count > 0 => DrawdownChart,
+                "curve" when CumulativeChart.Plot?.Count > 0 => CumulativeChart,
+                _ => RefreshButton
+            }, waitUntilEnabled: PeriodActions);
+        };
         DataContextChanged += (_, _) => _focus.Invalidate();
         Unloaded += (_, _) => _focus.Invalidate();
     }

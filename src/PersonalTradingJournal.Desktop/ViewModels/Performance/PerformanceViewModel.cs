@@ -25,7 +25,17 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private DateOnly _week, _month;
     private BreakdownReferenceOption _account = new(null, "All accounts"), _instrument = new(null, "All instruments");
     private PerformanceTarget? _episode;
-    internal PerformanceTarget? ReturnPoint { get; private set; }
+    // No selection yet uses the first point. A lost selection keeps its period
+    // and a null target until the user explicitly chooses another observation.
+    internal sealed record ChartSelection(bool Previous, PerformanceTarget? Target);
+    internal ChartSelection? CurveSelection { get; private set; }
+    internal ChartSelection? DrawdownSelection { get; private set; }
+
+    internal void RememberPoint(PerformancePlot plot, bool previous, PerformanceTarget? point)
+    {
+        if (ReferenceEquals(plot, Applied?.Curve)) CurveSelection = new(previous, point);
+        if (ReferenceEquals(plot, Applied?.Drawdown)) DrawdownSelection = new(previous, point);
+    }
     private DateOnly Today => DashboardMetricCalculator.GetNewYorkCloseDate(_clock.GetUtcNow());
 
     public PerformanceViewModel(IPerformanceReader reader, ITradingAccountReader accounts,
@@ -65,6 +75,11 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public PerformancePresentation? Applied { get; private set; }
     public bool HasReport => Applied is not null;
     public bool IsLoading => _load is not null;
+    public bool ReportReady => HasReport && !IsLoading;
+    public bool NeedsRetry => HasReport && _stale && !IsLoading;
+    public string StaleNotice => NeedsRetry
+        ? "Journal data changed. This report is out of date. Opening Trades is disabled until the applied period reloads."
+        : "";
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
     public string Validation { get => _validation; private set => SetProperty(ref _validation, value); }
@@ -230,24 +245,27 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
         : Applied is { } applied ? LoadTask = LoadAsync(applied.Report.Query) : ApplyAsync();
 
-    private void Stop()
+    private void Stop(bool replacing = false)
     {
         var old = _load?.Source;
         _load = null;
         old?.Cancel();
-        NotifyBusy();
+        if (!replacing) NotifyBusy();
     }
 
     private void NotifyBusy()
     {
         OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(ReportReady));
+        OnPropertyChanged(nameof(NeedsRetry));
+        OnPropertyChanged(nameof(StaleNotice));
         CancelCommand.NotifyCanExecuteChanged();
         ViewTradesCommand.NotifyCanExecuteChanged();
     }
 
     private async Task LoadAsync(PerformanceQuery query)
     {
-        Stop();
+        Stop(replacing: true);
         using var owner = new CancellationTokenSource();
         _load = (owner, query);
         var token = owner.Token;
@@ -276,7 +294,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             bool sameScope = Applied?.Report.Query == query;
             if (!sameScope)
             {
-                ReturnPoint = null;
+                CurveSelection = DrawdownSelection = null;
                 ReturnFocus = null;
             }
             var prior = sameScope ? _episode : null;
@@ -360,7 +378,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             : ReferenceEquals(target, view.Previous) ? "previous"
             : ReferenceEquals(target, _episode) ? "episode"
             : view.Drawdown.Current.Any(p => ReferenceEquals(p.Target, target)) ? "drawdown" : "curve";
-        ReturnPoint = ReturnFocus is "drawdown" or "curve" ? target : null;
+        if (ReturnFocus == "drawdown") RememberPoint(view.Drawdown, false, target);
+        if (ReturnFocus == "curve") RememberPoint(view.Curve, target!.Previous, target);
         var period = target!.Previous ? view.Report.Previous! : view.Report.Current;
         return OpenTradesAsync(new(Guid.NewGuid(), target.Cohort, target.Previous ? view.PreviousScope : view.Scope,
             PerformancePresentation.CoverageFor(period), target.Label));

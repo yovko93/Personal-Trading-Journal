@@ -105,6 +105,28 @@ public sealed class PerformancePresentationTests
     }
 
     [Fact]
+    public void SelectionMatchesExactDayOrInstantAndUnorderedContributors()
+    {
+        var first = Close(Start, 10);
+        var second = Close(Start, -5);
+        var view = Present(first, second);
+        var day = view.Curve.Current.Single().Target;
+        var close = view.Drawdown.Current.Single().Target;
+        var reversed = Present(second, first);
+        Assert.True(day.SameSelection(reversed.Curve.Current.Single().Target));
+        Assert.True(close.SameSelection(reversed.Drawdown.Current.Single().Target));
+        Assert.False(day.SameSelection(close));
+        Assert.False(day.SameSelection(day with { Previous = true }));
+        Assert.False(day.SameSelection(day with { Day = Date.AddDays(1) }));
+        var moved = Present(first with { ClosedAtUtc = Start.AddTicks(1) }, second with { ClosedAtUtc = Start.AddTicks(1) });
+        Assert.True(day.SameSelection(moved.Curve.Current.Single().Target));
+        Assert.False(close.SameSelection(moved.Drawdown.Current.Single().Target));
+        var replaced = Present(first, Close(Start, -5));
+        Assert.False(day.SameSelection(replaced.Curve.Current.Single().Target));
+        Assert.False(close.SameSelection(replaced.Drawdown.Current.Single().Target));
+    }
+
+    [Fact]
     public void CountsUseSingularForOneAndPluralForZeroOrMany()
     {
         var view = Present(Close(Start, -1), Close(Start.AddMinutes(1), 1),

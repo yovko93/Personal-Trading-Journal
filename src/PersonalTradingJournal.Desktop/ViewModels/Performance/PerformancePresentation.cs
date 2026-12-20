@@ -12,11 +12,34 @@ public sealed record ComparisonRow(string Label, string Current, string Previous
 
 public sealed record PerformanceTarget(string Label, string Details, TradeIdCohort Cohort, bool Previous = false)
 {
+    internal DateOnly? Day { get; init; }
+    internal DateTimeOffset? Close { get; init; }
+    internal DrawdownEpisode? Episode { get; init; }
+
     public override string ToString() => Label;
-    public bool SameSelection(PerformanceTarget other) =>
-        Previous == other.Previous && Label == other.Label &&
-        Cohort.TradeIds.Count == other.Cohort.TradeIds.Count &&
-        Cohort.TradeIds.ToHashSet().SetEquals(other.Cohort.TradeIds);
+
+    // The caller already checked the applied query. Earlier imports can shift ordinal
+    // labels and cumulative levels without changing the observation or its membership.
+    public bool SameSelection(PerformanceTarget other)
+    {
+        if (Previous != other.Previous || Day != other.Day || Close != other.Close) return false;
+        if (Episode is { } e && other.Episode is { } prior)
+        {
+            if (e.FirstUnderwater.Instant != prior.FirstUnderwater.Instant ||
+                e.Recovery?.Instant != prior.Recovery?.Instant || e.Depth != prior.Depth ||
+                !SameBoundary(e.Peak, prior.Peak) || !SameBoundary(e.FirstUnderwater, prior.FirstUnderwater) ||
+                !SameBoundary(e.Trough, prior.Trough) || !SameBoundary(e.Last, prior.Last)) return false;
+        }
+        else if (Episode is not null || other.Episode is not null) return false;
+        return SameTrades(Cohort, other.Cohort);
+    }
+
+    private static bool SameBoundary(CloseObservation? a, CloseObservation? b) =>
+        a is null ? b is null : b is not null && a.Instant == b.Instant && SameTrades(a.Cohort, b.Cohort);
+
+    private static bool SameTrades(TradeIdCohort a, TradeIdCohort b) =>
+        a.TradeIds.Count == b.TradeIds.Count &&
+        (a.TradeIds.SequenceEqual(b.TradeIds) || a.TradeIds.ToHashSet().SetEquals(b.TradeIds));
 }
 
 public sealed record PlotPoint(decimal Value, PerformanceTarget Target);
@@ -118,7 +141,7 @@ public sealed class PerformancePresentation
             : c.Episodes.Count == 0 ? "No drawdown." : "Recovered · current drawdown " + Money(0);
         Episodes = c.Episodes.Select((e, i) => new PerformanceTarget(
             $"#{i + 1} · {Time(e.FirstUnderwater.Instant)} · {(e.Recovery is null ? "Ongoing" : "Recovered")}",
-            EpisodeDetail(e), e.Cohort)).ToArray();
+            EpisodeDetail(e), e.Cohort) { Episode = e }).ToArray();
         Drawdown = new(Closes(c, token), [], report.Query.Currency, true,
             $"Max {Money(-c.MaxDrawdown)} · {Count(c.Episodes.Count, "episode")}. {DrawdownNote}");
     }
@@ -195,7 +218,8 @@ public sealed class PerformancePresentation
                 $"{(previous ? "Previous" : "Current")} · Day {i + 1} · {day.Date:dd MMM yyyy}");
             return new PlotPoint(day.Cumulative!.Value, new(label,
                 $"{label} · New York\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
-                $"{Count(day.Cohort.TradeIds.Count, "Trade")} closed on this date · {Basis(period)}", day.Cohort, previous));
+                $"{Count(day.Cohort.TradeIds.Count, "Trade")} closed on this date · {Basis(period)}", day.Cohort, previous)
+                { Day = day.Date });
         }).ToArray();
     }
 
@@ -217,7 +241,7 @@ public sealed class PerformancePresentation
             string label = $"Close {i + 1} · {Time(point.Instant)}";
             return new PlotPoint(point.Drawdown, new(label,
                 $"{label} · {Count(point.Cohort.TradeIds.Count, "Trade")}\nDrawdown {Money(point.Drawdown)} · Cumulative {Money(point.Cumulative)}\n{detail}",
-                point.Cohort));
+                point.Cohort) { Close = point.Instant });
         }).ToArray();
     }
 }

@@ -118,6 +118,78 @@ public sealed class PerformanceViewModelTests
     }
 
     [Fact]
+    public async Task EarlierEpisodeRenumbersSelectionButChangedBoundariesClearIt()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var at = new DateTimeOffset(2026, 12, 3, 14, 0, 0, TimeSpan.Zero);
+        TradeAnalyticsFact Close(int minutes, decimal amount) =>
+            new(Guid.NewGuid(), TradeStatus.Closed, at.AddMinutes(minutes), at.AddMinutes(minutes), "USD", null, amount, 0, amount);
+        var peak = Close(0, 10);
+        var loss = Close(1, -3);
+        var trough = Close(2, -2);
+        var recovery = Close(3, 5);
+        List<TradeAnalyticsFact> facts = [peak, loss, trough, recovery];
+        fixture.Read = (q, token) => Task.FromResult(PerformanceCalculator.Calculate(q, facts, token));
+        await vm.ActivateAsync();
+        var initial = vm.SelectedEpisode!;
+        facts.AddRange([Close(-2, -5), Close(-1, 7)]);
+        vm.OnDataCommitted();
+        await vm.LoadTask;
+        var second = vm.Applied!.Episodes[1];
+        Assert.Same(second, vm.SelectedEpisode);
+        Assert.NotEqual(initial.Label, second.Label);
+        Assert.True(initial.SameSelection(second));
+
+        foreach (var fact in new[] { peak, trough, recovery })
+        {
+            var original = vm.SelectedEpisode!;
+            var index = facts.IndexOf(fact);
+            facts[index] = fact with { ClosedAtUtc = fact.ClosedAtUtc!.Value.AddTicks(1) };
+            await vm.RefreshAsync();
+            Assert.Null(vm.SelectedEpisode);
+            Assert.False(vm.ViewTradesCommand.CanExecute(original));
+            vm.SelectedEpisode = vm.Applied!.Episodes[1];
+        }
+        facts[3] = recovery with { NetPnL = 4, GrossPnL = 4 };
+        await vm.RefreshAsync();
+        Assert.Null(vm.SelectedEpisode);
+        Assert.Contains("Ongoing", vm.Applied!.Episodes[1].Label);
+    }
+
+    [Fact]
+    public async Task CancelAfterCommitKeepsAppliedDatesAndRetryIgnoresDraft()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        await vm.ActivateAsync();
+        var original = vm.Applied!;
+        vm.Preset = PerformancePreset.Last30Days;
+        vm.Currency = "EUR";
+        fixture.Read = async (q, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return fixture.Sample(q);
+        };
+        vm.OnDataCommitted();
+        Assert.False(vm.NeedsRetry);
+        vm.CancelCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.True(vm.NeedsRetry);
+        Assert.Contains("out of date", vm.StaleNotice);
+        Assert.False(vm.ViewTradesCommand.CanExecute(original.Current));
+        Assert.Same(original, vm.Applied);
+        fixture.Read = null;
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.False(vm.NeedsRetry);
+        Assert.Empty(vm.StaleNotice);
+        Assert.Same(original.Report.Query, fixture.Calls.Last());
+        Assert.True(vm.ViewTradesCommand.CanExecute(vm.Applied!.Current));
+        Assert.Equal("EUR", vm.Currency);
+        Assert.True(vm.HasUnappliedChanges);
+    }
+
+    [Fact]
     public async Task EmptyPreviousPartialDayAndStaleFailureStayExplicit()
     {
         var reader = new PerformanceFixture();
@@ -146,6 +218,8 @@ public sealed class PerformanceViewModelTests
         await vm.LoadTask;
         Assert.Same(partial, vm.Applied);
         Assert.NotEmpty(vm.Error);
+        Assert.True(vm.NeedsRetry);
+        Assert.Contains("Opening Trades is disabled", vm.StaleNotice);
         Assert.False(vm.ViewTradesCommand.CanExecute(partial.Current));
     }
 
