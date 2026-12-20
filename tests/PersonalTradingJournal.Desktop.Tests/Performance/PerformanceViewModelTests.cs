@@ -12,6 +12,55 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 
 public sealed class PerformanceViewModelTests
 {
+    [Fact]
+    public async Task OnlyFirstReportAndManualRefreshPresentThePageIncludingReplacementReads()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Read = async (q, token) =>
+        {
+            await gate.Task.WaitAsync(token);
+            return fixture.Sample(q);
+        };
+        var initial = vm.ActivateAsync();
+        Assert.Equal(PerformancePagePresentation.Loading, vm.PagePresentation);
+        gate.SetResult();
+        await initial;
+        Assert.Equal(PerformancePagePresentation.Ready, vm.PagePresentation);
+        var first = vm.Applied;
+        gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = vm.RefreshAsync();
+        Assert.Equal(PerformancePagePresentation.Loading, vm.PagePresentation);
+        Assert.DoesNotContain("Showing", vm.Status);
+        vm.OnDataCommitted();
+        await refresh;
+        Assert.Equal(PerformancePagePresentation.Loading, vm.PagePresentation);
+        gate.SetResult();
+        await vm.LoadTask;
+        Assert.NotSame(first, vm.Applied);
+        Assert.Equal(PerformancePagePresentation.Ready, vm.PagePresentation);
+
+        gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = vm.ApplyAsync();
+        Assert.Equal(PerformancePagePresentation.Idle, vm.PagePresentation);
+        vm.CancelCommand.Execute(null);
+        await pending;
+        vm.OnDataCommitted();
+        Assert.Equal(PerformancePagePresentation.Idle, vm.PagePresentation);
+        gate.SetResult();
+        await vm.LoadTask;
+        vm.Deactivate();
+        await vm.ActivateAsync();
+        Assert.Equal(PerformancePagePresentation.Idle, vm.PagePresentation);
+        var retained = vm.Applied;
+        fixture.Read = (_, _) => throw new IOException("Synthetic failure");
+        await vm.RefreshAsync();
+        Assert.Same(retained, vm.Applied);
+        Assert.Equal(PerformancePagePresentation.Idle, vm.PagePresentation);
+        Assert.Contains("Showing the last successful report", vm.Error);
+    }
+
     [Theory]
     [InlineData(PerformancePreset.MonthToDate)]
     [InlineData(PerformancePreset.WeekToDate)]
@@ -373,6 +422,8 @@ public sealed class PerformanceViewModelTests
         release.SetResult();
         await first;
         Assert.False(vm.IsLoading);
+        Assert.Equal(action == "replace" ? PerformancePagePresentation.Ready : PerformancePagePresentation.Idle,
+            vm.PagePresentation);
         if (action == "replace") Assert.Equal("EUR", vm.Applied!.Report.Query.Currency);
         else Assert.Null(vm.Applied);
         if (action == "leave") { await vm.ActivateAsync(); Assert.NotNull(vm.Applied); }

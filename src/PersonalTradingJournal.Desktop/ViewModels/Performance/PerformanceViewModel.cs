@@ -11,6 +11,8 @@ using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
 
+public enum PerformancePagePresentation { Idle, Loading, Ready }
+
 public sealed class PerformanceViewModel : ObservableObject, IDisposable
 {
     private readonly IPerformanceReader _reader;
@@ -18,6 +20,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private readonly IInstrumentReader _instruments;
     private readonly TimeProvider _clock;
     private (CancellationTokenSource Source, PerformanceQuery Query)? _load;
+    private PerformancePagePresentation _pagePresentation;
     private bool _active, _disposed, _stale, _updating;
     private string _status = "", _error = "", _validation = "";
     private string _currency = "USD", _start, _end;
@@ -85,6 +88,11 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public PerformancePresentation? Applied { get; private set; }
     public bool HasReport => Applied is not null;
     public bool IsLoading => _load is not null;
+    public PerformancePagePresentation PagePresentation
+    {
+        get => _pagePresentation;
+        private set => SetProperty(ref _pagePresentation, value);
+    }
     public bool ReportReady => HasReport && !IsLoading;
     public bool NeedsRetry => HasReport && _stale && !IsLoading;
     public string StaleNotice => NeedsRetry
@@ -246,7 +254,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         if (_disposed) return Task.CompletedTask;
         _active = true;
         DraftChanged(keepResetDate: true);
-        return RefreshAsync();
+        return RefreshAsync(presentPage: !HasReport);
     }
 
     public void OnDataCommitted()
@@ -254,8 +262,9 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _stale = true;
         if (!_active) return;
-        if (_load is { } pending) LoadTask = LoadAsync(pending.Query);
-        else _ = RefreshAsync();
+        if (_load is { } pending)
+            LoadTask = LoadAsync(pending.Query, PagePresentation == PerformancePagePresentation.Loading);
+        else _ = RefreshAsync(presentPage: !HasReport);
     }
 
     public void Deactivate()
@@ -278,22 +287,28 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         if (_disposed || !_active) return Task.CompletedTask;
         if (_restoredAsOf.HasValue) DraftChanged();
-        if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!);
+        if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!, presentPage: !HasReport);
         Stop();
         Validation = error;
         Status = Retained.Trim();
         return Task.CompletedTask;
     }
 
-    public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
-        : Applied is { } applied ? LoadTask = LoadAsync(applied.Report.Query) : ApplyAsync();
+    public Task RefreshAsync() => RefreshAsync(presentPage: true);
+
+    private Task RefreshAsync(bool presentPage) => !_active || _disposed ? Task.CompletedTask
+        : Applied is { } applied ? LoadTask = LoadAsync(applied.Report.Query, presentPage) : ApplyAsync();
 
     private void Stop(bool replacing = false)
     {
         var old = _load?.Source;
         _load = null;
         old?.Cancel();
-        if (!replacing) NotifyBusy();
+        if (!replacing)
+        {
+            PagePresentation = PerformancePagePresentation.Idle;
+            NotifyBusy();
+        }
     }
 
     private void NotifyBusy()
@@ -309,14 +324,15 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
     }
 
-    private async Task LoadAsync(PerformanceQuery query)
+    private async Task LoadAsync(PerformanceQuery query, bool presentPage)
     {
         Stop(replacing: true);
         using var owner = new CancellationTokenSource();
         _load = (owner, query);
         var token = owner.Token;
         Error = "";
-        Status = "Loading Performance…" + Retained;
+        PagePresentation = presentPage ? PerformancePagePresentation.Loading : PerformancePagePresentation.Idle;
+        Status = "Loading Performance…" + (presentPage ? "" : Retained);
         NotifyBusy();
         try
         {
@@ -355,6 +371,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(DraftDates));
             Status = Applied.HasCurrent && prior is not null && _episode is null ? "The selected episode changed. Review the refreshed results."
                 : "";
+            if (presentPage && _load?.Source == owner) PagePresentation = PerformancePagePresentation.Ready;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception)
@@ -365,7 +382,13 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            if (_load?.Source == owner) { _load = null; NotifyBusy(); }
+            if (_load?.Source == owner)
+            {
+                _load = null;
+                if (PagePresentation == PerformancePagePresentation.Loading)
+                    PagePresentation = PerformancePagePresentation.Idle;
+                NotifyBusy();
+            }
         }
     }
 

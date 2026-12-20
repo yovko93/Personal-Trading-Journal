@@ -12,6 +12,7 @@ public partial class PerformanceView : UserControl
     public PerformanceView()
     {
         InitializeComponent();
+        LoadingSkeleton.ReportView = this;
         _focus = new(this);
         FocusManager.SetIsFocusScope(this, true);
         foreach (var picker in new[] { FromDate, ToDate })
@@ -47,8 +48,11 @@ public partial class PerformanceView : UserControl
         Unloaded += (_, _) => _focus.Invalidate();
     }
 
+    internal static int CardColumns(double width) => width < 480 ? 1 : width < 940 ? 2 : 4;
+    internal static bool StackCharts(double width) => width < 950;
+
     private void OnCardWidth(object sender, SizeChangedEventArgs e) =>
-        Cards.Tag = e.NewSize.Width < 480 ? 1 : e.NewSize.Width < 940 ? 2 : 4;
+        Cards.Tag = CardColumns(e.NewSize.Width);
 
     private void OnTableWidth(object sender, SizeChangedEventArgs e) =>
         ComparisonRows.Tag = e.NewSize.Width < 620 ? "Compact" : "Wide";
@@ -66,7 +70,7 @@ public partial class PerformanceView : UserControl
     {
         var grid = (Grid)sender;
         var right = (Border)grid.Children[1];
-        bool narrow = e.NewSize.Width < 950;
+        bool narrow = StackCharts(e.NewSize.Width);
         grid.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetRow(right, narrow ? 1 : 0);
         Grid.SetColumn(right, narrow ? 0 : 1);

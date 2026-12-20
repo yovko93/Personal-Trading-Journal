@@ -22,6 +22,10 @@ The applied dates, names, currency, counts and results change together. **Refres
 
 ### Overview
 
+On first load and manual **Refresh**, placeholders show where the metrics, charts and comparison will appear. Filters and **Cancel** remain available. The report fades in section by section using the same 1.2-second animation as Calendar and Dashboard. All amounts appear at their final values. With Windows animation effects disabled, the report replaces the placeholders as soon as the read completes.
+
+Applying filters, returning from Trades and background updates keep an existing report in place. Cancelling a refresh or encountering an error restores the previous report immediately. A replacement read during a manual refresh keeps the placeholders until the latest read finishes.
+
 When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. **Reset draft** restores the last successful report's filters without a new read. After New York midnight it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
 
 The applied scope shows closed Trade and active-day counts. The four cards show **Realized P&L**, **Expectancy / Trade**, **Profit factor** and **Max drawdown**. Check the Net/Gross counts below the cards and any warning above them before interpreting changes. When the current period is empty, the report explains how to adjust the filters and keeps any previous results accessible.
