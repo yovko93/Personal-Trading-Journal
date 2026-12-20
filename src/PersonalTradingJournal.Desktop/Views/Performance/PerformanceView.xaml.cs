@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using PersonalTradingJournal.Desktop.Interactions;
 using PersonalTradingJournal.Desktop.ViewModels.Performance;
@@ -54,18 +53,13 @@ public partial class PerformanceView : UserControl
     private void OnTableWidth(object sender, SizeChangedEventArgs e) =>
         ComparisonRows.Tag = e.NewSize.Width < 620 ? "Compact" : "Wide";
 
-    private void ShowCurrencies(object sender, RoutedEventArgs e)
+    private void OnCurrencySelected(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not PerformanceViewModel vm) return;
-        var menu = new ContextMenu { PlacementTarget = CurrencyPicker, Placement = PlacementMode.Bottom };
-        menu.SetResourceReference(StyleProperty, "PtjEntityActionMenuStyle");
-        foreach (var currency in vm.Currencies)
-        {
-            var item = new MenuItem { Header = currency };
-            item.Click += (_, _) => vm.Currency = currency;
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
+        if (DataContext is not PerformanceViewModel vm || e.OriginalSource is not MenuItem { Header: string currency })
+            return;
+
+        vm.Currency = currency;
+        CurrencyOptions.ContextMenu.IsOpen = false;
     }
 
     private void OnRowWidth(object sender, SizeChangedEventArgs e)

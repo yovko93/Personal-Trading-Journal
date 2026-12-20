@@ -143,7 +143,14 @@
                     <Label Content="Currency" Target="{Binding ElementName=CurrencyPicker}"/>
                     <DockPanel>
                         <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Content="▾" Width="32" Padding="2" Margin="3,0,0,0"
-                                Click="ShowCurrencies" AutomationProperties.Name="Choose a currency" ToolTip="Choose a currency"/>
+                                AutomationProperties.Name="Choose a currency" ToolTip="Choose a currency"
+                                interactions:EntityActionMenu.OpensContextMenu="True">
+                            <Button.ContextMenu>
+                                <ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}"
+                                             ItemsSource="{Binding PlacementTarget.DataContext.Currencies, RelativeSource={RelativeSource Self}}"
+                                             MenuItem.Click="OnCurrencySelected"/>
+                            </Button.ContextMenu>
+                        </Button>
                         <TextBox x:Name="CurrencyPicker" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource PtjTextBoxStyle}" Padding="6,4" ToolTip="{Binding CurrencyHelp}"
                                  AutomationProperties.Name="Historical pricing currency" AutomationProperties.HelpText="{Binding CurrencyHelp}"/>

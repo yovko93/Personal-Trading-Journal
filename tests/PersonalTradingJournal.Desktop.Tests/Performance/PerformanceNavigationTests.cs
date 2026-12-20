@@ -1,12 +1,15 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
+using PersonalTradingJournal.Desktop.Interactions;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
@@ -76,10 +79,47 @@ public sealed class PerformanceNavigationTests
                 }
                 VerifyChartAndEpisodeFocus(window);
                 VerifyPointerSelection(window);
+                VerifyCurrencyToggle(window);
                 VerifyOverviewStates(window);
             }
             finally { window.Close(); }
         });
+    }
+
+    private static void VerifyCurrencyToggle(Window window)
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var view = new PerformanceView { DataContext = vm };
+        window.Content = view;
+        Pump(vm.ActivateAsync());
+        var button = (Button)view.FindName("CurrencyOptions");
+        var field = (TextBox)view.FindName("CurrencyPicker");
+        button.BringIntoView();
+        Idle();
+        field.SetCurrentValue(TextBox.TextProperty, "EUR");
+        Assert.Equal("EUR", vm.Currency);
+        var toggle = Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke));
+        toggle.Invoke();
+        Idle();
+        var menu = Assert.IsType<ContextMenu>(button.ContextMenu);
+        Assert.True(EntityActionMenu.GetOpensContextMenu(button));
+        Assert.True(menu.IsOpen);
+        toggle.Invoke();
+        Idle();
+        Assert.False(menu.IsOpen);
+        Assert.Equal("EUR", vm.Currency);
+        toggle.Invoke();
+        Idle();
+        Assert.True(menu.IsOpen);
+        var usd = Assert.IsType<MenuItem>(menu.ItemContainerGenerator.ContainerFromItem("USD"));
+        Assert.IsAssignableFrom<IInvokeProvider>(new MenuItemAutomationPeer(usd).GetPattern(PatternInterface.Invoke)).Invoke();
+        Idle();
+        Assert.False(menu.IsOpen);
+        Assert.Equal("USD", field.Text);
+        Assert.Single(fixture.Calls);
+        window.Content = null;
+        Idle();
     }
 
     private static void VerifyOverviewStates(Window window)
