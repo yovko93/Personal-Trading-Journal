@@ -33,7 +33,7 @@ public sealed class ImportHistoryPortabilityTests
         }
 
         var history = source.Services.GetRequiredService<IImportHistory>();
-        var saved = Assert.Single(await history.ReadAsync(0, 1));
+        var saved = Assert.Single((await history.ReadAsync(0, 1)).Items);
         var links = await history.ReadTradesAsync(batchId, 0, 2);
         Assert.True((await source.Service().CreateAsync(source.Output)).Succeeded);
         var preview = await new RestorePreflightService().InspectAsync(source.Output, source.Root);
@@ -55,7 +55,7 @@ public sealed class ImportHistoryPortabilityTests
         Assert.Equal(JsonValueKind.Null, exportedLinks[1].GetProperty("tradeId").ValueKind);
 
         await history.ForgetAsync(batchId);
-        Assert.Empty(await history.ReadAsync(0, 1));
+        Assert.Empty((await history.ReadAsync(0, 1)).Items);
         await using var target = await Fixture.Create();
         await target.Services.DisposeAsync();
         JournalDataSession.ClearOwnedPools(target.Paths);
@@ -63,7 +63,7 @@ public sealed class ImportHistoryPortabilityTests
         Assert.Equal(JournalRestoreStatus.Restored, restored.Status);
         await using var fresh = new ServiceCollection().AddPersistence(target.Paths).BuildServiceProvider();
         var recovered = fresh.GetRequiredService<IImportHistory>();
-        Assert.Equal(saved, Assert.Single(await recovered.ReadAsync(0, 1)));
+        Assert.Equal(saved, Assert.Single((await recovered.ReadAsync(0, 1)).Items));
         Assert.Equal(links, await recovered.ReadTradesAsync(batchId, 0, 2));
         await fresh.DisposeAsync();
         SqliteTestPoolCleanup.ClearPersistencePools(target.Paths.DatabasePath);

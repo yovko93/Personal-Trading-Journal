@@ -246,7 +246,10 @@ public sealed class TopstepDesktopRoutingTests
         Assert.DoesNotContain(vm.Diagnostics, d => d.Stage == "Reconstruction");
         TopstepCandidatePresentation row = Assert.Single(vm.TopstepCandidates);
         Assert.Equal(20000.125m, row.Candidate.EntryPrice);
-        Assert.Contains("20000.13", row.Prices);
+        Assert.Equal("Entry: 20000.13 · Exit: 20001.38", row.Prices);
+        Assert.Contains("Prices 20000.13 → 20001.38", row.Detail);
+        Assert.Equal("Reported Gross: 5.00 · Fees: 1.44 · Commissions: 1.00 · Verified Net: 2.56 USD", row.Economics);
+        Assert.Equal("Gross 5.00 USD · Fees 1.44 USD · Commissions 1.00 USD · Net 2.56 USD", vm.TopstepTotals);
         Assert.Equal(2.56m, row.Candidate.CalculatedNet);
         Assert.Contains("UTC 14:00:00 – 14:00:02", row.Detail);
         Assert.Contains("New York 10:00:00 – 10:00:02", row.Detail);
@@ -400,6 +403,7 @@ public sealed class TopstepDesktopRoutingTests
         // intentionally cancels its old token when ExecuteAsync is forcibly invoked again.
         if (f.Vm.ConfirmImportCommand.CanExecute(null)) await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
         Assert.Equal(1, gate.Count);
+        Assert.True(f.Vm.CancelOperationCommand.CanExecute(null));
         if (cancel) f.Vm.CancelOperationCommand.Execute(null);
         else gate.Release.SetException(new IOException("Sensitive source content must not reach UI"));
         await first.WaitAsync(TimeSpan.FromSeconds(15));
@@ -454,11 +458,94 @@ public sealed class TopstepDesktopRoutingTests
 
     private sealed class FailingHistory : IImportHistory
     {
-        public Task<IReadOnlyList<ImportBatch>> ReadAsync(int offset, int limit, CancellationToken token) =>
+        public Task<ImportBatchPage> ReadAsync(int offset, int limit, CancellationToken token) =>
             throw new IOException("private account or path");
         public Task<IReadOnlyList<ImportTradeLink>> ReadTradesAsync(Guid batchId, int offset, int limit, CancellationToken token) =>
             throw new NotSupportedException();
         public Task ForgetAsync(Guid batchId, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task CancelClearsTheSelectedFileOrReviewAndAllowsStartingAgain()
+    {
+        await using var f = await Fixture.Create();
+        var vm = f.Vm;
+        var source = vm.Sources.Single(s => s.Name == "TopstepX");
+        vm.SelectedSource = source;
+        bool? enabled = null;
+        vm.CancelOperationCommand.CanExecuteChanged += (_, _) => enabled = vm.CancelOperationCommand.CanExecute(null);
+        Assert.False(vm.CancelOperationCommand.CanExecute(null));
+
+        await vm.SelectCsvCommand.ExecuteAsync(null);
+        Assert.True(enabled);
+        vm.CancelOperationCommand.Execute(null);
+        Assert.False(enabled);
+        Assert.Null(vm.SelectedFileName);
+        Assert.False(vm.HasAnalysis);
+
+        await f.Preview();
+        vm.ReviewSearch = "MNQ";
+        vm.ReviewStatus = "New";
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+        Assert.True(vm.CancelOperationCommand.CanExecute(null));
+        vm.CancelOperationCommand.Execute(null);
+        Assert.False(enabled);
+        Assert.Same(source, vm.SelectedSource);
+        Assert.Null(vm.SelectedAccount);
+        Assert.Null(vm.ReviewSummary);
+        Assert.Equal("", vm.ReviewSearch);
+        Assert.Equal("All", vm.ReviewStatus);
+        Assert.Empty(vm.TopstepCandidates);
+        Assert.False(vm.HasPreview);
+        Assert.False(vm.ConfirmImportCommand.CanExecute(null));
+        await f.AssertTradeCount(0);
+
+        await f.Preview();
+        Assert.True(vm.ConfirmImportCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ImportHistoryShowsFivePerPageAndTotalsAcrossPagesAndAfterForgetting()
+    {
+        await using var f = await Fixture.Create();
+        for (int i = 1; i <= 11; i++)
+        {
+            f.Picker.Csv = Csv.Replace("SYNTHETIC-1", $"HISTORY-{i}");
+            await f.Preview();
+            await f.Vm.ConfirmImportCommand.ExecuteAsync(null);
+        }
+        var history = f.Vm.History;
+        await history.ToggleCommand.ExecuteAsync(null);
+        var first = history.Page!;
+        Assert.Equal("1–5 of 11 imports", first.Range);
+        Assert.Equal(5, first.Rows.Count);
+        Assert.False(first.HasPrevious);
+        Assert.True(first.More);
+        await history.NextCommand.ExecuteAsync(null);
+        var second = history.Page!;
+        Assert.Equal("6–10 of 11 imports", second.Range);
+        Assert.Equal(5, second.Rows.Count);
+        Assert.True(second.More);
+        await history.NextCommand.ExecuteAsync(null);
+        var last = history.Page!;
+        Assert.Equal("11 of 11 imports", last.Range);
+        Assert.False(last.More);
+        var entry = Assert.Single(last.Rows);
+        Assert.Equal(11, first.Rows.Concat(second.Rows).Append(entry).Select(r => r.Batch!.Id).Distinct().Count());
+
+        await history.ShowCommand.ExecuteAsync(entry);
+        Assert.Equal("1 trade", history.Page!.Range);
+        await history.BackCommand.ExecuteAsync(null);
+        Assert.Equal(last.Range, history.Page!.Range);
+        await history.ShowCommand.ExecuteAsync(history.Page.Rows.Single());
+        await history.ForgetCommand.ExecuteAsync(null);
+        Assert.Equal("1–5 of 10 imports", history.Page!.Range);
+        await history.NextCommand.ExecuteAsync(null);
+        Assert.Equal("6–10 of 10 imports", history.Page!.Range);
+        Assert.False(history.Page.More);
+        await history.PreviousCommand.ExecuteAsync(null);
+        Assert.Equal("1–5 of 10 imports", history.Page!.Range);
+        await f.AssertTradeCount(11);
     }
 
     [Fact]
@@ -526,6 +613,8 @@ public sealed class TopstepDesktopRoutingTests
         await saved.Preview();
         await saved.Vm.ConfirmImportCommand.ExecuteAsync(null);
         await saved.Vm.History.ToggleCommand.ExecuteAsync(null);
+        await saved.Preview();
+        Assert.Equal("Duplicate", Assert.Single(saved.Vm.TopstepCandidates).Action);
         await CalendarStaTest.RunAsync(() =>
         {
             System.Windows.Application? application = null;
@@ -546,7 +635,7 @@ public sealed class TopstepDesktopRoutingTests
                 Assert.Empty(checkboxes);
                 var panel = Assert.IsType<System.Windows.Controls.Border>(view.FindName("ImportHistoryPanel"));
                 Assert.Equal(System.Windows.Visibility.Visible, panel.Visibility);
-                Assert.Contains(Descendants(panel).OfType<System.Windows.Controls.TextBlock>(), text => text.Text == "No saved imports");
+                Assert.Contains(Descendants(panel).OfType<System.Windows.Controls.TextBlock>(), text => text.Text == "0 imports");
                 var sourceSelector = Assert.Single(Descendants(view).OfType<System.Windows.Controls.ComboBox>(),
                     combo => System.Windows.Automation.AutomationProperties.GetName(combo) == "Import source");
                 Assert.Equal(new[] { "Tradovate", "TopstepX" },
@@ -569,6 +658,18 @@ public sealed class TopstepDesktopRoutingTests
                 Assert.True(details.IsEnabled);
                 Assert.Same(saved.Vm.History.ShowCommand, details.Command);
                 Assert.Same(Assert.Single(saved.Vm.History.Page!.Rows), details.CommandParameter);
+                Assert.Contains(Descendants(panel).OfType<System.Windows.Controls.TextBlock>(), text => text.Text == "1 import");
+                var cancel = Assert.Single(Descendants(view).OfType<System.Windows.Controls.Button>(),
+                    b => Equals("Cancel operation", b.Content));
+                Assert.False(saved.Vm.ConfirmImportCommand.CanExecute(null));
+                Assert.True(cancel.IsEnabled);
+                cancel.Command.Execute(null);
+                view.UpdateLayout();
+                Assert.False(cancel.IsEnabled);
+                Assert.False(saved.Vm.HasPreview);
+                Assert.False(saved.Vm.HasImportResult);
+                Assert.Empty(saved.Vm.TopstepCandidates);
+                Assert.Single(saved.Vm.History.Page.Rows);
             }
             finally { application?.Shutdown(); }
         });
@@ -665,7 +766,7 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Contains("File Gross 10", vm.ReviewSummary);
         Assert.Contains("To add Gross 5", vm.ReviewSummary);
         Assert.Equal(["Duplicate", "New"], vm.TopstepCandidates.Select(c => c.Action));
-        Assert.Contains("20000.125", vm.TopstepCandidates[0].Detail);
+        Assert.Contains("Prices 20000.13 → 20001.38", vm.TopstepCandidates[0].Detail);
         await f.AssertTradeCount(1);
 
         // A second confirmation imports the new row after this Desktop review.
@@ -728,10 +829,12 @@ public sealed class TopstepDesktopRoutingTests
         await history.ToggleCommand.ExecuteAsync(null);
         await history.ShowCommand.ExecuteAsync(Assert.Single(history.Page!.Rows));
         Assert.Equal(5, history.Page!.Rows.Count);
+        Assert.Equal("1–5 of 23 trades", history.Page.Range);
         Assert.True(history.Page.More);
         for (int i = 0; i < 4; i++) await history.NextCommand.ExecuteAsync(null);
         Assert.False(history.Page!.More);
         Assert.Equal(3, history.Page.Rows.Count);
+        Assert.Equal("21–23 of 23 trades", history.Page.Range);
         var last = history.Page.Rows[^1];
         Assert.NotNull(last.TradeId);
         await history.ShowCommand.ExecuteAsync(last);
@@ -800,7 +903,7 @@ public sealed class TopstepDesktopRoutingTests
         Assert.Equal(["Duplicate", "New"], vm.Trades.Select(t => t.Action));
         Assert.Contains("File Gross 10", vm.ReviewSummary);
         Assert.Contains("To add Gross 5", vm.ReviewSummary);
-        Assert.Contains("20123.125", vm.Trades[0].Detail);
+        Assert.Contains("@ 20123.13 ·", vm.Trades[0].Detail);
         await vm.ConfirmImportCommand.ExecuteAsync(null);
         Assert.Equal(1, vm.ImportedTradeCount);
         Assert.Equal(1, vm.SkippedDuplicateTradeCount);
@@ -822,6 +925,11 @@ public sealed class TopstepDesktopRoutingTests
         f.Picker.Csv = TradovateCsv.Replace("MNQU6", contract);
         await f.Vm.SelectCsvCommand.ExecuteAsync(null);
         Assert.Contains(f.Vm.Diagnostics, d => d.Message.Contains("quarterly"));
+        Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
+        Assert.True(f.Vm.CancelOperationCommand.CanExecute(null));
+        f.Vm.CancelOperationCommand.Execute(null);
+        Assert.Equal(ImportWorkflowPhase.Idle, f.Vm.Phase);
+        Assert.Empty(f.Vm.Diagnostics);
         Assert.False(f.Vm.ConfirmImportCommand.CanExecute(null));
         await f.AssertTradeCount(0);
     }

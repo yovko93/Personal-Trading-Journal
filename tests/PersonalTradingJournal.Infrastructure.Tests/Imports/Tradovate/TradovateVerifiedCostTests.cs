@@ -98,7 +98,7 @@ public sealed class TradovateVerifiedCostTests
         Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(request)).Status);
         Assert.Equal(0, (await store.ImportAsync(request)).UpdatedCostTradeCount);
         var history = db.ServiceProvider.GetRequiredService<IImportHistory>();
-        var batches = await history.ReadAsync(0, 3);
+        var batches = (await history.ReadAsync(0, 3)).Items;
         Assert.Equal(existing ? 2 : 1, batches.Count);
         var latest = batches[0];
         Assert.Equal("Verified costs", latest.Mode);

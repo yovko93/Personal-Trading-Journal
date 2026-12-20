@@ -13,11 +13,22 @@ public sealed record HistoryRow(string Label, string Details, ImportBatch? Batch
     public string Action => Batch is not null ? "Details" : TradeId.HasValue ? "Open trade" : "Deleted";
 }
 
-public sealed record HistoryPage(ImportBatch? Batch, int Offset, IReadOnlyList<HistoryRow> Rows, bool More)
+public sealed record HistoryPage(ImportBatch? Batch, int Offset, IReadOnlyList<HistoryRow> Rows, int TotalCount)
 {
     public bool IsDetail => Batch is not null;
     public bool HasPrevious => Offset > 0;
-    public string Range => Rows.Count == 0 ? "No saved imports" : $"{Offset + 1}–{Offset + Rows.Count}";
+    public bool More => Rows.Count > 0 && Offset + Rows.Count < TotalCount;
+    public string Range
+    {
+        get
+        {
+            string unit = IsDetail ? "trade" : "import";
+            string total = $"{TotalCount} {unit}{(TotalCount == 1 ? "" : "s")}";
+            if (Rows.Count == 0 || TotalCount == 1) return total;
+            string range = Rows.Count == 1 ? $"{Offset + 1}" : $"{Offset + 1}–{Offset + Rows.Count}";
+            return $"{range} of {total}";
+        }
+    }
     public string? Heading => Batch is null ? null : $"{Title(Batch)}\n{Counts(Batch)}";
     public string? Fingerprints => Batch is null ? null :
         $"{(Batch.Provider == "Tradovate" ? "Prepared Performance" : "CSV")} SHA-256  {Batch.SourceSha256}" +
@@ -127,20 +138,28 @@ public sealed class ImportHistoryViewModel : ObservableObject
         try
         {
             HistoryRow[] rows;
+            int total;
             if (batch is null)
             {
-                var entries = await _history.ReadAsync(offset, PageSize + 1, request.Token);
-                rows = entries.Select(b => new HistoryRow(HistoryPage.Title(b), HistoryPage.Counts(b), b)).ToArray();
+                var page = await _history.ReadAsync(offset, PageSize, request.Token);
+                if (offset > 0 && offset >= page.TotalCount)
+                {
+                    offset = 0;
+                    page = await _history.ReadAsync(offset, PageSize, request.Token);
+                }
+                total = page.TotalCount;
+                rows = page.Items.Select(b => new HistoryRow(HistoryPage.Title(b), HistoryPage.Counts(b), b)).ToArray();
             }
             else
             {
-                var links = await _history.ReadTradesAsync(batch.Id, offset, PageSize + 1, request.Token);
+                var links = await _history.ReadTradesAsync(batch.Id, offset, PageSize, request.Token);
+                total = batch.Imported + batch.Updated;
                 rows = links.Select(t => new HistoryRow($"{t.Position}. {t.Action}",
                     t.TradeId?.ToString() ?? "Trade deleted", TradeId: t.TradeId)).ToArray();
             }
             if (request.IsCancellationRequested) return;
             if (batch is null) _listOffset = offset;
-            Page = new(batch, offset, rows.Take(PageSize).ToArray(), rows.Length > PageSize);
+            Page = new(batch, offset, rows, total);
             Message = null;
         }
         catch (Exception)

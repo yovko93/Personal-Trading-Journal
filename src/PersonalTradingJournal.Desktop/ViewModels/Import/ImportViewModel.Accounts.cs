@@ -156,6 +156,7 @@ public sealed partial class ImportViewModel
     private void NotifyBusyState()
     {
         OnPropertyChanged(nameof(IsBusy));
+        CancelOperationCommand.NotifyCanExecuteChanged();
         LinkAccountCommand.NotifyCanExecuteChanged();
         SelectCsvCommand.NotifyCanExecuteChanged();
         BuildPreviewCommand.NotifyCanExecuteChanged();

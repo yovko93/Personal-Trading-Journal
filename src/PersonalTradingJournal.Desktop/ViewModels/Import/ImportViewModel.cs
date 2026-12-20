@@ -108,17 +108,8 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         SelectCsvCommand = new AsyncRelayCommand(SelectCsvAsync, CanSelectCsv);
         BuildPreviewCommand = new AsyncRelayCommand(BuildPreviewAsync, CanBuildPreview);
         ConfirmImportCommand = new AsyncRelayCommand(ConfirmImportAsync, CanConfirmImport);
-        CancelOperationCommand = new RelayCommand(() =>
-        {
-            CancelAccountLoad();
-            LinkAccountCommand.Cancel();
-            SelectCsvCommand.Cancel();
-            SelectFillsCommand.Cancel();
-            SelectCashHistoryCommand.Cancel();
-            BuildPreviewCommand.Cancel();
-            ConfirmImportCommand.Cancel();
-            _topstepConfirmationCancellation?.Cancel();
-        });
+        CancelOperationCommand = new RelayCommand(CancelOperation,
+            () => !_disposed && (IsBusy || Phase != ImportWorkflowPhase.Idle));
     }
 
     public event EventHandler<ImportCommittedEventArgs>? ImportCommitted;
@@ -319,7 +310,21 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
 
     public IAsyncRelayCommand ConfirmImportCommand { get; }
 
-    public void ResetTransientState(bool preserveSelectedAccount = false)
+    private void CancelOperation()
+    {
+        if (!IsBusy)
+        {
+            ResetTransientState();
+            return;
+        }
+
+        // Let the running command report its outcome, including a commit that beat cancellation.
+        CancelAccountLoad();
+        CancelImportCommands();
+        _topstepConfirmationCancellation?.Cancel();
+    }
+
+    private void CancelImportCommands()
     {
         SelectCsvCommand.Cancel();
         SelectFillsCommand.Cancel();
@@ -327,6 +332,11 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
         BuildPreviewCommand.Cancel();
         ConfirmImportCommand.Cancel();
         LinkAccountCommand.Cancel();
+    }
+
+    public void ResetTransientState(bool preserveSelectedAccount = false)
+    {
+        CancelImportCommands();
         _workflowVersion++;
         _previewVersion++;
         if (!preserveSelectedAccount) SelectedAccount = null;
@@ -950,12 +960,12 @@ public sealed partial class ImportViewModel : ObservableObject, IDisposable
             item.OpeningQuantity.ToString("G29", CultureInfo.InvariantCulture),
             item.WeightedAverageEntryPrice,
             item.WeightedAverageExitPrice,
-            item.SourceReportedPnL?.ToString("G29", CultureInfo.InvariantCulture) ?? "—",
-            $"Gross {FormatDecimal(item.CalculatedGross)} {item.Currency}" +
+            ImportDisplay.Amount(item.SourceReportedPnL),
+            $"Gross {ImportDisplay.Amount(item.CalculatedGross)} {item.Currency}" +
                 (item.GrossDifference is decimal difference && difference != 0m
                     ? $" · Gross − source {FormatDecimal(difference)}" : "") +
                 (item.Costs is null ? " · Costs and Net unknown" :
-                    $" · Costs {FormatDecimal(item.Costs)} · Net {FormatDecimal(item.Net)} {item.Currency}"),
+                    $" · Costs {ImportDisplay.Amount(item.Costs)} · Net {ImportDisplay.Amount(item.Net)} {item.Currency}"),
             item.InstrumentResolutionStatus == TradovateInstrumentResolutionStatus.ExistingInstrument
                 ? "Existing"
                 : "New proposal")

@@ -450,8 +450,8 @@ public sealed class TradovateImportStoreTests
         Assert.Equal(4, await context.TradovateImportedExecutions.CountAsync());
 
         var history = database.ServiceProvider.GetRequiredService<IImportHistory>();
-        var latest = Assert.Single(await history.ReadAsync(0, 1));
-        var earlier = Assert.Single(await history.ReadAsync(1, 1));
+        var latest = Assert.Single((await history.ReadAsync(0, 1)).Items);
+        var earlier = Assert.Single((await history.ReadAsync(1, 1)).Items);
         Assert.Equal((accountId, ImportedAt.AddMinutes(1), "Tradovate", "Performance"),
             (latest.TradingAccountId, latest.ImportedAtUtc, latest.Provider, latest.Mode));
         Assert.Equal((1, 0, 1, 0), (latest.Imported, latest.Updated, latest.Skipped, latest.CreatedInstruments));
@@ -462,7 +462,7 @@ public sealed class TradovateImportStoreTests
         Assert.Equal(Assert.Single(result.ImportedTradeIds), Assert.Single(await history.ReadTradesAsync(latest.Id, 0, 2)).TradeId);
         await history.ForgetAsync(latest.Id);
         Assert.Empty(await history.ReadTradesAsync(latest.Id, 0, 1));
-        Assert.Equal(earlier, Assert.Single(await history.ReadAsync(0, 2)));
+        Assert.Equal(earlier, Assert.Single((await history.ReadAsync(0, 2)).Items));
         Assert.Equal(TradovateImportStatus.NoChanges, (await store.ImportAsync(new(mixed, ImportedAt.AddMinutes(2)))).Status);
         Assert.Equal(2, await context.Trades.CountAsync());
         Assert.Single(context.ImportBatches);
@@ -545,7 +545,7 @@ public sealed class TradovateImportStoreTests
         Assert.Equal(1, await context.Trades.CountAsync());
         Assert.Equal(2, await context.TradovateImportedExecutions.CountAsync());
         var history = database.ServiceProvider.GetRequiredService<IImportHistory>();
-        var batches = await history.ReadAsync(0, 3);
+        var batches = (await history.ReadAsync(0, 3)).Items;
         Assert.Equal(2, batches.Count);
         Assert.Equal(batches[0].SourceSha256, batches[1].SourceSha256);
         Assert.Null(Assert.Single(await history.ReadTradesAsync(batches[1].Id, 0, 1)).TradeId);

@@ -196,7 +196,8 @@
                         </StackPanel>
                     </Grid>
                     <Button Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding CancelOperationCommand}"
-                            Content="Cancel operation" IsEnabled="{Binding IsBusy}"  Style="{DynamicResource PtjCancelButtonStyle}" />
+                            Content="Cancel operation" Style="{DynamicResource PtjCancelButtonStyle}"
+                            ToolTip="Stop the current operation or clear the review. Saved trades stay unchanged." />
                     <StackPanel Margin="0,12,0,0">
                         <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsTradovate}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                         <TextBlock Text="Add both files for the same account to verify costs and net P&amp;L."

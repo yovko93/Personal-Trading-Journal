@@ -82,8 +82,8 @@ public sealed class TradovateImportAcceptanceTests
             await viewModel.BuildPreviewCommand.ExecuteAsync(null);
             Assert.Equal(ImportWorkflowPhase.Blocked, viewModel.Phase);
             var mismatch = Assert.Single(viewModel.Trades);
-            Assert.Equal("125", mismatch.SourcePnL);
-            Assert.Contains("Gross 5 USD", mismatch.Economics);
+            Assert.Equal("125.00", mismatch.SourcePnL);
+            Assert.Contains("Gross 5.00 USD", mismatch.Economics);
             Assert.Contains("− source -120", mismatch.Economics);
             Assert.Contains(viewModel.Diagnostics, d => d.Code == "SOURCE_GROSS_MISMATCH");
             Assert.False(viewModel.ConfirmImportCommand.CanExecute(null));
@@ -99,6 +99,10 @@ public sealed class TradovateImportAcceptanceTests
             Assert.Equal(20124.375m, candidate.AverageExit);
             Assert.Contains("Average prices 20123.13 → 20124.38", candidate.Detail);
             Assert.DoesNotContain("− source", candidate.Economics);
+            Assert.Equal("5.00", candidate.SourcePnL);
+            Assert.Contains("@ 20123.13 ·", candidate.Detail);
+            Assert.Contains("@ 20124.38 ·", candidate.Detail);
+            Assert.DoesNotContain("20123.125", candidate.Detail);
             var fractional = candidate with { AverageEntry = 26444.805555555555555555556m, AverageExit = 26434.722222222222222222222m };
             Assert.Contains("Average prices 26444.81 → 26434.72", fractional.Detail);
             Assert.Contains("Average prices 26444.81 → —", (fractional with { AverageExit = null }).Detail);
@@ -254,14 +258,14 @@ public sealed class TradovateImportAcceptanceTests
                 await vm.SelectCsvCommand.ExecuteAsync(null);
                 vm.SelectedAccount = Assert.Single(vm.Accounts);
                 picker.Csv = "_id,Fill ID,Account,Contract,B/S,Quantity,Price,Timestamp,_timestamp,_tradeDate,commission,_active\n" +
-                    "M10-7-BUY,M10-7-BUY,SIM-COST,MNQU6,Buy,2,20123.125,09/10/2026 16:30:03,2026-09-10 13:30:03.125Z,2026-09-10,1.04,true\n" +
-                    "M10-7-SELL,M10-7-SELL,SIM-COST,MNQU6,Sell,2,20124.375,09/10/2026 16:30:15,2026-09-10 13:30:15.250Z,2026-09-10,1.04,true\n" +
+                    "M10-7-BUY,M10-7-BUY,SIM-COST,MNQU6,Buy,2,20123.125,09/10/2026 16:30:03,2026-09-10 13:30:03.125Z,2026-09-10,1.00,true\n" +
+                    "M10-7-SELL,M10-7-SELL,SIM-COST,MNQU6,Sell,2,20124.375,09/10/2026 16:30:15,2026-09-10 13:30:15.250Z,2026-09-10,1.08,true\n" +
                     "EXTRA-BUY,EXTRA-BUY,SIM-COST,MNQU6,Buy,1,20000,09/09/2026 16:30:03,2026-09-09 13:30:03Z,2026-09-09,0.85,true\n" +
                     "EXTRA-SELL,EXTRA-SELL,SIM-COST,MNQU6,Sell,1,20001,09/09/2026 16:30:15,2026-09-09 13:30:15Z,2026-09-09,0.85,true";
                 await vm.SelectFillsCommand.ExecuteAsync(null);
                 picker.Csv = "Account,Transaction ID,Timestamp,Date,Delta,Amount,Cash Change Type,Currency,Contract\n" +
-                    "SIM-COST,C1,09/10/2026 16:30:03,2026-09-10,-1.04,98.96,Commission,USD,MNQU6\n" +
-                    "SIM-COST,C2,09/10/2026 16:30:15,2026-09-10,-1.04,97.92,Commission,USD,MNQU6\n" +
+                    "SIM-COST,C1,09/10/2026 16:30:03,2026-09-10,-1.00,99.00,Commission,USD,MNQU6\n" +
+                    "SIM-COST,C2,09/10/2026 16:30:15,2026-09-10,-1.08,97.92,Commission,USD,MNQU6\n" +
                     "SIM-COST,P1,09/10/2026 16:30:15,2026-09-10,5.00,102.92,Trade Paired,USD,MNQU6\n" +
                     "SIM-COST,A1,09/10/2026 16:35:00,2026-09-10,-7.50,95.42,Manual Adjustment,USD,";
                 await vm.SelectCashHistoryCommand.ExecuteAsync(null);
@@ -269,8 +273,10 @@ public sealed class TradovateImportAcceptanceTests
                 Assert.Equal(replay == 0 ? ImportWorkflowPhase.PreviewReady : ImportWorkflowPhase.Completed, vm.Phase);
                 Assert.Equal(replay == 0 ? "Enrich" : "Duplicate", Assert.Single(vm.Trades).Action);
                 Assert.Equal(replay == 0, vm.ConfirmImportCommand.CanExecute(null));
-                Assert.Contains("Costs 2.08 · Net 2.92 USD", Assert.Single(vm.Trades).Economics);
-                Assert.DoesNotContain("− source", Assert.Single(vm.Trades).Economics);
+                var trade = Assert.Single(vm.Trades);
+                Assert.Equal("Gross 5.00 USD · Costs 2.08 · Net 2.92 USD", trade.Economics);
+                Assert.Contains("Commission 1.00 USD", trade.Detail);
+                Assert.Contains("Commission 1.08 USD", trade.Detail);
                 Assert.DoesNotContain(vm.Diagnostics, d => d.Code == "COSTS_UNAVAILABLE");
                 Assert.Contains("Gross 5.00", vm.VerifiedCostSummary);
                 Assert.Contains("Costs 2.08", vm.VerifiedCostSummary);
@@ -296,6 +302,19 @@ public sealed class TradovateImportAcceptanceTests
                 await vm.ConfirmImportCommand.ExecuteAsync(null);
                 Assert.Equal(0, vm.ImportedTradeCount);
                 Assert.Equal(replay == 0 ? "Imported" : "No changes", vm.ImportResultStatus);
+                if (replay == 1)
+                {
+                    Assert.True(vm.CancelOperationCommand.CanExecute(null));
+                    vm.CancelOperationCommand.Execute(null);
+                    Assert.Equal(ImportWorkflowPhase.Idle, vm.Phase);
+                    Assert.Null(vm.SelectedFileName);
+                    Assert.Null(vm.VerifiedCostSummary);
+                    Assert.Null(vm.VerificationDetails);
+                    Assert.Null(vm.ReviewSummary);
+                    Assert.False(vm.HasImportResult);
+                    Assert.Empty(vm.Trades);
+                    Assert.True(vm.SelectCsvCommand.CanExecute(null));
+                }
                 Assert.Equal(2, notifications); // enrichment emits the normal refresh event; replay does not
                 var balance = Assert.Single(await balances.GetAllWithBalancesAsync()).CurrentBalance!;
                 Assert.Equal(50002.92m, balance.Value);

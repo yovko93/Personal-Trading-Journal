@@ -152,7 +152,7 @@ public sealed class TopstepImportStoreTests
         Assert.Equal(1, replay.SkippedDuplicateTradeCount);
         Assert.Equal(result.ImportedTradeIds, replay.DuplicateTradeIds);
         var history = f.Database.ServiceProvider.GetRequiredService<IImportHistory>();
-        var batch = Assert.Single(await history.ReadAsync(0, 2));
+        var batch = Assert.Single((await history.ReadAsync(0, 2)).Items);
         Assert.Equal(("TopstepX", f.AccountId, ImportedAt), (batch.Provider, batch.TradingAccountId, batch.ImportedAtUtc));
         Assert.Equal(preview.SourceIdentity.ContentSha256, batch.SourceSha256);
         Assert.Equal((1, 0, 0, proposal ? 1 : 0), (batch.Imported, batch.Updated, batch.Skipped, batch.CreatedInstruments));

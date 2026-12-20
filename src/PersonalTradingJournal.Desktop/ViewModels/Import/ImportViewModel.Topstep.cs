@@ -265,13 +265,13 @@ public sealed partial class ImportViewModel
     internal static string SourceLines(IReadOnlyList<TopstepSourceReference> rows) =>
         rows.Count == 0 ? "" : "Source lines: " + string.Join(", ", rows.Take(12).Select(r => r.SourceLineNumber).Distinct()) +
         (rows.Count > 12 ? $" … ({rows.Count} records)" : "");
-    private static string Money(decimal value, string currency) => $"{value.ToString("G29", CultureInfo.CurrentCulture)} {currency}";
+    private static string Money(decimal value, string currency) => $"{ImportDisplay.Amount(value)} {currency}";
 }
 
 public sealed class TopstepCandidatePresentation(TopstepPreviewCandidate candidate, ImportChange? change = null)
 {
     public string Action => change?.Action.ToString() ?? "Unresolved";
-    public string Detail => $"Record {Candidate.SourceRecordIndex} · Prices {Candidate.EntryPrice:G29} → {Candidate.ExitPrice:G29}\n" +
+    public string Detail => $"Record {Candidate.SourceRecordIndex} · Prices {ImportDisplay.Amount(Candidate.EntryPrice)} → {ImportDisplay.Amount(Candidate.ExitPrice)}\n" +
         FormattableString.Invariant($"UTC {Candidate.EnteredAtUtc:HH:mm:ss} – {Candidate.ExitedAtUtc:HH:mm:ss}\n") +
         FormattableString.Invariant($"New York {NewYork(Candidate.EnteredAtUtc):HH:mm:ss} – {NewYork(Candidate.ExitedAtUtc):HH:mm:ss}") +
         (change?.Conflict is { } conflict ? "\n" + conflict : "");
@@ -281,6 +281,7 @@ public sealed class TopstepCandidatePresentation(TopstepPreviewCandidate candida
     public string Identity => $"Source line {Candidate.SourceLineNumber} · {Candidate.ContractName} · {Candidate.Direction} · {Candidate.ResolutionState}";
     public string Quantity => $"Quantity: {Candidate.ClosedRowQuantity.ToString("G29", CultureInfo.CurrentCulture)}";
     public string Times => $"Entry UTC: {Candidate.EnteredAtUtc:yyyy-MM-dd HH:mm:ss} · Exit UTC: {Candidate.ExitedAtUtc:yyyy-MM-dd HH:mm:ss}";
-    public string Prices => $"Entry: {Candidate.EntryPrice.ToString("F2", CultureInfo.CurrentCulture)} · Exit: {Candidate.ExitPrice.ToString("F2", CultureInfo.CurrentCulture)}";
-    public string Economics => $"Reported Gross: {Candidate.ReportedGross:G29} · Fees: {Candidate.Fees:G29} · Commissions: {Candidate.Commissions:G29} · Verified Net: {Candidate.CalculatedNet?.ToString("G29", CultureInfo.CurrentCulture) ?? "—"} {Candidate.Currency ?? "(currency unverified)"}";
+    public string Prices => $"Entry: {ImportDisplay.Amount(Candidate.EntryPrice)} · Exit: {ImportDisplay.Amount(Candidate.ExitPrice)}";
+    public string Economics => $"Reported Gross: {ImportDisplay.Amount(Candidate.ReportedGross)} · Fees: {ImportDisplay.Amount(Candidate.Fees)} · " +
+        $"Commissions: {ImportDisplay.Amount(Candidate.Commissions)} · Verified Net: {ImportDisplay.Amount(Candidate.CalculatedNet)} {Candidate.Currency ?? "(currency unverified)"}";
 }
