@@ -106,13 +106,13 @@ public static class DashboardMetricCalculator
                         : metrics with { ReferenceStatus = SetupReferenceStatus.Missing };
                 }).ToArray();
             var (best, worst) = FindTradeExtremes(closed, cancellationToken);
-            TradeAnalyticsFact[] rTrades = closed.Where(t => t.InitialRisk is > 0m && t.NetPnL.HasValue).ToArray();
+            var averageR = CalculateAverageR(closed);
             currencies.Add(new(currency.Key, currency.Count() - closed.Length,
                 cumulativeDays.Snapshot(), days.AsReadOnly(), weeks.AsReadOnly(), Array.AsReadOnly(setups),
                 dailyPnl.AsReadOnly(), cumulativePnl.AsReadOnly())
             {
-                AverageR = CalculateAverageR(rTrades),
-                AverageRTradeCount = rTrades.Length,
+                AverageR = averageR.Value,
+                AverageRTradeCount = averageR.Count,
                 BestTrade = best,
                 WorstTrade = worst,
                 RecentTrades = Array.AsReadOnly(closed.OrderByDescending(t => t.ClosedAtUtc)
@@ -130,18 +130,19 @@ public static class DashboardMetricCalculator
     public static DateOnly GetWeekStartingMonday(DateOnly newYorkDate) =>
         newYorkDate.AddDays(-(((int)newYorkDate.DayOfWeek + 6) % 7));
 
-    private static decimal? CalculateAverageR(TradeAnalyticsFact[] trades)
+    internal static (decimal? Value, int Count) CalculateAverageR(IEnumerable<TradeAnalyticsFact> closed)
     {
-        if (trades.Length == 0) return null;
+        var trades = closed.Where(t => t.InitialRisk is > 0m && t.NetPnL.HasValue).ToArray();
+        if (trades.Length == 0) return (null, 0);
         try
         {
-            return trades.Average(trade => trade.NetPnL!.Value / trade.InitialRisk!.Value);
+            return (trades.Average(trade => trade.NetPnL!.Value / trade.InitialRisk!.Value), trades.Length);
         }
         catch (OverflowException)
         {
             // An individual ratio or intermediate total can exceed decimal even when the average fits.
             double average = trades.Average(trade => (double)trade.NetPnL!.Value / (double)trade.InitialRisk!.Value);
-            return Math.Abs(average) < (double)decimal.MaxValue ? (decimal)average : null;
+            return (Math.Abs(average) < (double)decimal.MaxValue ? (decimal)average : null, trades.Length);
         }
     }
 

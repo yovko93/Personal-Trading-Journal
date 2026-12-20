@@ -38,7 +38,12 @@ public static class PerformanceCalculator
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        rows.Sort((a, b) => Nullable.Compare(a.ClosedAtUtc, b.ClosedAtUtc));
+        // Match Dashboard's summation order for Avg R. Tied closes still form one observation.
+        rows.Sort((a, b) =>
+        {
+            int time = Nullable.Compare(a.ClosedAtUtc, b.ClosedAtUtc);
+            return time != 0 ? time : a.TradeId.CompareTo(b.TradeId);
+        });
         var metrics = new PnlAccumulator(PnlBasis.EffectiveNet);
         List<CloseOutcomes> outcomes = [];
         var days = new List<PerformanceDay>();
@@ -90,10 +95,15 @@ public static class PerformanceCalculator
         var result = metrics.Snapshot(rows.Count);
         if (observations.Count > 0 && observations[^1].Cumulative != result.Total)
             throw new InvalidOperationException("Closing observations do not reconcile to realized P&L.");
+        var averageR = DashboardMetricCalculator.CalculateAverageR(rows);
         return new(range, new(rows.Select(t => t.TradeId)), result, missingCosts, days.AsReadOnly(),
             observations.AsReadOnly(), Episodes(observations, token),
             result.Total.HasValue ? LongestStreak(outcomes, static group => group.Wins, token) : null,
-            result.Total.HasValue ? LongestStreak(outcomes, static group => group.Losses, token) : null);
+            result.Total.HasValue ? LongestStreak(outcomes, static group => group.Losses, token) : null)
+        {
+            AverageR = averageR.Value,
+            AverageRTradeCount = averageR.Count
+        };
     }
 
     private readonly record struct CloseOutcomes(int Wins, int Losses, int Total);

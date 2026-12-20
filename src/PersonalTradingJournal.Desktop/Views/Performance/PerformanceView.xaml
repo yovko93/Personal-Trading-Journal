@@ -340,16 +340,55 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <Grid SizeChanged="OnRowWidth" Margin="6,12,6,6">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Applied.HasExplanation}" Value="False">
+                                                <Setter Property="Grid.ColumnSpan" Value="2"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <TextBlock Text="Avg R" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="AverageR" Text="{Binding Applied.AverageR}" Margin="0,4"/>
+                                    <TextBlock Text="Average of verified Net P&amp;L divided by positive Initial Risk for each eligible Trade."
+                                               Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Visibility="{Binding Applied.HasExplanation, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Applied.ChangeHeading}" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ChangeExplanation" Text="{Binding Applied.ChangeExplanation}" Margin="0,4"/>
+                                    <TextBlock Text="Both contributions use unrounded results. Displayed amounts may differ by rounding."
+                                               Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                         <WrapPanel x:Name="PeriodActions" IsEnabled="{Binding ReportReady}">
                             <Button x:Name="CurrentButton" Content="View current Trades" Style="{StaticResource PtjViewButtonStyle}"
                                     Margin="0,8,8,0" Padding="10,5" FontSize="13"
                                     Command="{Binding ViewTradesCommand}" CommandParameter="{Binding Applied.Current}"
                                     Visibility="{Binding Applied.HasCurrent, Converter={StaticResource Visible}}"/>
+                            <Button x:Name="CurrentSetup" Content="Current by Setup" Margin="0,8,8,0" Padding="10,5" FontSize="13"
+                                    Command="{Binding OpenSetupBreakdownCommand}" CommandParameter="{Binding Applied.Current}"
+                                    AutomationProperties.Name="Open current period in Breakdown by Setup"
+                                    Visibility="{Binding Applied.HasCurrent, Converter={StaticResource Visible}}"/>
                             <Button x:Name="PreviousButton" Content="View previous Trades" Style="{StaticResource PtjViewButtonStyle}"
                                     Margin="0,8,8,0" Padding="10,5" FontSize="13"
                                     Command="{Binding ViewTradesCommand}" CommandParameter="{Binding Applied.Previous}"
                                     Visibility="{Binding Applied.HasPrevious, Converter={StaticResource Visible}}"/>
+                            <Button x:Name="PreviousSetup" Content="Previous by Setup" Margin="0,8,8,0" Padding="10,5" FontSize="13"
+                                    Command="{Binding OpenSetupBreakdownCommand}" CommandParameter="{Binding Applied.Previous}"
+                                    AutomationProperties.Name="Open previous period in Breakdown by Setup"
+                                    Visibility="{Binding Applied.HasPrevious, Converter={StaticResource Visible}}"/>
                         </WrapPanel>
+                        <TextBlock Text="Breakdown reads the latest data for the applied dates and filters. View Trades keeps the original contributors."
+                                   Style="{StaticResource Caption}" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
                 <Grid SizeChanged="OnRowWidth" Visibility="{Binding Applied.Drawdown.HasPoints, Converter={StaticResource Visible}}">

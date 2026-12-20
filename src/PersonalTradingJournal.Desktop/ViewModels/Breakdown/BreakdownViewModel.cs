@@ -225,24 +225,25 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
 
     public Task ActivateAsync() => ActivateAsync(null);
 
-    public Task ActivateAsync(BreakdownQuery? dashboardScope)
+    public Task ActivateAsync(BreakdownQuery? breakdownScope)
     {
         if (_disposed) return Task.CompletedTask;
         _active = true;
-        if (dashboardScope is not null)
+        if (breakdownScope is not null)
         {
             _started = true;
-            var filter = dashboardScope.TradeFilter;
+            var filter = breakdownScope.TradeFilter;
             SelectedAccount = Accounts.FirstOrDefault(account => account.Id == filter.TradingAccountId)
                 ?? new(filter.TradingAccountId, $"Account {filter.TradingAccountId}");
-            SelectedInstrument = Instruments[0]; // Dashboard covers all instruments.
+            SelectedInstrument = Instruments.FirstOrDefault(instrument => instrument.Id == filter.InstrumentId)
+                ?? new(filter.InstrumentId, $"Instrument {filter.InstrumentId}");
             StartDateText = filter.ClosedFromNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             EndDateText = filter.ClosedThroughNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             Period = filter.ClosedFromNewYork is null ? DashboardPeriod.All : DashboardPeriod.Custom;
-            Currency = dashboardScope.Currency;
-            Mode = dashboardScope.Mode;
-            Grouping = dashboardScope.Grouping;
-            if (_result is not null && _result.Query != dashboardScope)
+            Currency = breakdownScope.Currency;
+            Mode = breakdownScope.Mode;
+            Grouping = breakdownScope.Grouping;
+            if (_result is not null && _result.Query != breakdownScope)
             {
                 _result = null;
                 _presentation = null;
@@ -251,7 +252,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
                 RebuildChart();
                 NotifyResult();
             }
-            return LoadTask = LoadAsync(dashboardScope);
+            return LoadTask = LoadAsync(breakdownScope);
         }
         if (_started) return IsLoading ? LoadTask : Task.CompletedTask;
         _started = true;

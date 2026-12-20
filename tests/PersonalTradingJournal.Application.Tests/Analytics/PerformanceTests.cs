@@ -20,6 +20,64 @@ public sealed class PerformanceTests
         PerformanceCalculator.Calculate(Month, values.Select((v, i) => Close(v, i))).Current;
 
     [Theory]
+    [InlineData(10, 20, 15, 18, 100, -30)]
+    [InlineData(15, 18, 10, 20, -90, 20)]
+    [InlineData(3, -5, 2, -8, 5, -6)]
+    [InlineData(2, 0, 2, 0, 0, 0)]
+    public void RealizedChangeUsesPreviousAverageAndCurrentCount(int before, int priorAverage,
+        int now, int average, int countEffect, int averageEffect)
+    {
+        var report = PerformanceCalculator.Calculate(Month, Enumerable.Range(0, before).Select(_ => Close(priorAverage, -1))
+            .Concat(Enumerable.Range(0, now).Select(_ => Close(average, 0))));
+        var change = Assert.IsType<RealizedChange>(report.ExplainChange());
+        Assert.Equal(countEffect, change.FromTradeCount);
+        Assert.Equal(averageEffect, change.FromAverage);
+        Assert.Equal(change.Total, change.FromTradeCount + change.FromAverage);
+        Assert.Equal(PerformanceComparison.For(report, PerformanceMetric.Realized).Change, change.Total);
+    }
+
+    [Fact]
+    public void RecurringGrossAverageReconcilesBeforeDisplayRounding()
+    {
+        var report = PerformanceCalculator.Calculate(Month, [Close(1, -1, null), Close(0, -1, null),
+            Close(0, -1, null), Close(1.001m, 0, null), Close(0, 0, null)]);
+        var change = Assert.IsType<RealizedChange>(report.ExplainChange());
+        Assert.Equal(-1m / 3, change.FromTradeCount);
+        Assert.Equal(.001m, change.FromAverage + change.FromTradeCount);
+    }
+
+    [Fact]
+    public void ExplanationRequiresComparableNonemptyPeriods()
+    {
+        var prior = Close(1, -1);
+        var current = Close(2, 0);
+        Assert.Null(PerformanceCalculator.Calculate(Month, [current]).ExplainChange());
+        Assert.Null(PerformanceCalculator.Calculate(Month, [prior]).ExplainChange());
+        Assert.Null(PerformanceCalculator.Calculate(Month, [prior, Close(null, 0, null)]).ExplainChange());
+        Assert.Null(PerformanceCalculator.Calculate(Month, [prior, Close(1, 0, null)]).ExplainChange());
+        Assert.Null(PerformanceCalculator.Calculate(Month, [prior, current, Close(1, 0, null), Close(2, -1, null)]).ExplainChange());
+        Assert.Null(PerformanceCalculator.Calculate(Month, [Close(1, -1, null), Close(2, 0) with { NetPnL = null }]).ExplainChange());
+        var single = new PerformanceQuery("USD", PerformancePreset.Month, Month.Anchor, compare: false);
+        Assert.Null(PerformanceCalculator.Calculate(single, [prior, current]).ExplainChange());
+    }
+
+    [Fact]
+    public void AverageRUsesTheSameEligibleTradesAsDashboardForEachPeriod()
+    {
+        TradeAnalyticsFact[] trades = [Close(12, 0, 2) with { InitialRisk = 5 },
+            Close(-10, 1) with { InitialRisk = 10 }, Close(0, 1) with { InitialRisk = 2 },
+            Close(5, 1, null) with { InitialRisk = 2 }, Close(7, 1) with { InitialRisk = 0 }, Close(9, 1)];
+        var report = PerformanceCalculator.Calculate(Month, [.. trades, Close(-2, -1) with { InitialRisk = 4 }]);
+        var dashboard = Assert.Single(DashboardMetricCalculator.Calculate(trades).Currencies);
+        Assert.Equal(3, report.Current.AverageRTradeCount);
+        Assert.Equal(1m / 3, report.Current.AverageR);
+        Assert.Equal(dashboard.AverageR, report.Current.AverageR);
+        Assert.Equal(dashboard.AverageRTradeCount, report.Current.AverageRTradeCount);
+        Assert.Equal(-.5m, report.Previous!.AverageR);
+        Assert.Equal(1, report.Previous.AverageRTradeCount);
+    }
+
+    [Theory]
     [InlineData(PerformancePreset.Month, "2026-09-10", "2026-08-01", "2026-08-31")]
     [InlineData(PerformancePreset.MonthToDate, "2026-12-11", "2026-11-01", "2026-11-11")]
     [InlineData(PerformancePreset.MonthToDate, "2024-03-30", "2024-02-01", "2024-02-29")]

@@ -305,13 +305,16 @@ public sealed class PerformanceViewModelTests
         Assert.Empty(partial.Drawdown.Current);
         Assert.Empty(partial.Curve.Current);
         Assert.True(vm.ViewTradesCommand.CanExecute(partial.Current));
+        vm.OpenBreakdownAsync = _ => Task.CompletedTask;
+        Assert.True(vm.OpenSetupBreakdownCommand.CanExecute(partial.Current));
         reader.Read = (_, _) => throw new IOException("Synthetic failure");
         vm.OnDataCommitted();
         await vm.LoadTask;
         Assert.Same(partial, vm.Applied);
         Assert.NotEmpty(vm.Error);
         Assert.True(vm.NeedsRetry);
-        Assert.Contains("Opening Trades is disabled", vm.StaleNotice);
+        Assert.Contains("Opening Trades and Breakdown is disabled", vm.StaleNotice);
+        Assert.False(vm.OpenSetupBreakdownCommand.CanExecute(partial.Current));
         Assert.False(vm.ViewTradesCommand.CanExecute(partial.Current));
     }
 
@@ -398,13 +401,13 @@ internal sealed class PerformanceFixture : TimeProvider, IPerformanceReader, ITr
     public DateTimeOffset Now { get; set; } = new(2026, 12, 12, 1, 0, 0, TimeSpan.Zero);
     public override DateTimeOffset GetUtcNow() => Now;
 
-    public PerformanceReport Sample(PerformanceQuery q)
+    public PerformanceReport Sample(PerformanceQuery q, bool comparable = false)
     {
         var start = q.Current.ClosedFromUtc!.Value.AddHours(9);
         TradeAnalyticsFact Close(int id, DateTimeOffset utc, decimal amount, decimal? cost = 0) =>
             new(_ids[id], TradeStatus.Closed, utc.AddHours(-1), utc, q.Currency, null, amount, cost, amount - cost);
         return PerformanceCalculator.Calculate(q, [
-            Close(0, start, 100), Close(1, start.AddDays(1), -105000.75m, null),
+            Close(0, start, 100) with { InitialRisk = 50 }, Close(1, start.AddDays(1), -105000.75m, comparable ? 0 : null),
             Close(2, start.AddDays(1), -50), Close(3, start.AddDays(1).AddMinutes(1), 105051.35m),
             Close(4, q.Previous?.ClosedFromUtc?.AddHours(9) ?? start.AddMonths(-2), 1)]);
     }

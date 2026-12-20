@@ -32,7 +32,10 @@ public sealed class PerformanceViewTests
         await CalendarStaTest.RunAsync(() =>
         {
             var app = System.Windows.Application.Current ?? new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            using var vm = new PerformanceFixture().Create();
+            var fixture = new PerformanceFixture();
+            fixture.Read = (query, _) => Task.FromResult(fixture.Sample(query, comparable: true));
+            using var vm = fixture.Create();
+            vm.OpenBreakdownAsync = _ => Task.CompletedTask;
             var previous = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             try
@@ -75,6 +78,10 @@ public sealed class PerformanceViewTests
                     Assert.Equal(width >= 620, ((Border)view.FindName("ComparisonHeader")).Visibility == Visibility.Visible);
                     Assert.True(a.Width > 140 && b.Width > 140 && a.Left >= 0 && b.Right <= width);
                     Assert.Same(vm.Applied.Previous, ((Button)view.FindName("PreviousButton")).CommandParameter);
+                    Assert.True(((Button)view.FindName("CurrentSetup")).IsEnabled);
+                    Assert.True(((Button)view.FindName("PreviousSetup")).IsEnabled);
+                    Assert.Contains("1/4 eligible", ((TextBlock)view.FindName("AverageR")).Text);
+                    Assert.Contains("Trade count", ((TextBlock)view.FindName("ChangeExplanation")).Text);
                     Assert.Same(vm.SelectedEpisode, ((ComboBox)view.FindName("EpisodePicker")).SelectedItem);
                     VerifyContrast(view);
                     string folder = Path.Combine(AppContext.BaseDirectory, "performance-renders");

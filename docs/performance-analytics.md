@@ -32,6 +32,22 @@ The seven rows of **Period comparison** stack their values under each metric whe
 
 Under **Recovery**, select **Ongoing**, **Deepest** or **Longest completed** when available, or choose any episode by depth and duration. If multiple episodes share the greatest depth, Deepest selects the first. Shading follows the selected closes on the drawdown chart. **View episode Trades** opens their exact contributors.
 
+### Explain the change
+
+Below the seven metrics, **Realized P&L change** splits the difference into two contributions. Both periods must be nonempty and fully valued, with the same unmixed Net or Gross basis and the same proportion of missing costs. A mixed or incomplete report keeps its coverage information. The split is arithmetic and does not establish a cause.
+
+| Contribution | Calculation | Example |
+| --- | --- | ---: |
+| Trade count | Change in closed Trade count × previous average | (15 − 10) × 20 = +100 USD |
+| Average P&L per Trade | Current count × change in average | 15 × (18 − 20) = −30 USD |
+| Total change | Current realized P&L − previous realized P&L | 270 − 200 = +70 USD |
+
+The [calculation](../src/PersonalTradingJournal.Application/Analytics/Performance/PerformanceReport.cs) uses the previous total and count before formatting. It computes the average contribution as the remaining change so recurring averages reconcile. Amounts are displayed independently and may differ by rounding. If the contributions cannot be represented and reconciled as decimals, the split is omitted.
+
+**Avg R** uses the [Dashboard calculation](../src/PersonalTradingJournal.Application/Analytics/DashboardMetricCalculator.cs). For each closed Trade with verified Net P&L and positive Initial Risk, divide Net by its own risk, then average the ratios. A verified zero counts. Gross fallback never counts. Each period shows eligible versus all closed Trades, including a reason when none qualify. These figures stay neutral even when coverage differs.
+
+**Current by Setup** and **Previous by Setup** open [Breakdown](breakdown-analytics.md) for a nonempty period. The new read uses the applied Account, Instrument, historical currency and inclusive New York close dates with Net preferred. Pending filter edits stay in Performance. With unchanged data, the total and contributors match Performance. After a journal change the fresh read can differ. Use **View current Trades** or **View previous Trades** for the original contributors.
+
 ### Period boundaries
 
 Each domain Trade counts once on final closure. A partial exit leaves an open Trade out of the report until its final close. A reversal follows the existing flat-to-flat Trade identities. The excluded open count covers the Account, Instrument and historical currency across dates because an open Trade has no final close date.
@@ -94,7 +110,7 @@ Trading days count **distinct active New York close dates after the peak date th
 - A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
 - Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
 - Within the same applied report, an earlier import may renumber days, closes or episodes. Stage 2 matches points by period, New York date or exact close instant, and the set of Trade IDs. An episode must retain its contributors, peak, first decline, trough, depth, end and recovery status. A lost selection stays cleared across refreshes. Use an arrow key or click a point to select again. Hover alone cannot re-enable Enter.
-- After a journal change, a failed or cancelled reload keeps the last successful report and blocks opening Trades. **Retry** reloads the applied period and preserves draft edits. A successful reload clears the warning. Obsolete loads cannot publish over another request or mutate an inactive page.
+- After a journal change, a failed or cancelled reload keeps the last successful report and blocks opening Trades and Breakdown. **Retry** reloads the applied period and preserves draft edits. A successful reload clears the warning. Obsolete loads cannot publish over another request or mutate an inactive page.
 - Back waits for the report before focusing the original period button, chart or episode picker. If the control is no longer available, focus moves to the drawdown chart or Refresh. A stale report offers Retry. Newer user input takes priority.
 
 ## Implementation
@@ -169,6 +185,16 @@ $env:PTJ_PERFORMANCE_TIMINGS = '1'
 dotnet test tests/PersonalTradingJournal.Infrastructure.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceReadsBothPeriodsWithDense
 dotnet test tests/PersonalTradingJournal.Desktop.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceHistoryTests
 Remove-Item Env:PTJ_PERFORMANCE_TIMINGS
+```
+
+### Stage 5 Windows checks
+
+The Release build with SDK 10.0.303 passed with zero warnings and errors. The commands below passed 71 Application, three SQLite and 89 Desktop tests including Dashboard and Breakdown regressions. The [SQLite comparison](../tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/PerformanceReaderTests.cs) checked both periods, historical pricing currency, a DST boundary, Gross fallback and a new Trade after the first read. The [shell tests](../tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowPerformanceTests.cs) verified both Setup links, unapplied edits and reapplying the exact instrument in Breakdown. Selected Light and Dark renders were inspected at 440 and 1280 DIP. The complete Release gate and manual shell and Narrator checks remain pending.
+
+```powershell
+dotnet test tests/PersonalTradingJournal.Application.Tests -c Release --no-build --no-restore --filter 'FullyQualifiedName~Analytics.PerformanceTests|FullyQualifiedName~DashboardMetricCalculatorTests'
+dotnet test tests/PersonalTradingJournal.Infrastructure.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~PerformanceReadsBothPeriods
+dotnet test tests/PersonalTradingJournal.Desktop.Tests -c Release --no-build --no-restore --filter 'FullyQualifiedName~Tests.Performance.|FullyQualifiedName~PerformanceAndBreakdownReplaceScopes|FullyQualifiedName~DashboardLinkNavigatesDirectly|FullyQualifiedName~BreakdownViewModelTests|FullyQualifiedName~DashboardViewModelTests'
 ```
 
 ### Repeat on Windows

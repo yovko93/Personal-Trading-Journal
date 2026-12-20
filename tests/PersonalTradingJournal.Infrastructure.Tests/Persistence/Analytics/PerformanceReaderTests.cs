@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Infrastructure.Analytics;
 
@@ -8,6 +9,46 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Analytics;
 // Reuse the migrated database, authoritative Trade builders and read-observer fixture.
 public sealed partial class BreakdownAnalyticsReaderTests
 {
+    [Fact]
+    public async Task PerformanceReadsBothPeriodsWithDashboardRiskAndReconcilesSetupBreakdown()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await References(db);
+        var (otherAccount, otherInstrument) = await References(db);
+        var setup = await Setup(db, "Pullback", true);
+        DateOnly date = new(2026, 11, 1);
+        var query = new PerformanceQuery("JPY", PerformancePreset.Custom, date, date, true, account, instrument);
+        var at = query.Current.ClosedFromUtc!.Value;
+        var current = TradeFact(account, instrument, 12, at, costs: 2, currency: "JPY", setup: setup.Id);
+        var prior = TradeFact(account, instrument, -1, at.AddTicks(-1), currency: "JPY");
+        await Add(db, current, prior, TradeFact(account, instrument, 5, at, costs: null, currency: "JPY"),
+            TradeFact(account, instrument, 30, at), TradeFact(account, otherInstrument, 30, at, currency: "JPY"),
+            TradeFact(otherAccount, instrument, 30, at, currency: "JPY"));
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+        {
+            foreach (var trade in await context.Trades.ToListAsync()) trade.InitialRisk = 5;
+            await context.SaveChangesAsync();
+        }
+        var report = await new PerformanceReader(db.ContextFactory).GetAsync(query);
+        var dashboard = new DashboardAnalyticsReader(db.ContextFactory);
+        Assert.Equal(2m, report.Current.AverageR);
+        Assert.Equal(15m, report.Current.Metrics.Total);
+        Assert.Equal(-.2m, report.Previous!.AverageR);
+        foreach (bool previous in new[] { false, true })
+        {
+            var period = previous ? report.Previous : report.Current;
+            var breakdown = await Reader(db).GetAsync(report.SetupBreakdown(previous));
+            Assert.Equal(period.Metrics.Total, breakdown.Summary.Selected.Total);
+            Assert.Equal(period.Cohort.TradeIds.Order(), breakdown.Summary.TradeIds.Order());
+            var currency = (await dashboard.GetAsync(period.Range)).Currencies.Single(c => c.Currency == query.Currency);
+            Assert.Equal(currency.AverageR, period.AverageR);
+            Assert.Equal(currency.AverageRTradeCount, period.AverageRTradeCount);
+        }
+        await Add(db, TradeFact(account, instrument, 3, at, currency: "JPY"));
+        Assert.Equal(18m, (await Reader(db).GetAsync(report.SetupBreakdown(false))).Summary.Selected.Total);
+        Assert.Equal(2, report.Current.Cohort.TradeIds.Count);
+    }
+
     [Fact]
     public async Task PerformanceReadsBothPeriodsWithDenseClosesAndAnOngoingDecline()
     {

@@ -187,6 +187,22 @@ public sealed class PerformancePresentationTests
     }
 
     [Fact]
+    public void ContributionsAndRiskUseAppliedPeriodsWithIndependentCoverage()
+    {
+        var view = Present(Close(Start.AddDays(-1), 20), Close(Start, 18) with { InitialRisk = 9 }, Close(Start, 18));
+        Assert.Contains($"+{16m:N2} USD", view.ChangeHeading);
+        Assert.Contains($"+{20m:N2} USD", view.ChangeExplanation);
+        Assert.Contains($"{-4m:N2} USD", view.ChangeExplanation);
+        Assert.Contains($"+{2m:N2}R · 1/2 eligible", view.AverageR);
+        Assert.Contains("No positive Initial Risk on verified Trades · 0/1 eligible", view.AverageR);
+        var small = Present(Close(Start.AddDays(-1), 1), Close(Start, 1.001m) with { InitialRisk = 1001 });
+        Assert.Contains($"+{.001m} USD", small.ChangeExplanation);
+        Assert.Contains($"+{.001m}R", small.AverageR);
+        Assert.Empty(Present(Close(Start, 1)).ChangeExplanation);
+        Assert.Empty(Present(Close(Start, null), Close(Start.AddDays(-1), 2)).ChangeExplanation);
+    }
+
+    [Fact]
     public void DetailsFollowInclusiveEpisodeBoundsEvenWhenInspectedOutOfOrder()
     {
         var view = Present(new decimal[] { 1, -3, 3, 2, -4 }

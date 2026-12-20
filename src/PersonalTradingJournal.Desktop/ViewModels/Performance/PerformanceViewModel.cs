@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Desktop.Navigation;
@@ -66,6 +67,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         SelectEpisodeCommand = new RelayCommand<PerformanceTarget>(target => SelectedEpisode = target,
             target => ReportReady && target?.Episode is not null);
         ViewTradesCommand = new AsyncRelayCommand<PerformanceTarget>(OpenAsync, CanOpen);
+        OpenSetupBreakdownCommand = new AsyncRelayCommand<PerformanceTarget>(OpenSetupAsync, CanOpenSetup);
     }
 
     public IAsyncRelayCommand ApplyCommand { get; }
@@ -76,6 +78,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public IRelayCommand ResetDraftCommand { get; }
     public IRelayCommand<PerformanceTarget> SelectEpisodeCommand { get; }
     public IAsyncRelayCommand<PerformanceTarget> ViewTradesCommand { get; }
+    public IAsyncRelayCommand<PerformanceTarget> OpenSetupBreakdownCommand { get; }
+    public Func<BreakdownQuery, Task>? OpenBreakdownAsync { get; set; }
     public Func<PerformanceTradeContext, Task>? OpenTradesAsync { get; set; }
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public PerformancePresentation? Applied { get; private set; }
@@ -84,7 +88,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public bool ReportReady => HasReport && !IsLoading;
     public bool NeedsRetry => HasReport && _stale && !IsLoading;
     public string StaleNotice => NeedsRetry
-        ? "Journal data changed. This report is out of date. Opening Trades is disabled until the applied period reloads."
+        ? "Journal data changed. This report is out of date. Opening Trades and Breakdown is disabled until the applied period reloads."
         : "";
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
@@ -264,6 +268,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         _disposed = true;
         Deactivate();
         OpenTradesAsync = null;
+        OpenBreakdownAsync = null;
     }
 
     public Task ApplyAsync()
@@ -303,6 +308,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         SelectEpisodeCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
         ViewTradesCommand.NotifyCanExecuteChanged();
+        OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
     }
 
     private async Task LoadAsync(PerformanceQuery query)
@@ -424,6 +430,24 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     }
 
     internal string? ReturnFocus { get; private set; }
+
+    private bool CanOpenSetup(PerformanceTarget? target) =>
+        OpenBreakdownAsync is not null && CanOpen(target) && Applied is { } view &&
+        (ReferenceEquals(target, view.Current) || ReferenceEquals(target, view.Previous));
+
+    private async Task OpenSetupAsync(PerformanceTarget? target)
+    {
+        if (!CanOpenSetup(target) || OpenBreakdownAsync is not { } open) return;
+        var view = Applied!;
+        try
+        {
+            await open(view.Report.SetupBreakdown(target!.Previous));
+        }
+        catch (Exception)
+        {
+            if (_active && ReferenceEquals(Applied, view)) Error = "Could not open Breakdown. Try again.";
+        }
+    }
 
     private Task OpenAsync(PerformanceTarget? target)
     {

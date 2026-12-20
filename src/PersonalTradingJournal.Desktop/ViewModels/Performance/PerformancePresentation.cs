@@ -94,6 +94,10 @@ public sealed class PerformancePresentation
     public string ConsistencyNote { get; }
     public string DrawdownNote { get; }
     public string LongestRecovery { get; }
+    public string ChangeHeading { get; } = "";
+    public bool HasExplanation => ChangeHeading.Length != 0;
+    public string ChangeExplanation { get; } = "";
+    public string AverageR { get; }
     public bool Comparing => Report.Previous is not null;
     public IReadOnlyList<ComparisonRow> Rows { get; }
     public IReadOnlyList<ComparisonRow> Cards { get; }
@@ -165,6 +169,13 @@ public sealed class PerformancePresentation
         Cards = [rows[PerformanceMetric.Realized], rows[PerformanceMetric.Expectancy],
             rows[PerformanceMetric.ProfitFactor], rows[PerformanceMetric.Drawdown]];
         LongestRecovery = rows[PerformanceMetric.Recovery].Current;
+        if (report.ExplainChange() is { } change)
+        {
+            ChangeHeading = $"Realized P&L change   {Signed(change.Total)}";
+            ChangeExplanation = $"{Signed(change.FromTradeCount)} · Trade count at the previous average\n" +
+                $"{Signed(change.FromAverage)} · Average P&L per Trade at the current count";
+        }
+        AverageR = $"Current   {RiskResult(c)}" + (p is null ? "" : $"\nPrevious   {RiskResult(p)}");
 
         int positive = c.ProfitableDays, negative = c.LosingDays, flat = c.FlatDays;
         int days = positive + negative + flat;
@@ -199,6 +210,29 @@ public sealed class PerformancePresentation
         Drawdown = new(Closes(c, token), [], report.Query.Currency, true,
             $"Max {Money(-c.MaxDrawdown)} · {Count(c.Episodes.Count, "episode")}. {DrawdownNote}");
         token.ThrowIfCancellationRequested();
+    }
+
+    private string Signed(decimal amount)
+    {
+        string sign = amount > 0 ? "+" : "";
+        return amount != 0 && Math.Abs(amount) < .005m
+            ? $"{sign}{amount:G2} {Report.Query.Currency}" : sign + Money(amount);
+    }
+
+    private static string RiskResult(PerformancePeriod period)
+    {
+        int closed = period.Metrics.Coverage.ClosedTradeCount;
+        int eligible = period.AverageRTradeCount;
+        string value = period.AverageR switch
+        {
+            null when closed == 0 => "No closed Trades",
+            null when period.Metrics.VerifiedTradeCount == 0 => "No verified Net",
+            null when eligible == 0 => "No positive Initial Risk on verified Trades",
+            null => "Outside display range",
+            decimal r when r != 0 && Math.Abs(r) < .005m => $"{(r > 0 ? "+" : "")}{r:G2}R",
+            decimal r => $"{r:+0.00;-0.00;0.00}R"
+        };
+        return $"{value} · {eligible:N0}/{closed:N0} eligible";
     }
 
     private PerformanceTarget[] BuildEpisodes(PerformancePeriod period, CancellationToken token)

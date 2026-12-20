@@ -1,3 +1,4 @@
+using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Application.Analytics.Performance;
@@ -16,13 +17,52 @@ public sealed record PerformanceReport(PerformanceQuery Query, PerformancePeriod
         && Current.Basis == Previous.Basis && Current.Basis != PerformanceBasis.Mixed
         && (long)Current.UnknownCostCount * Previous.Metrics.Coverage.ClosedTradeCount
             == (long)Previous.UnknownCostCount * Current.Metrics.Coverage.ClosedTradeCount;
+
+    public BreakdownQuery SetupBreakdown(bool previous)
+    {
+        var period = previous ? Previous ?? throw new InvalidOperationException("Comparison is disabled.") : Current;
+        var range = period.Range;
+        return new(Query.Currency, range.TradingAccountId, range.InstrumentId,
+            range.ClosedFromNewYork, range.ClosedThroughNewYork,
+            BreakdownCalculationMode.NetPreferred, BreakdownGrouping.TradingSetup);
+    }
+
+    public RealizedChange? ExplainChange()
+    {
+        if (!ComparableEconomics || Previous is not { } prior) return null;
+        int previousCount = prior.Metrics.Coverage.ClosedTradeCount;
+        int countChange = Current.Metrics.Coverage.ClosedTradeCount - previousCount;
+        decimal previousTotal = prior.Metrics.Total!.Value;
+        // Hold the previous average fixed. The residual is the change in average at
+        // the current count. Avoid rounding a recurring average before multiplying.
+        try
+        {
+            decimal delta = Current.Metrics.Total!.Value - previousTotal;
+            decimal countEffect = countChange != 0 && Math.Abs(previousTotal) > decimal.MaxValue / Math.Abs(countChange)
+                ? previousTotal / previousCount * countChange
+                : previousTotal * countChange / previousCount;
+            decimal averageEffect = delta - countEffect;
+            // Subtracting decimals of different magnitudes can round the last digit.
+            if (countEffect + averageEffect != delta) countEffect = delta - averageEffect;
+            return countEffect + averageEffect == delta ? new(delta, countEffect, averageEffect) : null;
+        }
+        catch (OverflowException)
+        {
+            // A hypothetical contribution can exceed decimal even when the totals fit.
+            return null;
+        }
+    }
 }
+
+public sealed record RealizedChange(decimal Total, decimal FromTradeCount, decimal FromAverage);
 
 public sealed record PerformancePeriod(DashboardAnalyticsQuery Range, TradeIdCohort Cohort,
     PnlMetrics Metrics, int UnknownCostCount, IReadOnlyList<PerformanceDay> Days,
     IReadOnlyList<CloseObservation> Observations, IReadOnlyList<DrawdownEpisode> Episodes,
     int? BestWinningStreak, int? LongestLosingStreak)
 {
+    public decimal? AverageR { get; init; }
+    public int AverageRTradeCount { get; init; }
     public PerformanceBasis Basis => Metrics.Coverage.KnownTradeCount == 0 ? PerformanceBasis.Unavailable
         : !Metrics.IsEstimated ? PerformanceBasis.Net
         : Metrics.VerifiedTradeCount == 0 ? PerformanceBasis.Gross : PerformanceBasis.Mixed;

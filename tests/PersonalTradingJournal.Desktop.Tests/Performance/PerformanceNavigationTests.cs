@@ -85,6 +85,7 @@ public sealed class PerformanceNavigationTests
     {
         var fixture = new PerformanceFixture();
         using var vm = fixture.Create();
+        vm.OpenBreakdownAsync = _ => Task.CompletedTask;
         var view = new PerformanceView { DataContext = vm };
         window.Content = view;
         Pump(vm.ActivateAsync());
@@ -100,6 +101,9 @@ public sealed class PerformanceNavigationTests
             }
         }
         var rows = Element("ComparisonRows");
+        Assert.False(Element("ChangeExplanation").IsVisible);
+        Assert.True(Element("CurrentSetup").IsEnabled && Element("PreviousSetup").IsEnabled);
+        Assert.Contains("Previous", ((TextBlock)Element("AverageR")).Text);
         Assert.False(Element("ComparisonHeader").IsVisible);
         Assert.Equal(7, VisibleText(rows).Count(t => t.Text == "Previous"));
         Assert.Equal(7, VisibleText(rows).Count(t => t.Text == "Change"));
@@ -112,7 +116,8 @@ public sealed class PerformanceNavigationTests
         Idle();
         Assert.False(Element("DraftPreview").IsVisible);
         Assert.True(Element("ComparisonHeader").IsVisible);
-        foreach (var name in new[] { "PreviousHeader", "ChangeHeader", "PreviousButton", "PreviousLegend" })
+        Assert.DoesNotContain("Previous", ((TextBlock)Element("AverageR")).Text);
+        foreach (var name in new[] { "PreviousHeader", "ChangeHeader", "PreviousButton", "PreviousLegend", "PreviousSetup" })
             Assert.False(Element(name).IsVisible);
         Assert.Equal(14, VisibleText(rows).Count());
         Assert.Equal("Period metrics", vm.Applied!.TableTitle);
@@ -157,10 +162,22 @@ public sealed class PerformanceNavigationTests
         Idle();
         Assert.True(Element("PreviousLegend").IsVisible);
         Assert.True(Element("PreviousButton").IsVisible);
+        Assert.True(Element("PreviousSetup").IsVisible);
+        Assert.False(Element("CurrentSetup").IsVisible);
         Assert.False(Element("CurrentLegend").IsVisible);
         Assert.False(Element("CurrentButton").IsVisible);
         Assert.False(Element("Cards").IsVisible);
         Assert.False(dd.IsVisible);
+        fixture.Read = (q, token) =>
+        {
+            var prior = q.Previous!.ClosedFromUtc!.Value.AddHours(9);
+            return Task.FromResult(PerformanceCalculator.Calculate(q, [.. facts,
+                new(Guid.NewGuid(), TradeStatus.Closed, prior, prior, q.Currency, null, 2, 0, 2)], token));
+        };
+        Pump(vm.RefreshAsync());
+        Idle();
+        Assert.True(Element("ChangeExplanation").IsVisible);
+        Assert.Equal(0, ((ScrollViewer)Element("PageScroll")).ScrollableWidth);
         window.Content = null;
         Idle();
     }
