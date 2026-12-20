@@ -84,12 +84,7 @@ public sealed class PerformanceChart : Control
             {
                 var points = prior.Previous ? plot.Previous : plot.Current;
                 if (points.Count > 0) _previous = prior.Previous;
-                for (int i = 0; prior.Target is not null && i < points.Count; i++)
-                {
-                    if (!points[i].Target.SameSelection(prior.Target)) continue;
-                    _index = i;
-                    break;
-                }
+                _index = prior.Target?.FindIndex(points, static p => p.Target) ?? -1;
                 vm!.RememberPoint(plot, prior.Previous, _index < 0 ? null : points[_index].Target);
             }
             else _index = 0;
@@ -210,8 +205,13 @@ public sealed class PerformanceChart : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_choices is not null) return;
-        _hover = Nearest(e.GetPosition(this), preview: true);
+        PreviewAt(e.GetPosition(this));
+    }
+
+    internal void PreviewAt(Point pointer)
+    {
+        if (_choices is { IsOpen: true }) return;
+        _hover = Nearest(pointer, preview: true);
         Inspect();
     }
 
@@ -315,7 +315,10 @@ public sealed class PerformanceChart : Control
 
     internal bool SelectByKey(Key key)
     {
-        if (Active.Count == 0) return false;
+        // Ignore unsupported keys before promoting a pointer preview to a selection.
+        if (Active.Count == 0 || key is not (Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down or Key.Enter))
+            return false;
+        if (key is Key.Up or Key.Down && Plot is not { HasCurrent: true, HasPrevious: true }) return false;
         if (_hover is { } hover)
         {
             // A passive hover must not re-arm Enter after a selected observation disappears.
@@ -329,12 +332,11 @@ public sealed class PerformanceChart : Control
             case Key.Right: _index++; break;
             case Key.Home: _index = 0; break;
             case Key.End: _index = Active.Count - 1; break;
-            case Key.Up when Plot!.Current.Count > 0: _previous = false; break;
-            case Key.Down when Plot!.Previous.Count > 0: _previous = true; break;
+            case Key.Up: _previous = false; break;
+            case Key.Down: _previous = true; break;
             case Key.Enter:
                 if (_index >= 0) Open();
                 return true;
-            default: return false;
         }
         _index = Math.Clamp(_index, 0, Active.Count - 1);
         if (DataContext is PerformanceViewModel vm) vm.RememberPoint(Plot!, _previous, Active[_index].Target);

@@ -114,6 +114,16 @@ public sealed class PerformanceHistoryTests
         Assert.Equal(trough.Instant, point.Target.Close);
         Assert.Same(trough.Cohort, point.Target.Cohort);
         Assert.Contains(vm.Applied.Episodes[^1].Details, point.Target.Details);
+        // The last close and episode must be found in a new snapshot without walking
+        // all 50,000 observations or formatting labels to compare their ordinals.
+        int probes = 0;
+        Assert.Equal(points.Count - 1, prepared.Drawdown.Current[^1].Target.FindIndex(points,
+            p => { probes++; return p.Target; }));
+        Assert.InRange(probes, 1, 16);
+        probes = 0;
+        Assert.Equal(vm.Applied.Episodes.Count - 1, prepared.Episodes[^1].FindIndex(vm.Applied.Episodes,
+            e => { probes++; return e; }));
+        Assert.InRange(probes, 1, 15);
         view.DataContext = null;
         if (log) File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "performance-wpf.log"),
             $"{scenario} {bytes / 1048576d:F2} MiB prepare={prepare:F2} ms " +

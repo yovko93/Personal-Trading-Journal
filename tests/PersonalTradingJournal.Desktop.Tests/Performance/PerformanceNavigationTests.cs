@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -256,6 +257,14 @@ public sealed class PerformanceNavigationTests
         curve.BringIntoView();
         Idle();
         var plot = curve.Plot!;
+        // A modifier during a passive preview must not commit a new keyboard selection.
+        Assert.True(curve.SelectByKey(Key.End));
+        curve.PreviewAt(curve.Position(1, 30));
+        Assert.StartsWith(plot.Previous[1].Target.Label, AutomationProperties.GetItemStatus(curve));
+        Assert.False(curve.SelectByKey(Key.LeftShift));
+        curve.PreviewAt(new Point(-1, -1));
+        Assert.StartsWith(plot.Current[3].Target.Label, AutomationProperties.GetItemStatus(curve));
+        Assert.True(curve.SelectByKey(Key.Home));
         Assert.False(curve.OpenAt(curve.Position(-1, 0))); // virtual origin
         Assert.False(curve.OpenAt(curve.Position(0, 0))); // blank space
         var crossing = curve.Position(1, 10);

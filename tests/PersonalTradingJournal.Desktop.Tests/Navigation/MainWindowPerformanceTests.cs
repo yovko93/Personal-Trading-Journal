@@ -1,13 +1,39 @@
+using System.Globalization;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.Tests.Breakdown;
 using PersonalTradingJournal.Desktop.Tests.Performance;
+using PersonalTradingJournal.Desktop.ViewModels.Performance;
 
 namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 
 public sealed partial class MainWindowViewModelTests
 {
+    [Fact]
+    public async Task PerformanceAndBreakdownReplaceScopesWithTheSameGregorianYearInTrades()
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+            using var performance = new PerformanceFixture().Create();
+            using var breakdown = new BreakdownFixture();
+            var f = CreateFixture(breakdown: breakdown.Vm, performance: performance);
+            using var shell = f.Main;
+            shell.NavigateCommand.Execute(NavigationDestination.Performance);
+            await performance.LoadTask;
+            var view = performance.Applied!;
+            var expected = PerformancePresentation.Range(view.Report.Previous!.Range);
+            await performance.OpenSetupBreakdownCommand.ExecuteAsync(view.Previous);
+            Assert.Contains(expected, breakdown.Vm.CompactContext);
+            Assert.Contains(expected, breakdown.Vm.AppliedContext);
+            await breakdown.Vm.ViewTradesCommand.ExecuteAsync(Assert.Single(breakdown.Vm.GroupRows));
+            Assert.Contains(expected, f.Trades.AnalyticsScopeSummary);
+        }
+        finally { CultureInfo.CurrentCulture = original; }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

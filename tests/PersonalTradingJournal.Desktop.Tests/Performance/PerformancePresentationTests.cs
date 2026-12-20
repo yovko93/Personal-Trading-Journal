@@ -73,6 +73,21 @@ public sealed class PerformancePresentationTests
     }
 
     [Fact]
+    public void UnrepresentableDeltaDoesNotLoseTwoValidPeriodResults()
+    {
+        var view = Present(Close(Start.AddHours(-1), decimal.MinValue), Close(Start, decimal.MaxValue));
+        Assert.False(view.HasExplanation);
+        foreach (var row in view.Cards.Where(row => row.Label is "Expectancy / Trade" or "Realized P&L"))
+        {
+            Assert.Equal($"{decimal.MinValue:N2} USD", row.Previous);
+            Assert.Equal($"{decimal.MaxValue:N2} USD", row.Current);
+            Assert.Equal("—", row.Change);
+            Assert.Equal(ChangeDirection.Neutral, row.Direction);
+            Assert.Contains("range", row.Note);
+        }
+    }
+
+    [Fact]
     public void SmallRateAndFactorChangesKeepTheirUnitsAndVerySmallValuesRemainVisible()
     {
         var prior = Start.AddHours(-1);

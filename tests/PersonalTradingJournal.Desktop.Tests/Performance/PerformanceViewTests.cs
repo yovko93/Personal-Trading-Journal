@@ -209,6 +209,9 @@ public sealed class PerformanceViewTests
         chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
         Assert.Single(chart.Plot.Current);
         Assert.Contains("no longer available", AutomationProperties.GetItemStatus(chart));
+        // A switch-period key cannot select a replacement on a single-series plot.
+        Assert.False(chart.SelectByKey(Key.Up));
+        Assert.False(chart.SelectByKey(Key.Down));
         Assert.True(chart.SelectByKey(Key.Enter));
         Assert.Single(opened);
         deleted = false;

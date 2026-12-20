@@ -12,6 +12,33 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 
 public sealed class PerformanceViewModelTests
 {
+    [Theory]
+    [InlineData(PerformancePreset.MonthToDate)]
+    [InlineData(PerformancePreset.WeekToDate)]
+    [InlineData(PerformancePreset.Last30Days)]
+    public async Task EditAfterMidnightResetPreviewsTheDatesThatApplyWillRead(PerformancePreset preset)
+    {
+        var fixture = new PerformanceFixture { Now = new(2026, 6, 1, 3, 59, 0, TimeSpan.Zero) };
+        using var vm = fixture.Create();
+        vm.Preset = preset;
+        await vm.ActivateAsync();
+        var applied = vm.Applied!.Report.Query;
+        fixture.Now = fixture.Now.AddMinutes(2);
+        vm.Compare = false;
+        vm.ResetDraftCommand.Execute(null);
+        Assert.False(vm.HasUnappliedChanges);
+        vm.Currency = "EUR";
+        var preview = vm.DraftDates;
+        await vm.RefreshAsync();
+        Assert.Same(applied, fixture.Calls.Last());
+        Assert.Equal(preview, vm.DraftDates);
+        await vm.ApplyAsync();
+        var submitted = fixture.Calls.Last();
+        Assert.Equal(new DateOnly(2026, 6, 1), submitted.Anchor);
+        Assert.Contains(PerformancePresentation.Range(submitted.Current), preview);
+        Assert.Contains(PerformancePresentation.Range(submitted.Previous!), preview);
+    }
+
     [Fact]
     public async Task DraftPreviewUsesClippedPreviousMonthAndResetRestoresAppliedFiltersWithoutReading()
     {

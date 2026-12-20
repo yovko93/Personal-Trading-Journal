@@ -190,6 +190,7 @@
                        interactions:LiveAnnouncement.Text="{Binding Status}"/>
             <DockPanel Visibility="{Binding NeedsRetry, Converter={StaticResource Visible}}" Margin="0,6">
                 <Button x:Name="RetryButton" Content="Retry" Command="{Binding RefreshCommand}" Margin="0,0,10,0"
+                        Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
                         AutomationProperties.Name="Retry loading the applied Performance period"/>
                 <TextBlock Text="{Binding StaleNotice}" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Assertive" interactions:LiveAnnouncement.Text="{Binding StaleNotice}"/>

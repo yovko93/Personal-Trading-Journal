@@ -29,6 +29,25 @@ public abstract class PerformanceTarget(TradeIdCohort cohort, int index, bool pr
 
     public override string ToString() => Label;
 
+    // Each series has a unique, chronological key. Locate the candidate before
+    // comparing membership so restoring a late selection does not scan the UI list.
+    internal int FindIndex<T>(IReadOnlyList<T> series, Func<T, PerformanceTarget> target)
+    {
+        int first = 0, last = series.Count - 1;
+        while (first <= last)
+        {
+            int mid = first + (last - first) / 2;
+            var candidate = target(series[mid]);
+            int order = Day is not null ? Nullable.Compare(candidate.Day, Day)
+                : Nullable.Compare(candidate.Close ?? candidate.Episode?.FirstUnderwater.Instant,
+                    Close ?? Episode?.FirstUnderwater.Instant);
+            if (order == 0) return SameSelection(candidate) ? mid : -1;
+            if (order < 0) first = mid + 1;
+            else last = mid - 1;
+        }
+        return -1;
+    }
+
     // The caller already checked the applied query. Earlier imports can shift ordinal
     // labels and cumulative levels without changing the observation or its membership.
     public bool SameSelection(PerformanceTarget other)
@@ -312,7 +331,9 @@ public sealed class PerformancePresentation
             change = $"{sign}{delta:G2}{unit}";
             note += $" Unrounded change {sign}{delta:G29}{unit}.";
         }
-        string reason = d.Change.HasValue || !Comparing ? "" : metric switch
+        string reason = d.Change.HasValue || !Comparing ? ""
+            : d.Current.HasValue && d.Previous.HasValue ? "The change is outside the displayable decimal range."
+            : metric switch
         {
             PerformanceMetric.Recovery => "Both periods need completed recoveries.",
             PerformanceMetric.ProfitFactor => "Both periods need finite factors.",

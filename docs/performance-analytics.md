@@ -12,7 +12,7 @@ Open **Analysis → Performance** to compare two periods, then inspect the close
 | M23.4 | Implemented | Four cards, comparative daily curve and close-by-close drawdown |
 | M23.5 | Implemented | Seven comparison rows, consistency, denominators and change explanations |
 | M23.6 | Implemented | Period, date, close and episode membership, Back and Exit |
-| M23.7 | Integration implemented, acceptance pending | Focused Windows tests and selected render inspections are complete. Manual shell and Narrator checks and the complete Release gate remain outstanding. |
+| M23.7 | Automated Release gate passed, manual acceptance pending | The [full Windows run](#release-review-of-all-five-stages) and selected render inspections are complete. Manual shell and Narrator checks remain outstanding. |
 
 ## Read a report
 
@@ -22,7 +22,7 @@ The applied dates, names, currency, counts and results change together. **Refres
 
 ### Overview
 
-When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. **Reset draft** restores the last successful report's filters without a new read. After midnight it restores the prior dates until you explicitly apply a relative preset again.
+When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. **Reset draft** restores the last successful report's filters without a new read. After New York midnight it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
 
 The applied scope shows closed Trade and active-day counts. The four cards show **Realized P&L**, **Expectancy / Trade**, **Profit factor** and **Max drawdown**. Check the Net/Gross counts below the cards and any warning above them before interpreting changes. When the current period is empty, the report explains how to adjust the filters and keeps any previous results accessible.
 
@@ -91,7 +91,7 @@ Stage 1 of the [Performance review](performance-review.md) keeps card labels, co
 
 If a nonzero change would round to zero, the card and table show two significant digits, such as **+0.0033 USD** or **−0.0099 pp**. Very small values may use scientific notation. The metric tooltip and accessibility help include the unrounded decimal change. An exact zero stays unsigned.
 
-Period labels, chart points, recovery details and the report context in Trades use the same Gregorian dates as custom date entry, with regional month names. Close times retain fractional seconds and the New York UTC offset to distinguish repeated hours. The period selector explains the midnight boundary and the 18:00 cutoff used by Calendar and ordinary Trades filters.
+Period labels, chart points, recovery details and the report context in Breakdown and Trades use the same Gregorian dates as custom date entry, with regional month names. Close times retain fractional seconds and the New York UTC offset to distinguish repeated hours. The period selector explains the midnight boundary and the 18:00 cutoff used by Calendar and ordinary Trades filters. If two valid values have a difference outside the decimal range, the individual values remain visible and the change is unavailable.
 
 ## Curves and recovery
 
@@ -109,7 +109,7 @@ Trading days count **distinct active New York close dates after the peak date th
 - Hover to inspect values. Click within 8 device-independent pixels of an observation to open its Trades. Blank space, the virtual starting point and crossings away from observations do nothing. When both series are within reach, choose the current or previous period from a menu showing each date. With the keyboard, use Left/Right or Home/End for observations, Up/Down for periods and Enter to open Trades.
 - A drawdown point opens all Trades at that exact close. **View episode Trades** includes every distinct close from the first decline through recovery or the final ongoing observation. The preceding peak is context.
 - Trades pauses the ordinary filters, including Trading Setup. The banner counts available records against the original set. Later matching Trades cannot enter it. Back refreshes Performance at its applied dates while retaining the draft. Exit restores the ordinary Trades query, including sorting and valid paging. Leaving a Performance list also releases its scope. A Performance request replaces any retained Breakdown scope while preserving the original list. Existing form guards still apply.
-- Within the same applied report, an earlier import may renumber days, closes or episodes. Stage 2 matches points by period, New York date or exact close instant, and the set of Trade IDs. An episode must retain its contributors, peak, first decline, trough, depth, end and recovery status. A lost selection stays cleared across refreshes. Use an arrow key or click a point to select again. Hover alone cannot re-enable Enter.
+- Within the same applied report, an earlier import may renumber days, closes or episodes. Stage 2 matches points by period, New York date or exact close instant, and the set of Trade IDs. An episode must retain its contributors, peak, first decline, trough, depth, end and recovery status. A lost selection stays cleared across refreshes. Use Left/Right, Home/End or click a point to select again. Hover and modifier keys alone cannot re-enable Enter. Up/Down switch periods only when both series are plotted.
 - After a journal change, a failed or cancelled reload keeps the last successful report and blocks opening Trades and Breakdown. **Retry** reloads the applied period and preserves draft edits. A successful reload clears the warning. Obsolete loads cannot publish over another request or mutate an inactive page.
 - Back waits for the report before focusing the original period button, chart or episode picker. If the control is no longer available, focus moves to the drawdown chart or Refresh. A stale report offers Retry. Newer user input takes priority.
 
@@ -123,9 +123,34 @@ The [view](../src/PersonalTradingJournal.Desktop/Views/Performance/PerformanceVi
 
 The report keeps each distinct close, decimal value, timestamp and Trade ID. It formats labels and details separately on first use. All closes in a drawdown share the episode details, including the recovery close. The picker creates rows for the visible part of the list and reuses them as you scroll. **End** selects the final chart observation and **Enter** opens its contributors. The command checks the indexed object against the applied report, so an old point at the same position cannot open a replacement Trade.
 
-Cancelling a load also interrupts the search for the start or end of a long episode. The previous successful report remains available. The read query, grouping and financial calculations are unchanged.
+Cancelling a load also interrupts the search for the start or end of a long episode. The previous successful report remains available. During refresh a binary search locates the selected observation or episode by date or instant before checking the exact contributors and boundaries. This avoids scanning every earlier point on the UI thread.
 
 ## Verification
+
+### Release review of all five stages
+
+The [implementation review](performance-review.md) covered the changes from `096154c` through `5ff9588`. Regression tests reproduced a relative-date preview mismatch after midnight, a different calendar year in Breakdown, unintended keyboard selections and a decimal overflow in the comparison. The corrected Desktop run passed all 94 focused tests. The large-history test also verifies the number of lookups needed to restore the final point and recovery episode.
+
+The initial full Windows run found one additional failure among 5,926 tests. The Retry button used the Refresh command without the shared refresh style. All 12 resource tests passed after applying the style. Both full runs use the unchanged [Release script](../scripts/Test-Release.ps1) with PowerShell 7, .NET SDK 10.0.303 and a dedicated results directory.
+
+```powershell
+pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults/Performance-40
+```
+
+The corrected Release solution build had zero warnings and errors. On 20 December 2026 the full rerun exited with code 0. The five top-level TRX files agreed with the script summary. Five new test cases account for the difference in totals. The keyboard checks extend existing WPF cases.
+
+| Partition | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Exclusive WPF | 167 | 0 | 0 |
+| Domain | 581 | 0 | 0 |
+| Application | 1,070 | 0 | 0 |
+| Infrastructure | 1,720 | 0 | 0 |
+| Parallel Desktop | 2,392 | 0 | 1 |
+| **Total** | **5,930** | **0** | **1** |
+
+The only skip was the existing [Rules view quarantine](rules-view-quarantine.md). All Performance cases and the shared action-style check ran and passed. Manual shell and Narrator acceptance remain open.
+
+### Original cross-build
 
 The implementation started from clean develop `965d6db` on 11 December 2026. Checks used synthetic data on Linux with .NET SDK 10.0.302 and Windows targeting enabled. The Release solution cross-build finished with zero warnings and errors. EF reported no pending model change.
 
@@ -150,17 +175,17 @@ On the original PR, two ViewModel tests reproduced the interrupted Apply and the
 
 On 20 December 2026 the Release solution build with SDK 10.0.303 and existing restored packages completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 19 Desktop cases. The additional `BreakdownDrillDownViewTests` case passed for the shared Trades banner. The [presentation tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformancePresentationTests.cs) cover signed changes, counts, Gregorian dates, the repeated New York hour and evening closes opened in Trades.
 
-The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks a minimum contrast ratio of 4.5 to 1 for the generated card, comparison and Consistency text in both themes at three widths. At 1280 DIP it also changes the palette on the existing view. Before the fix the Expectancy label measured 1.39 to 1. Selected Light and Dark renders were inspected. The full Release gate and manual shell and Narrator checks remain pending.
+The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks a minimum contrast ratio of 4.5 to 1 for the generated card, comparison and Consistency text in both themes at three widths. At 1280 DIP it also changes the palette on the existing view. Before the fix the Expectancy label measured 1.39 to 1. Selected Light and Dark renders were inspected. The full Release gate and manual shell and Narrator checks were pending at this stage.
 
 ### Stage 2 Windows checks
 
 The Release build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 22 Desktop cases. The [navigation test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) exercises delayed Back, Retry, the two dated menu actions, clicks between observations, unequal series and a trough among 2,000 closes. The [render test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewTests.cs) checks renumbering and deletion across reloads. [ViewModel tests](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceViewModelTests.cs) cover episode boundaries and cancellation with unapplied filters.
 
-The shared focus helper also ran through four Breakdown cases. Three accessibility cases initially failed to capture input on Space in the sandbox. All four passed in the interactive Windows session with the same binaries. Full Release and manual Narrator acceptance remain pending.
+The shared focus helper also ran through four Breakdown cases. Three accessibility cases initially failed to capture input on Space in the sandbox. All four passed in the interactive Windows session with the same binaries. Full Release and manual Narrator acceptance were pending at this stage.
 
 ### Stage 3 Windows checks
 
-The Release solution build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 27 Desktop cases. The WPF tests cover both themes at three widths, compact rows at 440 DIP, changes to the applied comparison mode, empty and previous-only reports, and opening Trades from the deepest episode. Selected Light and Dark renders were inspected. Tests also cover a leap-year draft preview, resetting across midnight, incomplete coverage and groups of simultaneous closes. Full Release and manual shell and Narrator acceptance remain pending.
+The Release solution build with SDK 10.0.303 completed with zero warnings and errors. The three filters below passed 26 Application, one SQLite and 27 Desktop cases. The WPF tests cover both themes at three widths, compact rows at 440 DIP, changes to the applied comparison mode, empty and previous-only reports, and opening Trades from the deepest episode. Selected Light and Dark renders were inspected. Tests also cover a leap-year draft preview, resetting across midnight, incomplete coverage and groups of simultaneous closes. Full Release and manual shell and Narrator acceptance were pending at this stage.
 
 ### Stage 4 Windows checks
 
@@ -189,7 +214,7 @@ Remove-Item Env:PTJ_PERFORMANCE_TIMINGS
 
 ### Stage 5 Windows checks
 
-The Release build with SDK 10.0.303 passed with zero warnings and errors. The commands below passed 71 Application, three SQLite and 89 Desktop tests including Dashboard and Breakdown regressions. The [SQLite comparison](../tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/PerformanceReaderTests.cs) checked both periods, historical pricing currency, a DST boundary, Gross fallback and a new Trade after the first read. The [shell tests](../tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowPerformanceTests.cs) verified both Setup links, unapplied edits and reapplying the exact instrument in Breakdown. Selected Light and Dark renders were inspected at 440 and 1280 DIP. The complete Release gate and manual shell and Narrator checks remain pending.
+The Release build with SDK 10.0.303 passed with zero warnings and errors. The commands below passed 71 Application, three SQLite and 89 Desktop tests including Dashboard and Breakdown regressions. The [SQLite comparison](../tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/PerformanceReaderTests.cs) checked both periods, historical pricing currency, a DST boundary, Gross fallback and a new Trade after the first read. The [shell tests](../tests/PersonalTradingJournal.Desktop.Tests/Navigation/MainWindowPerformanceTests.cs) verified both Setup links, unapplied edits and reapplying the exact instrument in Breakdown. Selected Light and Dark renders were inspected at 440 and 1280 DIP. The complete Release gate and manual shell and Narrator checks were pending at this stage.
 
 ```powershell
 dotnet test tests/PersonalTradingJournal.Application.Tests -c Release --no-build --no-restore --filter 'FullyQualifiedName~Analytics.PerformanceTests|FullyQualifiedName~DashboardMetricCalculatorTests'

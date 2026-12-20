@@ -123,7 +123,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public PerformancePreset Preset
     {
         get => _preset;
-        set { if (SetProperty(ref _preset, value)) { _restoredAsOf = null; DraftChanged(); } }
+        set { if (SetProperty(ref _preset, value)) DraftChanged(); }
     }
     public bool IsCustom => Preset == PerformancePreset.Custom;
     public bool CanNavigate => Preset is PerformancePreset.Month or PerformancePreset.Week;
@@ -152,7 +152,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         EndText = Iso(q.Current.ClosedThroughNewYork!.Value);
         // A report may have been left open across New York midnight.
         _restoredAsOf = !IsCustom && !CanNavigate && q.Anchor != Today ? q.Anchor : null;
-        DraftChanged();
+        DraftChanged(keepResetDate: true);
     }
     public string StartText
     {
@@ -194,8 +194,11 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     }
 
     public bool HasUnappliedChanges => !TryDraft(out var query, out _) || query != Applied?.Report.Query;
-    private void DraftChanged()
+    private void DraftChanged(bool keepResetDate = false)
     {
+        // A reset is an exact copy of the applied report. Once edited, the preview
+        // must resolve relative presets against the same New York date as Apply.
+        if (!keepResetDate) _restoredAsOf = null;
         TryDraft(out _, out var error);
         Validation = error;
         OnPropertyChanged(nameof(IsCustom));
@@ -242,7 +245,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return Task.CompletedTask;
         _active = true;
-        DraftChanged();
+        DraftChanged(keepResetDate: true);
         return RefreshAsync();
     }
 
@@ -274,12 +277,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public Task ApplyAsync()
     {
         if (_disposed || !_active) return Task.CompletedTask;
-        if (_restoredAsOf.HasValue)
-        {
-            // Reset restores the old report. Explicit Apply still advances relative presets.
-            _restoredAsOf = null;
-            DraftChanged();
-        }
+        if (_restoredAsOf.HasValue) DraftChanged();
         if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!);
         Stop();
         Validation = error;
@@ -347,9 +345,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             }
             var prior = sameScope ? _episode : null;
             Applied = result.View;
-            _episode = sameScope
-                ? Applied.Episodes.FirstOrDefault(e => prior is not null && e.SameSelection(prior))
-                : Applied.Episodes.FirstOrDefault();
+            int episodeIndex = sameScope ? prior?.FindIndex(Applied.Episodes, static e => e) ?? -1 : 0;
+            _episode = episodeIndex >= 0 && episodeIndex < Applied.Episodes.Count ? Applied.Episodes[episodeIndex] : null;
             _stale = false;
             OnPropertyChanged(nameof(Applied));
             OnPropertyChanged(nameof(HasReport));
