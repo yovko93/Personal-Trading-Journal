@@ -360,6 +360,13 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
                 ReturnFocus = null;
             }
             var prior = sameScope ? _episode : null;
+            // Clear the old selection while its items still exist. Otherwise WPF can
+            // retain SelectedItem but leave the closed ComboBox blank after Back.
+            if (_episode is not null)
+            {
+                _episode = null;
+                OnPropertyChanged(nameof(SelectedEpisode));
+            }
             Applied = result.View;
             int episodeIndex = sameScope ? prior?.FindIndex(Applied.Episodes, static e => e) ?? -1 : 0;
             _episode = episodeIndex >= 0 && episodeIndex < Applied.Episodes.Count ? Applied.Episodes[episodeIndex] : null;

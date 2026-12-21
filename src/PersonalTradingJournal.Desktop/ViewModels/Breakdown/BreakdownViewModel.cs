@@ -13,8 +13,16 @@ using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 
-public sealed record BreakdownReferenceOption(Guid? Id, string Name, bool Available = true);
-public sealed record BreakdownChoice<T>(T Value, string Name);
+// WPF can expose the selected item's string to Narrator even with DisplayMemberPath set.
+public sealed record BreakdownReferenceOption(Guid? Id, string Name, bool Available = true)
+{
+    public override string ToString() => Name;
+}
+
+public sealed record BreakdownChoice<T>(T Value, string Name)
+{
+    public override string ToString() => Name;
+}
 
 /// <summary>Session-local draft filters and one atomically published, query-owned result.</summary>
 public sealed class BreakdownViewModel : ObservableObject, IDisposable

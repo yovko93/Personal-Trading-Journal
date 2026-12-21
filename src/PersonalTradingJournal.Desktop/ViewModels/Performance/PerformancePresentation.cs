@@ -8,7 +8,13 @@ using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
 
 public sealed record ComparisonRow(string Label, string Current, string Previous, string Change,
-    ChangeDirection Direction, string Note, string PriorLine, bool Negative, bool Comparing);
+    ChangeDirection Direction, string Note, string PriorLine, bool Negative, bool Comparing)
+{
+    // ItemsControl uses this as the accessible name of the row in both layouts.
+    public override string ToString() => Comparing
+        ? $"{Label}. Current {Current}. Previous {Previous}. Change {Change}"
+        : $"{Label}. Current {Current}";
+}
 
 // Built on the report worker, then inspected on the UI thread. Keep selection identity
 // independent of the text cache, including when WPF asks for just a picker label.

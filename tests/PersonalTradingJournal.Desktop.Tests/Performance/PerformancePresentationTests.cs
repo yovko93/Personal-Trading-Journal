@@ -2,6 +2,7 @@ using System.Globalization;
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Desktop.Navigation;
+using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 using PersonalTradingJournal.Desktop.ViewModels.Performance;
 using PersonalTradingJournal.Domain.Trades;
 
@@ -18,6 +19,22 @@ public sealed class PerformancePresentationTests
 
     private static PerformancePresentation Present(params TradeAnalyticsFact[] facts) =>
         new(PerformanceCalculator.Calculate(Query, facts), "All", "All", default);
+
+    [Fact]
+    public void NarratorItemNamesUseVisibleFilterLabelsAndOnlyTheAppliedColumns()
+    {
+        var account = new BreakdownReferenceOption(Guid.NewGuid(), "Practice · inactive");
+        var instrument = new BreakdownReferenceOption(null, "All instruments");
+        var preset = new BreakdownChoice<PerformancePreset>(PerformancePreset.MonthToDate, "This month to date");
+        Assert.Equal(account.Name, account.ToString());
+        Assert.Equal(instrument.Name, instrument.ToString());
+        Assert.Equal(preset.Name, preset.ToString());
+
+        var view = Present(Close(Start, -12), Close(Start.AddDays(-1), 15));
+        var row = view.Cards[0];
+        Assert.Equal($"Realized P&L. Current {row.Current}. Previous {row.Previous}. Change {row.Change}", row.ToString());
+        Assert.Equal($"Realized P&L. Current {row.Current}", (row with { Comparing = false }).ToString());
+    }
 
     [Theory]
     [InlineData(true)]

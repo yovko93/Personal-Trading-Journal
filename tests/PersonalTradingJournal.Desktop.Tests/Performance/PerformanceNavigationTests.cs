@@ -267,6 +267,11 @@ public sealed class PerformanceNavigationTests
             Pump(refresh);
             Idle();
             Assert.Same(target, FocusManager.GetFocusedElement(view));
+            var episodes = (ComboBox)view.FindName("EpisodePicker");
+            Assert.NotNull(vm.SelectedEpisode);
+            Assert.Same(vm.SelectedEpisode, episodes.SelectedItem);
+            Assert.Equal(vm.SelectedEpisode.Label, episodes.SelectionBoxItem.ToString());
+            Assert.Equal(vm.SelectedEpisode.Label, episodes.Text);
             if (name == "RetryButton")
             {
                 var retry = (Button)target;

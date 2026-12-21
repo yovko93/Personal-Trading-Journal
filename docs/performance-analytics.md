@@ -12,7 +12,19 @@ Open **Analysis → Performance** to compare two periods, then inspect the close
 | M23.4 | Implemented | Four cards, comparative daily curve and close-by-close drawdown |
 | M23.5 | Implemented | Seven comparison rows, consistency, denominators and change explanations |
 | M23.6 | Implemented | Period, date, close and episode membership, Back and Exit |
-| M23.7 | Automated Release gate passed, manual acceptance pending | The [full Windows run](#currency-menu-and-loading-review) and selected render inspections are complete. Manual shell and Narrator checks remain outstanding. |
+| M23.7 | Windows interface and Narrator checks complete | See the [interactive checks](#windows-interface-and-narrator-checks) and the [earlier full Release run](#currency-menu-and-loading-review). |
+
+## Windows interface and Narrator checks
+
+The Release application ran with `--isolated-data-root` and synthetic Trades. The checks used the actual Windows shell at its default and minimum sizes and switched themes while the report was open. Light and Dark WPF renders covered 1280 DIP at 96 DPI, 1024 DIP at 192 DPI and 440 DIP at 240 DPI. The narrow layout stacked the comparison values and wrapped the episode details.
+
+- Checked all five preset previews, rejected 32 December and corrected the custom range to 14–21 December. Comparison used 6–13 December. Turning it off removed previous values. The previous report stayed labelled until Apply.
+- Closing the currency menu with a second click kept the typed code. EUR used two Gross results, GBP used one Net and one Gross result, and a deliberately incomplete JPY projection suppressed the total and curve. CAD showed the empty state.
+- The USD report had seven current Trades on four dates and two previous Trades. The 3 December point opened three exact IDs. The 14 December close at 09:00 New York opened both simultaneous Trades. The ongoing decline included those two and the final close. The initial loss recovered on the next active date, while a second decline recovered on the same date.
+- Windows Narrator initially read internal record fields for filter choices. It now reads the displayed names. Comparison rows expose only the applied columns. The [navigation regression test](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) checks the selected object, displayed episode and keyboard focus separately.
+- Returning from Trades could leave the episode picker blank despite correct shading. After the fix, Back and Refresh kept the ongoing episode visible. On entering Trades, Narrator read the selection and original contributor information with the Back button. The scope banner still reports current availability.
+- Breakdown split the current result into four unclassified Trades (−72 USD) and three Pullback Trades (+60 USD). The Performance episode replaced the Breakdown scope. Back protected an open entry form and Exit preserved a pending risk edit. Saving 24 USD of Initial Risk on a −12 USD Trade produced −0.50R.
+- A prepared synthetic Trade was committed through the Tradovate import store while the episode list was open. Refresh retained the original three IDs. Back included the import in the USD report (eight Trades, −10 USD, one eligible for Avg R) and kept a GBP draft. The changed episode required a new choice. Its final close opened only the imported ID. Exit restored the ordinary Pullback filter and descending Net P&L sort.
 
 ## Read a report
 
@@ -133,7 +145,7 @@ Cancelling a load also interrupts the search for the start or end of a long epis
 
 ### Currency menu and loading review
 
-The [review](performance-review.md) covers the menu and loading changes through `1f20fbc`. The updated [navigation](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) and [loading](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceLoadingTests.cs) tests exercise menu dismissal, input during the fade, empty-report sizing and the accessible name of the empty state. All 37 Desktop Performance tests passed. Selected WPF frames were inspected in Light at 1280 DIP and Dark at 440 DIP. Manual shell and Narrator acceptance remain pending.
+The [review](performance-review.md) covers the menu and loading changes through `1f20fbc`. The updated [navigation](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) and [loading](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceLoadingTests.cs) tests exercise menu dismissal, input during the fade, empty-report sizing and the accessible name of the empty state. All 37 Desktop Performance tests passed. Selected WPF frames were inspected in Light at 1280 DIP and Dark at 440 DIP. Manual shell and Narrator acceptance were pending at this stage.
 
 On 21 December 2026 the Release build with SDK 10.0.303 completed with zero warnings and errors. The final [Release run](../scripts/Test-Release.ps1) exited 0. All five top-level TRX files matched the summary. Of 5,933 tests, **5,932 passed, 0 failed and 1 was skipped** under the existing [Rules quarantine](rules-view-quarantine.md). The passing totals were 167 exclusive WPF, 581 Domain, 1,070 Application, 1,720 Infrastructure and 2,394 parallel Desktop.
 
@@ -167,7 +179,7 @@ The corrected Release solution build had zero warnings and errors. On 20 Decembe
 | Parallel Desktop | 2,392 | 0 | 1 |
 | **Total** | **5,930** | **0** | **1** |
 
-The only skip was the existing [Rules view quarantine](rules-view-quarantine.md). All Performance cases and the shared action-style check ran and passed. Manual shell and Narrator acceptance remain open.
+The only skip was the existing [Rules view quarantine](rules-view-quarantine.md). All Performance cases and the shared action-style check ran and passed. Manual shell and Narrator acceptance were pending at this stage.
 
 ### Original cross-build
 

@@ -98,6 +98,8 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(NavigationDestination.Trades, shell.CurrentDestination);
         Assert.False(f.Trades.HasBreakdownScope);
         Assert.Equal("Back to Performance", f.Trades.ReturnLabel);
+        Assert.Contains("Previous period. 1 original contributor.", f.Trades.ReturnHelp);
+        Assert.Contains(original.PreviousScope, f.Trades.ReturnHelp);
         Assert.Contains("of 1 original contributor ·", f.Trades.AnalyticsScopeSummary);
         Assert.Contains(original.PreviousScope, f.Trades.AnalyticsScopeSummary);
         Assert.Same(original.Previous!.Cohort, f.TradeListReader.RequestedQueries.Last().Cohort);
@@ -112,9 +114,11 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal("GBP", performance.Currency);
         Assert.True(performance.HasUnappliedChanges);
         Assert.False(f.Trades.HasAnalyticsScope);
+        Assert.DoesNotContain(original.PreviousScope, f.Trades.ReturnHelp);
         Assert.Equal("No setup assigned", f.Trades.FilterSetup.Label);
         var episode = performance.SelectedEpisode!;
         await performance.ViewTradesCommand.ExecuteAsync(episode);
+        Assert.Contains(episode.Label, f.Trades.ReturnHelp);
         Assert.Same(episode.Cohort, f.TradeListReader.RequestedQueries.Last().Cohort);
         await f.Trades.ExitBreakdownScopeCommand.ExecuteAsync(null);
         var restored = f.TradeListReader.RequestedQueries.Last();
