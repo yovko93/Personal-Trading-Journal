@@ -63,7 +63,7 @@ public sealed class PerformanceSkeleton : FrameworkElement
     // A hidden report still measures during Refresh. Reserve space only before we have one.
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Presentation != PerformancePagePresentation.Loading || DataContext is PerformanceViewModel { Applied.HasData: true })
+        if (Presentation != PerformancePagePresentation.Loading || DataContext is PerformanceViewModel { HasReport: true })
             return default;
         var rows = 4 / PerformanceView.CardColumns(availableSize.Width + 10);
         return new Size(0, HeaderHeight(availableSize.Width) + rows * 116 + 38 +
@@ -96,6 +96,11 @@ public sealed class PerformanceSkeleton : FrameworkElement
         double Top(FrameworkElement element) => element.TranslatePoint(default, this).Y;
         Line(0, 10, width * .67, 13);
         Line(0, 34, width * .42);
+        if (DataContext is PerformanceViewModel { Applied.HasData: false })
+        {
+            Line(0, 56, width * .75);
+            return;
+        }
         const double gap = 10;
         int columns = PerformanceView.CardColumns(width + gap);
         double step = (width + gap) / columns;

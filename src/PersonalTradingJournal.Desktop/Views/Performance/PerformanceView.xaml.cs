@@ -44,8 +44,14 @@ public partial class PerformanceView : UserControl
                 _ => RefreshButton
             }, waitUntilEnabled: PeriodActions);
         };
-        DataContextChanged += (_, _) => _focus.Invalidate();
-        Unloaded += (_, _) => _focus.Invalidate();
+        DataContextChanged += (_, _) => ResetInteractions();
+        Unloaded += (_, _) => ResetInteractions();
+    }
+
+    private void ResetInteractions()
+    {
+        _focus.Invalidate();
+        CurrencyOptions.ContextMenu.IsOpen = false;
     }
 
     internal static int CardColumns(double width) => width < 480 ? 1 : width < 940 ? 2 : 4;

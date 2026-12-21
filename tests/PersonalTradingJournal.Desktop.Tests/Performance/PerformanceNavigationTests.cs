@@ -118,8 +118,19 @@ public sealed class PerformanceNavigationTests
         Assert.False(menu.IsOpen);
         Assert.Equal("USD", field.Text);
         Assert.Single(fixture.Calls);
+        toggle.Invoke();
+        Idle();
+        Assert.True(menu.IsOpen);
+        using var replacement = fixture.Create();
+        view.DataContext = replacement;
+        Idle();
+        Assert.False(menu.IsOpen);
+        toggle.Invoke();
+        Idle();
+        Assert.True(menu.IsOpen);
         window.Content = null;
         Idle();
+        Assert.False(menu.IsOpen);
     }
 
     private static void VerifyOverviewStates(Window window)

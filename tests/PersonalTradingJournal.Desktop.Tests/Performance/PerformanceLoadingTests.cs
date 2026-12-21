@@ -1,12 +1,15 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.Dashboard;
@@ -73,6 +76,8 @@ public sealed class PerformanceLoadingTests
             var first = (ContentPresenter)view.Cards.ItemContainerGenerator.ContainerFromIndex(0);
             var last = (ContentPresenter)view.Cards.ItemContainerGenerator.ContainerFromIndex(3);
             Assert.Equal(0d, first.Opacity);
+            Assert.False(view.CumulativeChart.IsHitTestVisible);
+            Assert.Equal(KeyboardNavigationMode.None, KeyboardNavigation.GetTabNavigation(view.ReportContent));
             clock.Controller.SeekAlignedToLastTick(DashboardReveal.Duration / 3, TimeSeekOrigin.BeginTime);
             Assert.InRange(skeleton.Opacity, .01, .99);
             Assert.True(first.Opacity > last.Opacity && last.Opacity > 0);
@@ -81,6 +86,8 @@ public sealed class PerformanceLoadingTests
             clock.Controller.SeekAlignedToLastTick(DashboardReveal.Duration * .8, TimeSeekOrigin.BeginTime);
             Assert.Equal(Visibility.Collapsed, skeleton.Visibility);
             Assert.Equal(1d, first.Opacity);
+            Assert.True(view.CumulativeChart.IsHitTestVisible);
+            Assert.NotEqual(KeyboardNavigationMode.None, KeyboardNavigation.GetTabNavigation(view.ReportContent));
             Save("ready");
             view.PageScroll.ScrollToVerticalOffset(80);
             Idle();
@@ -110,6 +117,26 @@ public sealed class PerformanceLoadingTests
             Assert.Equal(Visibility.Collapsed, skeleton.Visibility);
             Assert.Null(DashboardReveal.GetClock(host));
             Assert.Equal(1d, DashboardReveal.GetProgress(host));
+            Assert.True(view.CumulativeChart.IsHitTestVisible);
+
+            fixture.Read = (q, _) => Task.FromResult(PerformanceCalculator.Calculate(q, []));
+            Pump(vm.RefreshAsync());
+            Idle();
+            Assert.True(view.EmptyMessage.IsVisible);
+            Assert.Equal(view.EmptyMessage.Text, AutomationProperties.GetName(view.EmptyMessage));
+            Assert.Equal(0d, view.PageScroll.ScrollableHeight);
+            gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Read = async (q, token) =>
+            {
+                await gate.Task.WaitAsync(token);
+                return PerformanceCalculator.Calculate(q, []);
+            };
+            var emptyRefresh = vm.RefreshAsync();
+            Idle();
+            Assert.Equal(Visibility.Visible, skeleton.Visibility);
+            Assert.Equal(0d, view.PageScroll.ScrollableHeight);
+            Assert.Equal(view.ReportContent.ActualHeight, skeleton.ActualHeight, 1);
+            Complete(emptyRefresh);
         }
         finally
         {

@@ -35,6 +35,15 @@
                     <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
                 </Style.Triggers>
             </Style>
+            <!-- The report bindings update while hidden. Publish the live text once it is visible. -->
+            <Style x:Key="ReportAnnouncement" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+                <Style.Triggers>
+                    <Trigger Property="IsVisible" Value="True">
+                        <Setter Property="interactions:LiveAnnouncement.Text" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
             <Style x:Key="Title" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                 <Setter Property="FontSize" Value="17"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -221,15 +230,19 @@
                                 <DataTrigger Binding="{Binding PagePresentation}" Value="Loading">
                                     <Setter Property="Visibility" Value="Hidden"/>
                                 </DataTrigger>
+                                <!-- Transparent chart and button containers still receive input during the fade. -->
+                                <DataTrigger Binding="{Binding Visibility, ElementName=LoadingSkeleton}" Value="Visible">
+                                    <Setter Property="IsHitTestVisible" Value="False"/>
+                                    <Setter Property="KeyboardNavigation.TabNavigation" Value="None"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
                     <StackPanel dashboard:DashboardReveal.Order="0" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
                         <TextBlock Text="{Binding Applied.Scope}" FontWeight="SemiBold" Margin="0,6,0,3"
-                                   AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding Applied.Scope}"/>
+                                   Style="{StaticResource ReportAnnouncement}" FontSize="14" Foreground="{DynamicResource PtjTextPrimaryBrush}"/>
                         <TextBlock Text="{Binding Applied.Samples}" Style="{StaticResource Caption}"/>
-                        <TextBlock x:Name="EmptyMessage" Text="{Binding Applied.EmptyMessage}" Style="{StaticResource Caption}" Margin="0,8,0,0"
-                                   AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding Applied.EmptyMessage}"/>
+                        <TextBlock x:Name="EmptyMessage" Text="{Binding Applied.EmptyMessage}" Style="{StaticResource ReportAnnouncement}" Margin="0,8,0,0"/>
                     </StackPanel>
                     <StackPanel x:Name="ReportDetails" Visibility="{Binding Applied.HasData, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
                         <TextBlock dashboard:DashboardReveal.Order="0" Text="{Binding Applied.ComparisonNote}" Style="{StaticResource Caption}"
@@ -469,8 +482,7 @@
                                             <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
                                         </ComboBox.ItemsPanel>
                                     </ComboBox>
-                                    <TextBlock Text="{Binding SelectedEpisode.Details}" Style="{StaticResource Caption}" Margin="0,8,0,0"
-                                               AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding SelectedEpisode.Details}"/>
+                                    <TextBlock Text="{Binding SelectedEpisode.Details}" Style="{StaticResource ReportAnnouncement}" Margin="0,8,0,0"/>
                                     <Button x:Name="EpisodeTrades" Content="View episode Trades" HorizontalAlignment="Left" Command="{Binding ViewTradesCommand}"
                                             CommandParameter="{Binding SelectedEpisode}" Style="{StaticResource PtjViewButtonStyle}"
                                             Margin="0,8,0,0" Padding="10,5" FontSize="13"/>

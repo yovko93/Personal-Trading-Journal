@@ -12,7 +12,7 @@ Open **Analysis → Performance** to compare two periods, then inspect the close
 | M23.4 | Implemented | Four cards, comparative daily curve and close-by-close drawdown |
 | M23.5 | Implemented | Seven comparison rows, consistency, denominators and change explanations |
 | M23.6 | Implemented | Period, date, close and episode membership, Back and Exit |
-| M23.7 | Automated Release gate passed, manual acceptance pending | The [full Windows run](#release-review-of-all-five-stages) and selected render inspections are complete. Manual shell and Narrator checks remain outstanding. |
+| M23.7 | Automated Release gate passed, manual acceptance pending | The [full Windows run](#currency-menu-and-loading-review) and selected render inspections are complete. Manual shell and Narrator checks remain outstanding. |
 
 ## Read a report
 
@@ -24,9 +24,9 @@ The applied dates, names, currency, counts and results change together. **Refres
 
 On first load and manual **Refresh**, placeholders show where the metrics, charts and comparison will appear. Filters and **Cancel** remain available. The report fades in section by section using the same 1.2-second animation as Calendar and Dashboard. All amounts appear at their final values. With Windows animation effects disabled, the report replaces the placeholders as soon as the read completes.
 
-Applying filters, returning from Trades and background updates keep an existing report in place. Cancelling a refresh or encountering an error restores the previous report immediately. A replacement read during a manual refresh keeps the placeholders until the latest read finishes.
+While the placeholders are visible, clicks and Tab skip the report. Refreshing an empty result keeps the short summary layout. Applying filters, returning from Trades and background updates keep an existing report in place. Cancelling a refresh or encountering an error restores the previous report immediately. A replacement read during a manual refresh keeps the placeholders until the latest read finishes.
 
-When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. **Reset draft** restores the last successful report's filters without a new read. After New York midnight it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
+When you edit a filter, the draft preview shows the proposed New York dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. A second click on the arrow closes the menu and preserves the code. Leaving the page also closes the menu. **Reset draft** restores the last successful report's filters without a new read. After New York midnight it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
 
 The applied scope shows closed Trade and active-day counts. The four cards show **Realized P&L**, **Expectancy / Trade**, **Profit factor** and **Max drawdown**. Check the Net/Gross counts below the cards and any warning above them before interpreting changes. When the current period is empty, the report explains how to adjust the filters and keeps any previous results accessible.
 
@@ -130,6 +130,21 @@ The report keeps each distinct close, decimal value, timestamp and Trade ID. It 
 Cancelling a load also interrupts the search for the start or end of a long episode. The previous successful report remains available. During refresh a binary search locates the selected observation or episode by date or instant before checking the exact contributors and boundaries. This avoids scanning every earlier point on the UI thread.
 
 ## Verification
+
+### Currency menu and loading review
+
+The [review](performance-review.md) covers the menu and loading changes through `1f20fbc`. The updated [navigation](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceNavigationTests.cs) and [loading](../tests/PersonalTradingJournal.Desktop.Tests/Performance/PerformanceLoadingTests.cs) tests exercise menu dismissal, input during the fade, empty-report sizing and the accessible name of the empty state. All 37 Desktop Performance tests passed. Selected WPF frames were inspected in Light at 1280 DIP and Dark at 440 DIP. Manual shell and Narrator acceptance remain pending.
+
+On 21 December 2026 the Release build with SDK 10.0.303 completed with zero warnings and errors. The final [Release run](../scripts/Test-Release.ps1) exited 0. All five top-level TRX files matched the summary. Of 5,933 tests, **5,932 passed, 0 failed and 1 was skipped** under the existing [Rules quarantine](rules-view-quarantine.md). The passing totals were 167 exclusive WPF, 581 Domain, 1,070 Application, 1,720 Infrastructure and 2,394 parallel Desktop.
+
+The sandbox run had 95 failures, including native input, user-protected storage and symbolic-link checks. All 95 passed on the interactive Windows desktop. A separate Breakdown table test reached its 30-second limit during that run. It passed alone and again in the final complete run. The cause of the timing variation remains unconfirmed. The build, test identities, timeouts and quarantine were unchanged across all three runs.
+
+Run on an interactive Windows desktop with the mouse and keyboard available to the tests.
+
+```powershell
+dotnet build PersonalTradingJournal.sln -c Release --no-restore -v:q
+pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults/Performance-40-UI
+```
 
 ### Release review of all five stages
 
