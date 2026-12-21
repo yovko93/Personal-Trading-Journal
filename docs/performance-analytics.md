@@ -28,7 +28,7 @@ The Release application ran with `--isolated-data-root` and synthetic Trades. Th
 
 ## Read a report
 
-The initial report selects all Accounts and Instruments, USD, this month to date in New York and comparison enabled. Change the draft and select **Apply**. For a complete calendar week or month use the arrows to move the draft. Custom dates accept `yyyy-MM-dd` or the calendar. F4 or Alt+Down opens the picker. Invalid text remains editable and From must be on or before To.
+The initial report selects all Accounts and Instruments, USD, this month to date in New York and comparison enabled. Change the draft and select **Apply**. Select **Clear Filters** to restore and apply the initial settings in one step, even if a draft date or currency is invalid. This also resets the calendar week, month and custom dates to their current New York defaults. For a complete calendar week or month use the arrows to move the draft. Custom dates accept `yyyy-MM-dd` or the calendar. F4 or Alt+Down opens the picker. Invalid text remains editable and From must be on or before To.
 
 The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. If an import commits while Apply is loading, Performance rereads the submitted period and keeps any later edits in the draft. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
 

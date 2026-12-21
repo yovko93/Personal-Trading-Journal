@@ -13,6 +13,45 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 public sealed class PerformanceViewModelTests
 {
     [Fact]
+    public async Task ClearFiltersAppliesFreshNewYorkDefaultsAndResetsHiddenDatesInOneRead()
+    {
+        var fixture = new PerformanceFixture { Now = new(2026, 6, 1, 3, 59, 0, TimeSpan.Zero) };
+        using var vm = fixture.Create();
+        await vm.ActivateAsync();
+        vm.Account = vm.Accounts[1];
+        vm.Instrument = vm.Instruments[1];
+        vm.Currency = "EUR";
+        vm.Compare = false;
+        vm.Preset = PerformancePreset.Week;
+        vm.EarlierCommand.Execute(null);
+        vm.Preset = PerformancePreset.Month;
+        vm.EarlierCommand.Execute(null);
+        await vm.ApplyAsync();
+        vm.Preset = PerformancePreset.Custom;
+        vm.StartText = "bad";
+        vm.EndText = "";
+        vm.Currency = "";
+        Assert.NotEmpty(vm.Validation);
+
+        fixture.Now = fixture.Now.AddMinutes(2);
+        await vm.ClearFiltersCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, fixture.Calls.Count);
+        var today = new DateOnly(2026, 6, 1);
+        Assert.Equal(new PerformanceQuery("USD", PerformancePreset.MonthToDate, today), vm.Applied!.Report.Query);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Empty(vm.Validation);
+        Assert.Empty(vm.DraftDates);
+        Assert.Equal("2026-06-01", vm.StartText);
+        Assert.Equal("2026-06-01", vm.EndText);
+        foreach (var preset in new[] { PerformancePreset.Week, PerformancePreset.Month })
+        {
+            vm.Preset = preset;
+            Assert.Contains(PerformancePresentation.Range(new PerformanceQuery("USD", preset, today).Current), vm.DraftDates);
+        }
+    }
+
+    [Fact]
     public async Task OnlyFirstReportAndManualRefreshPresentThePageIncludingReplacementReads()
     {
         var fixture = new PerformanceFixture();
