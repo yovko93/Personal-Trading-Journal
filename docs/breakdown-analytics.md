@@ -1,5 +1,34 @@
 # Breakdown Analytics — M20
 
+## Table test timing
+
+The [table test](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownTableViewTests.cs) runs in the exclusive WPF stage. The [scheduling check](../tests/PersonalTradingJournal.Desktop.Tests/TestDoubles/ReleaseSchedulingTests.cs) verifies the exact set of classes in that stage. Other Breakdown tests remain parallel. The 30-second WPF thread deadline, child-process watchdog, assertions and 20 PNG captures are unchanged.
+
+On 21 December 2026 the failing run reached the end of the assertions at 30.040 seconds. Dispatcher cleanup finished at 30.050 seconds. The timeout occurred as the test was finishing. The table test overlapped the Breakdown accessibility test and 50 Infrastructure cases across eight classes. XAML resource loading alone consumed 3.23 seconds over nine loads. The original trace cannot attribute the entire slowdown to one operation.
+
+| Windows Release observation | WPF thread elapsed | Theme loads | Theme time |
+| --- | ---: | ---: | ---: |
+| Original timeout | 30.05 s | 9 | 3.23 s |
+| Instrumented baseline, table alone | 11.70 s | 9 | 1.03 s |
+| Baseline with the accessibility test | 10.67 s | 9 | 1.13 s |
+| Baseline with accessibility and the eight Infrastructure classes | 15.42 s | 9 | 1.71 s |
+| Updated focused run | 8.58 s | 2 | 0.39 s |
+| Updated exclusive Release stage | 7.84 s | 2 | 0.37 s |
+
+These are individual measurements from the STA log, excluding process startup. The concurrent probe ran all 205 tests in the eight Infrastructure classes. It reproduced a slowdown without reproducing the exact peak. Scheduling the table separately removes this overlap. The test now loads Light and Dark once on its own thread, checks the active background at each viewport and indexes the realized headers once per scroll position. All 20 PNGs matched the baseline byte for byte.
+
+The Release build with SDK 10.0.303 had zero warnings and errors. The complete Windows run exited 0 with 5,932 passed, 0 failed and the one [existing Rules skip](rules-view-quarantine.md). All 5,933 IDs and names matched the previous passing run. Only the table test changed stages. Its top-level TRX duration was 11.00 seconds including the isolated process. The exclusive stage passed all 168 cases.
+
+After building Release, the following PowerShell commands collect focused diagnostics.
+
+```powershell
+$env:PTJ_CALENDAR_TIMINGS = '1'
+$env:PTJ_TEST_RESULTS_DIRECTORY = [IO.Path]::GetFullPath('TestResults/Breakdown40/final')
+dotnet test tests/PersonalTradingJournal.Desktop.Tests/PersonalTradingJournal.Desktop.Tests.csproj -c Release --no-build --no-restore --filter "FullyQualifiedName~BreakdownTableViewTests|FullyQualifiedName~ReleaseSchedulingTests" --logger trx --results-directory TestResults/Breakdown40/final -v:minimal
+```
+
+In the resulting `breakdown-table-*` directory, `calendar-sta-phases.log` records the theme and viewport. The eight `table` entries in `calendar-timings.jsonl` include their nested `render` and `encode` entries. To verify the scheduling change, run the [complete Release script](../scripts/Test-Release.ps1) and look for the table case once in the top-level exclusive TRX and zero times in the parallel TRX files.
+
 ## Basis / Coverage sort correction
 
 The PR finding was reproduced on clean `develop` at `a5344a4fa78c90b8b1a83a5ce768581d4e459fda`: `BreakdownPresentation.Sort` compared only the Basis label, so groups labelled Net with 1/10 and 10/10 evaluable Trades fell back to identity order. Before the fix, both ascending/descending regression cases failed (`artifacts/m20-coverage-sort/before/before.trx`: two failed, two passed).

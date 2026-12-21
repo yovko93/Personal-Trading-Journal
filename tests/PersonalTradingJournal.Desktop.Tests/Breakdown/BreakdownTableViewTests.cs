@@ -17,6 +17,9 @@ using PersonalTradingJournal.Desktop.Views.Breakdown;
 
 namespace PersonalTradingJournal.Desktop.Tests.Breakdown;
 
+// Keep this 20-frame render matrix out of the concurrent WPF and SQLite workload.
+[Collection(ExclusiveWpfCollection.Name)]
+[Trait(ExclusiveWpfCollection.Trait, ExclusiveWpfCollection.Value)]
 public sealed class BreakdownTableViewTests
 {
     [Fact]
@@ -50,6 +53,19 @@ public sealed class BreakdownTableViewTests
             var app = System.Windows.Application.Current ?? new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources = CalendarViewLayoutTests.SharedThemeResources("Light");
             var view = new BreakdownView { DataContext = f.Vm };
+            // Both matrices share this STA. Light is the application default, so
+            // only the Dark override needs to change. Preserve the view's own resources.
+            var dark = CalendarViewLayoutTests.SharedThemeResources("Dark");
+            void SetViewport(string theme, int dpi)
+            {
+                var dictionaries = view.Resources.MergedDictionaries;
+                bool useDark = theme == "Dark";
+                if (useDark && !dictionaries.Contains(dark)) dictionaries.Add(dark);
+                if (!useDark) dictionaries.Remove(dark);
+                VisualTreeHelper.SetRootDpi(view, new(dpi / 96d, dpi / 96d));
+                var resources = useDark ? dark : app.Resources;
+                Assert.Same(resources["PtjBackgroundBrush"], view.Background);
+            }
             var prior = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             try
@@ -58,9 +74,9 @@ public sealed class BreakdownTableViewTests
                 foreach (string theme in new[] { "Light", "Dark" })
                 foreach (var (width, dpi) in new[] { (1280, 96), (700, 240) })
                 {
-                    view.Resources.MergedDictionaries.Clear();
-                    view.Resources.MergedDictionaries.Add(CalendarViewLayoutTests.SharedThemeResources(theme));
-                    VisualTreeHelper.SetRootDpi(view, new(dpi / 96d, dpi / 96d));
+                    using var phase = CalendarStaTest.Phase($"table rows {theme} {width} DIP / {dpi} DPI");
+                    using var timing = CalendarStaTest.Timing($"table rows {theme} {width}");
+                    SetViewport(theme, dpi);
                     Layout();
                     var table = (DataGrid)view.FindName("GroupTable");
                     var page = (ScrollViewer)view.Content;
@@ -99,16 +115,16 @@ public sealed class BreakdownTableViewTests
                         $"Horizontal extent {inner.ExtentWidth}, viewport {inner.ViewportWidth}, table {table.ActualWidth}, view {view.ActualWidth}, columns {string.Join(",", table.Columns.Select(c => c.ActualWidth))}.");
                     Assert.True(Descendants<TextBlock>(table).Any(t => t.Text == longRow.Label),
                         $"Target row not realized: viewport {width}, offset {inner.VerticalOffset}, container {table.ItemContainerGenerator.ContainerFromItem(longRow)?.GetType().Name ?? "none"}.");
-                    CheckCellStarts(longRow); Render("left");
+                    CheckCellStarts(longRow); Capture(view, theme, width, dpi, "left");
                     inner.ScrollToHorizontalOffset(inner.ScrollableWidth); Layout();
                     Assert.InRange(inner.HorizontalOffset - inner.ScrollableWidth, -1, 1);
                     Assert.Contains(Descendants<TextBlock>(table), t => t.Text.Contains("Gross fallback"));
-                    CheckCellStarts(longRow); Render("right");
+                    CheckCellStarts(longRow); Capture(view, theme, width, dpi, "right");
                     var unavailable = f.Vm.GroupRows.First(r => r.Source.Metrics.Selected.Total is null);
                     inner.ScrollToVerticalOffset(f.Vm.GroupRows.ToList().IndexOf(unavailable)); Layout();
                     Pump(Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle).Task); Layout();
                     Assert.Contains(Descendants<TextBlock>(table), t => t.Text.Contains("1 unavailable"));
-                    CheckCellStarts(unavailable); Render("unavailable");
+                    CheckCellStarts(unavailable); Capture(view, theme, width, dpi, "unavailable");
                     Assert.Equal(8, checkedColumns.Count);
                     Assert.Equal(0, page.ScrollableWidth);
                     // Compare actual glyph/control coordinates, not alignment/padding setters.
@@ -116,10 +132,13 @@ public sealed class BreakdownTableViewTests
                     void CheckCellStarts(BreakdownGroupPresentation item)
                     {
                         var row = Assert.IsType<DataGridRow>(table.ItemContainerGenerator.ContainerFromItem(item));
+                        // Header containers can be recycled on scroll. Index only the
+                        // current presenter, once per position rather than once per cell.
+                        var headers = Descendants<DataGridColumnHeader>(presenter)
+                            .Where(h => h.Column is not null).ToDictionary(h => h.Column);
                         foreach (var cell in Descendants<DataGridCell>(row))
                         {
-                            var columnHeader = Descendants<DataGridColumnHeader>(table).SingleOrDefault(h => h.Column == cell.Column);
-                            if (columnHeader is null) continue;
+                            if (!headers.TryGetValue(cell.Column, out var columnHeader)) continue;
                             var caption = Descendants<TextBlock>(columnHeader).First(t => t.Text == columnHeader.Content.ToString());
                             double headerStart = caption.TranslatePoint(caption.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward).TopLeft, table).X;
                             double valueStart;
@@ -140,13 +159,6 @@ public sealed class BreakdownTableViewTests
                         }
                     }
                     void Layout() { view.Measure(new(width, 800)); view.Arrange(new(0, 0, width, 800)); view.UpdateLayout(); }
-                    void Render(string side)
-                    {
-                        string directory = Path.Combine(AppContext.BaseDirectory, "breakdown-table-renders"); Directory.CreateDirectory(directory);
-                        var bitmap = new RenderTargetBitmap(width * dpi / 96, 800 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32); bitmap.Render(view);
-                        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var output = File.Create(Path.Combine(directory, $"{theme}-{width}-{dpi}-{side}.png")); encoder.Save(output);
-                    }
                 }
                 // Invoke the real header against partial/full coverage with identical Basis text.
                 // The displayed Items order, glyph and accessible state must agree in both directions.
@@ -156,9 +168,9 @@ public sealed class BreakdownTableViewTests
                 foreach (string theme in new[] { "Light", "Dark" })
                 foreach (var (width, dpi) in new[] { (1280, 96), (700, 240) })
                 {
-                    view.Resources.MergedDictionaries.Clear();
-                    view.Resources.MergedDictionaries.Add(CalendarViewLayoutTests.SharedThemeResources(theme));
-                    VisualTreeHelper.SetRootDpi(view, new(dpi / 96d, dpi / 96d));
+                    using var phase = CalendarStaTest.Phase($"table coverage {theme} {width} DIP / {dpi} DPI");
+                    using var timing = CalendarStaTest.Timing($"table coverage {theme} {width}");
+                    SetViewport(theme, dpi);
                     f.Vm.SortGroups(BreakdownSortColumn.Group);
                     Layout();
                     var table = (DataGrid)view.FindName("GroupTable");
@@ -189,10 +201,7 @@ public sealed class BreakdownTableViewTests
                         Assert.Same(snapshot, f.Vm.Result); Assert.Equal(reads, f.Reader.Calls.Count);
                         table.ScrollIntoView(f.Vm.GroupRows.First()); Layout();
                         Assert.Contains(Descendants<TextBlock>(table), t => t.Text.Contains(descending ? "10/10 evaluable" : "1/10 evaluable"));
-                        string directory = Path.Combine(AppContext.BaseDirectory, "breakdown-table-renders"); Directory.CreateDirectory(directory);
-                        var bitmap = new RenderTargetBitmap(width * dpi / 96, 800 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32); bitmap.Render(view);
-                        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var output = File.Create(Path.Combine(directory, $"{theme}-{width}-{dpi}-coverage-{(descending ? "descending" : "ascending")}.png")); encoder.Save(output);
+                        Capture(view, theme, width, dpi, descending ? "coverage-descending" : "coverage-ascending");
                     }
                     void Layout() { view.Measure(new(width, 800)); view.Arrange(new(0, 0, width, 800)); view.UpdateLayout(); }
                 }
@@ -200,6 +209,27 @@ public sealed class BreakdownTableViewTests
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }
         });
     }
+
+    private static void Capture(BreakdownView view, string theme, int width, int dpi, string side)
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "breakdown-table-renders");
+        Directory.CreateDirectory(directory);
+        string name = $"{theme}-{width}-{dpi}-{side}.png";
+        RenderTargetBitmap bitmap;
+        using (CalendarStaTest.Timing($"render {name}"))
+        {
+            bitmap = new RenderTargetBitmap(width * dpi / 96, 800 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
+            bitmap.Render(view);
+        }
+        using (CalendarStaTest.Timing($"encode {name}"))
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var output = File.Create(Path.Combine(directory, name));
+            encoder.Save(output);
+        }
+    }
+
     private static void Pump(Task task)
     {
         if (!task.IsCompleted)

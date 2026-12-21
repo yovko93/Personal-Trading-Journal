@@ -212,7 +212,7 @@ dotnet build PersonalTradingJournal.sln --configuration Release --no-restore
 pwsh -File ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
 ```
 
-The test runner executes exclusive WPF tests first, followed by the complementary parallel suite. It writes timestamped results, diagnostics, and a summary under `TestResults/`. Desktop tests use native Windows behavior and need a suitable Windows desktop environment; automated passes do not replace manual application checks.
+The test runner executes exclusive WPF tests first, including the [Breakdown table render test](docs/breakdown-analytics.md#table-test-timing), then runs the remaining tests in parallel. It writes timestamped results, diagnostics and a summary under `TestResults/`. Desktop tests require an interactive Windows desktop. Manual application checks remain separate.
 
 In the default `TestResults/` folder, the runner keeps the three most recent Release runs with summaries for both stages. It skips incomplete runs and runs with extra top-level material or unexpected file types.
 

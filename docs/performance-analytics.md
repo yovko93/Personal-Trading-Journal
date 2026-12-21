@@ -137,7 +137,7 @@ The [review](performance-review.md) covers the menu and loading changes through 
 
 On 21 December 2026 the Release build with SDK 10.0.303 completed with zero warnings and errors. The final [Release run](../scripts/Test-Release.ps1) exited 0. All five top-level TRX files matched the summary. Of 5,933 tests, **5,932 passed, 0 failed and 1 was skipped** under the existing [Rules quarantine](rules-view-quarantine.md). The passing totals were 167 exclusive WPF, 581 Domain, 1,070 Application, 1,720 Infrastructure and 2,394 parallel Desktop.
 
-The sandbox run had 95 failures, including native input, user-protected storage and symbolic-link checks. All 95 passed on the interactive Windows desktop. A separate Breakdown table test reached its 30-second limit during that run. It passed alone and again in the final complete run. The cause of the timing variation remains unconfirmed. The build, test identities, timeouts and quarantine were unchanged across all three runs.
+The sandbox run had 95 failures, including native input, user-protected storage and symbolic-link checks. All 95 passed on the interactive Windows desktop. A separate Breakdown table test reached its 30-second limit during that run. It passed alone and again in the final complete run. The build, test identities, timeouts and quarantine were unchanged across all three runs. A [follow-up investigation](breakdown-analytics.md#table-test-timing) reduced repeated work and moved the table test to the exclusive WPF stage.
 
 Run on an interactive Windows desktop with the mouse and keyboard available to the tests.
 
