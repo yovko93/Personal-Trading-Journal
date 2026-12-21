@@ -9,6 +9,60 @@ namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 public sealed partial class MainWindowViewModelTests
 {
     [Fact]
+    public async Task SetupWorkspaceTripsPreserveFiltersAndChooseExactBreakdownGroup()
+    {
+        using var breakdown = new BreakdownFixture();
+        breakdown.Reader.MakeResult = query => Composition(query);
+        var f = CreateFixture(breakdown: breakdown.Vm);
+        using var main = f.Main;
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        f.Trades.FilterOutcome = Application.Trades.TradeOutcomeFilter.Profit;
+        await f.Trades.FilterLoad;
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+        var id = new Guid(2, 0, 0, new byte[8]);
+        var now = DateTimeOffset.UnixEpoch;
+        f.SetupReader.DetailsToReturn = new(id, "Liquidity sweep", null, true, now, now) { TradeCount = 36 };
+        f.Setups.Search = "sweep";
+        await f.Setups.ViewCommand.ExecuteAsync(id);
+        Assert.True(f.Setups.ViewTradesCommand.CanExecute(null));
+        await f.Setups.ViewTradesCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Trades, main.CurrentDestination);
+        Assert.Equal("Back to Trading Setups", f.Trades.ReturnLabel);
+        var query = f.TradeListReader.RequestedQueries.Last();
+        Assert.Equal(id, query.Setup?.SetupId);
+        Assert.Null(query.Cohort);
+        Assert.Null(query.TradingAccountId);
+        Assert.Null(query.ClosurePeriod);
+        Assert.Null(query.Status);
+        Assert.Equal(Application.Trades.TradeOutcomeFilter.All, query.Outcome);
+        f.Trades.ShowManualEntryCommand.Execute(null);
+        await f.Trades.BackToBreakdownCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Trades, main.CurrentDestination);
+        f.Trades.ResetTransientState();
+        await f.Trades.BackToBreakdownCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Setups, main.CurrentDestination);
+        Assert.Equal("sweep", f.Setups.Search);
+        Assert.Equal(id, f.Setups.SelectedTradingSetup?.Id);
+        Assert.False(f.Trades.HasAnalyticsScope);
+        Assert.Equal(Application.Trades.TradeOutcomeFilter.Profit, f.Trades.FilterOutcome);
+        await f.Setups.AnalyzeCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Breakdown, main.CurrentDestination);
+        Assert.Equal(BreakdownGroupKey.ForSetup(id), breakdown.Vm.SelectedGroupKey);
+        breakdown.Vm.Currency = "JPY";
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+        f.Setups.ShowCreateCommand.Execute(null);
+        f.Setups.NameText = "Another setup";
+        await f.Setups.CreateCommand.ExecuteAsync(null);
+        Assert.True(breakdown.Vm.IsStale);
+        Assert.Equal("JPY", breakdown.Vm.Currency);
+        f.SetupReader.DetailsToReturn = new(Guid.NewGuid(), "New", null, true, now, now);
+        await f.Setups.ViewCommand.ExecuteAsync(f.SetupReader.DetailsToReturn.Id);
+        await f.Setups.AnalyzeCommand.ExecuteAsync(null);
+        Assert.Null(breakdown.Vm.SelectedGroup);
+        Assert.Contains("No closed trades for New", breakdown.Vm.StatusMessage);
+    }
+
+    [Fact]
     public async Task DashboardLinkNavigatesDirectlyToTheDisplayedSetupScope()
     {
         using var breakdown = new BreakdownFixture();

@@ -38,7 +38,8 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
     {
         await using var db = await factory.CreateDbContextAsync(token);
         db.TradingSetups.Add(TradingSetupPersistenceMapper.ToRecord(setup));
-        await SaveBatchAsync(db, setup.Id, examples, null, token);
+        await SaveBatchAsync(db, setup.Id, examples,
+            () => TradingSetupNameChecker.EnsureAvailableAsync(db, setup.Name, null, token), token);
     }
 
     public async Task<bool> UpdateWithExamplesAsync(TradingSetup setup, bool detailsChanged, SetupImageChanges changes, CancellationToken token)
@@ -47,7 +48,7 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
         var removed = new List<string>();
         await SaveBatchAsync(db, setup.Id, changes.Added, async () =>
         {
-            var owner = await db.TradingSetups.SingleAsync(row => row.Id == setup.Id, token);
+            var owner = await TradingSetupStore.LoadForUpdateAsync(db, setup, changes.Expected, token);
             if (detailsChanged)
             {
                 owner.Name = setup.Name;
@@ -58,7 +59,7 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
             foreach (var edit in changes.Edited)
             {
                 if (!rows.Remove(edit.Id, out var row) || row.Timeframe != edit.OriginalTimeframe)
-                    throw new InvalidOperationException("The saved example changed. Reopen the Setup before editing.");
+                    throw new SetupConflictException();
                 if (edit.Remove)
                 {
                     db.SetupExamples.Remove(row);
@@ -73,7 +74,7 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
     }
 
     private async Task SaveBatchAsync(JournalDbContext db, Guid setupId, IReadOnlyList<NewSetupExample> added,
-        Func<Task>? applyEdits, CancellationToken token)
+        Func<Task> applyEdits, CancellationToken token)
     {
         var prepared = new List<string>(added.Count);
         try
@@ -82,7 +83,7 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
                 prepared.Add((await PrepareAsync(db, setupId, example, token)).File.StorageKey);
 
             await using var transaction = await db.Database.BeginTransactionAsync(token);
-            if (applyEdits is not null) await applyEdits();
+            await applyEdits();
             await db.SaveChangesAsync(token);
             await transaction.CommitAsync(token);
         }
@@ -140,6 +141,7 @@ internal sealed class SetupExampleStore(IDbContextFactory<JournalDbContext> fact
         var row = await db.SetupExamples.SingleAsync(e => e.Id == imageId && e.SetupId == setupId, token);
         db.SetupExamples.Remove(row);
         await db.SaveChangesAsync(token);
-        await files.DeleteUnreferencedAsync(row.StorageKey, CancellationToken.None);
+        try { await files.DeleteUnreferencedAsync(row.StorageKey, CancellationToken.None); }
+        catch (Exception error) { throw new SetupCleanupException(error); }
     }
 }

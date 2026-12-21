@@ -16,6 +16,8 @@ Select **Size** to sort all matching Trades from smallest to largest. Select it 
 
 **Profit**, **Loss** and **Breakeven** use the sign of a closed Trade’s effective Net. Verified Net takes precedence, including zero. If costs are unknown, a known Gross is an estimate. A missing amount has no outcome. **Clear filters** restores the unrestricted list.
 
+**View trades** in [Trading Setups](trading-setups.md) uses a temporary live filter on the exact Setup ID. It includes open and closed Trades across accounts, dates and currencies. Refresh includes new matches. **Back to Trading Setups** reopens the Setup. Exiting this scope restores the ordinary filters, page and sort.
+
 Opening Trades from Breakdown or Performance temporarily pauses ordinary filters. Sorting and paging there apply to the original contributor IDs. Exit the scope to restore the previous filters, page and sort. Refresh and post-import reloads retain valid selections by ID. If an Account, Instrument or Setup selection disappears, the ordinary list returns to page one.
 
 ## Duration, R-Multiple and visible columns

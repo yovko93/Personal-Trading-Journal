@@ -63,9 +63,12 @@ public sealed partial class MainWindowViewModelTests
         related.OpenCommand.CanExecuteChanged += (_, _) => openChanged = true;
         if (setup)
         {
+            var saved = fixture.SetupReader.DetailsToReturn!;
+            fixture.SetupStore.Setup = Domain.Setups.TradingSetup.Rehydrate(target, saved.Name, null, true, saved.CreatedAtUtc, saved.UpdatedAtUtc);
+            fixture.SetupReader.EnqueueResult([new(target, saved.Name, null, true, saved.CreatedAtUtc, saved.UpdatedAtUtc)]);
             await setups.UploadExampleCommand.ExecuteAsync(null);
-            Assert.NotNull(setups.PendingExample);
-            setups.ExampleTimeframe = "15 min";
+            setups.RemoveStagedCommand.Execute(setups.StagedExamples[1]);
+            Assert.Single(setups.StagedExamples).Timeframe = "15 min";
         }
         else if (form == "Close Trade")
         {
@@ -77,7 +80,7 @@ public sealed partial class MainWindowViewModelTests
             trades.ShowAddScreenshotCommand.Execute(null);
             trades.ScreenshotDescriptionText = "Unsaved annotation";
         }
-        var pendingImage = setups.PendingExample;
+        var pendingImage = setups.StagedExamples.FirstOrDefault();
         Assert.False(related.CreateCommand.CanExecute(null));
         Assert.False(related.OpenCommand.CanExecute(item));
         Assert.True(createChanged && openChanged);
@@ -90,14 +93,14 @@ public sealed partial class MainWindowViewModelTests
         createChanged = openChanged = false;
         if (setup)
         {
-            Assert.Same(pendingImage, setups.PendingExample);
-            Assert.Equal("15 min", setups.ExampleTimeframe);
+            Assert.Same(pendingImage, Assert.Single(setups.StagedExamples));
+            Assert.Equal("15 min", pendingImage!.Timeframe);
             images!.FailSave = true;
-            await setups.SaveExampleCommand.ExecuteAsync(null);
+            await setups.SaveChangesCommand.ExecuteAsync(null);
             Assert.False(related.CreateCommand.CanExecute(null));
             Assert.False(related.OpenCommand.CanExecute(item));
             images.FailSave = false;
-            await setups.SaveExampleCommand.ExecuteAsync(null);
+            await setups.SaveChangesCommand.ExecuteAsync(null);
             Assert.Equal("15 min", Assert.Single(images.Rows).Timeframe);
         }
         else if (form == "Close Trade")

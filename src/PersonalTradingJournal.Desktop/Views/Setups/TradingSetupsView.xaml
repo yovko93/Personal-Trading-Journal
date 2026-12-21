@@ -4,6 +4,31 @@
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:validation="clr-namespace:PersonalTradingJournal.Desktop.Validation">
     <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="SetupVisible" />
+        <Style x:Key="SetupName" TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SetupDescription" TargetType="TextBlock" BasedOn="{StaticResource PtjSecondaryTextStyle}">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Margin" Value="16,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Grid.Column" Value="0" />
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                    <Setter Property="Grid.Row" Value="1" />
+                    <Setter Property="Margin" Value="0,4,0,0" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="ExampleEditor">
             <StackPanel>
                 <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
@@ -19,7 +44,18 @@
                     <ItemsControl.ItemTemplate><DataTemplate>
                         <Border Width="180" Padding="8" Margin="0,4,8,4" Style="{StaticResource PtjCardStyle}">
                             <StackPanel>
-                                <Image Height="72" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Source="{Binding Thumbnail}" />
+                                <Image Height="72" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Setter Property="Source" Value="{Binding Card.Thumbnail}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Card}" Value="{x:Null}">
+                                                    <Setter Property="Source" Value="{Binding Thumbnail}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
                                 <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding FileName}" Height="38" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" />
                                 <TextBlock Margin="0,6,0,2" Style="{StaticResource PtjFormLabelTextStyle}" Text="Timeframe (optional)" />
                                 <TextBox Text="{Binding Timeframe, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
@@ -45,47 +81,45 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <TextBlock Text="Setup catalog" VerticalAlignment="Center" Style="{StaticResource PtjSectionTitleTextStyle}" />
                 <Button Grid.Column="1" Margin="0" Command="{Binding ShowCreateCommand}"
                         Content="New Setup" Style="{StaticResource PtjPrimaryButtonStyle}" />
                 <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
                         Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
             </Grid>
-
-            <Border Margin="0,16,0,0">
-                <Border.Style>
-                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers><DataTrigger Binding="{Binding IsCreateFormVisible}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="New Trading Setup" />
-                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjSecondaryTextStyle}"
-                               Text="Capture a repeatable trade pattern or execution model." TextWrapping="Wrap" />
-                    <TextBlock Margin="0,16,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Name" />
-                    <TextBox validation:FormValidation.IsInvalid="{Binding IsNameInvalid}"
-                             Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource PtjTextBoxStyle}" />
-                    <TextBlock Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="Use a recognizable pattern name, for example NY Open Reversal." />
-                    <StackPanel Margin="0,16,0,6" Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
-                        <TextBlock Margin="4,0,0,0" Style="{StaticResource PtjFormOptionalTextStyle}" Text="(Optional)" />
-                    </StackPanel>
-                    <TextBox MinHeight="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                             Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource PtjTextBoxStyle}" />
+            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SuccessMessage}" Visibility="{Binding HasSuccessMessage, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormSuccessTextStyle}" />
+            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ActionErrorMessage}" Visibility="{Binding HasActionError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+            <WrapPanel Visibility="{Binding HasListError, Converter={StaticResource SetupVisible}}">
+                <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ListErrorMessage}" Visibility="{Binding HasListError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                <Button Margin="8,0" Content="Retry" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
+            </WrapPanel>
+            <TextBlock Text="Loading trading setups…" Visibility="{Binding IsLoading, Converter={StaticResource SetupVisible}}" Style="{StaticResource PtjCaptionTextStyle}" />
+            <Border Margin="0,16,0,0" Style="{StaticResource PtjFormSectionStyle}" Visibility="{Binding IsImageFormOpen, Converter={StaticResource SetupVisible}}">
+                <StackPanel IsEnabled="{Binding EditorEnabled}">
+                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="{Binding EditorTitle}" />
+                    <TextBlock Margin="0,12,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Name · up to 128 characters" />
+                    <TextBox x:Name="SetupNameInput" AutomationProperties.Name="Setup name, required, up to 128 characters"
+                             validation:FormValidation.IsInvalid="{Binding InvalidName}"
+                             Text="{Binding EditorName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
+                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ValidationErrorMessage}" Visibility="{Binding HasValidationError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <TextBlock x:Name="EditError" Focusable="True" Margin="0,6" TextWrapping="Wrap" Text="{Binding EditErrorMessage}" Visibility="{Binding HasEditError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <Button HorizontalAlignment="Left" Content="Copy draft to new Setup" Visibility="{Binding Missing, Converter={StaticResource SetupVisible}}"
+                            Command="{Binding RecoverCommand}" Style="{StaticResource PtjButtonStyle}" />
+                    <Button HorizontalAlignment="Left" Content="Reload saved version" Visibility="{Binding Conflict, Converter={StaticResource SetupVisible}}"
+                            Command="{Binding ReloadEditorCommand}" Style="{StaticResource PtjButtonStyle}" />
+                    <TextBlock Margin="0,12,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Description (optional) · up to 2000 characters" TextWrapping="Wrap" />
+                    <TextBox x:Name="DescriptionInput" AutomationProperties.Name="Description, optional, up to 2000 characters"
+                             validation:FormValidation.IsInvalid="{Binding InvalidDescription}"
+                             MinHeight="80" MaxHeight="220" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalContentAlignment="Top" Text="{Binding EditorDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ExampleEditor}" HorizontalContentAlignment="Stretch" />
-                    <TextBlock Margin="0,12,0,0" Text="{Binding ValidationErrorMessage}">
-                        <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasValidationError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
-                    <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelCreateCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding CreateCommand}" Content="Create Setup" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                    </StackPanel>
+                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SaveErrorMessage}" Visibility="{Binding HasSaveError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <WrapPanel Margin="0,16,0,0" HorizontalAlignment="Right">
+                        <Button Command="{Binding EditorCancel}" Content="Cancel" Style="{DynamicResource PtjCancelButtonStyle}" />
+                        <Button Margin="8,0,0,0" Command="{Binding EditorSave}" Content="{Binding SaveLabel}" Style="{StaticResource PtjPrimaryButtonStyle}" />
+                    </WrapPanel>
                 </StackPanel>
             </Border>
-
             <Border x:Name="SetupDetails" PreviewMouseWheel="ScrollDetailsWheel" Margin="0,16,0,0">
                 <Border.Style>
                     <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}">
@@ -99,42 +133,47 @@
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="{Binding SelectedTradingSetup.Name}" />
+                        <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedTradingSetup.Name}" />
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button x:Name="CloseSetup" Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
+                            <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingSetup.Id}"
+                                    Content="Edit" >
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
+                                            <Setter Property="FontSize" Value="13" />
+                                            <Setter Property="Padding" Value="10,6" />
+                                            <Setter Property="MinHeight" Value="32" />
+                                        </Style>
+                                    </Button.Style>
+                                    </Button>
+                            <Button Margin="8,0,0,0" AutomationProperties.Name="More trading setup actions"
+                                    interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
+                                    Tag="{Binding}" ToolTip="More trading setup actions">
+                                <Button.ContextMenu>
+                                    <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
+                                        <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding Tag.SelectedTradingSetup.Id}"
+                                                  Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
+                                            <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDelete}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <Viewbox Width="18" Height="18"><Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Stretch="Uniform" /></Viewbox>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                     <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
                     <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjDetailValueTextStyle}"
                                Text="{Binding SelectedTradingSetup.Description, TargetNullValue=—}" TextWrapping="Wrap" />
-                    <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
-                    <WrapPanel>
-                        <StackPanel Margin="0,0,24,0">
-                            <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Created" />
-                            <TextBlock Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding SelectedTradingSetup.CreatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm} UTC}" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Updated" />
-                            <TextBlock Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding SelectedTradingSetup.UpdatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm} UTC}" />
-                        </StackPanel>
+                    <WrapPanel Margin="0,12,0,8">
+                        <Button Margin="0,0,8,6" Content="{Binding TradesLabel}" Command="{Binding ViewTradesCommand}" Style="{DynamicResource PtjViewButtonStyle}"
+                                ToolTip="Open and closed trades across all accounts, dates and currencies" />
+                        <Button Margin="0,0,0,6" Content="Analyze in Breakdown" Command="{Binding AnalyzeCommand}" Style="{StaticResource PtjButtonStyle}" />
                     </WrapPanel>
                     <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
-                    <notebook:RelatedNotesView xmlns:notebook="clr-namespace:PersonalTradingJournal.Desktop.Views.Notebook" DataContext="{Binding RelatedNotes}"/>
                     <TextBlock Margin="0,0,0,6" Text="Example images" Style="{StaticResource PtjSectionTitleTextStyle}" />
                     <StackPanel x:Name="GalleryPanel">
-                        <Button HorizontalAlignment="Left" Content="Upload image" Command="{Binding UploadExampleCommand}" Style="{StaticResource PtjButtonStyle}" />
-                        <StackPanel Margin="0,8">
-                            <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
-                                <DataTrigger Binding="{Binding PendingExample}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                            </Style.Triggers></Style></StackPanel.Style>
-                            <Image Width="152" Height="84" HorizontalAlignment="Left" Stretch="Uniform" Source="{Binding PendingExample.Thumbnail}" />
-                            <TextBlock Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" Text="{Binding PendingExample.FileName}" />
-                            <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Timeframe (optional)" />
-                            <TextBox MaxWidth="270" HorizontalAlignment="Left" MinWidth="140" MaxLength="80" AutomationProperties.Name="Example timeframe"
-                                     Text="{Binding ExampleTimeframe, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                            <WrapPanel Margin="0,6">
-                                <Button Content="Save image" Command="{Binding SaveExampleCommand}" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                                <Button Margin="6,0" Content="Cancel" Command="{Binding CancelExampleCommand}"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                            </WrapPanel>
-                        </StackPanel>
+                        <Button HorizontalAlignment="Left" Content="Add images" Command="{Binding UploadExampleCommand}" Style="{StaticResource PtjButtonStyle}" />
                         <ItemsControl x:Name="SetupExampleCards" ItemsSource="{Binding ExampleCards}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate>
@@ -150,15 +189,8 @@
                                             <TextBlock Height="22" Text="{Binding Example.Timeframe}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Content="Remove" Height="38" Margin="0,4,0,0"
-                                            AutomationProperties.Name="{Binding Label, StringFormat=Remove {0}}"
-                                            Command="{Binding DataContext.RemoveExampleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" >
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
-                                                    <Setter Property="FontSize" Value="16" />
-                                                </Style>
-                                            </Button.Style>
-                                            </Button>
+                                    <Button Content="Retry image" Visibility="{Binding Failed, Converter={StaticResource SetupVisible}}" Command="{Binding DataContext.RetryThumbnailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label, StringFormat=Retry loading {0}}" Style="{StaticResource PtjButtonStyle}" />
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -172,95 +204,71 @@
                         <Image x:Name="OriginalExample" Source="{Binding Preview.Original, NotifyOnTargetUpdated=True}" TargetUpdated="PreviewImageUpdated" AutomationProperties.Name="{Binding Preview.Card.Label}"
                                Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" />
                     </StackPanel>
-                    <StackPanel Margin="0,20,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingSetup.Id}"
-                                Content="Edit" >
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
-                                        <Setter Property="FontSize" Value="13" />
-                                        <Setter Property="Padding" Value="10,6" />
-                                        <Setter Property="MinHeight" Value="32" />
-                                    </Style>
-                                </Button.Style>
-                                </Button>
-                        <Button Margin="8,0,0,0" AutomationProperties.Name="More trading setup actions"
-                                interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
-                                Tag="{Binding}" ToolTip="More trading setup actions">
-                            <Button.ContextMenu>
-                                <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
-                                    <Separator Style="{StaticResource PtjEntityActionMenuSeparatorStyle}" />
-                                    <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding Tag.SelectedTradingSetup.Id}"
-                                              Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
-                                        <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDelete}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                    </MenuItem>
-                                </ContextMenu>
-                            </Button.ContextMenu>
-                            <Viewbox Width="18" Height="18"><Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Stretch="Uniform" /></Viewbox>
-                        </Button>
-                    </StackPanel>
+                    <notebook:RelatedNotesView xmlns:notebook="clr-namespace:PersonalTradingJournal.Desktop.Views.Notebook" DataContext="{Binding RelatedNotes}"/>
+                    <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,24,0">
+                            <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Created" />
+                            <TextBlock Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding SelectedTradingSetup.CreatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm} UTC}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Details updated" />
+                            <TextBlock Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding SelectedTradingSetup.UpdatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm} UTC}" />
+                        </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
-
-            <Border Margin="0,16,0,0">
-                <Border.Style><Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEditFormVisible}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Border.Style>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="Edit Trading Setup" />
-                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjSecondaryTextStyle}"
-                               Text="Update the catalog name or description while preserving historical trade classification." TextWrapping="Wrap" />
-                    <TextBlock Margin="0,16,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Name" />
-                    <TextBox validation:FormValidation.IsInvalid="{Binding IsEditNameInvalid}"
-                             Text="{Binding EditNameText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <StackPanel Margin="0,16,0,6" Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
-                        <TextBlock Margin="4,0,0,0" Style="{StaticResource PtjFormOptionalTextStyle}" Text="(Optional)" />
-                    </StackPanel>
-                    <TextBox MinHeight="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                             Text="{Binding EditDescriptionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ExampleEditor}" HorizontalContentAlignment="Stretch" />
-                    <TextBlock Margin="0,12,0,0" Text="{Binding EditErrorMessage}">
-                        <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasEditError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
-                    <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelEditCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding SaveChangesCommand}" Content="Save Changes" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <StackPanel Margin="0,12">
-                <TextBlock Text="Loading trading setups..."><TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjCaptionTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsLoading}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding ListErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding SaveErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding ActionErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormSuccessTextStyle}" Text="{Binding SuccessMessage}" />
+            <StackPanel Margin="0,16,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="Search" Margin="0,0,10,0" Style="{StaticResource PtjFormLabelTextStyle}" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="Search setup names and descriptions" Style="{StaticResource PtjTextBoxStyle}" />
+                    <Button Grid.Column="2" Margin="8,0,0,0" Content="Clear" Command="{Binding ClearSearchCommand}" Style="{StaticResource PtjButtonStyle}" />
+                </Grid>
+                <WrapPanel Margin="0,8,0,10">
+                    <TextBlock Text="{Binding MatchSummary}" VerticalAlignment="Center" Style="{StaticResource PtjCaptionTextStyle}" AutomationProperties.LiveSetting="Polite" />
+                    <Button Margin="10,0,6,0" Content="Previous" Visibility="{Binding HasPages, Converter={StaticResource SetupVisible}}" Command="{Binding PreviousPageCommand}" Style="{StaticResource PtjButtonStyle}" />
+                    <Button Content="Next" Visibility="{Binding HasPages, Converter={StaticResource SetupVisible}}" Command="{Binding NextPageCommand}" Style="{StaticResource PtjButtonStyle}" />
+                </WrapPanel>
+                <TextBlock Text="No matching setups. Try another name or clear the search." TextWrapping="Wrap" Visibility="{Binding NoMatches, Converter={StaticResource SetupVisible}}" Style="{StaticResource PtjSecondaryTextStyle}" />
             </StackPanel>
-
             <Border Padding="24">
                 <Border.Style><Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjCardStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsLoading}" Value="False" /><Condition Binding="{Binding HasTradingSetups}" Value="False" /><Condition Binding="{Binding HasListError}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style>
                 <TextBlock HorizontalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
-                           Text="No trading setups yet. Create one to classify repeatable trade patterns." />
+                           TextWrapping="Wrap" Text="No trading setups yet. Create one to classify repeatable trade patterns." />
             </Border>
-
-            <ScrollViewer x:Name="SetupTableScroll" interactions:NestedTableWheelRouting.ForwardVerticalWheel="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+            <ScrollViewer x:Name="SetupTableScroll" interactions:NestedTableWheelRouting.ForwardVerticalWheel="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
                           HorizontalContentAlignment="Stretch">
-                <StackPanel MinWidth="590">
+                <StackPanel Visibility="{Binding HasTradingSetups, Converter={StaticResource SetupVisible}}">
                     <Grid x:Name="SetupHeaders" Margin="17,0,17,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="62" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                         <TextBlock Text="Name" Style="{StaticResource PtjFormLabelTextStyle}" />
-                        <TextBlock Grid.Column="1" Margin="16,0" Text="Description" Style="{StaticResource PtjFormLabelTextStyle}" />
-                        <TextBlock Grid.Column="2" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
+                        <TextBlock Grid.Column="1" Margin="16,0" Text="Description">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PtjFormLabelTextStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Grid.Column="2" HorizontalAlignment="Center" Text="Trades" Style="{StaticResource PtjFormLabelTextStyle}" />
+                        <TextBlock Grid.Column="3" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
                     </Grid>
-            <ItemsControl x:Name="SetupRows" ItemsSource="{Binding TradingSetups}">
+            <ItemsControl x:Name="SetupRows" ItemsSource="{Binding VisibleRows}">
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <Border Padding="16" Margin="0,0,0,10" Style="{StaticResource PtjCardStyle}">
                         <Grid x:Name="SetupRow">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
-                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Name}" />
-                            <TextBlock Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
-                                       Text="{Binding Description, TargetNullValue=—}" TextTrimming="CharacterEllipsis" />
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
-                                <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="View trading setup" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="62" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <TextBlock Style="{StaticResource SetupName}" Text="{Binding DisplayName}" ToolTip="{Binding DisplayName}" />
+                            <TextBlock Style="{StaticResource SetupDescription}" Text="{Binding Description, TargetNullValue=—}" ToolTip="{Binding Description}" />
+                            <TextBlock Grid.Column="2" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Style="{StaticResource PtjBodyTextStyle}" Text="{Binding TradeCount}" />
+                            <StackPanel Grid.Column="3" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
+                                <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DisplayName, StringFormat=View {0}}" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         CommandParameter="{Binding Id}" ToolTip="View trading setup details">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
@@ -271,7 +279,7 @@
 
                                     <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14"><Path Data="{StaticResource PtjIconView}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" StrokeThickness="1.7" /></Viewbox><TextBlock Margin="6,0,0,0" Text="View" /></StackPanel>
                                 </Button>
-                                <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="More trading setup actions"
+                                <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="{Binding DisplayName, StringFormat=More actions for {0}}"
                                         interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
                                         Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         ToolTip="More trading setup actions">

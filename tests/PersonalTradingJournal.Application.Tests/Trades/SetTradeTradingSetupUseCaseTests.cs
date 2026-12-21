@@ -323,7 +323,7 @@ public sealed class SetTradeTradingSetupUseCaseTests
 
         public Task UpdateAsync(
             TradingSetup setup,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default, TradingSetupDetails? expected = null) =>
             throw new NotSupportedException();
     }
 

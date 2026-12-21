@@ -3106,7 +3106,7 @@ public sealed partial class TradesViewModel : ObservableObject
             TradeDataCommitted?.Invoke(this, EventArgs.Empty);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
             ShowTradingSetupSuccess();
-            if (!HasAnalyticsScope && FilterSetup != AllSetups)
+            if (SetupScope is not null || !HasAnalyticsScope && FilterSetup != AllSetups)
                 await LoadTradeListAsync(true, CancellationToken.None);
             if (!_browseActive || epoch != _browseEpoch || SelectedTradeDetail?.Id != detail.Id) return;
 
@@ -4325,7 +4325,9 @@ public sealed partial class TradesViewModel : ObservableObject
                 try
                 {
                     TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
-                    if (_analyticsScope is { } scope)
+                    if (SetupScope is { } setup)
+                        query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, setup: new(setup.Id));
+                    else if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);
                     else
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection,

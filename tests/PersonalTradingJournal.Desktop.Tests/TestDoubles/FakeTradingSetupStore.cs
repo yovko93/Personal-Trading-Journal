@@ -25,6 +25,6 @@ internal sealed class FakeTradingSetupStore : ITradingSetupStore
             ? Task.FromResult(Setup)
             : Task.FromException<TradingSetup?>(GetException);
     }
-    public Task UpdateAsync(TradingSetup setup, CancellationToken cancellationToken = default)
+    public Task UpdateAsync(TradingSetup setup, CancellationToken cancellationToken = default, TradingSetupDetails? expected = null)
     { UpdateCallCount++; Setup = setup; return UpdateException is null ? Task.CompletedTask : Task.FromException(UpdateException); }
 }

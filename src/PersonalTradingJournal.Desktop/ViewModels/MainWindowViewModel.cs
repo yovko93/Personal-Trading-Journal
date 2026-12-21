@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Imports.Topstep;
+using PersonalTradingJournal.Application.Setups;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.Theming;
@@ -180,6 +181,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.TopstepImportCommitted += OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted += OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted += OnSetupCatalogCommitted;
+        _tradingSetupsViewModel.OpenTrades = setup => OpenFromSetupAsync(setup, NavigationDestination.Trades);
+        _tradesViewModel.ReturnToSetupsAsync = ReturnToSetupsAsync;
+        if (_breakdownViewModel is not null)
+            _tradingSetupsViewModel.Analyze = setup => OpenFromSetupAsync(setup, NavigationDestination.Breakdown);
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = OpenReadOnlyTradeAsync;
@@ -286,6 +291,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     internal bool CanCloseWindow()
     {
+        if (CurrentDestination == NavigationDestination.Setups && !_tradingSetupsViewModel.CanLeave()) return false;
         if (CurrentDestination == NavigationDestination.Notebook && _notebook?.TryLeave() == false) return false;
         if (_tradingPlan?.HasLeaveConsent == false) return false;
         if (CurrentDestination == NavigationDestination.Trades && !_tradesViewModel.TryLeaveBreakdownScope()) return false;
@@ -340,6 +346,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _importViewModel.TopstepImportCommitted -= OnTopstepImportCommitted;
         _tradingMistakesViewModel.CatalogCommitted -= OnMistakeCatalogCommitted;
         _tradingSetupsViewModel.CatalogCommitted -= OnSetupCatalogCommitted;
+        _tradingSetupsViewModel.Deactivate();
+        _tradingSetupsViewModel.OpenTrades = _tradingSetupsViewModel.Analyze = null;
+        _tradesViewModel.ReturnToSetupsAsync = null;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = null;
@@ -406,6 +415,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _tradesViewModel.EnsureLoadedAsync();
         if (changed.Instruments && CurrentDestination == NavigationDestination.Instruments)
             _ = _instrumentsViewModel.EnsureLoadedAsync();
+    }
+
+    private Task _catalogLoad = Task.CompletedTask;
+    private async Task OpenFromSetupAsync(TradingSetupDetails setup, NavigationDestination destination)
+    {
+        bool Owns() => !_disposed && CurrentDestination == NavigationDestination.Setups &&
+            ReferenceEquals(_tradingSetupsViewModel.SelectedTradingSetup, setup) && !_tradingSetupsViewModel.IsImageFormOpen;
+        if (!Owns() || _planNavigation) return;
+        _planNavigation = true;
+        try
+        {
+            if (_tradingPlan is not null && !await _tradingPlan.PrepareLeaveAsync()) return;
+            if (!Owns()) return;
+            NavigateCore(destination, null, commitGuard: Owns, setupTarget: setup);
+            if (CurrentDestination != destination) return;
+            _tradingPlan?.CompleteLeave();
+        }
+        finally { CancelPlanClose(); _planNavigation = false; }
+        await (destination == NavigationDestination.Trades ? _tradeNavigationLoad : _breakdownViewModel!.LoadTask);
+    }
+
+    private async Task ReturnToSetupsAsync()
+    {
+        if (_disposed || CurrentDestination != NavigationDestination.Trades || _tradesViewModel.SetupScope is not { } setup) return;
+        Navigate(NavigationDestination.Setups);
+        if (_planNavigation) await PlanNavigationTask;
+        if (CurrentDestination != NavigationDestination.Setups) return;
+        await _catalogLoad;
+        if (!_disposed && CurrentDestination == NavigationDestination.Setups)
+            await _tradingSetupsViewModel.OpenDetailsByIdAsync(setup.Id);
     }
 
     private Task _tradeNavigationLoad = Task.CompletedTask;
@@ -588,10 +627,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _dailyReviewViewModel.LoadTask;
     }
 
-    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? breakdownScope = null)
+    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? breakdownScope = null, TradingSetupDetails? setupTarget = null)
     {
         if (_disposed) return;
         if (destination == NavigationDestination.Notebook && destination == CurrentDestination) return;
+        if (destination != CurrentDestination && CurrentDestination == NavigationDestination.Setups && !_tradingSetupsViewModel.CanLeave()) return;
         if (destination != CurrentDestination && CurrentDestination == NavigationDestination.Notebook && _notebook?.TryLeave() == false) return;
         if (destination != CurrentDestination && CurrentDestination == NavigationDestination.Trades && !_tradesViewModel.TryLeaveBreakdownScope()) return;
         if (destination == CurrentDestination && ActivePeriod is not null) return;
@@ -624,6 +664,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool returningToBreakdown = destination == NavigationDestination.Breakdown && CurrentDestination == NavigationDestination.Trades && _tradesViewModel.HasBreakdownScope;
         if (analyticsScope is not null && !_tradesViewModel.SetAnalyticsScope(analyticsScope)) return;
         if (commitGuard?.Invoke() == false) return;
+        if (setupTarget is not null && destination == NavigationDestination.Trades && !_tradesViewModel.SetSetupScope(setupTarget)) return;
+        if (CurrentDestination == NavigationDestination.Setups) _tradingSetupsViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Import) _importViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Trades) _tradesViewModel.DeactivateBrowse();
         if (CurrentDestination == NavigationDestination.Dashboard) _dashboardViewModel.Deactivate();
@@ -671,7 +713,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _performance.ActivateAsync();
         if (destination == NavigationDestination.Breakdown && _breakdownViewModel is not null)
         {
-            _ = _breakdownViewModel.ActivateAsync(breakdownScope);
+            if (setupTarget is not null) _ = _breakdownViewModel.ActivateSetupAsync(setupTarget.Id, setupTarget.Name);
+            else _ = _breakdownViewModel.ActivateAsync(breakdownScope);
             if (returningToBreakdown) _ = _breakdownViewModel.RefreshAppliedAsync();
         }
         if (ActivePeriod is { } period) { if (retainReview) period.ResumeFromPreparation(); else _ = period.ActivateAsync(); }
@@ -715,7 +758,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (destination == NavigationDestination.Setups)
         {
             _tradingSetupsViewModel.ResetTransientState();
-            _ = _tradingSetupsViewModel.EnsureLoadedAsync();
+            _catalogLoad = _tradingSetupsViewModel.EnsureLoadedAsync();
         }
 
         if (destination == NavigationDestination.Trades)
@@ -793,6 +836,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
         _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
+        _tradingSetupsViewModel.InvalidateCatalog();
         _dashboardViewModel.OnDataCommitted();
         _breakdownViewModel?.OnDataCommitted();
         _performance?.OnDataCommitted();
@@ -814,6 +858,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnSetupCatalogCommitted(object? sender, EventArgs e)
     {
         if (_disposed) return;
+        _breakdownViewModel?.OnSetupCatalogChanged();
         _tradesViewModel.InvalidateLoadedDataAfterExternalChange();
         if (CurrentDestination == NavigationDestination.Trades)
             _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
@@ -833,6 +878,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _dispatcher.BeginInvoke(() => OnTradeDataCommitted(sender, e));
             return;
         }
+        _tradingSetupsViewModel.InvalidateCatalog();
         _accountsViewModel.InvalidateBalances(CurrentDestination == NavigationDestination.Accounts && sender != _accountsViewModel);
         _dashboardViewModel.OnDataCommitted();
         _breakdownViewModel?.OnDataCommitted();

@@ -40,8 +40,13 @@ public sealed class SetupCardInputTests
             var example = images.AddAsync(setup.Id, "Bounce.png", [1], "1h", default).GetAwaiter().GetResult();
             var other = images.AddAsync(setup.Id, "Another.png", [2], null, default).GetAwaiter().GetResult();
             var dialogs = new FakeDialogService();
-            var vm = TradingSetupsViewModelTests.Create(new FakeTradingSetupReader { DetailsToReturn = setup }, dialog: dialogs,
+            var catalog = new FakeTradingSetupReader { DetailsToReturn = setup };
+            catalog.EnqueueResult(Enumerable.Range(1, 25).Select(n => new TradingSetupListItem(
+                n == 25 ? setup.Id : Guid.NewGuid(), n == 25 ? setup.Name : $"Entry {n}", null, true,
+                setup.CreatedAtUtc, setup.UpdatedAtUtc)).ToArray());
+            var vm = TradingSetupsViewModelTests.Create(catalog, dialog: dialogs,
                 examples: images, viewer: images);
+            vm.EnsureLoadedAsync().GetAwaiter().GetResult();
             vm.ViewCommand.ExecuteAsync(setup.Id).GetAwaiter().GetResult();
             var view = new TradingSetupsView { DataContext = vm };
             var window = NotebookMenuLayout.Window(view, 760, 680);
@@ -77,6 +82,20 @@ public sealed class SetupCardInputTests
                 UiKeyboardProbe.Space(open);
                 VerifyPreview(example.Id);
                 CloseTo(open);
+                vm.CloseDetailsCommand.Execute(null);
+                var lastRow = SetupExampleViewTests.Children(view).OfType<Button>().Single(b =>
+                    b.Name == "RowView" && Equals(b.CommandParameter, setup.Id));
+                var scroll = (ScrollViewer)view.FindName("PageScroll");
+                Until(() => lastRow.IsKeyboardFocused && scroll.VerticalOffset > 0);
+                Assert.Equal("View Retest", AutomationProperties.GetName(lastRow));
+                vm.EditCommand.ExecuteAsync(setup.Id).GetAwaiter().GetResult();
+                var input = (TextBox)view.FindName("SetupNameInput");
+                Until(() => input.IsKeyboardFocused);
+                Until(() => scroll.VerticalOffset == 0);
+                Assert.True(input.IsKeyboardFocused);
+                Assert.Equal(setup.Name, input.Text);
+                vm.CancelEditCommand.Execute(null);
+                Until(() => lastRow.IsKeyboardFocused && scroll.VerticalOffset > 0);
 
                 void VerifyPreview(Guid id)
                 {

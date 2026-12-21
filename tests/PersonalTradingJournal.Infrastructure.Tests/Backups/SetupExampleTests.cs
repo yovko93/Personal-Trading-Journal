@@ -97,7 +97,10 @@ public sealed class SetupExampleTests
         await using var f = await Fixture.Create();
         var store = f.Get<ISetupExampleStore>();
         var existing = await store.AddAsync(f.Setup.Id, "existing.png", Png, null, default);
-        var setup = failDatabase ? f.Setup : new TradingSetup("Unsaved", null, f.Now);
+        // A distinct name reaches the primary-key constraint after the transactional name check.
+        var setup = failDatabase
+            ? TradingSetup.Rehydrate(f.Setup.Id, "Conflicting ID", null, true, f.Now, f.Now)
+            : new TradingSetup("Unsaved", null, f.Now);
         NewSetupExample[] images = [new("first.png", Png, null), new(failDatabase ? "second.png" : "../invalid.png", Png, "1h")];
         if (failDatabase)
             await Assert.ThrowsAsync<DbUpdateException>(() => store.CreateWithExamplesAsync(setup, images, default));

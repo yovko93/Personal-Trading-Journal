@@ -29,6 +29,8 @@ public sealed class TradingSetupCatalogPersistenceTests
             Record(a, "Alpha", "A", true, Created.AddHours(1)));
         IReadOnlyList<TradingSetupListItem> rows = await db.ServiceProvider.GetRequiredService<ITradingSetupReader>().GetAllAsync();
         Assert.Equal([c, a, b], rows.Select(x => x.Id));
+        Assert.Contains(a.ToString(), rows[1].DisplayName);
+        Assert.Contains(b.ToString(), rows[2].DisplayName);
         Assert.Equal("A", rows[1].Description); Assert.Equal(Created.AddHours(1), rows[1].UpdatedAtUtc);
         Assert.False(rows[0].IsActive);
     }
@@ -107,6 +109,57 @@ public sealed class TradingSetupCatalogPersistenceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.ServiceProvider.GetRequiredService<ITradingSetupReader>().GetAllAsync(source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.ServiceProvider.GetRequiredService<ITradingSetupReader>().GetByIdAsync(setup.Id, source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.ServiceProvider.GetRequiredService<ITradingSetupNameChecker>().ExistsAsync("ORB", cancellationToken: source.Token));
+    }
+
+    [Fact]
+    public async Task ConcurrentUnicodeNamesAreUniqueAcrossBothWritePaths()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = db.ServiceProvider.GetRequiredService<ITradingSetupStore>();
+        var images = db.ServiceProvider.GetRequiredService<ISetupExampleStore>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TrySave(Func<Task> write)
+        {
+            await gate.Task;
+            return await Xunit.Record.ExceptionAsync(write);
+        }
+        var first = TrySave(() => store.AddAsync(new TradingSetup("  Пробив ", null, Created)));
+        var second = TrySave(() => images.CreateWithExamplesAsync(new TradingSetup("пробив", null, Created),
+            [new("entry.png", [1], null)], default));
+        gate.SetResult();
+        var results = await Task.WhenAll(first, second);
+        Assert.Single(results, error => error is null);
+        Assert.Equal(CreateTradingSetupUseCase.DuplicateNameMessage,
+            Assert.IsType<InvalidOperationException>(Assert.Single(results, error => error is not null)).Message);
+        Assert.True(await db.ServiceProvider.GetRequiredService<ITradingSetupNameChecker>().ExistsAsync(" ПРОБИВ "));
+        var reader = db.ServiceProvider.GetRequiredService<ITradingSetupReader>();
+        Assert.Single(await reader.GetCatalogAsync());
+        var other = new TradingSetup("Other", null, Created);
+        await store.AddAsync(other);
+        other.UpdateDetails("ПРОБИВ", null, Created.AddHours(1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.UpdateAsync(other));
+        Assert.Equal("Other", (await reader.GetByIdAsync(other.Id))!.Name);
+    }
+
+    [Fact]
+    public async Task StaleEditorCannotReplaceNewerFieldsWithOrWithoutImages()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = db.ServiceProvider.GetRequiredService<ITradingSetupStore>();
+        var reader = db.ServiceProvider.GetRequiredService<ITradingSetupReader>();
+        var original = new TradingSetup("Initial", null, Created);
+        await store.AddAsync(original);
+        var expected = await reader.GetByIdAsync(original.Id);
+        var newer = (await store.GetByIdAsync(original.Id))!;
+        newer.UpdateDetails("Newer", null, Created.AddHours(1));
+        await store.UpdateAsync(newer);
+        original.UpdateDetails("Stale", null, Created.AddHours(2));
+        await Assert.ThrowsAsync<SetupConflictException>(() => store.UpdateAsync(original, expected: expected));
+        var images = db.ServiceProvider.GetRequiredService<ISetupExampleStore>();
+        await Assert.ThrowsAsync<SetupConflictException>(() => images.UpdateWithExamplesAsync(original, true,
+            new([new("entry.png", [1], null)], [], expected), default));
+        Assert.Empty(await images.ListAsync(original.Id, default));
+        Assert.Equal("Newer", (await reader.GetByIdAsync(original.Id))!.Name);
     }
 
     private static TradingSetupRecord Record(Guid id, string name, string? description, bool active, DateTimeOffset updated) =>

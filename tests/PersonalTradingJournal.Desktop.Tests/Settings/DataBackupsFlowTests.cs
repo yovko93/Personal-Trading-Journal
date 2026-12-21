@@ -122,6 +122,7 @@ public sealed class DataBackupsFlowTests
             await restarted.GetRequiredService<JournalDatabaseInitializer>().InitializeAsync();
             var setups = restarted.GetRequiredService<TradingSetupsViewModel>();
             Assert.True(await setups.OpenDetailsByIdAsync(setup.Id));
+            await setups.ThumbnailLoad;
             var card = Assert.Single(setups.ExampleCards);
             Assert.Equal(example, card.Example);
             var thumbnail = Assert.IsAssignableFrom<BitmapSource>(card.Thumbnail);

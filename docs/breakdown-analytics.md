@@ -1,5 +1,9 @@
 # Breakdown Analytics — M20
 
+## Opening a Setup
+
+**Analyze in Breakdown** in [Trading Setups](trading-setups.md) uses the last applied account, instrument, period, calculation mode and currency. On first use it selects the initial currency and all history. The report groups by Setup and selects the requested ID. A message explains when that Setup has no closed Trades in scope. Catalog changes mark a retained Setup report for refresh.
+
 ## Table test timing
 
 The [table test](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownTableViewTests.cs) runs in the exclusive WPF stage. The [scheduling check](../tests/PersonalTradingJournal.Desktop.Tests/TestDoubles/ReleaseSchedulingTests.cs) verifies the exact set of classes in that stage. Other Breakdown tests remain parallel. The 30-second WPF thread deadline, child-process watchdog, assertions and 20 PNG captures are unchanged.

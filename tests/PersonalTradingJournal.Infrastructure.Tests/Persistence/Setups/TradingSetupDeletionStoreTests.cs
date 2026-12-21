@@ -101,6 +101,65 @@ public sealed class TradingSetupDeletionStoreTests
             store.DeleteAsync(setup.Id, source.Token));
     }
 
+    [Fact]
+    public async Task SetupCatalogAndDetailsCountByIdentityAcrossAccountsAndCurrencies()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var (setup, _) = await SeedReferencedSetupAsync(database);
+        var reader = database.ServiceProvider.GetRequiredService<ITradingSetupReader>();
+        var other = new TradingAccount("Second", TradingAccountType.Personal, null, null, "EUR", null, Timestamp);
+        await database.ServiceProvider.GetRequiredService<ITradingAccountStore>().AddAsync(other);
+        await using var db = await database.ContextFactory.CreateDbContextAsync();
+        var instrument = new Instrument("ABC", "Test", AssetClass.Futures, "CME", "EUR", 0.25m, 5m, Timestamp);
+        await database.ServiceProvider.GetRequiredService<IInstrumentStore>().AddAsync(instrument);
+        var tradeId = Guid.NewGuid();
+        var trade = Trade.Start(other.Id, instrument.Id, new TradePricingSnapshot(20m, "EUR"),
+            new TradeExecution(tradeId, 1, Timestamp, ExecutionSide.Buy, 1m, 200m, 1m, 0m, null, null, "ABC"), Timestamp);
+        trade.SetTradingSetup(setup.Id, Timestamp.AddMinutes(1));
+        await database.ServiceProvider.GetRequiredService<ITradeStore>().AddAsync(trade);
+        var copy = new TradingSetup("Other", null, Timestamp);
+        await database.ServiceProvider.GetRequiredService<ITradingSetupStore>().AddAsync(copy);
+        await db.TradingSetups.Where(row => row.Id == copy.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Name, setup.Name));
+        var rows = await reader.GetCatalogAsync();
+        Assert.Equal(2, rows.Single(r => r.Id == setup.Id).TradeCount);
+        Assert.Equal(0, rows.Single(r => r.Id == copy.Id).TradeCount);
+        Assert.Equal(2, (await reader.GetByIdAsync(setup.Id))!.TradeCount);
+    }
+
+    [Fact]
+    public async Task CleanupFailureAfterCommitReportsWarningAndStillChecksEveryKey()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var store = database.ServiceProvider.GetRequiredService<ITradingSetupStore>();
+        var setup = new TradingSetup("Unused", null, Timestamp);
+        await store.AddAsync(setup);
+        await using var db = await database.ContextFactory.CreateDbContextAsync();
+        foreach (var name in new[] { "one.png", "two.png" })
+            db.SetupExamples.Add(new() { Id = Guid.NewGuid(), SetupId = setup.Id, FileName = name,
+                StorageKey = name, SizeBytes = 1, Sha256 = new string('A', 64) });
+        await db.SaveChangesAsync();
+        var files = new FailingCleanup();
+        var deletion = new Infrastructure.Setups.TradingSetupDeletionStore(database.ContextFactory, files);
+        Assert.Equal(DeleteTradingSetupResult.DeletedWithCleanupWarning,
+            await new DeleteTradingSetupUseCase(store, deletion).ExecuteAsync(setup.Id));
+        Assert.Equal(2, files.Calls);
+        Assert.Null(await store.GetByIdAsync(setup.Id));
+        Assert.Empty(await db.SetupExamples.AsNoTracking().ToListAsync());
+    }
+
+    private sealed class FailingCleanup : IPlaybookImageStorage
+    {
+        public int Calls { get; private set; }
+        public Task DeleteUnreferencedAsync(string key, CancellationToken token)
+        {
+            if (++Calls == 1) throw new IOException("Synthetic failure");
+            return Task.CompletedTask;
+        }
+        public Task<PlaybookExampleImage> StoreAsync(string name, ReadOnlyMemory<byte> bytes, CancellationToken token)
+            => throw new NotSupportedException();
+        public Task<byte[]> ReadAsync(PlaybookExampleImage image, CancellationToken token) => throw new NotSupportedException();
+    }
+
     private static async Task<(TradingSetup Setup, Trade Trade)> SeedReferencedSetupAsync(
         ReaderTestDatabase database)
     {

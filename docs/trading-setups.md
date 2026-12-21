@@ -1,8 +1,42 @@
 # Trading Setups
 
-Open **Analysis → Setups** to manage the patterns used to classify Trades. The upper-right actions are **New Setup** followed by **Refresh**. The table shows Name, Description and Actions. Scroll it horizontally on a narrow screen to reach Actions. **View** opens the chosen Setup and scrolls to the page top. The adjacent three-dot menu contains **Edit** and Delete.
+Open **Analysis → Trading Setups**. Search part of a name or description, including Cyrillic text. **Clear** restores the full catalog. Each page contains up to 25 rows. Narrow windows show the description under the name. **View** opens details. The adjacent menu contains **Edit** and **Delete**.
 
-## Setup status retirement and Mistakes geometry — 5 December 2026
+## Create and edit
+
+Choose **New Setup** or **Edit**. Enter a name of up to 128 characters and an optional description of up to 2000. Names are trimmed and compared without regard to case. Legacy duplicates remain separate and show their IDs. Editing a Setup keeps all existing classifications.
+
+**Cancel** discards the draft. Leaving with unsaved edits or closing the window asks for confirmation. **Refresh** retains the draft. If the saved version changed, review your edits before choosing **Reload saved version**. If the record disappeared, **Copy draft to new Setup** keeps your text and newly selected files. Previously saved files belong to the deleted Setup. **Retry** after a list failure repeats the read without repeating a successful write.
+
+## Related Trades and analysis
+
+**View trades** opens all Trades classified with this ID, including open positions and all accounts and currencies. **Back to Trading Setups** restores the search, page and details. **Analyze in Breakdown** selects this ID among closed Trades in the [applied report scope](breakdown-analytics.md#opening-a-setup). Counts can differ. The details also include related Notebook notes. Save or cancel edits before opening a note.
+
+**Delete** requires confirmation. Trades and Notebook links, including links in trashed notes, prevent deletion. If cleanup fails after a successful deletion, the record stays deleted and a warning explains that unused image files may remain.
+
+## Example images
+
+In **New Setup**, enter a name and optional description, then choose **Select images** to stage one or more PNG or JPEG files. Each thumbnail has its own optional Timeframe. **Remove** on a staged thumbnail takes it out of the draft. **Create Setup** saves the Setup and all remaining image references together. Cancel discards the draft and its in-memory selections. A failed save keeps the draft available for correction.
+
+To add examples later, choose **View → Add images**. This opens the editor and file picker. Use single-frame PNG or JPEG files of up to 8 MiB each, at most 8192 pixels on either side and 16 million pixels in total per file.
+
+In Setup details, cards reserve the same space for a thumbnail, filename and optional Timeframe. Portrait and landscape images keep their proportions. Long filenames wrap to two lines. Hovering the card or opening its preview reveals the full label. The card’s accessible name also includes the filename and any Timeframe. Thumbnails load in display order with up to three reads at a time. **Retry image** reloads a failed thumbnail independently.
+
+Click a card or focus it and press Space or Enter to show the original below the gallery. The other cards stay available so you can switch images directly. **Close Preview** returns focus to the card that opened the current image. Scroll vertically over the details or cards to move the page.
+
+In **Edit**, the Example images section shows every saved image and its optional Timeframe. Use **Select images** to add files, edit or clear a Timeframe, or choose **Remove**. Removing a saved image from the draft asks for confirmation. **Save Changes** commits the Setup fields and image changes together. **Cancel** returns directly to the list and discards the draft. If Save fails, the saved gallery stays intact and the draft remains available.
+
+Galleries start empty and are optional. Deleting an eligible Setup removes its image references. Physical cleanup checks the other owners before deleting an original. A Setup referenced by Trades retains its existing deletion protection. Historical Playbook content stays in its separate archive.
+
+## Storage and recovery
+
+Migration `20261123085402_AddSetupExamples` adds the Setup image table and its owner foreign key. A successful upload records the file's size and SHA-256 alongside its generated storage key. Canceling before save writes nothing. A failed file copy or rejected metadata insert cleans up the staged file. Complete backups carry the originals, and portable exports carry the metadata. [Backup and restore](backup-restore.md#trading-setup-example-images)
+
+See the [review, implementation and checks](trading-setups-review.md).
+
+## Earlier verification
+
+### Setup status retirement and Mistakes geometry — 5 December 2026
 
 Started on clean develop, HEAD 41b186b7f3512b8e458737c781c8242da6cf811d. All databases, notes, images and Trades used for verification are synthetic. No production journal, CSV import confirmation or Git writes are involved.
 
@@ -16,27 +50,9 @@ The requested Mistakes target was clarified as about 200 DIP from the table's le
 
 Focused checks cover legacy Setup creation/correction/assignment, Notebook linking/resolution, typed/raced deletion guards, image and backup/restore ownership, old schemas, preserved Trade links and immutable snapshots, and compiled Mistakes/Setups layouts in Light/Dark at normal and narrow/high-DPI sizes. Initial checks exposed assertions for retired inactive labels and an ImmutableArray container-equality assertion in the new backup fixture; those were corrected to validate the requested labels and exact link contents. No readiness assertion, native click, deadline, retry, skip or concurrency rule was weakened. Final Release build passed with zero warnings/errors in 5.69 seconds (build-gate-final.log). The preceding UI acceptance build also passed in 13.55 seconds. Focused results are 383 Desktop, 285 Domain, 147 Application and 232 Infrastructure passes: 1,047 distinct passing cases, zero failed/skipped. Final Desktop evidence is desktop-acceptance; unchanged core evidence is focused-final. Additional analytics checks passed 46 Application and 30 Infrastructure cases (analytics-final); after removing overlap, focused verification contains 1,111 distinct passes, zero failed/skipped. An audit identified three remaining obsolete inactive-Setup label expectations outside the first focused filter. The first gate, release-20261205-181330-4ee951de8a4a44419b716155cf3e2240, was deliberately stopped after 3m 01.22s in exclusive WPF before complete results; its interrupted logs/timing/source and explanatory note are retained. It has no complete-gate totals and is not acceptance evidence. The expectations were corrected while retaining exact names, grouping IDs and Account/Instrument lifecycle labels. The final complete gate passed: **5,560 passed, 0 failed, 1 skipped; exit 0; 14m 05.65s**. Run: release-20261205-181825-8c905676b0fd4e0b8aeaf116bef02ad4. Top-level passes: 153 exclusive WPF, 581 Domain, 1,021 Application, 1,662 Infrastructure and 2,143 parallel Desktop. All 5,561 top-level identities are unique across the complementary partitions; child results are not added to these totals. The sole skip remains exactly RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose, the existing authorized CLR-crash quarantine; its cause is not claimed fixed. Compared with the preceding completed 5,571-case gate, the inventory is ten cases smaller: Domain −4, Application −6, combined Desktop −3, Infrastructure +3. This reflects retired lifecycle cases plus legacy-selection/backup/deletion regressions, not omitted tests or new skips. Exact added/removed/renamed identities are retained in inventory-comparison.json. The local gate finished within 20 minutes; matching hosted timing remains unverified. Evidence includes release.log, release-timing.json, tested-source.json, focused-summary.json, inventory-comparison.json, and the final run's summary.json and TRX files. No unchanged gate retry was used. Evidence is under TestResults/SetupStatusRetirement. The exact existing Rules quarantine remains unchanged. Physical input, native high-DPI appearance and screen-reader speech remain unverified; compiled renders and native fixture checks are reported separately from manual acceptance. Matching hosted CI remains unverified.
 
-## Example images
+### November gallery verification
 
-In **New Setup**, enter a name and optional description, then choose **Select images** to stage one or more PNG or JPEG files. Each thumbnail has its own optional Timeframe. **Remove** on a staged thumbnail takes it out of the draft. **Create Setup** saves the Setup and all remaining image references together. Cancel discards the draft and its in-memory selections. A failed save keeps the draft available for correction.
-
-To add an example later, open the Setup with **View**, choose **Upload image**, enter an optional Timeframe and choose **Save image**. Each file must be a single-frame image of up to 8 MiB.
-
-In Setup details, cards reserve the same space for a thumbnail, filename, optional Timeframe and Remove button. Portrait and landscape images keep their proportions. Long filenames wrap to two lines. Hovering the card or opening its preview reveals the full label. The card’s accessible name also includes the filename and any Timeframe.
-
-Click a card or focus it and press Space or Enter to show the original below the gallery. The other cards stay available so you can switch images directly. **Close Preview** returns focus to the card that opened the current image. Scroll vertically over the details or cards to move the page. The table retains its horizontal scrollbar at narrow widths.
-
-In **Edit**, the Example images section shows every saved image and its optional Timeframe. Use **Select images** to add files, edit or clear a Timeframe, or choose **Remove**. Removing a saved image from the draft asks for confirmation. **Save Changes** commits the Setup fields and image changes together. **Cancel** returns directly to the list and discards the draft. If Save fails, the saved gallery stays intact and the draft remains available. In the read-only details gallery, the separate **Remove** action still asks for confirmation and takes effect immediately.
-
-Galleries start empty and are optional. Deleting an eligible Setup removes its image references. Physical cleanup checks the other owners before deleting an original. A Setup referenced by Trades retains its existing deletion protection. Historical Playbook content stays in its separate archive.
-
-## Storage and recovery
-
-Migration `20261123085402_AddSetupExamples` adds the Setup image table and its owner foreign key. A successful upload records the file's size and SHA-256 alongside its generated storage key. Canceling before save writes nothing. A failed file copy or rejected metadata insert cleans up the staged file. Complete backups carry the originals, and portable exports carry the metadata. [Backup and restore](backup-restore.md#trading-setup-example-images)
-
-## Verification
-
-The current verification covers the 24 November workspace changes on develop at `0879748` plus the working-tree changes. Fixtures use synthetic journals and images.
+This verification covers the 24 November workspace changes on develop at `0879748` plus the working-tree changes. Fixtures use synthetic journals and images.
 
 | Check | Local result |
 | --- | --- |

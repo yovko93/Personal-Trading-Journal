@@ -48,6 +48,10 @@ public sealed class UpdateTradingSetupUseCase
                 $"Trading setup '{command.TradingSetupId}' was not found.");
         }
 
+        var original = TradingSetupDetails.FromDomain(setup);
+        if (command.Expected is not null && !command.Expected.Matches(setup))
+            throw new SetupConflictException();
+
         string originalName = setup.Name;
         bool wasChanged = setup.UpdateDetails(
             command.Name,
@@ -72,11 +76,11 @@ public sealed class UpdateTradingSetupUseCase
         if (command.Images is { } changes)
         {
             var store = _examples ?? throw new InvalidOperationException("Setup image storage is unavailable.");
-            bool cleanupComplete = await store.UpdateWithExamplesAsync(setup, wasChanged, changes, cancellationToken);
+            bool cleanupComplete = await store.UpdateWithExamplesAsync(setup, wasChanged, changes with { Expected = original }, cancellationToken);
             return new(TradingSetupDetails.FromDomain(setup), true, cleanupComplete);
         }
 
-        await _store.UpdateAsync(setup, cancellationToken);
+        await _store.UpdateAsync(setup, cancellationToken, original);
         return new UpdateTradingSetupResult(
             TradingSetupDetails.FromDomain(setup),
             true);
