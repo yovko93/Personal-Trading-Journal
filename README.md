@@ -226,7 +226,7 @@ Keep permanent evidence in `TestResults/manual/`, `artifacts/manual/` or outside
 
 The gate permits only the [explicitly quarantined Rules-view test](docs/rules-view-quarantine.md) to be skipped in parallel Desktop. Other skips and all test failures still fail the gate. A successful gate with this quarantine does not mean all acceptance coverage passed.
 
-[GitHub Actions](.github/workflows/ci.yml) runs on Windows for pushes to `main` and pull requests targeting `main`. See [WPF test diagnostics](docs/ci-wpf-tests.md) and [SQLite test lifetimes](docs/sqlite-test-lifetimes.md) when investigating failures.
+[GitHub Actions](.github/workflows/ci.yml) runs on Windows for pushes to `main` and pull requests targeting `main` or `develop`. Download the `windows-test-results` artifact from the workflow run for test reports and native WPF diagnostics, including after a failed test step. See [WPF test diagnostics](docs/ci-wpf-tests.md) and [SQLite test lifetimes](docs/sqlite-test-lifetimes.md) when investigating failures.
 
 ## Documentation
 
