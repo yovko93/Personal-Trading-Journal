@@ -32,7 +32,10 @@ public sealed class PerformanceViewTests
         await CalendarStaTest.RunAsync(() =>
         {
             var app = System.Windows.Application.Current ?? new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            using var vm = new PerformanceFixture().Create();
+            var fixture = new PerformanceFixture();
+            fixture.Read = (query, _) => Task.FromResult(fixture.Sample(query, comparable: true));
+            using var vm = fixture.Create();
+            vm.OpenBreakdownAsync = _ => Task.CompletedTask;
             var previous = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             try
@@ -70,10 +73,17 @@ public sealed class PerformanceViewTests
                     Assert.Equal(7, ((ItemsControl)view.FindName("ComparisonRows")).Items.Count);
                     var a = curve.TransformToAncestor(view).TransformBounds(new Rect(curve.RenderSize));
                     var b = dd.TransformToAncestor(view).TransformBounds(new Rect(dd.RenderSize));
-                    Assert.True(width < 950 ? b.Top > a.Bottom : b.Left > a.Right);
+                    Assert.True(b.Top > a.Bottom);
+                    Assert.Same(vm.SelectedEpisode, dd.SelectedEpisode);
+                    Assert.Equal(width >= 620, ((Border)view.FindName("ComparisonHeader")).Visibility == Visibility.Visible);
                     Assert.True(a.Width > 140 && b.Width > 140 && a.Left >= 0 && b.Right <= width);
                     Assert.Same(vm.Applied.Previous, ((Button)view.FindName("PreviousButton")).CommandParameter);
+                    Assert.True(((Button)view.FindName("CurrentSetup")).IsEnabled);
+                    Assert.True(((Button)view.FindName("PreviousSetup")).IsEnabled);
+                    Assert.Contains("1/4 eligible", ((TextBlock)view.FindName("AverageR")).Text);
+                    Assert.Contains("Trade count", ((TextBlock)view.FindName("ChangeExplanation")).Text);
                     Assert.Same(vm.SelectedEpisode, ((ComboBox)view.FindName("EpisodePicker")).SelectedItem);
+                    VerifyContrast(view);
                     string folder = Path.Combine(AppContext.BaseDirectory, "performance-renders");
                     Directory.CreateDirectory(folder);
                     var scroll = (ScrollViewer)view.FindName("PageScroll");
@@ -89,6 +99,14 @@ public sealed class PerformanceViewTests
                         using var file = File.Create(Path.Combine(folder, $"{theme}-{width}-{dpi}-{page}.png"));
                         encoder.Save(file);
                     }
+                    if (width == 1280)
+                    {
+                        // Switch the palette on the same visual tree, including already generated rows.
+                        var alternate = CalendarViewLayoutTests.SharedThemeResources(theme == "Light" ? "Dark" : "Light");
+                        view.Resources.MergedDictionaries.Add(alternate);
+                        view.UpdateLayout();
+                        VerifyContrast(view);
+                    }
                     view.DataContext = null;
                 }
                 vm.Preset = PerformancePreset.Custom;
@@ -102,17 +120,62 @@ public sealed class PerformanceViewTests
         });
     }
 
+    private static void VerifyContrast(PerformanceView view)
+    {
+        static double Linear(byte component)
+        {
+            double c = component / 255d;
+            return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+        }
+        static double Luminance(Color c) => .2126 * Linear(c.R) + .7152 * Linear(c.G) + .0722 * Linear(c.B);
+        static IEnumerable<TextBlock> Labels(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is TextBlock text) yield return text;
+                else foreach (var nested in Labels(child)) yield return nested;
+            }
+        }
+
+        var surface = ((SolidColorBrush)view.FindResource("PtjSurfaceBrush")).Color;
+        foreach (var name in new[] { "Cards", "ComparisonRows", "ConsistencyRows" })
+        {
+            var items = Assert.IsType<ItemsControl>(view.FindName(name));
+            var labels = Labels(items).Where(t => t.Text.Length > 0 && t.Visibility == Visibility.Visible).ToArray();
+            Assert.NotEmpty(labels);
+            foreach (var text in labels)
+            {
+                var location = text.TransformToAncestor(items).TransformBounds(new Rect(text.RenderSize));
+                Assert.True(location.Left >= -1 && location.Right <= items.ActualWidth + 1,
+                    $"{text.Text} spans {location.Left} to {location.Right} in {items.ActualWidth} DIP.");
+                DependencyObject ancestor = text;
+                while (ancestor is not Border { Background: SolidColorBrush })
+                    ancestor = VisualTreeHelper.GetParent(ancestor) ?? throw new InvalidOperationException(text.Text);
+                var background = ((SolidColorBrush)((Border)ancestor).Background).Color;
+                Assert.Equal(surface, background);
+                var foreground = Assert.IsType<SolidColorBrush>(text.Foreground).Color;
+                double a = Luminance(foreground), b = Luminance(background);
+                double ratio = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+                Assert.True(ratio >= 4.5, $"{text.Text} uses {foreground} on {background}, contrast {ratio:F2}");
+            }
+        }
+    }
+
     private static void VerifyReturnAfterTradeDeletion(bool drawdown)
     {
         var fixture = new PerformanceFixture();
         var firstId = Guid.NewGuid();
         var lastId = Guid.NewGuid();
+        var earlierId = Guid.NewGuid();
+        bool inserted = false;
         bool deleted = false;
         fixture.Read = (query, _) =>
         {
-            var first = query.Current.ClosedFromUtc!.Value.AddHours(9);
+            var first = query.Current.ClosedFromUtc!.Value.AddDays(1).AddHours(9);
             var last = first.AddDays(1);
             List<TradeAnalyticsFact> facts = [new(firstId, TradeStatus.Closed, first, first, query.Currency, null, 25, 0, 25)];
+            if (inserted) facts.Add(new(earlierId, TradeStatus.Closed, first.AddDays(-1), first.AddDays(-1), query.Currency, null, 5, 0, 5));
             if (!deleted) facts.Add(new(lastId, TradeStatus.Closed, last, last, query.Currency, null, -10, 0, -10));
             return Task.FromResult(PerformanceCalculator.Calculate(query, facts));
         };
@@ -129,19 +192,31 @@ public sealed class PerformanceViewTests
         Assert.True(chart.SelectByKey(Key.Enter));
         Assert.Equal(lastId, Assert.Single(opened));
 
-        Pump(vm.RefreshAsync());
+        inserted = true;
+        vm.OnDataCommitted();
+        Pump(vm.LoadTask);
         chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
+        Assert.Contains(drawdown ? "Close 3" : "Day 3", AutomationProperties.GetItemStatus(chart));
         opened.Clear();
         Assert.True(chart.SelectByKey(Key.Enter));
         Assert.Equal(lastId, Assert.Single(opened));
 
         vm.Deactivate();
+        inserted = false;
         deleted = true;
         vm.OnDataCommitted();
         Pump(vm.ActivateAsync());
         chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
         Assert.Single(chart.Plot.Current);
         Assert.Contains("no longer available", AutomationProperties.GetItemStatus(chart));
+        // A switch-period key cannot select a replacement on a single-series plot.
+        Assert.False(chart.SelectByKey(Key.Up));
+        Assert.False(chart.SelectByKey(Key.Down));
+        Assert.True(chart.SelectByKey(Key.Enter));
+        Assert.Single(opened);
+        deleted = false;
+        Pump(vm.RefreshAsync());
+        chart.Plot = drawdown ? vm.Applied!.Drawdown : vm.Applied!.Curve;
         Assert.True(chart.SelectByKey(Key.Enter));
         Assert.Single(opened);
         Assert.True(chart.SelectByKey(Key.Right));

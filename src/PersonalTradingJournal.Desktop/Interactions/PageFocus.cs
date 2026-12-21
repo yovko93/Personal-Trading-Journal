@@ -24,7 +24,7 @@ internal sealed class PageFocus
         _stopWaiting = null;
     }
 
-    public void Request(Func<FrameworkElement?> target, bool waitForEnabled = false)
+    public void Request(Func<FrameworkElement?> target, FrameworkElement? waitUntilEnabled = null)
     {
         Invalidate();
         long version = _version;
@@ -36,22 +36,21 @@ internal sealed class PageFocus
             if (version != _version || !owner.IsLoaded || !owner.IsVisible ||
                 !ReferenceEquals(context, owner.DataContext) || !UnchangedOrRemoved(input, Keyboard.FocusedElement) ||
                 !UnchangedOrRemoved(logicalInput, FocusManager.GetFocusedElement(owner))) return;
-            if (target() is not { IsVisible: true, Focusable: true } element) return;
-            if (!element.IsEnabled)
+            // A refresh can remove the original target. Resolve it only after the
+            // controls are ready, without overriding newer keyboard or mouse input.
+            if (waitUntilEnabled is { IsEnabled: false })
             {
-                if (waitForEnabled)
+                void EnabledChanged(object sender, DependencyPropertyChangedEventArgs args)
                 {
-                    void EnabledChanged(object sender, DependencyPropertyChangedEventArgs args)
-                    {
-                        element.IsEnabledChanged -= EnabledChanged;
-                        _stopWaiting = null;
-                        owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, TryFocus);
-                    }
-                    element.IsEnabledChanged += EnabledChanged;
-                    _stopWaiting = () => element.IsEnabledChanged -= EnabledChanged;
+                    waitUntilEnabled.IsEnabledChanged -= EnabledChanged;
+                    _stopWaiting = null;
+                    owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, TryFocus);
                 }
+                waitUntilEnabled.IsEnabledChanged += EnabledChanged;
+                _stopWaiting = () => waitUntilEnabled.IsEnabledChanged -= EnabledChanged;
                 return;
             }
+            if (target() is not { IsVisible: true, IsEnabled: true, Focusable: true } element) return;
             element.BringIntoView();
             FocusManager.SetFocusedElement(owner, element);
             if (Window.GetWindow(owner)?.IsActive == true) element.Focus();

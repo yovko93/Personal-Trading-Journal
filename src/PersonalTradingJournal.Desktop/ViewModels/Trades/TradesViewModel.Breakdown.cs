@@ -17,6 +17,19 @@ public sealed partial class TradesViewModel
     public bool HasAnalyticsScope => _analyticsScope is not null;
     private string SourceName => _analyticsScope is PerformanceTradeContext ? "Performance" : "Breakdown";
     public string ReturnLabel => $"Back to {SourceName}";
+    private static string Contributors(int count) =>
+        count == 1 ? "1 original contributor" : $"{count} original contributors";
+    public string ReturnHelp
+    {
+        get
+        {
+            const string action = "Return to the analysis and refresh its applied filters. Your unapplied edits are kept.";
+            // Focus goes to Back before the list read finishes. Announce the original
+            // scope here without reading a transient count of zero available Trades.
+            if (_analyticsScope is not PerformanceTradeContext scope) return action;
+            return $"{scope.Selection}. {Contributors(scope.Cohort.TradeIds.Count)}. {scope.AppliedContext}. {action}";
+        }
+    }
     public string ExitLabel => $"Exit {SourceName} scope";
     public string EmptyTradeListMessage => HasAnalyticsScope
         ? $"No original contributors are currently available. Refresh this list or return to {SourceName} to refresh the analysis."
@@ -34,7 +47,8 @@ public sealed partial class TradesViewModel
                 PerformanceTradeContext p => p.Selection,
                 _ => throw new InvalidOperationException("Unknown analysis scope.")
             };
-            return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {scope.Cohort.TradeIds.Count} original contributors · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
+            string contributors = Contributors(scope.Cohort.TradeIds.Count);
+            return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {contributors} · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
         }
     }
     public Func<Task>? ReturnToPerformanceAsync { get; set; }
@@ -130,7 +144,7 @@ public sealed partial class TradesViewModel
     {
         OnPropertyChanged(nameof(HasBreakdownScope)); OnPropertyChanged(nameof(BreakdownScope)); OnPropertyChanged(nameof(AnalyticsScopeSummary));
         OnPropertyChanged(nameof(HasAnalyticsScope));
-        OnPropertyChanged(nameof(ReturnLabel)); OnPropertyChanged(nameof(ExitLabel));
+        OnPropertyChanged(nameof(ReturnLabel)); OnPropertyChanged(nameof(ReturnHelp)); OnPropertyChanged(nameof(ExitLabel));
         OnPropertyChanged(nameof(ShowListFilters));
         OnPropertyChanged(nameof(HasListFilters));
         OnPropertyChanged(nameof(EmptyTradeListMessage));

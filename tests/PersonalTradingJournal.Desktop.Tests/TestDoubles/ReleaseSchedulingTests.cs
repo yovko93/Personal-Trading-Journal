@@ -1,4 +1,5 @@
 using System.Reflection;
+using PersonalTradingJournal.Desktop.Tests.Breakdown;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.Journals;
 using PersonalTradingJournal.Desktop.Tests.Notebook;
@@ -13,7 +14,7 @@ public sealed class ReleaseSchedulingTests
     {
         Type[] expected = [typeof(CalendarDayModalTests), typeof(CalendarDayPerformanceChartTests), typeof(JournalViewTests), typeof(NotebookLifecycleViewTests), typeof(NotebookFolderCreationViewTests), typeof(NotebookFolderActionsViewTests), typeof(NotebookHeaderViewTests), typeof(NotebookPresentationViewTests),
             typeof(NotebookMouseReadinessEvidenceTests), typeof(PersonalTradingJournal.Desktop.Tests.Setups.SetupCardInputTests), typeof(PersonalTradingJournal.Desktop.Tests.Instruments.InstrumentsViewTests), typeof(TradingPlanWorkspaceViewTests), typeof(SessionPreparationViewTests), typeof(PlanSectionsViewTests),
-            typeof(ScenariosViewTests), typeof(TradingPlanHistoryViewTests)];
+            typeof(ScenariosViewTests), typeof(TradingPlanHistoryViewTests), typeof(BreakdownTableViewTests)];
         Type[] exclusive = typeof(ReleaseSchedulingTests).Assembly.GetTypes()
             .Where(type => type.CustomAttributes.Any(trait => trait.AttributeType == typeof(TraitAttribute) &&
                 Equals(trait.ConstructorArguments[0].Value, ExclusiveWpfCollection.Trait) &&

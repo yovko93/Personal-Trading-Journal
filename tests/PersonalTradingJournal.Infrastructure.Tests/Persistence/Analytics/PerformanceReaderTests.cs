@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
 using PersonalTradingJournal.Infrastructure.Analytics;
 
@@ -8,6 +9,78 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Analytics;
 // Reuse the migrated database, authoritative Trade builders and read-observer fixture.
 public sealed partial class BreakdownAnalyticsReaderTests
 {
+    [Fact]
+    public async Task PerformanceReadsBothPeriodsWithDashboardRiskAndReconcilesSetupBreakdown()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await References(db);
+        var (otherAccount, otherInstrument) = await References(db);
+        var setup = await Setup(db, "Pullback", true);
+        DateOnly date = new(2026, 11, 1);
+        var query = new PerformanceQuery("JPY", PerformancePreset.Custom, date, date, true, account, instrument);
+        var at = query.Current.ClosedFromUtc!.Value;
+        var current = TradeFact(account, instrument, 12, at, costs: 2, currency: "JPY", setup: setup.Id);
+        var prior = TradeFact(account, instrument, -1, at.AddTicks(-1), currency: "JPY");
+        await Add(db, current, prior, TradeFact(account, instrument, 5, at, costs: null, currency: "JPY"),
+            TradeFact(account, instrument, 30, at), TradeFact(account, otherInstrument, 30, at, currency: "JPY"),
+            TradeFact(otherAccount, instrument, 30, at, currency: "JPY"));
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+        {
+            foreach (var trade in await context.Trades.ToListAsync()) trade.InitialRisk = 5;
+            await context.SaveChangesAsync();
+        }
+        var report = await new PerformanceReader(db.ContextFactory).GetAsync(query);
+        var dashboard = new DashboardAnalyticsReader(db.ContextFactory);
+        Assert.Equal(2m, report.Current.AverageR);
+        Assert.Equal(15m, report.Current.Metrics.Total);
+        Assert.Equal(-.2m, report.Previous!.AverageR);
+        foreach (bool previous in new[] { false, true })
+        {
+            var period = previous ? report.Previous : report.Current;
+            var breakdown = await Reader(db).GetAsync(report.SetupBreakdown(previous));
+            Assert.Equal(period.Metrics.Total, breakdown.Summary.Selected.Total);
+            Assert.Equal(period.Cohort.TradeIds.Order(), breakdown.Summary.TradeIds.Order());
+            var currency = (await dashboard.GetAsync(period.Range)).Currencies.Single(c => c.Currency == query.Currency);
+            Assert.Equal(currency.AverageR, period.AverageR);
+            Assert.Equal(currency.AverageRTradeCount, period.AverageRTradeCount);
+        }
+        await Add(db, TradeFact(account, instrument, 3, at, currency: "JPY"));
+        Assert.Equal(18m, (await Reader(db).GetAsync(report.SetupBreakdown(false))).Summary.Selected.Total);
+        Assert.Equal(2, report.Current.Cohort.TradeIds.Count);
+    }
+
+    [Fact]
+    public async Task PerformanceReadsBothPeriodsWithDenseClosesAndAnOngoingDecline()
+    {
+        bool measure = Environment.GetEnvironmentVariable("PTJ_PERFORMANCE_TIMINGS") == "1";
+        int count = measure ? 50_000 : 100;
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (account, instrument) = await References(db);
+        var observer = new ReadObserver();
+        var (_, factory) = await Observed(db, observer);
+        var reader = new PerformanceReader(factory);
+        // October alone, then two equally busy months. Leave December empty before January.
+        foreach (var date in new[] { new DateOnly(2026, 10, 1), new(2026, 11, 1), new(2027, 1, 1) })
+        {
+            var query = new PerformanceQuery("USD", PerformancePreset.Month, date);
+            var start = query.Current.ClosedFromUtc!.Value.AddHours(9);
+            foreach (var chunk in Enumerable.Range(0, count).Chunk(1000))
+                await Add(db, chunk.Select(n => TradeFact(account, instrument,
+                    date.Month == 1 || n % 2 == 0 ? -1 : 1, start.AddSeconds(n))).ToArray());
+
+            for (int run = 0; run < (measure ? 4 : 1); run++)
+            {
+                var report = await reader.GetAsync(query);
+                Assert.Equal(count, report.Current.Observations.Count);
+                Assert.Equal(date.Month == 11 ? count : 0, report.Previous!.Observations.Count);
+                Assert.Equal(date.Month == 1 ? 1 : count / 2, report.Current.Episodes.Count);
+                if (run > 0) System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory,
+                    "performance-sqlite.log"), $"{date:yyyy-MM} {observer.ReadDuration.TotalMilliseconds:F2} ms\n");
+            }
+        }
+        AssertReleased(factory);
+    }
+
     [Fact]
     public async Task PerformanceReadsBothPeriodsAndAllMatchingTradesInOneReadOnlyStatement()
     {

@@ -186,7 +186,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_breakdownViewModel is not null)
         {
             _breakdownViewModel.OpenTradesAsync = OpenBreakdownTradesAsync;
-            _dashboardViewModel.OpenBreakdownAsync = OpenDashboardBreakdownAsync;
+            _dashboardViewModel.OpenBreakdownAsync = scope => OpenSetupBreakdownAsync(NavigationDestination.Dashboard, scope);
+            if (_performance is not null)
+                _performance.OpenBreakdownAsync = scope => OpenSetupBreakdownAsync(NavigationDestination.Performance, scope);
         }
         _tradesViewModel.ReturnToBreakdownAsync = ReturnToBreakdownAsync;
         if (_performance is not null) _performance.OpenTradesAsync = OpenPerformanceTradesAsync;
@@ -421,10 +423,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return CurrentDestination == NavigationDestination.Performance ? _performance?.LoadTask ?? Task.CompletedTask : Task.CompletedTask;
     }
 
-    private async Task OpenDashboardBreakdownAsync(BreakdownQuery scope)
+    private async Task OpenSetupBreakdownAsync(NavigationDestination source, BreakdownQuery scope)
     {
-        if (_disposed || _planNavigation || CurrentDestination != NavigationDestination.Dashboard || _breakdownViewModel is null) return;
-        Navigate(NavigationDestination.Breakdown, null, dashboardScope: scope);
+        if (_disposed || _planNavigation || CurrentDestination != source || _breakdownViewModel is null) return;
+        Navigate(NavigationDestination.Breakdown, null, breakdownScope: scope);
         if (_planNavigation) await PlanNavigationTask;
         if (CurrentDestination == NavigationDestination.Breakdown) await _breakdownViewModel.LoadTask;
     }
@@ -516,33 +518,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
     internal void CancelPlanClose() { _tradingPlan?.ClearLeaveConsent(); _notebook?.ClearLeaveConsent(); }
 
-    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, BreakdownQuery? dashboardScope = null)
+    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, BreakdownQuery? breakdownScope = null)
     {
         if (_planNavigation) return;
         if (CurrentDestination == NavigationDestination.Notebook && destination != CurrentDestination && _notebook?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope, dashboardScope); return; }
+        { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope, breakdownScope); return; }
         if (destination != NavigationDestination.TradingPlan && destination != CurrentDestination && _tradingPlan?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope, dashboardScope); return; }
-        NavigateCore(destination, expectedJournalId, analyticsScope, dashboardScope: dashboardScope);
+        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope, breakdownScope); return; }
+        NavigateCore(destination, expectedJournalId, analyticsScope, breakdownScope: breakdownScope);
     }
-    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? dashboardScope)
+    private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? breakdownScope)
     {
         _planNavigation = true;
         try
         {
             if (!await PreparePlanCloseAsync() || _disposed) return;
-            NavigateCore(destination, journal, scope, dashboardScope: dashboardScope);
+            NavigateCore(destination, journal, scope, breakdownScope: breakdownScope);
             if (CurrentDestination == destination) { _notebook!.CompleteLeave(); _tradingPlan?.CompleteLeave(); }
         }
         finally { CancelPlanClose(); _planNavigation = false; }
     }
-    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? dashboardScope)
+    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? breakdownScope)
     {
         _planNavigation = true;
         try
         {
             if (!await _tradingPlan!.PrepareLeaveAsync() || _disposed) return;
-            NavigateCore(destination, journal, scope, dashboardScope: dashboardScope);
+            NavigateCore(destination, journal, scope, breakdownScope: breakdownScope);
             if (CurrentDestination == destination) _tradingPlan.CompleteLeave();
             else _tradingPlan.ClearLeaveConsent();
         }
@@ -586,7 +588,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _dailyReviewViewModel.LoadTask;
     }
 
-    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? dashboardScope = null)
+    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? breakdownScope = null)
     {
         if (_disposed) return;
         if (destination == NavigationDestination.Notebook && destination == CurrentDestination) return;
@@ -669,7 +671,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _performance.ActivateAsync();
         if (destination == NavigationDestination.Breakdown && _breakdownViewModel is not null)
         {
-            _ = _breakdownViewModel.ActivateAsync(dashboardScope);
+            _ = _breakdownViewModel.ActivateAsync(breakdownScope);
             if (returningToBreakdown) _ = _breakdownViewModel.RefreshAppliedAsync();
         }
         if (ActivePeriod is { } period) { if (retainReview) period.ResumeFromPreparation(); else _ = period.ActivateAsync(); }

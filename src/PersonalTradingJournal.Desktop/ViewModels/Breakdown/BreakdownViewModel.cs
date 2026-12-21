@@ -6,14 +6,23 @@ using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Instruments;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 
-public sealed record BreakdownReferenceOption(Guid? Id, string Name, bool Available = true);
-public sealed record BreakdownChoice<T>(T Value, string Name);
+// WPF can expose the selected item's string to Narrator even with DisplayMemberPath set.
+public sealed record BreakdownReferenceOption(Guid? Id, string Name, bool Available = true)
+{
+    public override string ToString() => Name;
+}
+
+public sealed record BreakdownChoice<T>(T Value, string Name)
+{
+    public override string ToString() => Name;
+}
 
 /// <summary>Session-local draft filters and one atomically published, query-owned result.</summary>
 public sealed class BreakdownViewModel : ObservableObject, IDisposable
@@ -88,7 +97,9 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public bool IsNavigablePeriod => Period is DashboardPeriod.Week or DashboardPeriod.Month;
     public string PreviousPeriodLabel => Period == DashboardPeriod.Week ? "Previous week" : "Previous month";
     public string NextPeriodLabel => Period == DashboardPeriod.Week ? "Next week" : "Next month";
-    public string DraftPeriodRange => IsNavigablePeriod ? $"{PeriodBounds().Start:dd MMM yyyy} – {PeriodBounds().End:dd MMM yyyy} · New York" : "";
+    public string DraftPeriodRange => IsNavigablePeriod
+        ? string.Create(CalendarDateFormat.Current, $"{PeriodBounds().Start:dd MMM yyyy} – {PeriodBounds().End:dd MMM yyyy} · New York")
+        : "";
     public IRelayCommand PreviousPeriodCommand { get; }
     public IRelayCommand NextPeriodCommand { get; }
     private (DateOnly Start, DateOnly End) PeriodBounds() => Period switch
@@ -225,24 +236,25 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
 
     public Task ActivateAsync() => ActivateAsync(null);
 
-    public Task ActivateAsync(BreakdownQuery? dashboardScope)
+    public Task ActivateAsync(BreakdownQuery? breakdownScope)
     {
         if (_disposed) return Task.CompletedTask;
         _active = true;
-        if (dashboardScope is not null)
+        if (breakdownScope is not null)
         {
             _started = true;
-            var filter = dashboardScope.TradeFilter;
+            var filter = breakdownScope.TradeFilter;
             SelectedAccount = Accounts.FirstOrDefault(account => account.Id == filter.TradingAccountId)
                 ?? new(filter.TradingAccountId, $"Account {filter.TradingAccountId}");
-            SelectedInstrument = Instruments[0]; // Dashboard covers all instruments.
+            SelectedInstrument = Instruments.FirstOrDefault(instrument => instrument.Id == filter.InstrumentId)
+                ?? new(filter.InstrumentId, $"Instrument {filter.InstrumentId}");
             StartDateText = filter.ClosedFromNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             EndDateText = filter.ClosedThroughNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             Period = filter.ClosedFromNewYork is null ? DashboardPeriod.All : DashboardPeriod.Custom;
-            Currency = dashboardScope.Currency;
-            Mode = dashboardScope.Mode;
-            Grouping = dashboardScope.Grouping;
-            if (_result is not null && _result.Query != dashboardScope)
+            Currency = breakdownScope.Currency;
+            Mode = breakdownScope.Mode;
+            Grouping = breakdownScope.Grouping;
+            if (_result is not null && _result.Query != breakdownScope)
             {
                 _result = null;
                 _presentation = null;
@@ -251,7 +263,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
                 RebuildChart();
                 NotifyResult();
             }
-            return LoadTask = LoadAsync(dashboardScope);
+            return LoadTask = LoadAsync(breakdownScope);
         }
         if (_started) return IsLoading ? LoadTask : Task.CompletedTask;
         _started = true;
@@ -425,8 +437,15 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             ? new(selected.Id, $"{selected.Name} · unavailable", false) : selected);
         return options;
     }
-    private static string Range(BreakdownQuery query) => query.TradeFilter.ClosedFromNewYork is null && query.TradeFilter.ClosedThroughNewYork is null
-        ? "All history" : $"{query.TradeFilter.ClosedFromNewYork?.ToString("dd MMM yyyy") ?? "All earlier dates"} – {query.TradeFilter.ClosedThroughNewYork?.ToString("dd MMM yyyy") ?? "All later dates"}";
+    private static string Range(BreakdownQuery query)
+    {
+        var filter = query.TradeFilter;
+        if (filter.ClosedFromNewYork is null && filter.ClosedThroughNewYork is null) return "All history";
+        var format = CalendarDateFormat.Current;
+        var start = filter.ClosedFromNewYork?.ToString("dd MMM yyyy", format) ?? "All earlier dates";
+        var end = filter.ClosedThroughNewYork?.ToString("dd MMM yyyy", format) ?? "All later dates";
+        return $"{start} – {end}";
+    }
     private static string SourceName(BreakdownFinancialSource source) => source switch
     { BreakdownFinancialSource.NetGross => "Net/Gross", BreakdownFinancialSource.GrossFallback => "Gross fallback", BreakdownFinancialSource.Gross => "Explicit Gross", BreakdownFinancialSource.Net => "Net", _ => "No evaluable financial values" };
 }

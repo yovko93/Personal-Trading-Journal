@@ -35,7 +35,8 @@ public sealed class PerformanceReader(IDbContextFactory<JournalDbContext> factor
                  (r.Browse.ClosedAtUtc >= priorFrom && r.Browse.ClosedAtUtc < priorEnd))))
                 .Select(r => new TradeAnalyticsFact(r.Trade.Id, r.Browse.Status, r.Browse.OpenedAtUtc,
                     r.Browse.ClosedAtUtc, r.Trade.PricingCurrency, r.Trade.TradingSetupId, r.Browse.GrossPnL,
-                    r.Browse.TotalCosts, r.Browse.NetPnL)).ToListAsync(cancellationToken);
+                    r.Browse.TotalCosts, r.Browse.NetPnL) { InitialRisk = r.Trade.InitialRisk })
+                .ToListAsync(cancellationToken);
         }
         return PerformanceCalculator.Calculate(query, facts, cancellationToken);
     }

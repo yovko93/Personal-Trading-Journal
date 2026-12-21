@@ -22,7 +22,10 @@ public sealed record PerformanceComparison(PerformanceMetric Metric, decimal? Cu
             _ => throw new ArgumentOutOfRangeException(nameof(metric))
         };
         decimal? current = Value(report.Current), previous = Value(report.Previous);
-        decimal? delta = current - previous;
+        // Two individually valid periods can have a difference outside decimal range.
+        decimal? delta;
+        try { delta = current - previous; }
+        catch (OverflowException) { delta = null; }
         decimal? improvement = metric == PerformanceMetric.Recovery ? -delta : delta;
         var direction = metric == PerformanceMetric.Closed || !report.ComparableEconomics
             ? ChangeDirection.Neutral : improvement switch
