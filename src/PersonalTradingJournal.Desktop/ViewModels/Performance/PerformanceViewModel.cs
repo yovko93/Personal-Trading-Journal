@@ -23,8 +23,8 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private PerformancePagePresentation _pagePresentation;
     private bool _active, _disposed, _stale, _updating;
     private string _status = "", _error = "", _validation = "";
-    private string _currency = "USD", _start, _end;
-    private bool _compare = true;
+    private string _currency = "", _start = "", _end = "";
+    private bool _compare;
     private PerformancePreset _preset;
     private DateOnly _week, _month;
     private DateOnly? _restoredAsOf;
@@ -50,14 +50,10 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         _accounts = accounts;
         _instruments = instruments;
         _clock = clock;
-        var today = Today;
-        _week = DashboardMetricCalculator.GetWeekStartingMonday(today);
-        _month = new(today.Year, today.Month, 1);
-        _start = Iso(_month);
-        _end = Iso(today);
         Accounts = [_account];
         Instruments = [_instrument];
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        ClearFiltersCommand = new AsyncRelayCommand(ClearFiltersAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         CancelCommand = new RelayCommand(() =>
         {
@@ -71,9 +67,11 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             target => ReportReady && target?.Episode is not null);
         ViewTradesCommand = new AsyncRelayCommand<PerformanceTarget>(OpenAsync, CanOpen);
         OpenSetupBreakdownCommand = new AsyncRelayCommand<PerformanceTarget>(OpenSetupAsync, CanOpenSetup);
+        SetDefaultFilters();
     }
 
     public IAsyncRelayCommand ApplyCommand { get; }
+    public IAsyncRelayCommand ClearFiltersCommand { get; }
     public IAsyncRelayCommand RefreshCommand { get; }
     public IRelayCommand CancelCommand { get; }
     public IRelayCommand EarlierCommand { get; }
@@ -143,6 +141,28 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             return $"Draft · {PerformancePresentation.Range(query!.Current)}" +
                 (query.Previous is { } p ? $"    Previous · {PerformancePresentation.Range(p)}" : "    Comparison off");
         }
+    }
+
+    private void SetDefaultFilters()
+    {
+        var today = Today;
+        _restoredAsOf = null;
+        _week = DashboardMetricCalculator.GetWeekStartingMonday(today);
+        _month = new(today.Year, today.Month, 1);
+        Account = Accounts.Single(a => a.Id is null);
+        Instrument = Instruments.Single(i => i.Id is null);
+        Preset = PerformancePreset.MonthToDate;
+        StartText = Iso(_month);
+        EndText = Iso(today);
+        Compare = true;
+        Currency = "USD";
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        if (_disposed || !_active) return Task.CompletedTask;
+        SetDefaultFilters();
+        return ApplyAsync();
     }
 
     private void ResetDraft()
