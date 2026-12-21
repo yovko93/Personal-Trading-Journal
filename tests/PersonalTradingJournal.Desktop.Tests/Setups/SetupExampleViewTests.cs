@@ -37,7 +37,7 @@ public sealed class SetupExampleViewTests
                 var setup = new TradingSetupDetails(Guid.NewGuid(), "Opening range", "First pullback", true, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
                 var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
                 TradingSetupListItem[] catalog = [new(setup.Id, setup.Name, setup.Description, true, setup.CreatedAtUtc, setup.UpdatedAtUtc),
-                    new(Guid.NewGuid(), "Range reversal", null, false, setup.CreatedAtUtc, setup.UpdatedAtUtc)];
+                    new(Guid.NewGuid(), "Range reversal", string.Join("\r\n", Enumerable.Repeat("Long description", 100)), false, setup.CreatedAtUtc, setup.UpdatedAtUtc)];
                 reader.EnqueueResult(catalog);
                 reader.EnqueueResult(catalog);
                 var store = new FakeTradingSetupStore();
@@ -79,8 +79,11 @@ public sealed class SetupExampleViewTests
                         Assert.InRange(Math.Abs(headers.TranslatePoint(new(headers.ColumnDefinitions[i].Offset,0), scroller).X -
                             row.TranslatePoint(new(row.ColumnDefinitions[i].Offset,0), scroller).X), 0, 1);
                     }
+                    Assert.InRange(row.ActualHeight, 35, 90);
                     var buttons = Children(row).OfType<Button>().ToArray();
                     Assert.Equal(2, buttons.Length);
+                    Assert.Equal($"More actions for {((TradingSetupListItem)row.DataContext).DisplayName}",
+                        System.Windows.Automation.AutomationProperties.GetName(buttons[1]));
                     var viewButton = buttons[0]; var more = buttons[1];
                     Assert.Equal(new Size(78,36), viewButton.RenderSize);
                     Assert.Equal(viewButton.RenderSize, more.RenderSize);
@@ -157,6 +160,7 @@ public sealed class SetupExampleViewTests
                 Assert.Empty(fixture.Rows);
                 Assert.Single(vm.StagedExamples);
                 CheckMessage(nameof(vm.EditErrorMessage), "Trading setup changes could not be saved.");
+                Assert.Equal("Error", vm.FocusTarget);
                 fixture.FailSave = false;
                 vm.SaveChangesCommand.ExecuteAsync(null).GetAwaiter().GetResult();
                 Layout();
@@ -215,7 +219,19 @@ public sealed class SetupExampleViewTests
                 vm.BackToCardsCommand.Execute(null); Layout();
                 Assert.Null(vm.Preview);
                 Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("GalleryPanel")).Visibility);
+                fixture.ReadThumbnail = _ => throw new IOException();
                 vm.EditCommand.ExecuteAsync(setup.Id).GetAwaiter().GetResult();
+                Layout();
+                var retry = Children(view).OfType<Button>().Single(b => b.Name == "RetryStagedImage" &&
+                    ReferenceEquals(b.DataContext, vm.StagedExamples[0]));
+                Assert.Equal(Visibility.Visible, retry.Visibility);
+                Assert.True(retry.IsEnabled);
+                fixture.ReadThumbnail = null;
+                retry.Command.Execute(retry.CommandParameter);
+                Layout();
+                Assert.Equal(Visibility.Collapsed, retry.Visibility);
+                Assert.Same(fixture.Thumbnail, vm.StagedExamples[0].Card!.Thumbnail);
+                Assert.True(vm.StagedExamples[1].Card!.Failed);
                 vm.RemoveStagedCommand.Execute(vm.StagedExamples[0]);
                 Assert.True(dialog.ConfirmationRequest!.IsDestructive);
                 Assert.Equal(2, vm.StagedExamples.Count);
@@ -293,7 +309,9 @@ public sealed class SetupExampleViewTests
             Geometry.Parse("M0,18 L6,11 10,15 19,4 23,8 32,1 32,22 0,22 Z")));
         internal List<SetupExample> Rows { get; } = [];
         internal bool FailSave;
+        internal Task<bool>? PendingUpdate { get; set; }
         internal Func<CancellationToken, Task<ImageSource>>? ReadThumbnail { get; set; }
+        internal Func<CancellationToken, Task<ImageSource>>? ReadOriginal { get; set; }
         internal PlaybookExampleImage? Opened;
         private readonly ImageSource _original = new DrawingImage(new GeometryDrawing(Brushes.Teal, new Pen(Brushes.Navy, 2),
             Geometry.Parse("M0,155 L98,88 165,121 298,35 385,67 578,4 578,176 0,176 Z")));
@@ -303,13 +321,14 @@ public sealed class SetupExampleViewTests
                 ? new DrawingImage(new GeometryDrawing(Brushes.DarkGoldenrod, null, new RectangleGeometry(new Rect(0, 0, 24, 88))))
                 : Thumbnail);
         public Task<ImageSource> OriginalAsync(PlaybookExampleImage image, CancellationToken token)
-        { Opened = image; return Task.FromResult(_original); }
+        { Opened = image; return ReadOriginal?.Invoke(token) ?? Task.FromResult(_original); }
         public Task<IReadOnlyList<PlanImageSelection>> PickMultipleAsync(string title, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<PlanImageSelection>>([new("Entry.png", [1], Thumbnail), new("Exit.png", [2], Thumbnail)]);
         internal IReadOnlyList<NewSetupExample> Created { get; private set; } = [];
         public Task<bool> UpdateWithExamplesAsync(TradingSetup setup, bool detailsChanged, SetupImageChanges changes, CancellationToken token)
         {
             if (FailSave) throw new IOException();
+            if (PendingUpdate is not null) return PendingUpdate;
             foreach (var edit in changes.Edited)
             {
                 var index = Rows.FindIndex(item => item.SetupId == setup.Id && item.Id == edit.Id);

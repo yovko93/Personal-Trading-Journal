@@ -1,16 +1,16 @@
 # Trading Setups
 
-Open **Analysis → Trading Setups**. Search part of a name or description, including Cyrillic text. **Clear** restores the full catalog. Each page contains up to 25 rows. Narrow windows show the description under the name. **View** opens details. The adjacent menu contains **Edit** and **Delete**.
+Open **Analysis → Trading Setups**. Search part of a name or description, including Cyrillic text. **Clear** restores the full catalog. Each page contains up to 25 rows. Rows show a single-line description preview below the name in narrow windows. Details preserve the full text and line breaks. **View** opens details. The adjacent menu contains **Edit** and **Delete**.
 
 ## Create and edit
 
-Choose **New Setup** or **Edit**. Enter a name of up to 128 characters and an optional description of up to 2000. Names are trimmed and compared without regard to case. Legacy duplicates remain separate and show their IDs. Editing a Setup keeps all existing classifications.
+Choose **New Setup** or **Edit**. Enter a name of up to 128 characters and an optional description of up to 2000. Names are trimmed and compared without regard to case. Legacy duplicates remain separate. Check the ID in the row tooltip, details or deletion prompt before acting. Editing a Setup keeps all existing classifications.
 
 **Cancel** discards the draft. Leaving with unsaved edits or closing the window asks for confirmation. **Refresh** retains the draft. If the saved version changed, review your edits before choosing **Reload saved version**. If the record disappeared, **Copy draft to new Setup** keeps your text and newly selected files. Previously saved files belong to the deleted Setup. **Retry** after a list failure repeats the read without repeating a successful write.
 
 ## Related Trades and analysis
 
-**View trades** opens all Trades classified with this ID, including open positions and all accounts and currencies. **Back to Trading Setups** restores the search, page and details. **Analyze in Breakdown** selects this ID among closed Trades in the [applied report scope](breakdown-analytics.md#opening-a-setup). Counts can differ. The details also include related Notebook notes. Save or cancel edits before opening a note.
+**View trades** opens all Trades classified with this ID, including open positions and all accounts and currencies. **Back to Trading Setups** restores the search, page and details. **Analyze in Breakdown** selects this ID among closed Trades in the [applied report scope](breakdown-analytics.md#opening-a-setup). Counts can differ. If loading fails, use **Refresh** in Breakdown to retry the same Setup and report scope. The details also include related Notebook notes. Save or cancel edits before opening a note.
 
 **Delete** requires confirmation. Trades and Notebook links, including links in trashed notes, prevent deletion. If cleanup fails after a successful deletion, the record stays deleted and a warning explains that unused image files may remain.
 
@@ -20,7 +20,7 @@ In **New Setup**, enter a name and optional description, then choose **Select im
 
 To add examples later, choose **View → Add images**. This opens the editor and file picker. Use single-frame PNG or JPEG files of up to 8 MiB each, at most 8192 pixels on either side and 16 million pixels in total per file.
 
-In Setup details, cards reserve the same space for a thumbnail, filename and optional Timeframe. Portrait and landscape images keep their proportions. Long filenames wrap to two lines. Hovering the card or opening its preview reveals the full label. The card’s accessible name also includes the filename and any Timeframe. Thumbnails load in display order with up to three reads at a time. **Retry image** reloads a failed thumbnail independently.
+In Setup details, cards reserve the same space for a thumbnail, filename and optional Timeframe. Portrait and landscape images keep their proportions. Long filenames wrap to two lines. Hovering the card or opening its preview reveals the full label. The card’s accessible name also includes the filename and any Timeframe. Thumbnails load in display order with up to three reads at a time. **Retry image** reloads a failed thumbnail independently in both details and the editor. Closing details cancels any pending preview.
 
 Click a card or focus it and press Space or Enter to show the original below the gallery. The other cards stay available so you can switch images directly. **Close Preview** returns focus to the card that opened the current image. Scroll vertically over the details or cards to move the page.
 

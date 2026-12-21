@@ -34,6 +34,9 @@ public sealed partial class TradingSetupsViewModel
     public IAsyncRelayCommand AnalyzeCommand { get; }
     public Func<TradingSetupDetails, Task>? OpenTrades { get; internal set; }
     public Func<TradingSetupDetails, Task>? Analyze { get; internal set; }
+    public string? SelectedDisplayName => SelectedTradingSetup is { } selected
+        ? TradingSetups.FirstOrDefault(row => row.Id == selected.Id && row.Name == selected.Name)?.DisplayName ?? selected.Name
+        : null;
     public string TradesLabel => SelectedTradingSetup?.TradeCount is > 0 and var count
         ? $"View trades ({count})" : "No trades yet";
     public Guid? ReturnRowId { get; private set; }
@@ -88,17 +91,15 @@ public sealed partial class TradingSetupsViewModel
         Focus("Row");
     }
 
-    public void InvalidateCatalog() => _hasLoadedSuccessfully = false;
-    public void Deactivate()
+    private long _catalogVersion;
+    private long _workspaceVersion;
+    public void InvalidateCatalog()
     {
-        StopGallery();
-        ReloadEditorCommand.Cancel();
-        UploadExampleCommand.Cancel();
-        RefreshCommand.Cancel();
-        ViewCommand.Cancel();
-        EditCommand.Cancel();
-        ViewExampleCommand.Cancel();
+        _catalogVersion++;
+        _hasLoadedSuccessfully = false;
     }
+
+    public void Deactivate() => ResetTransientState();
 
     public bool CanLeave()
     {
@@ -118,6 +119,7 @@ public sealed partial class TradingSetupsViewModel
 
     private void ReportConflict(bool missing)
     {
+        IsEditNameInvalid = false;
         Missing = missing;
         Conflict = !missing;
         EditErrorMessage = missing

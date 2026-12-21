@@ -88,13 +88,31 @@ public sealed class SetupCardInputTests
                 var scroll = (ScrollViewer)view.FindName("PageScroll");
                 Until(() => lastRow.IsKeyboardFocused && scroll.VerticalOffset > 0);
                 Assert.Equal("View Retest", AutomationProperties.GetName(lastRow));
-                vm.EditCommand.ExecuteAsync(setup.Id).GetAwaiter().GetResult();
+                UiKeyboardProbe.Space(lastRow);
+                var close = (Button)view.FindName("CloseSetup");
+                Until(() => close.IsKeyboardFocused);
+                UiKeyboardProbe.Space(close);
+                Until(() => lastRow.IsKeyboardFocused && scroll.VerticalOffset > 0);
+                var more = ((StackPanel)lastRow.Parent).Children.OfType<Button>().Single(b => b.Name == "RowMore");
+                UiKeyboardProbe.Space(more);
+                Until(() => more.ContextMenu.IsOpen);
+                var edit = more.ContextMenu.Items.OfType<MenuItem>().Single(item => item.Name == "RowEdit");
+                // The menu owns a separate popup HWND. Prepare input against that popup.
+                Until(() => edit.IsLoaded && edit.IsVisible && edit.IsEnabled);
+                Assert.True(edit.Focus());
+                edit.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(edit),
+                    Environment.TickCount, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
                 var input = (TextBox)view.FindName("SetupNameInput");
                 Until(() => input.IsKeyboardFocused);
                 Until(() => scroll.VerticalOffset == 0);
                 Assert.True(input.IsKeyboardFocused);
                 Assert.Equal(setup.Name, input.Text);
-                vm.CancelEditCommand.Execute(null);
+                var save = SetupExampleViewTests.Children(view).OfType<Button>().Single(b => ReferenceEquals(b.Command, vm.EditorSave));
+                UiKeyboardProbe.Space(save);
+                Until(() => vm.Missing && ((TextBlock)view.FindName("EditError")).IsKeyboardFocused);
+                Assert.Equal(setup.Name, input.Text);
+                var cancel = SetupExampleViewTests.Children(view).OfType<Button>().Single(b => ReferenceEquals(b.Command, vm.EditorCancel));
+                UiKeyboardProbe.Space(cancel);
                 Until(() => lastRow.IsKeyboardFocused && scroll.VerticalOffset > 0);
 
                 void VerifyPreview(Guid id)

@@ -56,6 +56,11 @@
                                         </Style>
                                     </Image.Style>
                                 </Image>
+                                <Button x:Name="RetryStagedImage" Content="Retry image"
+                                        Visibility="{Binding Card.Failed, Converter={StaticResource SetupVisible}, FallbackValue=Collapsed}"
+                                        AutomationProperties.Name="{Binding FileName, StringFormat=Retry loading {0}}"
+                                        Command="{Binding DataContext.RetryThumbnailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Card}" Style="{StaticResource PtjButtonStyle}" />
                                 <TextBlock Style="{StaticResource PtjBodyTextStyle}" Text="{Binding FileName}" Height="38" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" />
                                 <TextBlock Margin="0,6,0,2" Style="{StaticResource PtjFormLabelTextStyle}" Text="Timeframe (optional)" />
                                 <TextBox Text="{Binding Timeframe, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
@@ -87,10 +92,10 @@
                 <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
                         Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
             </Grid>
-            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SuccessMessage}" Visibility="{Binding HasSuccessMessage, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormSuccessTextStyle}" />
-            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ActionErrorMessage}" Visibility="{Binding HasActionError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SuccessMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasSuccessMessage, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormSuccessTextStyle}" />
+            <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ActionErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasActionError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
             <WrapPanel Visibility="{Binding HasListError, Converter={StaticResource SetupVisible}}">
-                <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ListErrorMessage}" Visibility="{Binding HasListError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ListErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasListError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
                 <Button Margin="8,0" Content="Retry" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
             </WrapPanel>
             <TextBlock Text="Loading trading setups…" Visibility="{Binding IsLoading, Converter={StaticResource SetupVisible}}" Style="{StaticResource PtjCaptionTextStyle}" />
@@ -101,8 +106,8 @@
                     <TextBox x:Name="SetupNameInput" AutomationProperties.Name="Setup name, required, up to 128 characters"
                              validation:FormValidation.IsInvalid="{Binding InvalidName}"
                              Text="{Binding EditorName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ValidationErrorMessage}" Visibility="{Binding HasValidationError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
-                    <TextBlock x:Name="EditError" Focusable="True" Margin="0,6" TextWrapping="Wrap" Text="{Binding EditErrorMessage}" Visibility="{Binding HasEditError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding ValidationErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasValidationError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <TextBlock x:Name="EditError" Focusable="True" Margin="0,6" TextWrapping="Wrap" Text="{Binding EditErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasEditError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
                     <Button HorizontalAlignment="Left" Content="Copy draft to new Setup" Visibility="{Binding Missing, Converter={StaticResource SetupVisible}}"
                             Command="{Binding RecoverCommand}" Style="{StaticResource PtjButtonStyle}" />
                     <Button HorizontalAlignment="Left" Content="Reload saved version" Visibility="{Binding Conflict, Converter={StaticResource SetupVisible}}"
@@ -113,7 +118,7 @@
                              MinHeight="80" MaxHeight="220" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top" Text="{Binding EditorDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ExampleEditor}" HorizontalContentAlignment="Stretch" />
-                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SaveErrorMessage}" Visibility="{Binding HasSaveError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
+                    <TextBlock Margin="0,6" TextWrapping="Wrap" Text="{Binding SaveErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" Visibility="{Binding HasSaveError, Converter={StaticResource SetupVisible}}" AutomationProperties.LiveSetting="Polite" Style="{StaticResource PtjFormErrorTextStyle}" />
                     <WrapPanel Margin="0,16,0,0" HorizontalAlignment="Right">
                         <Button Command="{Binding EditorCancel}" Content="Cancel" Style="{DynamicResource PtjCancelButtonStyle}" />
                         <Button Margin="8,0,0,0" Command="{Binding EditorSave}" Content="{Binding SaveLabel}" Style="{StaticResource PtjPrimaryButtonStyle}" />
@@ -133,7 +138,7 @@
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedTradingSetup.Name}" />
+                        <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedDisplayName}" />
                         <StackPanel Grid.Column="1" Margin="8,0,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
                             <Button x:Name="CloseSetup" Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
                             <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingSetup.Id}"
@@ -263,8 +268,8 @@
                         <Grid x:Name="SetupRow">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="62" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <TextBlock Style="{StaticResource SetupName}" Text="{Binding DisplayName}" ToolTip="{Binding DisplayName}" />
-                            <TextBlock Style="{StaticResource SetupDescription}" Text="{Binding Description, TargetNullValue=—}" ToolTip="{Binding Description}" />
+                            <TextBlock Style="{StaticResource SetupName}" Text="{Binding NamePreview}" ToolTip="{Binding DisplayName}" />
+                            <TextBlock Style="{StaticResource SetupDescription}" Text="{Binding DescriptionPreview, TargetNullValue=—}" ToolTip="{Binding Description}" />
                             <TextBlock Grid.Column="2" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Style="{StaticResource PtjBodyTextStyle}" Text="{Binding TradeCount}" />
                             <StackPanel Grid.Column="3" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">

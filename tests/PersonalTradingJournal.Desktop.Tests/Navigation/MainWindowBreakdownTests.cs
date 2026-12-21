@@ -63,6 +63,30 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task SetupWorkspaceRetrySelectsRequestedIdAndRespectsLaterSelection()
+    {
+        using var breakdown = new BreakdownFixture();
+        var f = CreateFixture(breakdown: breakdown.Vm);
+        using var main = f.Main;
+        main.NavigateCommand.Execute(NavigationDestination.Setups);
+        var id = new Guid(2, 0, 0, new byte[8]);
+        var now = DateTimeOffset.UnixEpoch;
+        f.SetupReader.DetailsToReturn = new(id, "Liquidity sweep", null, true, now, now);
+        await f.Setups.ViewCommand.ExecuteAsync(id);
+        breakdown.Reader.MakeResult = _ => throw new IOException();
+        await f.Setups.AnalyzeCommand.ExecuteAsync(null);
+        Assert.NotNull(breakdown.Vm.ErrorMessage);
+
+        breakdown.Reader.MakeResult = query => Composition(query);
+        await breakdown.Vm.RefreshAsync();
+        Assert.Equal(BreakdownGroupKey.ForSetup(id), breakdown.Vm.SelectedGroupKey);
+        var other = breakdown.Vm.GroupRows.First(row => row.Key != breakdown.Vm.SelectedGroupKey);
+        breakdown.Vm.SelectedGroup = other;
+        await breakdown.Vm.RefreshAsync();
+        Assert.Equal(other.Key, breakdown.Vm.SelectedGroupKey);
+    }
+
+    [Fact]
     public async Task DashboardLinkNavigatesDirectlyToTheDisplayedSetupScope()
     {
         using var breakdown = new BreakdownFixture();

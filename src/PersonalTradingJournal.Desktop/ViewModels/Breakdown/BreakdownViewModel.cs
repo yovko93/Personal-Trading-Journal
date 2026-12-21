@@ -51,6 +51,8 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     private BreakdownChartMetric _chartMetric;
     private BreakdownChartPresentation? _chart;
     private BreakdownQuery? _submitted;
+    private (Guid Id, string Name)? _submittedSetup;
+    private bool _initializeCurrencyOnRetry;
     private string _status = "Apply filters to load Breakdown.";
     private string? _error, _dateError, _currencyError;
     private string? _resultAccount, _resultInstrument;
@@ -323,7 +325,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         return LoadTask = LoadAsync(query!);
     }
     public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
-        : _submitted is null ? ApplyAsync() : LoadTask = LoadAsync(_submitted);
+        : _submitted is null ? ApplyAsync() : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup);
     public Task ResetAsync()
     {
         if (!_active || _disposed) return Task.CompletedTask;
@@ -353,6 +355,8 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
         _submitted = query;
+        _submittedSetup = target;
+        _initializeCurrencyOnRetry = initializeCurrency;
         ErrorMessage = null; IsLoading = true; StatusMessage = "Loading Breakdown… Last successful result remains below.";
         try
         {
@@ -371,6 +375,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             }, cancellation.Token);
             if (!Owns(generation)) return;
             _submitted = loaded.effective;
+            _initializeCurrencyOnRetry = false;
             _defaultCurrency = loaded.currencies.FirstOrDefault() ?? "USD";
             if (initializeCurrency && _draftVersion == draftVersion) Currency = loaded.effective.Currency;
             Accounts = Options(loaded.accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), _account, "All accounts");
@@ -391,7 +396,9 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             _result = result;
             _presentation = presentation;
             _groupRows = rows;
+            // A retry must land on the requested ID. After success normal selection takes over.
             if (target is { } setup) _selectedGroupKey = BreakdownGroupKey.ForSetup(setup.Id);
+            _submittedSetup = null;
             if (!rows.Any(r => r.Key == _selectedGroupKey)) _selectedGroupKey = null;
             RebuildChart();
             IsStale = false;

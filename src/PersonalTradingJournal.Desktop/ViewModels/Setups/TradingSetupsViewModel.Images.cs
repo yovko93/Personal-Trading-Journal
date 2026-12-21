@@ -97,8 +97,8 @@ public sealed partial class TradingSetupsViewModel
     {
         if (_viewer is null || !IsImageFormOpen || IsBusy) return;
         IsImageBusy = true;
-        if (IsEditFormVisible) EditErrorMessage = null;
-        else SaveErrorMessage = null;
+        if (IsEditFormVisible && !Missing && !Conflict) EditErrorMessage = null;
+        SaveErrorMessage = null;
         try
         {
             var selection = await _viewer.PickMultipleAsync("Select Setup example images", token);
@@ -108,8 +108,9 @@ public sealed partial class TradingSetupsViewModel
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception)
         {
+            if (token.IsCancellationRequested) return;
             const string message = "Choose readable PNG or JPEG images of up to 8 MiB each.";
-            if (IsEditFormVisible) EditErrorMessage = message;
+            if (IsEditFormVisible && !Missing && !Conflict) { EditErrorMessage = message; Focus("Error"); }
             else SaveErrorMessage = message;
         }
         finally { IsImageBusy = false; }
@@ -136,6 +137,7 @@ public sealed partial class TradingSetupsViewModel
 
     private void StopGallery()
     {
+        ViewExampleCommand.Cancel();
         _gallery?.Cancel();
         _gallery?.Dispose();
         _gallery = null;
@@ -145,11 +147,11 @@ public sealed partial class TradingSetupsViewModel
     private async Task LoadExamplesAsync(Guid owner, CancellationToken token)
     {
         if (_examples is null || _viewer is null) return;
-        StopGallery();
-        if (!IsEditFormVisible) ExampleCards = [];
+        long version = _workspaceVersion;
         var rows = await _examples.ListAsync(owner, token);
         token.ThrowIfCancellationRequested();
-        if (SelectedTradingSetup?.Id != owner) return;
+        if (version != _workspaceVersion || SelectedTradingSetup?.Id != owner) return;
+        StopGallery();
         var cards = rows.Select(row => new SetupExampleCard(row)).ToArray();
         ExampleCards = cards;
         _gallery = new CancellationTokenSource();
@@ -168,8 +170,13 @@ public sealed partial class TradingSetupsViewModel
         ThumbnailLoad = Task.WhenAll(Enumerable.Range(0, Math.Min(cards.Length, 3)).Select(_ => Worker()));
     }
 
+    private bool CanRetryThumbnail(SetupExampleCard? card) => !IsBusy && card is not null &&
+        card.Example.SetupId == SelectedTradingSetup?.Id && ExampleCards.Contains(card) &&
+        (!IsEditFormVisible || StagedExamples.Any(item => item.Card == card));
+
     private Task RetryThumbnailAsync(SetupExampleCard? card) =>
-        IsCurrentCard(card) && _gallery is not null ? ReadThumbnailAsync(card!, _gallery.Token) : Task.CompletedTask;
+        card is { Failed: true } && CanRetryThumbnail(card) && _gallery is not null
+            ? ReadThumbnailAsync(card, _gallery.Token) : Task.CompletedTask;
 
     private async Task ReadThumbnailAsync(SetupExampleCard card, CancellationToken token)
     {
@@ -191,7 +198,7 @@ public sealed partial class TradingSetupsViewModel
     private async Task ViewExampleAsync(SetupExampleCard? card, CancellationToken token)
     {
         if (!IsCurrentCard(card)) return;
-        IsImageBusy = true;
+        // Opening a read-only preview must not block Close or navigation.
         ActionErrorMessage = null;
         try
         {
@@ -200,7 +207,10 @@ public sealed partial class TradingSetupsViewModel
                 Preview = new(card, original);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { ActionErrorMessage = "The original example image could not be opened."; }
-        finally { IsImageBusy = false; }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested)
+                ActionErrorMessage = "The original example image could not be opened.";
+        }
     }
 }

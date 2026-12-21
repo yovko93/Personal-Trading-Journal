@@ -32,6 +32,13 @@ public partial class TradingSetupsView : UserControl
         };
     }
 
+    private void AnnounceStatus(object sender, DataTransferEventArgs e)
+    {
+        if (sender is not TextBlock label) return;
+        // Visibility is bound separately and can update after Text.
+        Dispatcher.InvokeAsync(() => Interactions.LiveAnnouncement.SetText(label, label.Text), DispatcherPriority.Loaded);
+    }
+
     private void ScrollToDetails(object? sender, EventArgs e)
     {
         PageScroll.ScrollToTop();

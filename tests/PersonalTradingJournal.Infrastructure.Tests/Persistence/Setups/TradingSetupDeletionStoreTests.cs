@@ -105,7 +105,7 @@ public sealed class TradingSetupDeletionStoreTests
     public async Task SetupCatalogAndDetailsCountByIdentityAcrossAccountsAndCurrencies()
     {
         await using var database = await ReaderTestDatabase.CreateAsync();
-        var (setup, _) = await SeedReferencedSetupAsync(database);
+        var (setup, open) = await SeedReferencedSetupAsync(database);
         var reader = database.ServiceProvider.GetRequiredService<ITradingSetupReader>();
         var other = new TradingAccount("Second", TradingAccountType.Personal, null, null, "EUR", null, Timestamp);
         await database.ServiceProvider.GetRequiredService<ITradingAccountStore>().AddAsync(other);
@@ -116,6 +116,8 @@ public sealed class TradingSetupDeletionStoreTests
         var trade = Trade.Start(other.Id, instrument.Id, new TradePricingSnapshot(20m, "EUR"),
             new TradeExecution(tradeId, 1, Timestamp, ExecutionSide.Buy, 1m, 200m, 1m, 0m, null, null, "ABC"), Timestamp);
         trade.SetTradingSetup(setup.Id, Timestamp.AddMinutes(1));
+        var exit = Timestamp.AddMinutes(2);
+        trade.AddExecution(new TradeExecution(tradeId, 2, exit, ExecutionSide.Sell, 1m, 201m, 1m, 0m, null, null, "ABC"), exit);
         await database.ServiceProvider.GetRequiredService<ITradeStore>().AddAsync(trade);
         var copy = new TradingSetup("Other", null, Timestamp);
         await database.ServiceProvider.GetRequiredService<ITradingSetupStore>().AddAsync(copy);
@@ -123,7 +125,22 @@ public sealed class TradingSetupDeletionStoreTests
         var rows = await reader.GetCatalogAsync();
         Assert.Equal(2, rows.Single(r => r.Id == setup.Id).TradeCount);
         Assert.Equal(0, rows.Single(r => r.Id == copy.Id).TradeCount);
-        Assert.Equal(2, (await reader.GetByIdAsync(setup.Id))!.TradeCount);
+        var details = (await reader.GetByIdAsync(setup.Id))!;
+        Assert.Equal(2, details.TradeCount);
+        Assert.All(rows, row => Assert.Contains(row.Id.ToString(), row.DisplayName));
+
+        var trades = database.ServiceProvider.GetRequiredService<ITradeListReader>();
+        var ids = new HashSet<Guid>();
+        for (int page = 1; page <= details.TradeCount; page++)
+        {
+            var result = await trades.GetPageAsync(new TradeListQuery(page, 1,
+                TradeListSortColumn.OpenedAtUtc, TradeListSortDirection.Descending, setup: new(setup.Id)));
+            Assert.Equal(details.TradeCount, result.TotalCount);
+            var item = Assert.Single(result.Items);
+            Assert.True(ids.Add(item.Id));
+            Assert.Equal(item.Id == open.Id ? TradeStatus.Open : TradeStatus.Closed, item.Status);
+        }
+        Assert.True(ids.SetEquals([open.Id, trade.Id]));
     }
 
     [Fact]
