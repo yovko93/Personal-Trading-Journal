@@ -100,14 +100,14 @@ public partial class BreakdownView : UserControl
         => KpiCards.Columns = e.NewSize.Width < 480 ? 1 : e.NewSize.Width < 900 ? 2 : 4;
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BreakdownViewModel.HasComparison)) ArrangeComparison(ComparisonLayout.ActualWidth);
+        if (e.PropertyName == nameof(BreakdownViewModel.HasChart)) ArrangeComparison(ComparisonLayout.ActualWidth);
         if (e.PropertyName == nameof(BreakdownViewModel.SortColumn)) UpdateSortGlyphs();
         if (e.PropertyName == nameof(BreakdownViewModel.CurrencyValidation) && _observed?.CurrencyValidation is not null)
             MoreFilters.IsExpanded = true;
         if (e.PropertyName is nameof(BreakdownViewModel.SelectedGroup) or nameof(BreakdownViewModel.Chart) && _observed?.SelectedGroup is null &&
             (ComparisonChart.IsKeyboardFocusWithin || GroupTable.IsKeyboardFocusWithin || SelectedTradesButton.IsKeyboardFocused ||
              ReferenceEquals(FocusManager.GetFocusedElement(this), SelectedTradesButton)))
-            _focus.Request(() => _observed?.HasComparison == true ? ChartMetricSelector : PeriodFilter);
+            _focus.Request(() => _observed?.HasChart == true ? ChartMetricSelector : PeriodFilter);
     }
     private void OnComparisonSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -115,7 +115,7 @@ public partial class BreakdownView : UserControl
     }
     private void ArrangeComparison(double width)
     {
-        bool narrow = width < 900 || DataContext is BreakdownViewModel { HasComparison: false };
+        bool narrow = width < 900 || DataContext is BreakdownViewModel { HasChart: false };
         ChartColumn.Width = new GridLength(narrow ? 1 : 2, GridUnitType.Star);
         DetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(DetailsCard, narrow ? 0 : 1); Grid.SetRow(DetailsCard, narrow ? 1 : 0);

@@ -92,9 +92,7 @@ public sealed record BreakdownGroupDetails(BreakdownGroupPresentation Group, str
 {
     public string ViewTradesLabel => $"View {Group.Metrics.Trades} trades →";
     public string Counts => $"{Group.Metrics.Trades} eligible · {Group.Source.Metrics.Selected.EvaluableTradeCount} financially evaluable";
-    public string Outcomes => $"Known outcomes: {Group.Source.Metrics.Selected.Wins} wins · {Group.Source.Metrics.Selected.Losses} losses · {Group.Source.Metrics.Selected.BreakEvens} break-even";
-    public string Averages => $"Average trade: {Group.Metrics.Average}\nAverage winner: {BreakdownMetricPresentation.Money(Group.Source.Metrics.Selected.AverageWin.Value, Group.Currency)}\nAverage loss (magnitude): {BreakdownMetricPresentation.Money(Group.Source.Metrics.Selected.AverageLoss.Value, Group.Currency)}";
+    public string AverageWin => BreakdownMetricPresentation.Money(Group.Source.Metrics.Selected.AverageWin.Value, Group.Currency);
+    public string AverageLoss => BreakdownMetricPresentation.Money(Group.Source.Metrics.Selected.AverageLoss.Value, Group.Currency);
     public string Performance => $"Selected P&L: {Group.Metrics.Pnl}\nWin Rate: {Group.Metrics.WinRate}\nProfit Factor: {Group.Metrics.ProfitFactor}";
-    public string Classification => Group.Key.Grouping == Application.Analytics.Breakdown.BreakdownGrouping.TradingSetup
-        ? $"Setup assigned: {Group.Source.Metrics.Data.SetupClassification.KnownTradeCount}/{Group.Metrics.Trades} · Unclassified: {Group.Source.Metrics.Data.UnclassifiedTradeCount} · Missing metadata: {Group.Source.Metrics.Data.UnavailableSetupMetadataCount}" : "";
 }

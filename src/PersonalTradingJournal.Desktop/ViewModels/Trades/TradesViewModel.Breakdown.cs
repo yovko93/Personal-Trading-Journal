@@ -47,6 +47,7 @@ public sealed partial class TradesViewModel
         : HasClosurePeriod && AnchorDate is null ? "Select an anchor date or choose All dates to see Trades."
         : HasListFilters ? "No Trades match these filters. Change a selection or clear filters."
         : "No trades recorded yet.";
+    private bool _breakdownPageLoaded;
     public string AnalyticsScopeSummary
     {
         get
@@ -56,12 +57,16 @@ public sealed partial class TradesViewModel
             if (SetupScope is { } setup)
                 return $"Trading Setup · {setup.Name}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
             if (_analyticsScope is not { } scope) return "";
-            string title = scope switch
+            if (scope is BreakdownTradeContext breakdown)
             {
-                BreakdownTradeContext b => $"{b.GroupingLabel}: {b.GroupLabel}",
-                PerformanceTradeContext p => p.Selection,
-                _ => throw new InvalidOperationException("Unknown analysis scope.")
-            };
+                string count = _breakdownPageLoaded && TotalCount != breakdown.OriginalCount
+                    ? $"{TotalCount} of {breakdown.OriginalCount} available"
+                    : breakdown.OriginalCount == 1 ? "1 trade" : $"{breakdown.OriginalCount} trades";
+                string period = breakdown.PeriodLabel.Length > 0 ? $" · {breakdown.PeriodLabel}" : "";
+                return $"{count}{period} · {breakdown.Selection.Query.Currency} · {breakdown.FinancialSource} · List filters paused";
+            }
+            if (scope is not PerformanceTradeContext performance) throw new InvalidOperationException("Unknown analysis scope.");
+            string title = performance.Selection;
             string contributors = Contributors(scope.Cohort.TradeIds.Count);
             return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {contributors} · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
         }
@@ -146,6 +151,7 @@ public sealed partial class TradesViewModel
         MistakeScope = mistake;
         SetupScope = setup;
         _analyticsScope = scope; CurrentPage = 1;
+        _breakdownPageLoaded = false;
         CurrentSortColumn = TradeListSortColumn.OpenedAtUtc; CurrentSortDirection = TradeListSortDirection.Descending;
         RecentTrades = []; TotalCount = 0; TradeListErrorMessage = null;
         NotifyBreakdownScope(); return true;

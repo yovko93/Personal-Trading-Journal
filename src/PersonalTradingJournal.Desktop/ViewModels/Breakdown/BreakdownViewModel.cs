@@ -138,7 +138,19 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     }
     public string Currency { get => _currency; set { if (value is not null && SetProperty(ref _currency, value)) Edited(); } }
     public BreakdownGrouping Grouping { get => _grouping; set { if (SetProperty(ref _grouping, value)) Edited(); } }
-    public BreakdownCalculationMode Mode { get => _mode; set { if (SetProperty(ref _mode, value)) Edited(); } }
+    public BreakdownCalculationMode Mode
+    {
+        get => _mode;
+        set
+        {
+            if (!SetProperty(ref _mode, value)) return;
+            OnPropertyChanged(nameof(ModeHint));
+            Edited();
+        }
+    }
+    public string ModeHint => Mode == BreakdownCalculationMode.Gross
+        ? "Gross excludes trading costs."
+        : "Uses Gross when Net is unavailable.";
     public bool IsLoading { get => _loading; private set { SetProperty(ref _loading, value); CancelCommand.NotifyCanExecuteChanged(); } }
     public bool IsStale { get => _stale; private set => SetProperty(ref _stale, value); }
     public string StatusMessage
@@ -160,7 +172,10 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     {
         if (!CanViewTrades(row) || _result is not { } result || OpenTradesAsync is not { } open) return;
         var context = new BreakdownTradeContext(Guid.NewGuid(), new(result.Query, row!.Key), row.Label,
-            AppliedContext, row.Metrics.Basis, new TradeIdCohort(row.Source.Metrics.TradeIds));
+            AppliedContext, row.Metrics.Basis, new TradeIdCohort(row.Source.Metrics.TradeIds))
+        {
+            PeriodLabel = Range(result.Query)
+        };
         _openingTrades = true;
         ViewTradesCommand.NotifyCanExecuteChanged();
         try { await open(context); }
@@ -497,7 +512,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Presentation));
         NotifyTable();
         foreach (var property in new[] { nameof(Result), nameof(HasResult), nameof(IsEmpty), nameof(AppliedContext),
-                     nameof(CompactContext), nameof(DraftChanges), nameof(HasData), nameof(HasComparison), nameof(ShowTable), nameof(ShowDetails), nameof(OfferCount), nameof(ChartHeading), nameof(ResultStatus), nameof(CoverageStatus), nameof(HasUnappliedChanges), nameof(DraftStatus), nameof(LookupWarning) })
+                     nameof(CompactContext), nameof(DraftChanges), nameof(HasData), nameof(HasComparison), nameof(HasChart), nameof(ShowTable), nameof(ShowDetails), nameof(OfferCount), nameof(ChartHeading), nameof(ResultStatus), nameof(CoverageStatus), nameof(HasUnappliedChanges), nameof(DraftStatus), nameof(LookupWarning) })
             OnPropertyChanged(property);
     }
     private bool TryQuery(out BreakdownQuery? query, out string? dateError, out string? currencyError)

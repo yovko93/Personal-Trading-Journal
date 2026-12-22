@@ -2,7 +2,7 @@
 
 ## Using Breakdown
 
-Open **Analysis → Breakdown**. Choose a period, account, instrument and **Group by**, then select **Apply**. **More filters** includes the calculation mode and an editable historical currency. On first use the app takes the first catalog currency in ordinal order, falling back to USD. It never converts amounts. Periods use New York calendar dates of closure. **Current year** resolves the year again at Apply. Returning to the screen can show a newer draft year while the report retains its original dates.
+Open **Analysis → Breakdown**. Choose a period, account and instrument, choose a dimension in the highlighted **Group by** row, then select **Apply**. Expand **More filters** to edit **Currency** and **P&L basis**. The hint follows the selected basis. On first use the app takes the first catalog currency in ordinal order, falling back to USD. It never converts amounts. Periods use New York calendar dates of closure. **Current year** resolves the year again at Apply. Returning to the screen can show a newer draft year while the report retains its original dates.
 
 The scope above the figures describes the last successful query. A separate message shows edits. For example, if March is visible, loading April failed and you have since selected May, choose one of the following actions.
 
@@ -18,11 +18,12 @@ Unavailable catalog entries retain their IDs. After account or instrument edits 
 
 ### Reading the report
 
-- With no matches, change the period or currency directly. A single group has details and a Trades action. A missing target Setup is reported separately. With multiple groups, selecting a chart or table row updates the same details. At narrow widths the table puts group, count, P&L and the action first.
+- With no matches, change the period or currency directly. **Instrument** shows the chart and metric picker even when there is just one symbol. Other single groups show compact details and a Trades action. A missing target Setup is reported separately. With multiple groups, selecting a chart or table row updates the same details. At narrow widths the table puts group, count, P&L and the action first.
+- **Metric details** shows wins, losses, break-even count, average win and average loss magnitude. Hover over the coverage figures for the full definitions.
 - The coverage line counts actual Net, Gross fallback or explicitly selected Gross, and unavailable values. Incomplete monetary coverage leaves the affected totals unavailable. You can switch to Trade count and still inspect the contributors.
 - **Metric** changes the chart locally. **Sort by metric** orders both views by unrounded values, with missing values last. **Natural order** restores label order for Setup, instrument and account, and the original bucket order for the other dimensions. A selected group survives reordering by key.
 - **Average trade** uses the selected P&L basis. **Avg R** averages each qualifying Trade's verified Net divided by its positive Initial Risk, even in Gross mode. The eligible count is shown separately. Gross fallback never supplies R. Overall Avg R uses the underlying Trades, so differently sized groups contribute proportionally. An out-of-range value retains the count.
-- **View trades** opens the original IDs of the entire group, including Trades without R. Trades shows the current records for those IDs and pauses its usual filters. **Back to Breakdown** returns to the report. **Exit Breakdown scope** resumes normal browsing.
+- **View trades** opens the original IDs of the entire group, including Trades without R. The Trades banner identifies the group, count, period, currency and P&L source. If some original Trades are missing, the banner shows how many remain available. Hover over the heading for the full report scope. Trades shows current records for those IDs and pauses its usual filters. **Back to Breakdown** returns to the report. **Exit Breakdown scope** resumes normal browsing.
 
 ## Verification of the five stages
 

@@ -4413,6 +4413,7 @@ public sealed partial class TradesViewModel : ObservableObject
                     CurrentSortDirection = query.SortDirection;
                     TotalCount = page.TotalCount;
                     RecentTrades = page.Items;
+                    _breakdownPageLoaded = HasBreakdownScope;
                     NotifyBreakdownScope();
                     _hasTradeListLoadedSuccessfully = true;
                     return true;

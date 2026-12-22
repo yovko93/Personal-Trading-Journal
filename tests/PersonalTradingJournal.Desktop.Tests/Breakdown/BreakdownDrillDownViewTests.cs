@@ -60,7 +60,7 @@ public sealed class BreakdownDrillDownViewTests
                 {
                     var first = BreakdownFixture.Snapshot(query);
                     var other = BreakdownFixture.Snapshot(query).Groups[0] with { Key = BreakdownPresentationTests.Key(2), Label = "Second" };
-                    return new(query, BreakdownPresentationTests.Metrics(2, 2, 16m), [first.Groups[0], other]);
+                    return new(query, BreakdownPresentationTests.Metrics(2, 2, 16m), [first.Groups[0] with { Label = "MNQ" }, other]);
                 };
                 Pump(f.Vm.ActivateAsync()); f.Vm.SelectedGroup = f.Vm.GroupRows[0];
                 foreach (string theme in new[] { "Light", "Dark" })
@@ -83,7 +83,13 @@ public sealed class BreakdownDrillDownViewTests
                     Assert.Same(f.Vm.SelectedGroup, action.CommandParameter);
                     Invoke(action); Pump(f.Vm.ViewTradesCommand.ExecutionTask!);
                     Assert.True(trades.HasBreakdownScope); Layout(tradesView);
-                    Assert.Contains(Descendants<TextBlock>(tradesView), t => t.Text.Contains($"{(available ? 1 : 0)} currently available of 1 original"));
+                    var heading = (TextBlock)tradesView.FindName("BreakdownScopeHeading");
+                    Assert.Equal($"Breakdown · Instrument · {f.Vm.GroupRows[0].Label}", heading.Text);
+                    Assert.Contains(f.Vm.AppliedContext, Assert.IsType<string>(heading.ToolTip));
+                    Assert.Contains(Descendants<TextBlock>(tradesView), t => t.Text.StartsWith(available ? "1 trade · " : "0 of 1 available · "));
+                    Assert.Contains("All history", trades.AnalyticsScopeSummary);
+                    Assert.Contains("List filters paused", trades.AnalyticsScopeSummary);
+                    Assert.DoesNotContain(f.Vm.AppliedContext, trades.AnalyticsScopeSummary);
                     if (!available) Assert.Contains(Descendants<TextBlock>(tradesView), t => t.Text.StartsWith("No original contributors"));
                     var back = Assert.Single(Descendants<Button>(tradesView), b => Equals(b.Content, "Back to Breakdown"));
                     var exit = Assert.Single(Descendants<Button>(tradesView), b => Equals(b.Content, "Exit Breakdown scope"));

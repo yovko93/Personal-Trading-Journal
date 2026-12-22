@@ -17,9 +17,10 @@ public sealed partial class BreakdownViewModel
     public IRelayCommand ShowTradesCommand { get; }
     public bool HasData => HasResult && !IsEmpty;
     public bool HasComparison => GroupRows.Count > 1;
+    public bool HasChart => HasComparison || (HasData && Result?.Query.Grouping == BreakdownGrouping.Instrument);
     public bool ShowTable => HasComparison || (HasData && _missingTarget);
     public bool ShowDetails => HasData && (!_missingTarget || HasComparison);
-    public bool OfferCount => HasComparison && ChartMetric == BreakdownChartMetric.Pnl &&
+    public bool OfferCount => HasChart && ChartMetric == BreakdownChartMetric.Pnl &&
         Result?.Summary.Selected.Total is null;
     public BreakdownGroupDetails? DisplayedDetails => SelectedDetails ??
         (GroupRows.Count == 1 && !_missingTarget ? new(GroupRows[0], CompactContext) : null);
