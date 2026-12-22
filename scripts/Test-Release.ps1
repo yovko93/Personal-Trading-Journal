@@ -80,11 +80,8 @@ try {
     }
     $records | Format-Table Stage, Project, Total, Passed, Failed, Skipped -AutoSize
     Write-Host "Complete Release results: $run"
-    # Custom output locations are owned by the caller.
-    if ([IO.Path]::TrimEndingDirectorySeparator($resultsRoot) -eq (Join-Path $repository 'TestResults')) {
-        try { & (Join-Path $PSScriptRoot 'Remove-OldReleaseResults.ps1') }
-        catch { Write-Warning "Release result cleanup failed: $_" }
-    }
+    try { & (Join-Path $PSScriptRoot 'Remove-OldReleaseResults.ps1') -TriggerDirectory $resultsRoot }
+    catch { Write-Warning "Release result cleanup failed: $_" }
 }
 finally {
     $env:PTJ_TEST_RESULTS_DIRECTORY = $originalResults

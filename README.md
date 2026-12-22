@@ -215,13 +215,15 @@ The test runner executes exclusive WPF tests first, including the [Breakdown tab
 
 In the default `TestResults/` folder, the runner keeps the three most recent Release runs with summaries for both stages. It skips incomplete runs and runs with extra top-level material or unexpected file types.
 
-After each default run, the runner cleans standalone files only when both creation and modification times are more than seven days old.
+Runs under `TestResults/` or `artifacts/` trigger cleanup in both trees. For nested Release runs (including runs directly in `artifacts/`), cleanup keeps the three newest completed runs across both trees intact. In older completed runs it removes only stage logs, testhost dumps, known timing files and generated render or evidence images. All nested TRX reports and summaries stay in place. Incomplete runs and folders with extra top-level material are skipped.
+
+Nested diagnostics and standalone files must be more than seven days old by both creation and modification time. Standalone cleanup follows these rules.
 
 - In `TestResults/` and `artifacts/`, it removes logs, TRX reports and compiled files from .NET projects’ Debug and Release output folders.
 - In `TestResults/`, it also removes dumps, images in render or evidence folders and verified `ci<number>.zip` test archives.
 - In `artifacts/`, it also removes known timing logs and generated Light/Dark UI images with size and DPI in the filename. It preserves archives, published builds, journal data, runtime and tool folders, and skips filesystem links.
 
-Keep permanent evidence in `TestResults/manual/`, `artifacts/manual/` or outside these trees. Custom results paths do not trigger cleanup. Preview both folders with `pwsh -File ./scripts/Remove-OldReleaseResults.ps1 -WhatIf`.
+Keep permanent evidence in `TestResults/manual/`, `artifacts/manual/` or outside these trees. Manual folders and results outside these trees do not trigger cleanup. Preview both folders with `pwsh -File ./scripts/Remove-OldReleaseResults.ps1 -WhatIf`. Run `pwsh -File ./scripts/Test-ReleaseCleanup.ps1` to check retention using temporary files.
 
 The gate permits only the [explicitly quarantined Rules-view test](docs/rules-view-quarantine.md) to be skipped in parallel Desktop. Other skips and all test failures still fail the gate. A successful gate with this quarantine does not mean all acceptance coverage passed.
 
