@@ -241,11 +241,17 @@ public sealed partial class TradesViewModelTests
         associationReader.EnqueueResult([]);
         var detailReader = new FakeTradeDetailReader();
         detailReader.EnqueueResult(CreateTradeDetail(listItem));
+        var dialog = new FakeDialogService();
         TradesViewModel viewModel = CreateViewModel(
             tradeDetailReader: detailReader,
             tradeMistakeReader: associationReader,
-            tradeMistakeStore: store);
+            tradeMistakeStore: store,
+            dialogService: dialog);
         await viewModel.ShowTradeDetailCommand.ExecuteAsync(listItem);
+        await viewModel.RemoveMistakeCommand.ExecuteAsync(association);
+        Assert.True(dialog.ConfirmationRequest?.IsDestructive);
+        Assert.Equal(0, store.RemoveCallCount);
+        dialog.ConfirmationResult = true;
 
         Assert.True(viewModel.RemoveMistakeCommand.CanExecute(association));
         await viewModel.RemoveMistakeCommand.ExecuteAsync(association);
@@ -348,6 +354,15 @@ public sealed partial class TradesViewModelTests
 
         Assert.Equal("Trade mistakes could not be loaded.", viewModel.TradeMistakesErrorMessage);
         Assert.Equal(assign ? 0 : 1, viewModel.TradeMistakes.Count);
+        Assert.False(viewModel.OpenMistakeEditorCommand.CanExecute(null));
+        Assert.False(viewModel.RemoveMistakeCommand.CanExecute(association));
+        Assert.False(viewModel.EditMistakeNoteCommand.CanExecute(association));
+        Assert.True(viewModel.RetryTradeMistakesCommand.CanExecute(null));
+        associationReader.EnqueueResult(assign ? [association] : []);
+        await viewModel.RetryTradeMistakesCommand.ExecuteAsync(null);
+        Assert.False(viewModel.HasTradeMistakesError);
+        Assert.Equal(assign ? 1 : 0, viewModel.TradeMistakes.Count);
+        Assert.Equal(1, store.AddCallCount + store.RemoveCallCount);
     }
 
     [Fact]
@@ -523,6 +538,99 @@ public sealed partial class TradesViewModelTests
         Assert.Equal(new TradeMistakeFilter(!assign), list.RequestedQueries[^1].Mistake);
         Assert.Empty(vm.RecentTrades);
         Assert.False(vm.HasTradeListError);
+    }
+
+    [Fact]
+    public async Task RemovingLastAssignmentRefreshesScopedListAndPublishesOneChange()
+    {
+        var row = CreateTradeListItem();
+        var original = new TradeMistake(row.Id, Guid.NewGuid(), null, MistakeCreatedAtUtc);
+        var item = CreateTradeMistakeListItem(row.Id, original.TradingMistakeId, id: original.Id);
+        var links = new FakeTradeMistakeReader();
+        links.EnqueueResult([item]);
+        links.EnqueueResult([]);
+        var details = new FakeTradeDetailReader();
+        details.EnqueueResult(CreateTradeDetail(row));
+        var list = new FakeTradeListReader();
+        list.EnqueueResult([row]);
+        list.EnqueueResult([]);
+        var vm = CreateViewModel(tradeDetailReader: details, tradeMistakeReader: links, tradeListReader: list,
+            tradeMistakeStore: new FakeTradeMistakeStore { TradeMistakeToReturn = original });
+        var commits = 0;
+        vm.TradeDataCommitted += (_, _) => commits++;
+        Assert.True(vm.SetMistakeScope(new(original.TradingMistakeId, "Entry", null, false,
+            original.CreatedAtUtc, original.UpdatedAtUtc) { TradeCount = 1 }));
+        await vm.EnsureLoadedAsync();
+        Assert.Single(vm.RecentTrades);
+        await vm.ShowTradeDetailCommand.ExecuteAsync(row);
+        await vm.RemoveMistakeCommand.ExecuteAsync(item);
+        Assert.Equal(1, commits);
+        Assert.Empty(vm.RecentTrades);
+        Assert.Equal(0, vm.TotalCount);
+        Assert.Equal(2, list.CallCount);
+        Assert.All(list.RequestedQueries, query => Assert.Equal(original.TradingMistakeId, query.Mistake?.MistakeId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditMistakeNoteKeepsLinkForManualAndImportedTrades(bool imported)
+    {
+        var row = CreateTradeListItem();
+        var original = new TradeMistake(row.Id, Guid.NewGuid(), "First", MistakeCreatedAtUtc);
+        var item = CreateTradeMistakeListItem(row.Id, original.TradingMistakeId, note: original.Note, id: original.Id);
+        var store = new FakeTradeMistakeStore { TradeMistakeToReturn = original };
+        var links = new FakeTradeMistakeReader();
+        links.EnqueueResult([item]);
+        links.EnqueueResult([item with { Note = "Changed" }]);
+        var details = new FakeTradeDetailReader();
+        details.EnqueueResult(CreateTradeDetail(row) with { IsImported = imported });
+        var vm = CreateViewModel(tradeDetailReader: details, tradeMistakeReader: links, tradeMistakeStore: store,
+            timeProvider: TimeProvider.System);
+        await vm.ShowTradeDetailCommand.ExecuteAsync(row);
+        Assert.True(vm.EditMistakeNoteCommand.CanExecute(item));
+        vm.EditMistakeNoteCommand.Execute(item);
+        Assert.Equal("First", vm.TradeMistakeNoteText);
+        Assert.False(vm.IsChoosingMistake);
+        Assert.False(vm.RemoveMistakeCommand.CanExecute(item));
+        vm.TradeMistakeNoteText = "Discard";
+        vm.CancelMistakeEditorCommand.Execute(null);
+        Assert.Equal(0, store.NoteUpdates);
+        vm.EditMistakeNoteCommand.Execute(item);
+        vm.TradeMistakeNoteText = "  Changed ";
+        Assert.True(vm.AssignMistakeCommand.CanExecute(null));
+        await vm.AssignMistakeCommand.ExecuteAsync(null);
+        Assert.Equal(1, store.NoteUpdates);
+        Assert.Equal(0, store.RemoveCallCount + store.AddCallCount);
+        Assert.Equal("Changed", store.TradeMistakeToReturn.Note);
+        Assert.Equal(item.Id, Assert.Single(vm.TradeMistakes).Id);
+        Assert.Equal("Changed", vm.TradeMistakes[0].Note);
+        Assert.False(vm.IsMistakeEditorOpen);
+        Assert.Null(vm.EditingMistakeNote);
+    }
+
+    [Fact]
+    public async Task MistakeOptionsDiscardSupersededReadAndRecoverFromFailure()
+    {
+        var catalog = new FakeTradingMistakeReader();
+        var pending = new TaskCompletionSource<IReadOnlyList<TradingMistakeListItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        catalog.EnqueuePending(pending.Task);
+        var fresh = CreateTradingMistakeListItem(CreateTradingMistake("Fresh"));
+        catalog.EnqueueResult([fresh]);
+        var vm = CreateViewModel(tradingMistakeReader: catalog);
+        Task load = vm.EnsureLoadedAsync();
+        vm.InvalidateMistakeCatalog();
+        pending.SetResult([]);
+        await load;
+        Assert.Equal("Fresh", Assert.Single(vm.AvailableTradingMistakes).Name);
+        vm.InvalidateMistakeCatalog();
+        catalog.EnqueueException(new IOException());
+        await vm.EnsureLoadedAsync();
+        Assert.True(vm.RetryMistakeOptionsCommand.CanExecute(null));
+        catalog.EnqueueResult([]);
+        await vm.RetryMistakeOptionsCommand.ExecuteAsync(null);
+        Assert.Empty(vm.AvailableTradingMistakes);
+        Assert.Contains("empty", vm.EmptyMistakeOptions);
     }
 
     private static TradingMistake CreateTradingMistake(

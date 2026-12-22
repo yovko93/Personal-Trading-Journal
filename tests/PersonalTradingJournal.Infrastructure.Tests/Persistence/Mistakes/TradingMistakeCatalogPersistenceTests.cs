@@ -114,6 +114,46 @@ public sealed class TradingMistakeCatalogPersistenceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => database.ServiceProvider.GetRequiredService<ITradingMistakeNameChecker>().ExistsAsync("FOMO", cancellationToken: source.Token));
     }
 
+    [Fact]
+    public async Task ConcurrentCyrillicCreatesAndStaleOrDuplicateRenamesCannotOverwriteSavedDetails()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var store = db.ServiceProvider.GetRequiredService<ITradingMistakeStore>();
+        var reader = db.ServiceProvider.GetRequiredService<ITradingMistakeReader>();
+        var checker = db.ServiceProvider.GetRequiredService<ITradingMistakeNameChecker>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> Save(string name)
+        {
+            await gate.Task;
+            return await Xunit.Record.ExceptionAsync(() => store.AddAsync(new TradingMistake(name, null, Created)));
+        }
+        var a = Save("Ранен вход");
+        var b = Save("  ранен ВХОД ");
+        gate.SetResult();
+        var outcomes = await Task.WhenAll(a, b);
+        Assert.Single(outcomes, error => error is null);
+        var duplicate = Assert.Single(outcomes, error => error is not null);
+        Assert.Equal(CreateTradingMistakeUseCase.DuplicateNameMessage, duplicate!.Message);
+        Assert.True(await checker.ExistsAsync(" РАНЕН ВХОД "));
+        var saved = Assert.Single(await reader.GetAllAsync());
+        var original = saved.ToDetails();
+        var first = (await store.GetByIdAsync(saved.Id))!;
+        var second = (await store.GetByIdAsync(saved.Id))!;
+        first.UpdateDetails(first.Name, "Latest", Created.AddMinutes(2));
+        await store.UpdateAsync(first, expected: original);
+        second.UpdateDetails("Changed", null, Created.AddMinutes(3));
+        await Assert.ThrowsAsync<MistakeConflictException>(() => store.UpdateAsync(second, expected: original));
+        var update = new UpdateTradingMistakeUseCase(store, checker, TimeProvider.System);
+        await Assert.ThrowsAsync<MistakeConflictException>(() =>
+            update.ExecuteAsync(new(saved.Id, "Older", null, original)));
+        var other = new TradingMistake("Other", null, Created);
+        await store.AddAsync(other);
+        other.UpdateDetails("РАНЕН вход", null, Created.AddMinutes(1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.UpdateAsync(other));
+        Assert.Equal("Latest", (await reader.GetByIdAsync(saved.Id))!.Description);
+        Assert.Equal("Other", (await reader.GetByIdAsync(other.Id))!.Name);
+    }
+
     private static TradingMistakeRecord Record(Guid id, string name, string? description, bool active, DateTimeOffset updated) =>
         new() { Id = id, Name = name, Description = description, IsActive = active, CreatedAtUtc = Created, UpdatedAtUtc = updated };
     private static async Task Seed(ReaderTestDatabase database, params TradingMistakeRecord[] records)

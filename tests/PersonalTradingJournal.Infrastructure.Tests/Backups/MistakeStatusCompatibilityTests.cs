@@ -31,12 +31,16 @@ public sealed class MistakeStatusCompatibilityTests
             db.TradeMistakes.Add(new() { Id = link, TradeId = trade, TradingMistakeId = mistake, Note = "Original note", CreatedAtUtc = now, UpdatedAtUtc = now });
             await db.SaveChangesAsync();
         }
+        var original = Assert.Single(await source.Services.GetRequiredService<ITradeMistakeReader>().GetByTradeIdAsync(trade));
+        await new UpdateTradeMistakeNoteUseCase(source.Services.GetRequiredService<ITradeMistakeStore>(), TimeProvider.System)
+            .ExecuteAsync(trade, original, "Updated note");
         string export = Path.Combine(source.Root, "export");
         Assert.True((await source.Services.GetRequiredService<IPortableExportService>().CreateAsync(export)).Succeeded);
         using (var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(export, "journal.json"))))
         {
             var tables = json.RootElement.GetProperty("tables");
             Assert.False(tables.GetProperty("mistakes")[0].GetProperty("isActive").GetBoolean());
+            Assert.Equal("Updated note", tables.GetProperty("tradeMistakes")[0].GetProperty("note").GetString());
             Assert.Equal(link, tables.GetProperty("tradeMistakes")[0].GetProperty("id").GetGuid());
         }
         Assert.True((await source.Service().CreateAsync(source.Output)).Succeeded);
@@ -55,8 +59,8 @@ public sealed class MistakeStatusCompatibilityTests
         await assign.ExecuteAsync(new(secondTrade, mistake, "New association"));
         await using var restored = await services.GetRequiredService<IDbContextFactory<JournalDbContext>>().CreateDbContextAsync();
         var old = await restored.TradeMistakes.SingleAsync(x => x.Id == link);
-        Assert.Equal(trade, old.TradeId); Assert.Equal(mistake, old.TradingMistakeId); Assert.Equal("Original note", old.Note);
-        Assert.Equal(now, old.CreatedAtUtc); Assert.Equal(now, old.UpdatedAtUtc);
+        Assert.Equal(trade, old.TradeId); Assert.Equal(mistake, old.TradingMistakeId); Assert.Equal("Updated note", old.Note);
+        Assert.Equal(now, old.CreatedAtUtc); Assert.True(old.UpdatedAtUtc > now);
         Assert.Equal(2, await restored.TradeMistakes.CountAsync());
         var saved = await restored.TradingMistakes.SingleAsync();
         Assert.Equal(mistake, saved.Id); Assert.False(saved.IsActive); Assert.Equal(now, saved.CreatedAtUtc);

@@ -298,6 +298,148 @@ public sealed class TradingMistakesViewModelTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditorChecksTrimmedLimitsAndLocksDuringDelayedWrite(bool editing)
+    {
+        var details = Details();
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = details };
+        var store = new FakeTradingMistakeStore
+        {
+            Mistake = TradingMistake.Rehydrate(details.Id, details.Name, details.Description,
+                details.IsActive, details.CreatedAtUtc, details.UpdatedAtUtc),
+            AddException = new IOException(), UpdateException = new IOException()
+        };
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = Create(reader, store, new FakeTradingMistakeNameChecker { Pending = pending.Task });
+        if (editing) await vm.EditCommand.ExecuteAsync(details.Id);
+        else vm.ShowCreateCommand.Execute(null);
+        vm.EditorName = " ";
+        Assert.False(vm.EditorSave.CanExecute(null));
+        vm.EditorName = new string('n', 129);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.True(vm.InvalidName);
+        Assert.Equal("Name", vm.FocusTarget);
+        vm.EditorName = " " + new string('n', 128) + " ";
+        vm.EditorDescription = new string('d', 2001);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.True(vm.InvalidDescription);
+        Assert.Equal("Description", vm.FocusTarget);
+        vm.EditorDescription = new string('d', 2000) + " ";
+        Task write = vm.EditorSave.ExecuteAsync(null);
+        Assert.False(vm.EditorEnabled);
+        Assert.False(vm.CanLeave());
+        Assert.False(vm.EditorCancel.CanExecute(null));
+        pending.SetResult(false);
+        await write;
+        Assert.True(vm.EditorEnabled);
+        Assert.True(vm.EditorOpen);
+        Assert.Equal(128, vm.NameLength);
+        Assert.Equal(2000, vm.DescriptionLength);
+        Assert.Equal(1, store.AddCalls + store.UpdateCalls);
+    }
+
+    [Fact]
+    public async Task RefreshUpdatesDetailsButProtectsDraftThroughConflictReloadAndDeletion()
+    {
+        var saved = Item(true);
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = saved.ToDetails() };
+        var dialog = new FakeDialogService();
+        var vm = Create(reader, dialog: dialog);
+        reader.EnqueueResult([saved]);
+        await vm.EnsureLoadedAsync();
+        await vm.ViewCommand.ExecuteAsync(saved.Id);
+        var renamed = saved with { Name = "Renamed", TradeCount = 2 };
+        reader.EnqueueResult([renamed]);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Renamed", vm.SelectedDisplayName);
+        Assert.False(vm.DeleteCommand.CanExecute(saved.Id));
+        await vm.DeleteCommand.ExecuteAsync(saved.Id);
+        Assert.Null(dialog.ConfirmationRequest);
+        reader.DetailsToReturn = renamed.ToDetails();
+        await vm.EditCommand.ExecuteAsync(saved.Id);
+        vm.EditorDescription = "My draft";
+        var newer = renamed with { Description = "Changed" };
+        reader.EnqueueResult([newer]);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.True(vm.Conflict);
+        Assert.False(vm.EditorSave.CanExecute(null));
+        reader.DetailsToReturn = newer.ToDetails();
+        await vm.ReloadEditorCommand.ExecuteAsync(null);
+        Assert.Equal("My draft", vm.EditorDescription);
+        dialog.ConfirmationResult = true;
+        await vm.ReloadEditorCommand.ExecuteAsync(null);
+        Assert.False(vm.Conflict);
+        Assert.Equal("Changed", vm.EditorDescription);
+        vm.EditorDescription = "Keep this";
+        reader.EnqueueResult([]);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.True(vm.Missing);
+        vm.RecoverCommand.Execute(null);
+        Assert.True(vm.IsCreateFormVisible);
+        Assert.Equal("Renamed", vm.EditorName);
+        Assert.Equal("Keep this", vm.EditorDescription);
+    }
+
+    [Fact]
+    public async Task MistakeCatalogIgnoresInvalidatedReadAndLateDetailsAndRetriesWithoutRepeatingWrite()
+    {
+        var reader = new FakeTradingMistakeReader();
+        var store = new FakeTradingMistakeStore();
+        var vm = Create(reader, store);
+        var pending = new TaskCompletionSource<IReadOnlyList<TradingMistakeListItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fresh = Item(true);
+        reader.EnqueuePending(pending.Task);
+        reader.EnqueueResult([fresh]);
+        Task load = vm.EnsureLoadedAsync();
+        vm.InvalidateCatalog();
+        pending.SetResult([Item(false)]);
+        await load;
+        Assert.Same(fresh, Assert.Single(vm.TradingMistakes));
+        var delayed = new TaskCompletionSource<TradingMistakeDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.PendingDetails = delayed.Task;
+        Task open = vm.EditCommand.ExecuteAsync(fresh.Id);
+        vm.ResetTransientState();
+        delayed.SetResult(fresh.ToDetails());
+        await open;
+        Assert.False(vm.EditorOpen);
+        Assert.Null(vm.SelectedTradingMistake);
+        reader.EnqueueException(new IOException());
+        vm.ShowCreateCommand.Execute(null);
+        vm.NameText = "Another";
+        await vm.CreateCommand.ExecuteAsync(null);
+        Assert.True(vm.HasListError);
+        Assert.Single(vm.TradingMistakes);
+        vm.ResetTransientState();
+        reader.EnqueueResult([fresh, Item(false)]);
+        await vm.EnsureLoadedAsync();
+        Assert.Equal(2, vm.TradingMistakes.Count);
+        Assert.Equal(1, store.AddCalls);
+        Assert.False(vm.HasListError);
+    }
+
+    [Fact]
+    public async Task SearchAndPagingFindNameOrDescriptionAndRetainTheTarget()
+    {
+        var reader = new FakeTradingMistakeReader();
+        var rows = Enumerable.Range(1, 1000).Select(i => Item(Guid.NewGuid(), $"Entry {i}", true)).ToArray();
+        rows[60] = rows[60] with { Description = "Ранен вход" };
+        reader.EnqueueResult(rows);
+        var vm = Create(reader);
+        await vm.EnsureLoadedAsync();
+        vm.Search = " entry ";
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(25, vm.VisibleRows.Count);
+        Assert.Equal(rows[25], vm.VisibleRows[0]);
+        vm.Search = "ранен";
+        Assert.Same(rows[60], Assert.Single(vm.VisibleRows));
+        vm.Search = "exit";
+        Assert.True(vm.NoMatches);
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Equal("1000 of 1000  ·  Page 1 of 40", vm.MatchSummary);
+    }
+
     internal static TradingMistakesViewModel Create(
         FakeTradingMistakeReader? reader = null,
         FakeTradingMistakeStore? store = null,

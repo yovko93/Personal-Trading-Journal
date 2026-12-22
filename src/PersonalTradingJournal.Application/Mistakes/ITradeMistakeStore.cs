@@ -17,7 +17,10 @@ public interface ITradeMistakeStore
         TradeMistake tradeMistake,
         CancellationToken cancellationToken = default);
 
+    Task UpdateNoteAsync(TradeMistake assignment, TradeMistakeListItem expected, CancellationToken token);
+
     Task RemoveAsync(
         Guid tradeMistakeId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        TradeMistakeListItem? expected = null);
 }

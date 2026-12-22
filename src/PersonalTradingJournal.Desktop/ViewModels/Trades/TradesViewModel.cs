@@ -143,6 +143,8 @@ public sealed partial class TradesViewModel : ObservableObject
     private readonly CreateManualTradeUseCase _createManualTradeUseCase;
     private readonly SetTradeTradingSetupUseCase _setTradeTradingSetupUseCase;
     private readonly AssignTradeMistakeUseCase _assignTradeMistakeUseCase;
+    private long _mistakeCatalogVersion;
+    private readonly UpdateTradeMistakeNoteUseCase _updateMistakeNote;
     private readonly RemoveTradeMistakeUseCase _removeTradeMistakeUseCase;
     private readonly CloseManualTradeUseCase _closeManualTradeUseCase;
     private readonly UpdateTradeUseCase? _updateTradeUseCase;
@@ -279,6 +281,7 @@ public sealed partial class TradesViewModel : ObservableObject
         SetTradeTradingSetupUseCase setTradeTradingSetupUseCase,
         AssignTradeMistakeUseCase assignTradeMistakeUseCase,
         RemoveTradeMistakeUseCase removeTradeMistakeUseCase,
+        UpdateTradeMistakeNoteUseCase updateMistakeNote,
         CloseManualTradeUseCase closeManualTradeUseCase,
         ITradeScreenshotReader tradeScreenshotReader,
         AddTradeScreenshotUseCase addTradeScreenshotUseCase,
@@ -329,6 +332,7 @@ public sealed partial class TradesViewModel : ObservableObject
         _setupFeedbackClock = timeProvider ?? TimeProvider.System;
         _assignTradeMistakeUseCase = assignTradeMistakeUseCase;
         _removeTradeMistakeUseCase = removeTradeMistakeUseCase;
+        _updateMistakeNote = updateMistakeNote ?? throw new ArgumentNullException(nameof(updateMistakeNote));
         _closeManualTradeUseCase = closeManualTradeUseCase;
         _tradeScreenshotReader = tradeScreenshotReader;
         _addTradeScreenshotUseCase = addTradeScreenshotUseCase;
@@ -2180,8 +2184,9 @@ public sealed partial class TradesViewModel : ObservableObject
 
     internal void InvalidateMistakeCatalog()
     {
+        _mistakeCatalogVersion++;
         _hasTradingMistakeOptionsLoadedSuccessfully = false;
-        _hasTradeListLoadedSuccessfully = false;
+        InvalidateTradeListSnapshot();
     }
 
     public void InvalidateLoadedDataAfterExternalChange()
@@ -3172,7 +3177,8 @@ public sealed partial class TradesViewModel : ObservableObject
 
     private async Task RefreshMistakeFilteredListAsync()
     {
-        if (HasAnalyticsScope || FilterMistake.Filter is null) return;
+        TradeDataCommitted?.Invoke(this, EventArgs.Empty);
+        if (MistakeScope is null && (HasAnalyticsScope || FilterMistake.Filter is null)) return;
 
         // A committed change can remove a row from this page. Invalidate even if
         // navigation or a failed read prevents an immediate refresh.
@@ -3183,7 +3189,8 @@ public sealed partial class TradesViewModel : ObservableObject
     private bool CanAssignMistake() =>
         IsTradeDetailVisible &&
         SelectedTradeDetail is not null &&
-        SelectedTradingMistake is not null &&
+        !HasTradeMistakesError &&
+        (EditingMistakeNote is not null || SelectedTradingMistake is not null && !HasTradingMistakeOptionsError) &&
         !IsTradeDetailLoading &&
         !IsTradeMistakesLoading &&
         !IsTradingMistakeOptionsLoading &&
@@ -3192,8 +3199,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
     private async Task AssignMistakeAsync(CancellationToken cancellationToken)
     {
-        if (SelectedTradeDetail is not { } detail ||
-            SelectedTradingMistake is not { } mistake)
+        if (!CanAssignMistake() || SelectedTradeDetail is not { } detail)
         {
             return;
         }
@@ -3206,16 +3212,22 @@ public sealed partial class TradesViewModel : ObservableObject
 
         try
         {
-            _ = await _assignTradeMistakeUseCase.ExecuteAsync(
-                new AssignTradeMistakeCommand(
-                    detail.Id,
-                    mistake.Id,
-                    TradeMistakeNoteText),
-                cancellationToken);
+            if (EditingMistakeNote is { } original)
+            {
+                await _updateMistakeNote.ExecuteAsync(detail.Id, original, TradeMistakeNoteText, cancellationToken);
+                AssignMistakeSuccessMessage = "Mistake note saved.";
+                TradeDataCommitted?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                await _assignTradeMistakeUseCase.ExecuteAsync(
+                    new AssignTradeMistakeCommand(detail.Id, SelectedTradingMistake!.Id, TradeMistakeNoteText),
+                    cancellationToken);
+                AssignMistakeSuccessMessage = TradingMistakeAssignedMessage;
+                await RefreshMistakeFilteredListAsync();
+            }
             SelectedTradingMistake = null;
             TradeMistakeNoteText = string.Empty;
-            AssignMistakeSuccessMessage = TradingMistakeAssignedMessage;
-            await RefreshMistakeFilteredListAsync();
             _ = await LoadTradeMistakesAsync(
                 detail.Id,
                 forceRefresh: true,
@@ -3225,6 +3237,10 @@ public sealed partial class TradesViewModel : ObservableObject
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (MistakeConflictException)
+        {
+            AssignMistakeErrorMessage = "This assignment changed. Copy your note, cancel and refresh the trade.";
         }
         catch (KeyNotFoundException exception) when (
             exception.Message == AssignTradeMistakeUseCase.MissingMistakeMessage)
@@ -3238,7 +3254,7 @@ public sealed partial class TradesViewModel : ObservableObject
         }
         catch (Exception)
         {
-            AssignMistakeErrorMessage = AssignMistakeErrorMessageFallback;
+            AssignMistakeErrorMessage = EditingMistakeNote is null ? AssignMistakeErrorMessageFallback : "The note could not be saved.";
         }
         finally
         {
@@ -3247,8 +3263,8 @@ public sealed partial class TradesViewModel : ObservableObject
     }
 
     private bool CanRemoveMistake(TradeMistakeListItem? item) =>
-        !IsDescriptionEditorOpen && item is not null &&
-        IsTradeDetailVisible &&
+        !HasTradeDetailDraft && item is not null && TradeMistakes.Contains(item) &&
+        !HasTradeMistakesError && IsTradeDetailVisible &&
         SelectedTradeDetail is { } detail &&
         item.TradeId == detail.Id &&
         !IsTradeDetailLoading &&
@@ -3260,10 +3276,13 @@ public sealed partial class TradesViewModel : ObservableObject
         TradeMistakeListItem? item,
         CancellationToken cancellationToken)
     {
-        if (item is null || SelectedTradeDetail is not { } detail)
-        {
-            return;
-        }
+        if (item is null || !CanRemoveMistake(item) || SelectedTradeDetail is not { } detail) return;
+        if (!string.IsNullOrWhiteSpace(item.Note) &&
+            _dialogService?.Confirm(new ConfirmationDialogRequest(
+                "Remove mistake and note?",
+                $"Removing “{item.TradingMistakeName}” from this trade will permanently delete its note.",
+                "Remove mistake", isDestructive: true)) != true) return;
+        if (!CanRemoveMistake(item)) return;
 
         AssignMistakeErrorMessage = null;
         AssignMistakeSuccessMessage = null;
@@ -3274,7 +3293,7 @@ public sealed partial class TradesViewModel : ObservableObject
         try
         {
             await _removeTradeMistakeUseCase.ExecuteAsync(
-                new RemoveTradeMistakeCommand(detail.Id, item.Id),
+                new RemoveTradeMistakeCommand(detail.Id, item.Id, item),
                 cancellationToken);
             RemoveMistakeSuccessMessage = TradingMistakeRemovedMessage;
             await RefreshMistakeFilteredListAsync();
@@ -3286,6 +3305,10 @@ public sealed partial class TradesViewModel : ObservableObject
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (MistakeConflictException)
+        {
+            TradeMistakesErrorMessage = "The assignment changed. Reload it before removing.";
         }
         catch (KeyNotFoundException)
         {
@@ -4003,7 +4026,11 @@ public sealed partial class TradesViewModel : ObservableObject
                     cancellationToken);
             if (SelectedTradeDetail?.Id == tradeId && IsTradeDetailVisible)
             {
-                TradeMistakes = tradeMistakes;
+                // The picker and existing assignments must identify the same legacy duplicates.
+                var duplicates = _allTradingMistakes.Where(row => row.HasNameCollision).ToDictionary(row => row.Id);
+                TradeMistakes = duplicates.Count == 0 ? tradeMistakes : tradeMistakes.Select(link =>
+                    duplicates.TryGetValue(link.TradingMistakeId, out var row)
+                        ? link with { TradingMistakeName = row.DisplayName } : link).ToArray();
                 _loadedTradeMistakesTradeId = tradeId;
             }
 
@@ -4017,12 +4044,9 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             if (SelectedTradeDetail?.Id == tradeId && IsTradeDetailVisible)
             {
-                if (clearOnFailure)
-                {
-                    TradeMistakes = [];
-                    _loadedTradeMistakesTradeId = null;
-                }
+                if (clearOnFailure) TradeMistakes = [];
 
+                _loadedTradeMistakesTradeId = null;
                 TradeMistakesErrorMessage = TradeMistakesLoadErrorMessage;
             }
 
@@ -4230,10 +4254,7 @@ public sealed partial class TradesViewModel : ObservableObject
         bool forceRefresh,
         CancellationToken cancellationToken)
     {
-        if (!await _tradingMistakeOptionsLoadGate.WaitAsync(0, cancellationToken))
-        {
-            return false;
-        }
+        await _tradingMistakeOptionsLoadGate.WaitAsync(cancellationToken);
 
         try
         {
@@ -4247,9 +4268,15 @@ public sealed partial class TradesViewModel : ObservableObject
 
             try
             {
-                IReadOnlyList<TradingMistakeListItem> mistakes =
-                    await _tradingMistakeReader.GetAllAsync(cancellationToken);
-                _allTradingMistakes = mistakes;
+                while (true)
+                {
+                    long version = _mistakeCatalogVersion;
+                    var mistakes = await _tradingMistakeReader.GetAllAsync(cancellationToken);
+                    if (version != _mistakeCatalogVersion) continue;
+                    _allTradingMistakes = mistakes;
+                    OnPropertyChanged(nameof(EmptyMistakeOptions));
+                    break;
+                }
                 RefreshMistakeFilters();
                 SynchronizeAvailableTradingMistakes();
                 _hasTradingMistakeOptionsLoadedSuccessfully = true;
@@ -4261,6 +4288,7 @@ public sealed partial class TradesViewModel : ObservableObject
             }
             catch (Exception)
             {
+                _hasTradingMistakeOptionsLoadedSuccessfully = false;
                 TradingMistakeOptionsErrorMessage =
                     TradingMistakeOptionsLoadErrorMessage;
                 return false;
@@ -4325,7 +4353,9 @@ public sealed partial class TradesViewModel : ObservableObject
                 try
                 {
                     TradeListQuery query = requestedQuery ?? CreateTradeListQuery();
-                    if (SetupScope is { } setup)
+                    if (MistakeScope is { } mistake)
+                        query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, mistake: new(true, mistake.Id));
+                    else if (SetupScope is { } setup)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, setup: new(setup.Id));
                     else if (_analyticsScope is { } scope)
                         query = new(query.PageNumber, query.PageSize, query.SortColumn, query.SortDirection, cohort: scope.Cohort);

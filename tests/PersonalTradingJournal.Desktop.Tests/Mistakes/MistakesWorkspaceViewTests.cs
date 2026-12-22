@@ -64,23 +64,31 @@ public sealed class MistakesWorkspaceViewTests
                     var scroll = (ScrollViewer)view.FindName("MistakeTableScroll");
                     Assert.Equal(new[] { "Name", "Description", "Actions" },
                         headers.Children.OfType<TextBlock>().Select(t => t.Text));
-                    Assert.Equal(width < 590, scroll.ScrollableWidth > 0);
+                    Assert.Equal(0, scroll.ScrollableWidth);
+                    bool compact = width < 680;
+                    Assert.Equal(compact, view.Compact);
+                    Assert.Equal(compact ? Visibility.Collapsed : Visibility.Visible, headers.Visibility);
                     var descriptionHeader = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 1);
-                    Assert.Equal(168, headers.ColumnDefinitions[0].ActualWidth);
-                    Assert.InRange(descriptionHeader.TranslatePoint(new(), scroll).X, 200, 202);
+                    if (!compact)
+                    {
+                        Assert.Equal(168, headers.ColumnDefinitions[0].ActualWidth);
+                        Assert.InRange(descriptionHeader.TranslatePoint(new(), scroll).X, 200, 202);
+                    }
                     Render("list");
                     scroll.ScrollToRightEnd(); Layout(); Render("actions");
                     var rows = SetupExampleViewTests.Children(view).OfType<Grid>().Where(g => g.Name == "MistakeRow").ToArray();
                     Assert.Equal(2, rows.Length);
                     foreach (var row in rows)
                     {
-                        for (int column = 0; column < 3; column++)
+                        for (int column = 0; !compact && column < 3; column++)
                         {
                             Assert.Equal(headers.ColumnDefinitions[column].ActualWidth, row.ColumnDefinitions[column].ActualWidth, 1);
                             Assert.InRange(Math.Abs(headers.TranslatePoint(new(headers.ColumnDefinitions[column].Offset, 0), scroll).X -
                                 row.TranslatePoint(new(row.ColumnDefinitions[column].Offset, 0), scroll).X), 0, 1);
                         }
-                        var description = row.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 1);
+                        var description = row.Children.OfType<TextBlock>().Single(t => t.Name == "MistakeDescription");
+                        Assert.Equal(compact ? 1 : 0, Grid.GetRow(description));
+                        Assert.Equal(compact ? 2 : 0, Grid.GetRow(row.Children.OfType<StackPanel>().Single(c => c.Name == "ActionsCell")));
                         Assert.Equal(60, description.ActualHeight); Assert.Equal(20, description.LineHeight);
                         Assert.Equal(TextWrapping.Wrap, description.TextWrapping); Assert.Equal(TextTrimming.CharacterEllipsis, description.TextTrimming);
                         var source = ((TradingMistakeListItem)row.DataContext).Description ?? "—";
@@ -92,20 +100,24 @@ public sealed class MistakesWorkspaceViewTests
                             Assert.Equal(3, runs.Select(g => Math.Round(g.BaselineOrigin.Y, 2)).Distinct().Count());
                             Assert.Contains(runs, g => g.GlyphTypeface.CharacterToGlyphMap.TryGetValue(0x2026, out var glyph) && g.GlyphIndices.Contains(glyph));
                         }
-                        var heading = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 2);
-                        double rowCenter = row.TranslatePoint(new(row.ColumnDefinitions[2].Offset + row.ColumnDefinitions[2].ActualWidth / 2, 0), scroll).X;
-                        Assert.InRange(Math.Abs(heading.TranslatePoint(new(heading.ActualWidth / 2, 0), scroll).X - rowCenter), 0, 1);
-                        foreach (int column in new[] { 0, 1 })
+                        if (!compact)
                         {
-                            var cell = row.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == column);
-                            var label = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == column);
-                            Assert.InRange(Math.Abs(cell.TranslatePoint(new(), scroll).X - label.TranslatePoint(new(), scroll).X), 0, 1);
+                            var heading = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 2);
+                            double rowCenter = row.TranslatePoint(new(row.ColumnDefinitions[2].Offset + row.ColumnDefinitions[2].ActualWidth / 2, 0), scroll).X;
+                            Assert.InRange(Math.Abs(heading.TranslatePoint(new(heading.ActualWidth / 2, 0), scroll).X - rowCenter), 0, 1);
+                            foreach (int column in new[] { 0, 1 })
+                            {
+                                FrameworkElement cell = column == 1 ? description : row.Children.OfType<StackPanel>().Single(c => c.Name == "NameCell");
+                                var label = headers.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == column);
+                                Assert.InRange(Math.Abs(cell.TranslatePoint(new(), scroll).X - label.TranslatePoint(new(), scroll).X), 0, 1);
+                            }
                         }
                         var buttons = SetupExampleViewTests.Children(row).OfType<Button>().ToArray();
                         Assert.Equal(2, buttons.Length);
                         Assert.Same(vm.ViewCommand, buttons[0].Command);
                         var item = (TradingMistakeListItem)row.DataContext;
                         Assert.Equal(item.Id, buttons[0].CommandParameter);
+                        Assert.All(buttons, b => Assert.Contains(item.Name, AutomationProperties.GetName(b)));
                         var more = buttons[1];
                         Assert.True(more.Focusable);
                         Assert.True(PersonalTradingJournal.Desktop.Interactions.EntityActionMenu.GetOpensContextMenu(more));
@@ -147,6 +159,87 @@ public sealed class MistakesWorkspaceViewTests
                     Assert.Equal(0, store.UpdateCalls);
                     Assert.Equal("Early entry", vm.TradingMistakes[0].Name);
 
+                    // Drive the bound controls after layout so stale PropertyChanged names cannot pass.
+                    void CheckText(string control, string? expected)
+                    {
+                        Layout();
+                        var label = (TextBlock)view.FindName(control);
+                        Assert.Equal(expected ?? "", label.Text);
+                        Assert.Equal(expected is null ? Visibility.Collapsed : Visibility.Visible, label.Visibility);
+                    }
+                    vm.ShowCreateCommand.Execute(null);
+                    vm.NameText = new string('a', 129);
+                    vm.CreateCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    CheckText("ValidationError", vm.ValidationErrorMessage);
+                    Assert.Contains("128", vm.ValidationErrorMessage);
+                    Assert.Equal(vm.NameText, ((TextBox)view.FindName("MistakeNameInput")).Text);
+                    vm.NameText = "Valid";
+                    CheckText("ValidationError", null);
+                    store.AddException = new IOException();
+                    vm.CreateCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    CheckText("SaveError", "Trading mistake could not be created.");
+                    vm.CancelCreateCommand.Execute(null);
+                    CheckText("SaveError", null);
+                    vm.EditCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult();
+                    vm.EditDescriptionText = new string('b', 2001);
+                    vm.SaveChangesCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    CheckText("EditError", vm.EditErrorMessage);
+                    Assert.Contains("2000", vm.EditErrorMessage);
+                    vm.CancelEditCommand.Execute(null);
+                    CheckText("EditError", null);
+                    reader.DetailsException = new IOException();
+                    vm.ViewCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult();
+                    CheckText("ActionError", "Trading mistake details could not be loaded.");
+                    vm.ShowCreateCommand.Execute(null);
+                    CheckText("ActionError", null);
+                    store.AddException = null;
+                    reader.EnqueueException(new IOException());
+                    vm.NameText = "Valid";
+                    vm.CreateCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    CheckText("Success", "Trading mistake created.");
+                    CheckText("ListError", "Trading mistakes could not be loaded.");
+                    reader.EnqueueResult(Enumerable.Range(1, 1000).Select(i =>
+                        catalog[0] with { Id = Guid.NewGuid(), Name = $"Long entry {i} " + new string('x', 100) }).ToArray());
+                    vm.RefreshCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    CheckText("ListError", null);
+                    Assert.Equal(25, SetupExampleViewTests.Children(view).OfType<Grid>().Count(g => g.Name == "MistakeRow"));
+                    var last = vm.VisibleRows[^1];
+                    var page = (ScrollViewer)view.Content;
+                    page.ScrollToEnd();
+                    Layout();
+                    Assert.True(page.VerticalOffset > 0);
+                    reader.DetailsException = null;
+                    reader.DetailsToReturn = last.ToDetails();
+                    vm.EditCommand.ExecuteAsync(last.Id).GetAwaiter().GetResult();
+                    CheckText("Success", null);
+                    Assert.InRange(((Border)view.FindName("MistakeEditor")).TranslatePoint(new(), page).Y, 0, 200);
+                    vm.CancelEditCommand.Execute(null);
+                    Assert.Equal(last.Id, vm.ReturnRowId);
+
+                    if (theme == "Light" && width == 1000)
+                    {
+                        var log = Path.Combine(Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY")!, "mistakes-layout-times.log");
+                        foreach (var count in new[] { 1, 10, 100, 1000 })
+                        {
+                            var sample = new FakeTradingMistakeReader();
+                            sample.EnqueueResult(Enumerable.Range(1, count).Select(i =>
+                                new TradingMistakeListItem(Guid.NewGuid(), $"Name {i}", "Sample entry", true, now, now)).ToArray());
+                            var model = TradingMistakesViewModelTests.Create(sample);
+                            model.EnsureLoadedAsync().GetAwaiter().GetResult();
+                            var watch = System.Diagnostics.Stopwatch.StartNew();
+                            var pageView = new TradingMistakesView { DataContext = model };
+                            pageView.Measure(new Size(width, 740));
+                            pageView.Arrange(new Rect(0, 0, width, 740));
+                            pageView.UpdateLayout();
+                            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                            pageView.UpdateLayout();
+                            watch.Stop();
+                            var rendered = SetupExampleViewTests.Children(pageView).OfType<Grid>().Count(g => g.Name == "MistakeRow");
+                            Assert.Equal(Math.Min(25, count), rendered);
+                            File.AppendAllText(log, $"Records={count}, rows={rendered}, layout={watch.ElapsedMilliseconds} ms{Environment.NewLine}");
+                        }
+                    }
+
                     void Render(string state)
                     {
                         string directory = Path.Combine(Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY")!, "renders");
@@ -172,4 +265,3 @@ public sealed class MistakesWorkspaceViewTests
     }
 
 }
-

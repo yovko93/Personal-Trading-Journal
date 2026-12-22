@@ -12,9 +12,17 @@ public sealed class TradingMistakeReader(IDbContextFactory<JournalDbContext> con
     public async Task<IReadOnlyList<TradingMistakeListItem>> GetAllAsync(CancellationToken token = default)
     {
         await using JournalDbContext context = await _factory.CreateDbContextAsync(token);
-        return await context.TradingMistakes.AsNoTracking().OrderBy(x => EF.Functions.Collate(x.Name, "NOCASE")).ThenBy(x => x.Id)
+        var rows = await context.TradingMistakes.AsNoTracking()
             .Select(x => new TradingMistakeListItem(x.Id, x.Name, x.Description, x.IsActive,
-                x.CreatedAtUtc, x.UpdatedAtUtc)).ToListAsync(token);
+                x.CreatedAtUtc, x.UpdatedAtUtc)
+            {
+                // Unique (TradeId, TradingMistakeId) makes each indexed match one distinct Trade.
+                TradeCount = context.TradeMistakes.Count(link => link.TradingMistakeId == x.Id)
+            }).ToListAsync(token);
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        var names = rows.ToLookup(row => row.Name.Trim(), comparer);
+        return rows.OrderBy(row => row.Name.Trim(), comparer).ThenBy(row => row.Id)
+            .Select(row => row with { HasNameCollision = names[row.Name.Trim()].Count() > 1 }).ToArray();
     }
 
     public async Task<TradingMistakeDetails?> GetByIdAsync(
@@ -31,7 +39,10 @@ public sealed class TradingMistakeReader(IDbContextFactory<JournalDbContext> con
                 record.Description,
                 record.IsActive,
                 record.CreatedAtUtc,
-                record.UpdatedAtUtc))
+                record.UpdatedAtUtc)
+            {
+                TradeCount = context.TradeMistakes.Count(link => link.TradingMistakeId == record.Id)
+            })
             .SingleOrDefaultAsync(cancellationToken);
     }
 }

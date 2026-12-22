@@ -159,7 +159,7 @@ public sealed class TradingMistakeManagementUseCaseTests
             Task.FromResult(mistake?.Id == mistakeId ? mistake : null);
         public Task UpdateAsync(
             TradingMistake value,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, TradingMistakeDetails? expected = null)
         {
             UpdateCallCount++;
             UpdatedMistake = value;

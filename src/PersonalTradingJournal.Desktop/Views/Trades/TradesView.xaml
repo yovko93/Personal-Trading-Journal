@@ -911,6 +911,8 @@
                             </TextBlock.Style>
                         </TextBlock>
 
+                        <Button Content="Retry assignments" Command="{Binding RetryTradeMistakesCommand}" HorizontalAlignment="Left"
+                                Visibility="{Binding HasTradeMistakesError, Converter={StaticResource CohortVisible}}" Style="{StaticResource PtjButtonStyle}" />
                         <ItemsControl Margin="0,12,0,0"
                                       ItemsSource="{Binding TradeMistakes}">
                             <ItemsControl.ItemTemplate>
@@ -947,67 +949,69 @@
                                                     </TextBlock.Style>
                                                 </TextBlock>
                                             </StackPanel>
-                                            <Button Grid.Column="1"
-                                                    Margin="12,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    Command="{Binding DataContext.RemoveMistakeCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                                                    CommandParameter="{Binding}"
-                                                    Content="Remove" >
-                                                    <Button.Style>
-                                                        <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
-                                                            <Setter Property="FontSize" Value="16" />
-                                                        </Style>
-                                                    </Button.Style>
-                                                    </Button>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <Button Content="Edit note" CommandParameter="{Binding}" Style="{StaticResource PtjEditButtonStyle}"
+                                                        AutomationProperties.Name="{Binding TradingMistakeName, StringFormat=Edit note for {0}}"
+                                                        Command="{Binding DataContext.EditMistakeNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                <Button Content="Remove" CommandParameter="{Binding}" Style="{StaticResource PtjRemoveButtonStyle}" Margin="0,6,0,0"
+                                                        AutomationProperties.Name="{Binding TradingMistakeName, StringFormat=Remove {0}}"
+                                                        Command="{Binding DataContext.RemoveMistakeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <Border x:Name="MistakeEditor" Margin="0,8,0,0"
+                        <Border x:Name="MistakeEditor" Margin="0,8,0,0" IsVisibleChanged="OnMistakeEditorVisibilityChanged"
                                 Visibility="{Binding IsMistakeEditorOpen, Converter={StaticResource CohortVisible}}"
                                 Padding="16"
                                 BorderBrush="{DynamicResource PtjBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                           Text="Trading Mistake" />
-                                <ComboBox x:Name="MistakeSelector" Margin="0,6,0,0"
-                                          AutomationProperties.Name="Trading mistake"
-                                          ItemsSource="{Binding AvailableTradingMistakes}"
-                                          SelectedItem="{Binding SelectedTradingMistake}"
-                                          DisplayMemberPath="Name"
-                                          Style="{StaticResource PtjComboBoxStyle}" />
-                                <TextBlock Margin="0,8,0,0"
-                                           TextWrapping="Wrap" Text="No active unassigned trading mistakes are available.">
-                                    <TextBlock.Style>
-                                        <Style TargetType="{x:Type TextBlock}"
-                                               BasedOn="{StaticResource PtjCaptionTextStyle}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding IsTradingMistakeOptionsLoading}" Value="False" />
-                                                        <Condition Binding="{Binding HasAvailableTradingMistakes}" Value="False" />
-                                                        <Condition Binding="{Binding HasTradingMistakeOptionsError}" Value="False" />
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </MultiDataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock Visibility="{Binding HasTradingMistakeOptionsError, Converter={StaticResource CohortVisible}}" Margin="0,8,0,0"
-                                           Style="{StaticResource PtjSecondaryTextStyle}"
-                                           Foreground="{DynamicResource PtjWarningBrush}"
-                                           Text="{Binding TradingMistakeOptionsErrorMessage}"
-                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding EditingMistakeNote.TradingMistakeName}" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" />
+                                <StackPanel Visibility="{Binding IsChoosingMistake, Converter={StaticResource CohortVisible}}">
+                                    <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
+                                               Text="Trading Mistake" />
+                                    <ComboBox x:Name="MistakeSelector" Margin="0,6,0,0"
+                                              AutomationProperties.Name="Trading mistake"
+                                              ItemsSource="{Binding AvailableTradingMistakes}"
+                                              SelectedItem="{Binding SelectedTradingMistake}" IsEnabled="{Binding MistakeInputEnabled}"
+                                              DisplayMemberPath="DisplayName"
+                                              Style="{StaticResource PtjComboBoxStyle}" />
+                                    <TextBlock Margin="0,8,0,0"
+                                               TextWrapping="Wrap" Text="{Binding EmptyMistakeOptions}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="{x:Type TextBlock}"
+                                                   BasedOn="{StaticResource PtjCaptionTextStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsTradingMistakeOptionsLoading}" Value="False" />
+                                                            <Condition Binding="{Binding HasAvailableTradingMistakes}" Value="False" />
+                                                            <Condition Binding="{Binding HasTradingMistakeOptionsError}" Value="False" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Visibility="{Binding HasTradingMistakeOptionsError, Converter={StaticResource CohortVisible}}" Margin="0,8,0,0"
+                                               Style="{StaticResource PtjSecondaryTextStyle}"
+                                               Foreground="{DynamicResource PtjWarningBrush}"
+                                               Text="{Binding TradingMistakeOptionsErrorMessage}"
+                                               TextWrapping="Wrap" />
+                                    <Button Content="Retry catalog" Command="{Binding RetryMistakeOptionsCommand}" HorizontalAlignment="Left"
+                                            Visibility="{Binding HasTradingMistakeOptionsError, Converter={StaticResource CohortVisible}}" Style="{StaticResource PtjButtonStyle}" />
+                                    <TextBlock Text="{Binding SelectedTradingMistake.Description}" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
                                 <TextBlock Margin="0,14,0,6"
                                            Style="{StaticResource PtjCaptionTextStyle}"
                                            Text="Note" />
-                                <TextBox AutomationProperties.Name="Mistake note" MinHeight="64"
+                                <TextBox x:Name="MistakeNote" IsEnabled="{Binding MistakeInputEnabled}" AutomationProperties.Name="Mistake note" MinHeight="64" MaxHeight="200" VerticalScrollBarVisibility="Auto"
                                          MaxLength="2000"
                                          AcceptsReturn="True"
                                          TextWrapping="Wrap"
@@ -1019,7 +1023,7 @@
                                            Text="Optional context about what happened." />
                                 <WrapPanel HorizontalAlignment="Right" Margin="0,14,0,0">
                                     <Button Content="Cancel" Command="{Binding CancelMistakeEditorCommand}" Margin="0,0,8,0"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                                    <Button Command="{Binding AssignMistakeCommand}" Content="Save Mistake"
+                                    <Button Command="{Binding AssignMistakeCommand}" Content="{Binding MistakeSaveLabel}"
                                             Style="{StaticResource PtjPrimaryButtonStyle}" />
                                 </WrapPanel>
                             </StackPanel>

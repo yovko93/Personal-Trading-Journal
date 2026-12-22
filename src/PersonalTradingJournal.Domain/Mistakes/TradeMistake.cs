@@ -7,7 +7,7 @@ namespace PersonalTradingJournal.Domain.Mistakes;
 /// </summary>
 public sealed class TradeMistake : AuditableEntity
 {
-    private const int MaximumNoteLength = 2000;
+    public const int MaximumNoteLength = 2000;
 
     public TradeMistake(
         Guid tradeId,
@@ -51,7 +51,16 @@ public sealed class TradeMistake : AuditableEntity
 
     public Guid TradingMistakeId { get; }
 
-    public string? Note { get; }
+    public string? Note { get; private set; }
+
+    public bool UpdateNote(string? note, DateTimeOffset updatedAtUtc)
+    {
+        string? normalized = NormalizeNote(note);
+        if (Note == normalized) return false;
+        SetUpdatedAtUtc(updatedAtUtc);
+        Note = normalized;
+        return true;
+    }
 
     public static TradeMistake Rehydrate(
         Guid id,

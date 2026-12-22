@@ -72,6 +72,12 @@ public partial class TradesView : UserControl
         }
     }
 
+    private void OnMistakeEditorVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && DataContext is TradesViewModel vm)
+            _focus.Request(() => vm.IsChoosingMistake ? MistakeSelector : MistakeNote);
+    }
+
     private void OnSetupSuccessVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         // Announce once the status is visible. Binding order can collapse or reveal it

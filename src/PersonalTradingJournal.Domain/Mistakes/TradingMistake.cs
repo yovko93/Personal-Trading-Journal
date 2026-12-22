@@ -7,8 +7,8 @@ namespace PersonalTradingJournal.Domain.Mistakes;
 /// </summary>
 public sealed class TradingMistake : AuditableEntity
 {
-    private const int MaximumNameLength = 128;
-    private const int MaximumDescriptionLength = 2000;
+    public const int MaximumNameLength = 128;
+    public const int MaximumDescriptionLength = 2000;
 
     public TradingMistake(
         string name,

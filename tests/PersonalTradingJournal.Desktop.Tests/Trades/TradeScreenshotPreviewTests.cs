@@ -414,6 +414,7 @@ public sealed class TradeScreenshotPreviewTests
                 new FakeTradeMistakeStore(),
                 timeProvider),
             new RemoveTradeMistakeUseCase(new FakeTradeMistakeStore()),
+            new UpdateTradeMistakeNoteUseCase(new FakeTradeMistakeStore(), timeProvider),
             new CloseManualTradeUseCase(
                 new FakeTradeMutationStore(),
                 timeProvider),

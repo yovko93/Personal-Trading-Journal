@@ -232,7 +232,7 @@ public sealed class EntityActionResourceTests
         Assert.Contains("PtjEntityActionMenuStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjEntityActionMenuSeparatorStyle", view, StringComparison.Ordinal);
         Assert.Contains("PtjDeleteMenuItemStyle", view, StringComparison.Ordinal);
-        Assert.Contains("FormValidation.IsInvalid=\"{Binding IsEditNameInvalid}\"", view,
+        Assert.Contains("FormValidation.IsInvalid=\"{Binding InvalidName}\"", view,
             StringComparison.Ordinal);
         Assert.DoesNotMatch("#[0-9A-Fa-f]{3,8}", view);
     }

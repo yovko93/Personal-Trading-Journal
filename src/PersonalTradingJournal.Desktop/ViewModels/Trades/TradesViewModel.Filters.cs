@@ -78,7 +78,7 @@ public sealed partial class TradesViewModel
         try
         {
             FilterMistakes = [AllMistakes, WithMistakes, NoMistakes, .. _allTradingMistakes.Select(m =>
-                new MistakeFilterOption(new(true, m.Id), m.Name))];
+                new MistakeFilterOption(new(true, m.Id), m.DisplayName))];
             _filterMistake = FilterMistakes.FirstOrDefault(m => m.Filter == old) ?? AllMistakes;
             OnPropertyChanged(nameof(FilterMistakes));
             OnPropertyChanged(nameof(FilterMistake));

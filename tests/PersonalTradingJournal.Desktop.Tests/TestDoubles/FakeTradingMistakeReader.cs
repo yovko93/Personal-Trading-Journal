@@ -13,9 +13,12 @@ internal sealed class FakeTradingMistakeReader : ITradingMistakeReader
     public CancellationToken Token { get; private set; }
     public CancellationToken DetailsToken { get; private set; }
     public void EnqueueResult(IReadOnlyList<TradingMistakeListItem> value) => _outcomes.Enqueue(value);
+    public void EnqueuePending(Task<IReadOnlyList<TradingMistakeListItem>> pending) => _outcomes.Enqueue(pending);
+    public Task<TradingMistakeDetails?>? PendingDetails { get; set; }
     public void EnqueueException(Exception value) => _outcomes.Enqueue(value);
     public Task<IReadOnlyList<TradingMistakeListItem>> GetAllAsync(CancellationToken token = default)
     { CallCount++; Token = token; object value = _outcomes.Count == 0 ? Array.Empty<TradingMistakeListItem>() : _outcomes.Dequeue();
+      if (value is Task<IReadOnlyList<TradingMistakeListItem>> pending) return pending;
       return value is Exception ex ? Task.FromException<IReadOnlyList<TradingMistakeListItem>>(ex) : Task.FromResult((IReadOnlyList<TradingMistakeListItem>)value); }
 
     public Task<TradingMistakeDetails?> GetByIdAsync(
@@ -25,6 +28,7 @@ internal sealed class FakeTradingMistakeReader : ITradingMistakeReader
         DetailsCallCount++;
         RequestedId = mistakeId;
         DetailsToken = cancellationToken;
+        if (PendingDetails is not null) return PendingDetails;
         return DetailsException is null
             ? Task.FromResult(DetailsToReturn?.Id == mistakeId ? DetailsToReturn : null)
             : Task.FromException<TradingMistakeDetails?>(DetailsException);

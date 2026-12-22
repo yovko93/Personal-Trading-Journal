@@ -1,5 +1,17 @@
 # Trades workspace
 
+## Mistakes and Trade notes
+
+Open **Analysis → Mistakes** to define a behavior you want to track. Enter a name of up to 128 characters and an optional description of up to 2000 characters. The counters exclude spaces at the ends. Search matches names and descriptions. The catalog shows 25 results per page. On narrow windows, actions appear below the text.
+
+- **View** opens the full description and usage count. **View trades** opens all linked Trades by Mistake ID across accounts, dates and currencies, including open Trades. **Back to Mistakes** returns to the selected entry. **Exit Mistakes scope** stays in Trades. Both restore your ordinary filters, sort order and page when available.
+- **Edit** renames the Mistake everywhere the current catalog is used. Old duplicate names include their IDs. You can delete an entry only after removing all its assignments. Status is retired and legacy entries remain available.
+- **Cancel** discards your draft. Leaving with edits asks for confirmation. If the saved version changes, copy your draft, reload the saved version or use the draft for a new Mistake. If the original was deleted, you can still copy the draft or create a new entry. After a successful write and failed refresh, use **Retry** to reload without repeating the write.
+
+In **Trade Details**, choose **Add Mistake** and select an unassigned entry. Check its description and optionally enter a note about this Trade. You can assign multiple distinct Mistakes to a Trade. **Edit note** updates just that assignment, including on imported Trades. Clear the note and save to keep the assignment without text. **Remove** asks for confirmation if the assignment has a note. If a read fails, use **Retry assignments** or **Retry catalog**.
+
+Complete backups and portable export include the notes. Daily and period review evidence uses assignment references and timestamps without the note text. A Trade can belong to several Mistake groups. Adding their results together can count the same Trade more than once.
+
 ## Filtering the Trade list
 
 Combine Account, Instrument, Trading Setup, Mistake, Direction, Status, Period and Profit/Loss above the list. The Account and Instrument pickers include inactive entries, labeled **inactive**, for historical browsing. Manual entry retains its own eligibility rules. Each filter change returns to page one with the current sort. The SQLite reader applies all selections together before counting, sorting and paging, so the total and the page buttons describe the same rows.
@@ -211,7 +223,7 @@ The gate summary and TRX files are under `TestResults/release-20261117-124842-e2
 
 ## Trades layout refinement
 
-Trade Details shows the saved Setup and assigned Mistakes with their notes. **Add Setup** or **Change Setup** opens the inline Setup selector. For a saved Setup, **Clear Setup** removes the classification. **Add Mistake** opens its selector and optional note. Use **Remove** on a saved Mistake to remove that assignment. **Cancel** discards the current draft and preserves saved values. A failed write keeps the editor open. Save or cancel the draft before switching Trades, leaving the page, or closing the Calendar Trade panel.
+Trade Details shows the saved Setup and assigned Mistakes with their notes. **Add Setup** or **Change Setup** opens the inline Setup selector. For a saved Setup, **Clear Setup** removes the classification. **Add Mistake** opens its selector and optional note. Use **Edit note** to correct one assignment or **Remove** to detach it. Removing an assignment with a note requires confirmation. **Cancel** discards the current draft and preserves saved values. A failed write keeps the editor open. Save or cancel the draft before switching Trades, leaving the page, or closing the Calendar Trade panel.
 
 The View and overflow buttons in each list row share a fixed 36 DIP height and are centered together. **Add Screenshot** sits at the right of the heading, including the shared manual entry form. Setup and Mistake headings use the same right-aligned layout. Trade Details omits the Pricing Snapshot section. The captured pricing facts still serve calculations, imports and export.
 

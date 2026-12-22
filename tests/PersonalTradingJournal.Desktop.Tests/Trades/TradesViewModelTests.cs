@@ -3283,6 +3283,7 @@ public sealed partial class TradesViewModelTests
                 tradeMistakeStore,
                 timeProvider),
             new RemoveTradeMistakeUseCase(tradeMistakeStore),
+            new UpdateTradeMistakeNoteUseCase(tradeMistakeStore, timeProvider),
             new CloseManualTradeUseCase(
                 tradeMutationStore,
                 timeProvider),

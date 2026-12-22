@@ -37,9 +37,12 @@ public sealed class RemoveTradeMistakeUseCase
             throw new KeyNotFoundException(MissingAssociationMessage);
         }
 
+        if (command.Expected is not null && !command.Expected.Matches(tradeMistake))
+            throw new MistakeConflictException();
         await _tradeMistakeStore.RemoveAsync(
             command.TradeMistakeId,
-            cancellationToken);
+            cancellationToken,
+            command.Expected);
     }
 
     private static void ValidateIdentifier(

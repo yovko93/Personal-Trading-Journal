@@ -9,4 +9,9 @@ public sealed record TradeMistakeListItem(
     bool IsTradingMistakeActive,
     string? Note,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc)
+{
+    public bool Matches(Domain.Mistakes.TradeMistake assignment) =>
+        Id == assignment.Id && TradeId == assignment.TradeId && TradingMistakeId == assignment.TradingMistakeId &&
+        Note == assignment.Note && UpdatedAtUtc == assignment.UpdatedAtUtc;
+}
