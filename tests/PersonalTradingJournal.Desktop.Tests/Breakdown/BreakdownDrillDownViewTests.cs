@@ -56,6 +56,12 @@ public sealed class BreakdownDrillDownViewTests
             trades.ReturnToBreakdownAsync = () => { backs++; return Task.CompletedTask; };
             try
             {
+                f.Reader.MakeResult = query =>
+                {
+                    var first = BreakdownFixture.Snapshot(query);
+                    var other = BreakdownFixture.Snapshot(query).Groups[0] with { Key = BreakdownPresentationTests.Key(2), Label = "Second" };
+                    return new(query, BreakdownPresentationTests.Metrics(2, 2, 16m), [first.Groups[0], other]);
+                };
                 Pump(f.Vm.ActivateAsync()); f.Vm.SelectedGroup = f.Vm.GroupRows[0];
                 foreach (string theme in new[] { "Light", "Dark" })
                 foreach (var (width, dpi) in new[] { (1280, 96), (700, 240) })
@@ -98,7 +104,7 @@ public sealed class BreakdownDrillDownViewTests
                     // Table row has its own exact-row command parameter, independent of selected details.
                     var table = (DataGrid)breakdownView.FindName("GroupTable");
                     page.ScrollToEnd(); Layout(breakdownView);
-                    var tableAction = Assert.Single(Descendants<Button>(table), b => Equals(b.Content, "View trades"));
+                    var tableAction = Assert.Single(Descendants<Button>(table), b => Equals(b.Content, "View trades") && ReferenceEquals(b.CommandParameter, f.Vm.GroupRows[0]));
                     Assert.Same(f.Vm.GroupRows[0], tableAction.CommandParameter); Assert.True(tableAction.IsEnabled);
                     Render(breakdownView, "table");
                     Invoke(exit); Pump(trades.ExitBreakdownScopeCommand.ExecutionTask!); Layout(tradesView);

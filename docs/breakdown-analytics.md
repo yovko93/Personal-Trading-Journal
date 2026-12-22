@@ -1,4 +1,77 @@
-# Breakdown Analytics — M20
+# Breakdown Analytics
+
+## Using Breakdown
+
+Open **Analysis → Breakdown**. Choose a period, account, instrument and **Group by**, then select **Apply**. **More filters** includes the calculation mode and an editable historical currency. On first use the app takes the first catalog currency in ordinal order, falling back to USD. It never converts amounts. Periods use New York calendar dates of closure. **Current year** resolves the year again at Apply. Returning to the screen can show a newer draft year while the report retains its original dates.
+
+The scope above the figures describes the last successful query. A separate message shows edits. For example, if March is visible, loading April failed and you have since selected May, choose one of the following actions.
+
+| Action | Effect |
+| --- | --- |
+| Apply | Validate and request May. |
+| Refresh | Reload March with the original dates and filters. Keep the May draft. |
+| Retry | Request April again, including a targeted Setup if present. Keep the May draft. Available after failure or cancellation until the next request. |
+| Reset draft | Restore March in the controls without reading the database. |
+| Restore defaults | Load all history across accounts and instruments with the default currency, Net preferred and instrument grouping. |
+
+Unavailable catalog entries retain their IDs. After account or instrument edits the report is marked stale and reloads on reactivation when there is no pending retry. Historical duplicate names include IDs. An actual Setup named Unclassified also includes its ID so it stays distinct from a missing assignment.
+
+### Reading the report
+
+- With no matches, change the period or currency directly. A single group has details and a Trades action. A missing target Setup is reported separately. With multiple groups, selecting a chart or table row updates the same details. At narrow widths the table puts group, count, P&L and the action first.
+- The coverage line counts actual Net, Gross fallback or explicitly selected Gross, and unavailable values. Incomplete monetary coverage leaves the affected totals unavailable. You can switch to Trade count and still inspect the contributors.
+- **Metric** changes the chart locally. **Sort by metric** orders both views by unrounded values, with missing values last. **Natural order** restores label order for Setup, instrument and account, and the original bucket order for the other dimensions. A selected group survives reordering by key.
+- **Average trade** uses the selected P&L basis. **Avg R** averages each qualifying Trade's verified Net divided by its positive Initial Risk, even in Gross mode. The eligible count is shown separately. Gross fallback never supplies R. Overall Avg R uses the underlying Trades, so differently sized groups contribute proportionally. An out-of-range value retains the count.
+- **View trades** opens the original IDs of the entire group, including Trades without R. Trades shows the current records for those IDs and pauses its usual filters. **Back to Breakdown** returns to the report. **Exit Breakdown scope** resumes normal browsing.
+
+## Verification of the five stages
+
+The [review](breakdown-review.md) records the baseline at `9bb0bec`. The [workflow tests](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownWorkflowTests.cs) cover the New York year boundary, competing requests and edits, missing financial inputs, duplicate labels, local sorting and R coverage. The [reader comparison](../tests/PersonalTradingJournal.Infrastructure.Tests/Persistence/Analytics/PerformanceReaderTests.cs) checks the shared Performance calculation.
+
+Run the [measurement tool](../scripts/BreakdownMeasurements/Program.cs) on Windows from the repository root. It generates its own synthetic input. Only the optional `--live-fixture` mode retains a new temporary directory for manual checks.
+
+```powershell
+dotnet run --project scripts/BreakdownMeasurements -c Release -- --many-groups
+dotnet run --project scripts/BreakdownMeasurements -c Release -- --calculator
+```
+
+Local Release medians in milliseconds for three samples after one warm-up follow. This run preceded the final sort optimization. The reader includes SQLite, materialization and aggregation. Sort and chart preparation use the resulting groups in memory. The page measurements use the larger Direction cohort and a page size of 20. Both high-cardinality dimensions reconciled total P&L and the entire set of contributing IDs with Direction.
+
+| Seeded Trades | Setup groups | Read | Sort | Chart | Instrument groups | Read | Sort | Chart | First / last page |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 81 | 23.68 | 0.07 | 0.03 | 80 | 23.92 | 0.07 | 0.03 | 11.06 / 11.77 |
+| 10,000 | 801 | 175.96 | 1.84 | 0.20 | 800 | 145.09 | 0.45 | 0.16 | 54.01 / 65.77 |
+| 50,000 | 4,001 | 1,241.33 | 6.30 | 10.93 | 4,000 | 1,262.25 | 3.56 | 0.68 | 281.92 / 543.47 |
+
+These are observations on one machine. For example, chart preparation with 4,001 groups varied from 1.43 to 16.59 ms. The report retains every contributing ID. Formatting chart text on demand and indexing the current rows by group key keep offscreen labels and repeated membership scans out of the selection path.
+
+The separate calculator run used ten synthetic USD Trades per Setup. Median calculation times were 7.90, 157.14 and 535.67 ms for 1,000, 10,000 and 50,000 Trades. Requesting cancellation halfway through input enumeration raised cancellation after median intervals of 0.12, 0.18 and 0.17 ms respectively. No canceled calculation returned a snapshot. These times exclude SQLite and UI dispatch.
+
+A local comparison compiled the presentation and chart classes from `9bb0bec` and the revised code together under separate namespaces. Both processed the same completed snapshot with one Trade per Setup, alternating order for five warm-ups and 15 measured pairs. The timings cover presentation construction, descending P&L sorting and chart preparation. Each numeric sort key is now evaluated once per row.
+
+| Groups | Original median (ms) | Revised median (ms) |
+| ---: | ---: | ---: |
+| 100 | 0.19 | 0.13 |
+| 1,000 | 9.09 | 8.38 |
+| 10,000 | 41.61 | 24.50 |
+
+Other tests were running on the same machine. The 10,000-group samples ranged from 27.33 to 58.58 ms originally and 20.43 to 34.99 ms after the changes. Treat the results as diagnostic measurements, especially at smaller sizes where the ranges overlap.
+
+### Windows checks
+
+The [compiled chart test](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownChartViewTests.cs) writes `breakdown-chart-renders/timings.txt` under the Desktop test output. A focused run before the last sorting change measured the following single samples in ms. The view was already initialized. Each measurement includes layout and rendering to a 1280 × 800 bitmap at 96 DPI after the dark high-DPI case. The first draw excludes loading the data. Selection and sorting retained the selected key without additional reads.
+
+| Groups | First draw | Select last and draw | Sort and draw |
+| ---: | ---: | ---: | ---: |
+| 24 | 330.2 | 42.3 | 292.2 |
+| 1,000 | 391.2 | 41.3 | 352.2 |
+| 10,000 | 252.9 | 52.6 | 313.8 |
+
+In an isolated 1,000-Trade journal, the initial EUR report counted 200 closed Trades with 150 Net and 50 Gross fallback. Changing Group by to Setup, applying, selecting Setup 1 by keyboard and opening its Trades showed 21 of 21 contributors. Returning restored the group details and action focus. Narrator was active during a keyboard round trip. Only the Space key announcement could be confirmed from audio. Full spoken output across the filters, chart, table and return path remains unverified.
+
+## Earlier milestones
+
+The following sections preserve historical evidence. The current workflow above supersedes older descriptions of Refresh, Reset, metric choices, report layout and pending implementation work.
 
 ## Opening a Setup
 

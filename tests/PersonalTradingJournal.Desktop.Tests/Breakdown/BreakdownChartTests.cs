@@ -69,7 +69,7 @@ public sealed class BreakdownChartTests
         f.Vm.SelectedGroup = f.Vm.GroupRows[1]; var key = f.Vm.SelectedGroupKey;
         f.Vm.SelectedChartRow = oldRow; f.Vm.SelectedGroup = oldGroup; Assert.Equal(key, f.Vm.SelectedGroupKey);
         f.Reader.MakeResult = q => new(q, BreakdownPresentationTests.Metrics(1, 1, 1), [BreakdownPresentationTests.Group(3, 1) with { Label = "Same" }]);
-        await f.Vm.RefreshAsync(); Assert.Null(f.Vm.SelectedDetails); Assert.Null(f.Vm.SelectedChartRow); Assert.NotEmpty(f.Vm.SelectionPrompt);
+        await f.Vm.RefreshAsync(); Assert.Null(f.Vm.SelectedDetails); Assert.Null(f.Vm.SelectedChartRow); Assert.Empty(f.Vm.SelectionPrompt); Assert.Same(f.Vm.GroupRows[0], f.Vm.DisplayedDetails!.Group);
     }
 
     [Fact]

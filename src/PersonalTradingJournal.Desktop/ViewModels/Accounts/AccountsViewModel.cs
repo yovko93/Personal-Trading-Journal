@@ -10,6 +10,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Accounts;
 
 public sealed partial class AccountsViewModel : ObservableObject
 {
+    internal event Action? CatalogChanged;
     private const string CreateErrorMessageFallback = "Account could not be created.";
     private const string CreateReloadErrorMessage =
         "Account was created, but the list could not be refreshed. Refresh to see the latest data.";
@@ -640,6 +641,7 @@ public sealed partial class AccountsViewModel : ObservableObject
                 startingBalance);
 
             await _createTradingAccountUseCase.ExecuteAsync(command, cancellationToken);
+            CatalogChanged?.Invoke();
 
             bool wasReloaded;
             try
@@ -882,6 +884,7 @@ public sealed partial class AccountsViewModel : ObservableObject
             ResetEditValidation();
             IsEditFormVisible = false;
 
+            if (result.WasChanged) CatalogChanged?.Invoke();
             if (result.WasChanged &&
                 !await LoadAsync(forceRefresh: true, cancellationToken))
             {
@@ -997,6 +1000,7 @@ public sealed partial class AccountsViewModel : ObservableObject
                 return;
             }
 
+            CatalogChanged?.Invoke();
             Accounts = Accounts.Where(account => account.Id != accountId).ToArray();
             if (SelectedAccount?.Id == accountId)
             {
@@ -1096,6 +1100,7 @@ public sealed partial class AccountsViewModel : ObservableObject
             await _tradingAccountLifecycleUseCase.ActivateAsync(
                 account.Id,
                 cancellationToken);
+            CatalogChanged?.Invoke();
             bool wasReloaded = await LoadAsync(forceRefresh: true, cancellationToken);
 
             if (!wasReloaded)
@@ -1143,6 +1148,7 @@ public sealed partial class AccountsViewModel : ObservableObject
             await _tradingAccountLifecycleUseCase.DeactivateAsync(
                 account.Id,
                 cancellationToken);
+            CatalogChanged?.Invoke();
             bool wasReloaded = await LoadAsync(forceRefresh: true, cancellationToken);
 
             if (!wasReloaded)

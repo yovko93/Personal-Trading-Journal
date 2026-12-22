@@ -131,10 +131,10 @@ public sealed class BreakdownViewModelTests
         await f.Vm.ActivateAsync(); Assert.True(f.Vm.IsEmpty); Assert.Contains("No matching", f.Vm.ResultStatus);
         f.Reader.MakeResult = q => BreakdownFixture.Snapshot(q, unavailable: true);
         await f.Vm.RefreshAsync(); Assert.False(f.Vm.IsEmpty); Assert.Contains("No evaluable", f.Vm.ResultStatus);
-        Assert.Contains("Unavailable: 1", f.Vm.CoverageStatus);
+        Assert.Contains("1 unavailable", f.Vm.CoverageStatus);
         f.Reader.MakeResult = q => BreakdownFixture.Snapshot(q, fallback: true);
         await f.Vm.RefreshAsync(); Assert.Contains("Gross fallback", f.Vm.ResultStatus);
-        Assert.Contains("Gross fallback: 1", f.Vm.CoverageStatus);
+        Assert.Contains("1 Gross fallback", f.Vm.CoverageStatus);
         Assert.Same(f.Reader.Calls.Last().Returned, f.Vm.Result);
     }
 
@@ -146,11 +146,11 @@ public sealed class BreakdownViewModelTests
         f.Vm.Currency = "USD"; Task failed = f.Vm.ApplyAsync(); var request = await f.Reader.Next();
         request.Completion.SetException(new IOException("Do not expose private provider or database details")); await failed;
         Assert.Same(before, f.Vm.Result); Assert.DoesNotContain("private", f.Vm.ErrorMessage!); Assert.False(f.Vm.IsLoading);
-        Task cancelled = f.Vm.RefreshAsync(); var second = await f.Reader.Next();
+        Task cancelled = f.Vm.RetryAsync(); var second = await f.Reader.Next();
         f.Vm.CancelCommand.Execute(null); Assert.True(second.Token.IsCancellationRequested);
         second.Completion.SetResult(BreakdownFixture.Snapshot(second.Query)); await cancelled;
         Assert.Same(before, f.Vm.Result); Assert.Contains("cancelled", f.Vm.StatusMessage); Assert.Null(f.Vm.ErrorMessage);
-        f.Reader.Hold = false; await f.Vm.RefreshAsync();
+        f.Reader.Hold = false; await f.Vm.RetryAsync();
         Assert.Equal("USD", f.Vm.Result!.Query.Currency); Assert.Null(f.Vm.ErrorMessage);
     }
 
@@ -197,7 +197,7 @@ public sealed class BreakdownViewModelTests
         call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query)); await work;
         Assert.Equal(status, f.Vm.StatusMessage); Assert.Same(original, f.Vm.Result);
         await f.Vm.ActivateAsync(); Assert.Equal(2, f.Reader.Calls.Count); Assert.Equal("USD", f.Vm.Currency);
-        if (!dispose) { f.Reader.Hold = false; await f.Vm.RefreshAsync(); Assert.Equal("USD", f.Vm.Result!.Query.Currency); }
+        if (!dispose) { f.Reader.Hold = false; await f.Vm.RetryAsync(); Assert.Equal("USD", f.Vm.Result!.Query.Currency); }
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public sealed class BreakdownViewModelTests
         other.Reader.MakeResult = _ => throw new IOException("Synthetic read failure");
         await other.Vm.ActivateAsync(); Assert.Equal("EUR", Assert.Single(other.Reader.Calls).Query.Currency);
         other.Reader.MakeResult = q => BreakdownFixture.Snapshot(q);
-        await other.Vm.RefreshAsync(); Assert.Equal("EUR", other.Vm.Result!.Query.Currency);
+        await other.Vm.RetryAsync(); Assert.Equal("EUR", other.Vm.Result!.Query.Currency);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class BreakdownViewModelTests
     }
 
     [Fact]
-    public async Task InitialCancellationRetainsActualSubmittedCurrencyForRefreshWithoutApplyingDraft()
+    public async Task InitialCancellationRetainsActualSubmittedCurrencyForRetryWithoutApplyingDraft()
     {
         using var f = new BreakdownFixture();
         f.Reader.Hold = true;
@@ -269,7 +269,7 @@ public sealed class BreakdownViewModelTests
         call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query)); await initial;
         Assert.Null(f.Vm.Result); Assert.False(f.Vm.IsLoading);
         f.Reader.Hold = false;
-        await f.Vm.RefreshAsync();
+        await f.Vm.RetryAsync();
         Assert.Equal("EUR", f.Vm.Result!.Query.Currency);
         Assert.Equal("JPY", f.Vm.Currency); Assert.True(f.Vm.HasUnappliedChanges);
     }

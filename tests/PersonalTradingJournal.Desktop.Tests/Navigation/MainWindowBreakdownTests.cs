@@ -78,7 +78,7 @@ public sealed partial class MainWindowViewModelTests
         Assert.NotNull(breakdown.Vm.ErrorMessage);
 
         breakdown.Reader.MakeResult = query => Composition(query);
-        await breakdown.Vm.RefreshAsync();
+        await breakdown.Vm.RetryAsync();
         Assert.Equal(BreakdownGroupKey.ForSetup(id), breakdown.Vm.SelectedGroupKey);
         var other = breakdown.Vm.GroupRows.First(row => row.Key != breakdown.Vm.SelectedGroupKey);
         breakdown.Vm.SelectedGroup = other;

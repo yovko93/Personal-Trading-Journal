@@ -34,6 +34,8 @@ public sealed partial class TradesViewModel
             const string action = "Return to the analysis and refresh its applied filters. Your unapplied edits are kept.";
             // Focus goes to Back before the list read finishes. Announce the original
             // scope here without reading a transient count of zero available Trades.
+            if (_analyticsScope is BreakdownTradeContext breakdown)
+                return $"{breakdown.GroupingLabel}: {breakdown.GroupLabel}. {Contributors(breakdown.OriginalCount)}. {breakdown.AppliedContext}. {action}";
             if (_analyticsScope is not PerformanceTradeContext scope) return action;
             return $"{scope.Selection}. {Contributors(scope.Cohort.TradeIds.Count)}. {scope.AppliedContext}. {action}";
         }

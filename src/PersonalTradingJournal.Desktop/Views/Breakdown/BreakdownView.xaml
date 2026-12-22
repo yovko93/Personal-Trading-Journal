@@ -141,7 +141,7 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleDescription}" />
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" Padding="6" Margin="0,2">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" Padding="6,3" Margin="0,1">
                     <ContentPresenter HorizontalAlignment="Stretch" />
                 </Border>
             </ControlTemplate></Setter.Value></Setter>
@@ -155,27 +155,27 @@
     <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,12,12">
         <StackPanel>
             <WrapPanel x:Name="FilterToolbar">
-                <StackPanel Style="{StaticResource Filter}" Width="200">
+                <StackPanel Style="{StaticResource Filter}" Width="148">
                     <Label x:Name="PeriodLabel" Content="Period" Target="{Binding ElementName=PeriodFilter}" />
                     <ComboBox x:Name="PeriodFilter" ItemsSource="{Binding Periods}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Period}" AutomationProperties.Name="Breakdown period" AutomationProperties.LabeledBy="{Binding ElementName=PeriodLabel}" />
                 </StackPanel>
-                <StackPanel Style="{StaticResource Filter}">
+                <StackPanel Style="{StaticResource Filter}" Width="148">
                     <Label x:Name="AccountFilterLabel" Content="Account" Target="{Binding ElementName=AccountFilter}" />
                     <ComboBox x:Name="AccountFilter" AutomationProperties.LabeledBy="{Binding ElementName=AccountFilterLabel}" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" AutomationProperties.Name="Breakdown Account" AutomationProperties.HelpText="{Binding SelectedAccount.Name}" ToolTip="{Binding SelectedAccount.Name}">
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                 </StackPanel>
-                <StackPanel Style="{StaticResource Filter}">
+                <StackPanel Style="{StaticResource Filter}" Width="148">
                     <Label x:Name="InstrumentFilterLabel" Content="Instrument" Target="{Binding ElementName=InstrumentFilter}" />
                     <ComboBox x:Name="InstrumentFilter" AutomationProperties.LabeledBy="{Binding ElementName=InstrumentFilterLabel}" ItemsSource="{Binding Instruments}" SelectedItem="{Binding SelectedInstrument}" AutomationProperties.Name="Breakdown Instrument" AutomationProperties.HelpText="{Binding SelectedInstrument.Name}" ToolTip="{Binding SelectedInstrument.Name}">
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                 </StackPanel>
                 <WrapPanel Margin="0,25,0,6">
-                    <Button Content="Apply" Command="{Binding ApplyCommand}" Style="{StaticResource ApplyAction}" Margin="0,0,8,0" AutomationProperties.Name="Apply Breakdown filters" />
-                    <Button x:Name="RefreshButton" Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="13" MinHeight="32" Padding="12,5" Command="{Binding RefreshCommand}" Margin="0,0,8,0" ToolTip="Reread the last submitted filters. Does not apply draft changes." AutomationProperties.HelpText="Reread the last submitted filters without applying draft changes." />
-                    <Button Content="Reset" Style="{StaticResource ResetAction}" Command="{Binding ResetCommand}" Margin="0,0,8,0" ToolTip="All history, All accounts, All instruments, Instrument grouping, Net preferred and default currency; load once." />
-                    <Button x:Name="MoreFiltersButton" Content="More filters" Style="{StaticResource InformationAction}" Click="OnMoreFilters" AutomationProperties.Name="More Breakdown filters" AutomationProperties.HelpText="Show Currency and Calculation mode." />
+                    <Button x:Name="ApplyButton" Content="Apply" Command="{Binding ApplyCommand}" Style="{StaticResource ApplyAction}" Margin="0,0,8,0" AutomationProperties.Name="Apply Breakdown filters" />
+                    <Button x:Name="RefreshButton" Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="13" MinHeight="32" Padding="12,5" Command="{Binding RefreshCommand}" Margin="0,0,8,0" ToolTip="Reload the visible report without applying draft edits." AutomationProperties.HelpText="Reload the visible report without applying draft edits." />
+                    <Button Content="Restore defaults" Style="{StaticResource ResetAction}" Command="{Binding ResetCommand}" Margin="0,0,8,0" ToolTip="All history, All accounts, All instruments, Instrument grouping, Net preferred and default currency; load once." />
+                    <Button x:Name="MoreFiltersButton" Content="{Binding Currency}" ContentStringFormat="More filters · {0}" MaxWidth="166" Style="{StaticResource InformationAction}" Click="OnMoreFilters" AutomationProperties.Name="More Breakdown filters" AutomationProperties.HelpText="Show Currency and Calculation mode." />
                 </WrapPanel>
             </WrapPanel>
             <Expander x:Name="MoreFilters" Header="Currency and calculation mode" IsExpanded="False" Margin="0,2,0,6"
@@ -186,7 +186,18 @@
                 <WrapPanel Margin="0,8,0,0">
                     <StackPanel Style="{StaticResource Filter}">
                         <Label x:Name="CurrencyLabel" Content="Currency" Target="{Binding ElementName=CurrencyFilter}" />
+                        <DockPanel>
+                        <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Content="▾" Width="32" Padding="2" Margin="3,0,0,0"
+                                AutomationProperties.Name="Choose a currency" ToolTip="Choose a currency"
+                                interactions:EntityActionMenu.OpensContextMenu="True">
+                            <Button.ContextMenu>
+                                <ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}"
+                                             ItemsSource="{Binding PlacementTarget.DataContext.Currencies, RelativeSource={RelativeSource Self}}"
+                                             MenuItem.Click="OnCurrencySelected"/>
+                            </Button.ContextMenu>
+                        </Button>
                         <TextBox x:Name="CurrencyFilter" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding CurrencySuggestions}" AutomationProperties.Name="Historical pricing currency" AutomationProperties.HelpText="{Binding CurrencySuggestions}" AutomationProperties.LabeledBy="{Binding ElementName=CurrencyLabel}" AutomationProperties.ItemStatus="{Binding CurrencyValidation}" />
+                    </DockPanel>
                         <TextBlock Style="{StaticResource OptionalText}" Text="{Binding CurrencyValidation}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <StackPanel Style="{StaticResource Filter}" Width="220">
@@ -196,6 +207,7 @@
                     <TextBlock Text="Net preferred uses actual Net when known; otherwise Gross. Gross fallback is not estimated Net." MaxWidth="440" Margin="0,25,0,0" Style="{StaticResource Caption}" />
                 </WrapPanel>
             </Expander>
+            <TextBlock Text="{Binding DraftPeriodRange}" Visibility="{Binding IsCurrentYear, Converter={StaticResource Visible}}" Margin="0,0,0,6" />
             <WrapPanel Visibility="{Binding IsNavigablePeriod, Converter={StaticResource Visible}}" Margin="0,0,0,6">
                 <Button Content="‹" Command="{Binding PreviousPeriodCommand}" Style="{StaticResource InformationAction}" AutomationProperties.Name="{Binding PreviousPeriodLabel}" ToolTip="{Binding PreviousPeriodLabel}" Margin="0,0,8,0" />
                 <TextBlock Text="{Binding DraftPeriodRange}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Draft New York period" />
@@ -213,23 +225,35 @@
             </WrapPanel>
             <TextBlock Style="{StaticResource OptionalText}" Text="{Binding DateValidation}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite" />
             <TextBlock Style="{StaticResource OptionalText}" Text="{Binding LookupWarning}" Foreground="{DynamicResource PtjDangerBrush}" />
+            <DockPanel LastChildFill="True">
+                <Label x:Name="GroupingFilterLabel" Content="Group by" Target="{Binding ElementName=GroupingFilter}" Margin="0,7,10,0" />
+                <ListBox x:Name="GroupingFilter" ItemsSource="{Binding Groupings}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Grouping}"
+                         Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource GroupChip}" KeyboardNavigation.TabNavigation="Once"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Breakdown grouping" AutomationProperties.LabeledBy="{Binding ElementName=GroupingFilterLabel}"
+                         AutomationProperties.HelpText="Choose a grouping, then Apply. Other draft filters are applied only by Apply.">
+                    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                </ListBox>
+            </DockPanel>
             <Border x:Name="UnappliedInformation" Visibility="{Binding HasUnappliedChanges, Converter={StaticResource Visible}}"
                     Margin="0,2,0,6" Padding="10,6" CornerRadius="4" BorderThickness="3,1,1,1"
                     Background="{DynamicResource PtjInformationSurfaceBrush}" BorderBrush="{DynamicResource PtjInformationBrush}">
                 <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Reset draft" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding ResetDraftCommand}" Margin="8,0,0,0"
+                            Visibility="{Binding HasResult, Converter={StaticResource Visible}}" />
                     <TextBlock Text="ⓘ" FontSize="18" Margin="0,0,8,0" Foreground="{DynamicResource PtjInformationBrush}" IsHitTestVisible="False" />
-                    <TextBlock x:Name="UnappliedMessage" Foreground="{DynamicResource PtjInformationBrush}"
+                    <TextBlock x:Name="UnappliedMessage" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding DraftChanges}" Foreground="{DynamicResource PtjInformationBrush}"
                                AutomationProperties.Name="Unapplied filters. Select Apply to update the results." AutomationProperties.LiveSetting="Polite">
                         <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                             <Style.Triggers><Trigger Property="IsVisible" Value="True">
                                 <Setter Property="interactions:LiveAnnouncement.Text" Value="Unapplied filters. Select Apply to update the results." />
                             </Trigger></Style.Triggers>
                         </Style></TextBlock.Style>
-                        <Bold>Unapplied filters</Bold><Run Text=" — Select Apply to update the results." />
+                        <Bold>Unapplied filters</Bold><Run Text=" · " /><Run Text="{Binding DraftChanges, Mode=OneWay}" />
                     </TextBlock>
                 </DockPanel>
             </Border>
-            <Button Content="Cancel loading" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" >
+            <Button Content="Cancel loading" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" >
             <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
                     <Setter Property="FontSize" Value="13" />
@@ -238,16 +262,27 @@
                 </Style>
             </Button.Style>
             </Button>
-            <TextBlock x:Name="OperationStatus" Text="{Binding StatusMessage}" interactions:LiveAnnouncement.Text="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite" Margin="0,2,0,6">
-                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                    <Style.Triggers><Trigger Property="Text" Value="Breakdown loaded."><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
-                </Style></TextBlock.Style>
-            </TextBlock>
+            <TextBlock x:Name="OperationStatus" Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                       interactions:LiveAnnouncement.Text="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"
+                       Visibility="{Binding ShowStatus, Converter={StaticResource Visible}}" Margin="0,2,0,6" />
             <TextBlock x:Name="OperationError" Style="{StaticResource OptionalText}" Text="{Binding ErrorMessage}" interactions:LiveAnnouncement.Text="{Binding ErrorMessage}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Assertive" Margin="0,0,0,6" />
-            <TextBlock Text="Recorded Trade data changed; this result needs Refresh." Visibility="{Binding IsStale, Converter={StaticResource Visible}}" Margin="0,0,0,6" />
-            <TextBlock x:Name="AppliedScope" Text="{Binding CompactContext}" Style="{StaticResource Caption}" Margin="0,4,0,10" Visibility="{Binding HasResult, Converter={StaticResource Visible}}" ToolTip="{Binding AppliedContext}" AutomationProperties.HelpText="{Binding AppliedContext}" />
-            <TextBlock Text="{Binding Presentation.Summary.CoverageWarning}" Style="{StaticResource OptionalText}" Foreground="{DynamicResource PtjTextSecondaryBrush}" Margin="0,0,0,6" />
-            <UniformGrid x:Name="KpiCards" Columns="4" SizeChanged="OnKpiSizeChanged" Margin="0,0,-10,0" Visibility="{Binding DataContext.HasResult, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" DataContext="{Binding Presentation.Summary}">
+            <DockPanel Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="0,2,0,6">
+                <Button x:Name="RetryButton" Content="Retry" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding RetryCommand}" AutomationProperties.HelpText="{Binding RetryScope}" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding RetryScope}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Text="Outdated report" Visibility="{Binding IsStale, Converter={StaticResource Visible}}" Foreground="{DynamicResource PtjWarningBrush}" />
+            <TextBlock x:Name="AppliedScope" Text="{Binding CompactContext}" Style="{StaticResource Caption}" Margin="0,4,0,3" Visibility="{Binding HasResult, Converter={StaticResource Visible}}" ToolTip="{Binding AppliedContext}" AutomationProperties.HelpText="{Binding AppliedContext}" AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding CompactContext}" />
+            <WrapPanel Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" Margin="0,0,0,8">
+                <Button Content="Change period" Click="OnChangePeriod" Margin="0,0,8,0"/>
+                <Button Content="Change currency" Click="OnChangeCurrency"/>
+            </WrapPanel>
+            <StackPanel Visibility="{Binding HasData, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding CoverageStatus}" Style="{StaticResource Caption}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,5"
+                           ToolTip="{Binding Presentation.Summary.CoverageDetails}" AutomationProperties.HelpText="{Binding Presentation.Summary.CoverageDetails}"/>
+                <TextBlock Text="{Binding Presentation.Summary.CoverageWarning}" Style="{StaticResource OptionalText}" Margin="0,0,0,5"/>
+                <TextBlock Text="{Binding Presentation.GroupingNote}" Style="{StaticResource OptionalText}" Margin="0,0,0,5"/>
+            </StackPanel>
+            <UniformGrid x:Name="KpiCards" Columns="4" SizeChanged="OnKpiSizeChanged" Margin="0,0,-10,0" Visibility="{Binding DataContext.HasData, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" DataContext="{Binding Presentation.Summary}">
                 <Border Style="{StaticResource Kpi}" ToolTip="{Binding CoverageDetails}">
                     <StackPanel><TextBlock Text="{Binding Basis, StringFormat={}{0} P&amp;L}" Style="{StaticResource Caption}" /><TextBlock Text="{Binding Pnl}" Style="{StaticResource SummaryMoney}" AutomationProperties.HelpText="{Binding CoverageDetails}" /></StackPanel>
                 </Border>
@@ -255,29 +290,18 @@
                 <Border Style="{StaticResource Kpi}" ToolTip="{Binding UnavailableExplanation}"><StackPanel><TextBlock Text="Win Rate" Style="{StaticResource Caption}" /><TextBlock Text="{Binding WinRate}" Style="{StaticResource KpiValue}" AutomationProperties.HelpText="{Binding UnavailableExplanation}" /></StackPanel></Border>
                 <Border Style="{StaticResource Kpi}" ToolTip="{Binding FactorExplanation}"><StackPanel><TextBlock Text="Profit Factor" Style="{StaticResource Caption}" /><TextBlock Text="{Binding ProfitFactor}" Style="{StaticResource KpiValue}" AutomationProperties.HelpText="{Binding FactorExplanation}" /></StackPanel></Border>
             </UniformGrid>
-            <Grid x:Name="GroupingToolbar" SizeChanged="OnGroupingSizeChanged" Margin="0,4,0,2">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="MetricColumn" Width="Auto" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <DockPanel LastChildFill="True">
-                    <Label x:Name="GroupingFilterLabel" Content="Group by" Target="{Binding ElementName=GroupingFilter}" Margin="0,7,10,0" />
-                    <ListBox x:Name="GroupingFilter" ItemsSource="{Binding Groupings}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Grouping}"
-                             Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource GroupChip}" KeyboardNavigation.TabNavigation="Once"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                             AutomationProperties.Name="Breakdown grouping" AutomationProperties.LabeledBy="{Binding ElementName=GroupingFilterLabel}"
-                             AutomationProperties.HelpText="Choose a grouping, then Apply. Other draft filters are applied only by Apply.">
-                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    </ListBox>
-                </DockPanel>
-                <StackPanel x:Name="MetricControls" Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,6">
-                    <Label x:Name="ChartMetricSelectorLabel" Content="Metric" Target="{Binding ElementName=ChartMetricSelector}" Margin="0,7,8,0" />
-                    <ComboBox x:Name="ChartMetricSelector" AutomationProperties.LabeledBy="{Binding ElementName=ChartMetricSelectorLabel}" Width="156" ItemsSource="{Binding ChartMetrics}" SelectedValuePath="Value" DisplayMemberPath="Name" SelectedValue="{Binding ChartMetric}" AutomationProperties.Name="Comparison chart metric" AutomationProperties.HelpText="Changes only the chart; does not apply filters or load data." />
-                </StackPanel>
-            </Grid>
-            <Grid x:Name="ComparisonLayout" SizeChanged="OnComparisonSizeChanged" Margin="0,4,0,0" Visibility="{Binding HasResult, Converter={StaticResource Visible}}">
+            <Grid x:Name="ComparisonLayout" SizeChanged="OnComparisonSizeChanged" Margin="0,4,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
                 <Grid.ColumnDefinitions><ColumnDefinition x:Name="ChartColumn" Width="2*" /><ColumnDefinition x:Name="DetailsColumn" Width="*" /></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <Border x:Name="ChartCard" Style="{StaticResource Card}">
+                <Border x:Name="ChartCard" Visibility="{Binding HasComparison, Converter={StaticResource Visible}}" Style="{StaticResource Card}">
                     <StackPanel>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Label x:Name="ChartMetricSelectorLabel" Content="Metric" Target="{Binding ElementName=ChartMetricSelector}" Margin="0,7,8,0" />
+                            <ComboBox x:Name="ChartMetricSelector" AutomationProperties.LabeledBy="{Binding ElementName=ChartMetricSelectorLabel}" Width="156" ItemsSource="{Binding ChartMetrics}" SelectedValuePath="Value" DisplayMemberPath="Name" SelectedValue="{Binding ChartMetric}" AutomationProperties.Name="Comparison chart metric" AutomationProperties.HelpText="Changes only the chart; does not apply filters or load data." />
+                            <Button Content="{Binding MetricSortLabel}" ToolTip="Sort by chart metric. Select again to reverse." AutomationProperties.Name="Sort by chart metric" AutomationProperties.ItemStatus="{Binding SortDescription}" Command="{Binding SortMetricCommand}" Margin="6,0,0,0" />
+                            <Button Content="Natural order" Command="{Binding NaturalOrderCommand}" Margin="6,0,0,0"/>
+                            <Button Content="Show trade counts" Command="{Binding ShowTradesCommand}" Margin="6,0,0,0" Visibility="{Binding OfferCount, Converter={StaticResource Visible}}"/>
+                        </WrapPanel>
                         <TextBlock Text="{Binding ChartHeading}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" AutomationProperties.HeadingLevel="Level2"
                                    ToolTip="{Binding Chart.AxisDescription}" AutomationProperties.HelpText="{Binding Chart.AxisDescription}" />
                         <TextBlock Text="{Binding Chart.EmptyMessage}" Style="{StaticResource OptionalText}" />
@@ -293,6 +317,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Group.Label}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Sample}" Style="{StaticResource Caption}" FontSize="12" />
                                     </StackPanel>
                                     <local:BreakdownBar Grid.Column="1" Row="{Binding}" Height="32" VerticalAlignment="Center" PositiveBrush="{DynamicResource PtjBreakdownPositiveBarBrush}" NegativeBrush="{DynamicResource PtjBreakdownNegativeBarBrush}" NeutralBrush="{DynamicResource PtjTextSecondaryBrush}" />
                                     <TextBlock Grid.Column="2" Width="112" Text="{Binding ValueText}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Group.Metrics.CoverageDetails}" />
@@ -303,25 +328,36 @@
                 </Border>
                 <Border x:Name="DetailsCard" Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0">
                     <StackPanel>
-                        <TextBlock Text="Selected group" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,8" />
                         <TextBlock Text="{Binding SelectionPrompt}" Style="{StaticResource OptionalText}" />
-                        <StackPanel x:Name="DetailsFields" DataContext="{Binding SelectedDetails}">
+                        <StackPanel x:Name="DetailsFields" DataContext="{Binding DisplayedDetails}">
                             <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
                                 <DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                             </Style.Triggers></Style></StackPanel.Style>
                             <Border Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="6" Padding="12,4" HorizontalAlignment="Left">
-                                <TextBlock Text="{Binding Group.Label}" Foreground="{DynamicResource PtjAccentBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Group.Label}" AutomationProperties.HeadingLevel="Level2" TextWrapping="Wrap" Foreground="{DynamicResource PtjAccentBrush}" FontWeight="SemiBold" />
                             </Border>
-                            <TextBlock Text="{Binding Pnl}" DataContext="{Binding Group.Metrics}" Style="{StaticResource SummaryMoney}" Margin="0,10,0,10" />
+                            <StackPanel Visibility="{Binding DataContext.HasComparison, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding Pnl}" DataContext="{Binding Group.Metrics}" Style="{StaticResource SummaryMoney}" Margin="0,5,0,5" />
                             <UniformGrid Columns="2" DataContext="{Binding Group.Metrics}">
                                 <StackPanel Margin="0,0,12,8"><TextBlock Text="{Binding Trades}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="trades" Style="{StaticResource Caption}" /></StackPanel>
                                 <StackPanel Margin="0,0,0,8" ToolTip="{Binding UnavailableExplanation}"><TextBlock Text="{Binding WinRate}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="win rate" Style="{StaticResource Caption}" /></StackPanel>
                                 <StackPanel Margin="0,0,12,8"><TextBlock Text="{Binding Average}" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="avg trade" Style="{StaticResource Caption}" /></StackPanel>
                                 <StackPanel Margin="0,0,0,8" ToolTip="{Binding FactorExplanation}"><TextBlock Text="{Binding ProfitFactor}" FontSize="18" FontWeight="SemiBold" AutomationProperties.HelpText="{Binding FactorExplanation}" /><TextBlock Text="profit factor" Style="{StaticResource Caption}" /></StackPanel>
                             </UniformGrid>
-                            <TextBlock Text="{Binding Group.Metrics.Coverage}" Style="{StaticResource Caption}" ToolTip="{Binding Group.Metrics.CoverageDetails}" AutomationProperties.HelpText="{Binding Group.Metrics.CoverageDetails}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Group.Metrics.Average, StringFormat=Average trade {0}}" Margin="0,6,0,4">
+                                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.HasComparison, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style></TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Group.Metrics.RiskSummary}" ToolTip="{Binding Group.Metrics.RiskDetails}" AutomationProperties.HelpText="{Binding Group.Metrics.RiskDetails}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding Group.Metrics.Coverage}" Visibility="{Binding DataContext.HasComparison, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" Style="{StaticResource Caption}" ToolTip="{Binding Group.Metrics.CoverageDetails}" AutomationProperties.HelpText="{Binding Group.Metrics.CoverageDetails}" />
                             <TextBlock Text="{Binding Group.Metrics.Sample}" Style="{StaticResource OptionalText}" Foreground="{DynamicResource PtjWarningBrush}" ToolTip="Fewer than 20 evaluable Trades; a display heuristic, not statistical confidence." />
-                            <Button x:Name="SelectedTradesButton" Content="{Binding ViewTradesLabel}" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Group}" AutomationProperties.Name="{Binding Group.Label, StringFormat=View contributing Trades for {0}}" >
+                            <Button x:Name="SelectedTradesButton" ToolTip="Open the entire group, including trades without an R value." AutomationProperties.HelpText="Opens all trades in this group, including trades without an R value." Content="{Binding ViewTradesLabel}" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding DataContext.ViewTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Group}" AutomationProperties.Name="{Binding Group.Label, StringFormat=View contributing Trades for {0}}" >
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
                                     <Setter Property="FontSize" Value="13" />
@@ -341,7 +377,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasResult, Converter={StaticResource Visible}}">
+            <StackPanel Margin="0,6,0,0" Visibility="{Binding ShowTable, Converter={StaticResource Visible}}">
                 <TextBlock x:Name="TableHeading" Text="Group comparison" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level2" ToolTip="Select a group to inspect its Trades. Small sample means fewer than 20 evaluable Trades, not statistical confidence." AutomationProperties.HelpText="Select a group to inspect its Trades. Small sample means fewer than 20 evaluable Trades, not statistical confidence." />
                 <DataGrid x:Name="GroupTable" ItemsSource="{Binding GroupRows}" SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
                           IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
@@ -352,6 +388,17 @@
                           BorderBrush="{DynamicResource PtjBorderBrush}" HorizontalGridLinesBrush="{DynamicResource PtjBorderBrush}" GridLinesVisibility="Horizontal"
                           Sorting="OnSorting" Loaded="OnTableLoaded" SizeChanged="OnTableSizeChanged" PreviewMouseWheel="OnTableWheel"
                           AutomationProperties.Name="Breakdown group comparison" AutomationProperties.HelpText="Read-only groups. Use column headers to sort and arrow keys to select. Scroll horizontally to reach all columns.">
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="7,0,0,8" Width="390" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding Metrics.WinRate, StringFormat=Win rate {0}}" />
+                                <TextBlock Text="{Binding Metrics.Average, StringFormat=Average trade {0}}" />
+                                <TextBlock Text="{Binding Metrics.ProfitFactor, StringFormat=Profit Factor {0}}" />
+                                <TextBlock Text="{Binding Metrics.Coverage}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Metrics.RiskDetails}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Group" SortMemberPath="Group" Width="*" MinWidth="170">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Margin="7,5">
@@ -376,10 +423,7 @@
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
-                <TextBlock Text="{Binding Presentation.Summary.Coverage}" Style="{StaticResource Caption}" Margin="0,10,0,0"
-                           ToolTip="{Binding Presentation.Summary.CoverageDetails}" AutomationProperties.HelpText="{Binding Presentation.Summary.CoverageDetails}" />
-                <TextBlock Text="{Binding Presentation.SetupCoverage}" Style="{StaticResource OptionalText}" FontSize="13" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
-                <TextBlock Text="{Binding Presentation.GroupingNote}" Style="{StaticResource OptionalText}" FontSize="13" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                <TextBlock Text="{Binding Presentation.SetupCoverage}" Style="{StaticResource OptionalText}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

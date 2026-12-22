@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.ViewModels.Breakdown;
@@ -22,7 +23,13 @@ const string configuration = "Release";
 #endif
 
 // Explicit opt-in measurement, not an additional test project or a production-data tool.
-// No input database path is accepted. Every run creates and removes its own temporary root.
+// Only --live-fixture retains its generated root. No input database path is accepted.
+if (args.SequenceEqual(new[] { "--calculator" }))
+{
+    foreach (int count in new[] { 1_000, 10_000, 50_000 })
+        await MeasureCalculation(count);
+    return;
+}
 string root = Path.Combine(Path.GetTempPath(), "ptj-breakdown-measure-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 bool retainLiveFixture = false;
@@ -38,7 +45,8 @@ try
         Console.WriteLine(JsonSerializer.Serialize(new { IsolatedDataRoot = root, Trades = 1000 }));
         return;
     }
-    if (args.Length != 0) throw new ArgumentException("Only --live-fixture is supported; no existing database may be supplied.");
+    bool manyGroups = args.SequenceEqual(new[] { "--many-groups" });
+    if (args.Length != 0 && !manyGroups) throw new ArgumentException("Use --calculator, --live-fixture or --many-groups. No existing database may be supplied.");
     Console.WriteLine(JsonSerializer.Serialize(new
     {
         Runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
@@ -52,12 +60,37 @@ try
         string path = Path.Combine(root, $"synthetic-{count}.db");
         var factory = new Factory(new DbContextOptionsBuilder<JournalDbContext>().UseSqlite(
             new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()).Options);
-        await Seed(factory, count);
+        await Seed(factory, count, manyGroups ? count / 10 : 0);
         double preparationMs = timer.Elapsed.TotalMilliseconds;
         var reader = new BreakdownAnalyticsReader(factory);
         var query = new BreakdownQuery("USD", grouping: BreakdownGrouping.Direction);
         var warm = await reader.GetAsync(query);
         Check(warm.Summary.EligibleTradeCount == count * 4 / 5, "Currency population");
+        if (manyGroups)
+        {
+            foreach (var grouping in new[] { BreakdownGrouping.TradingSetup, BreakdownGrouping.Instrument })
+            {
+                var many = new BreakdownQuery("USD", grouping: grouping);
+                for (int attempt = -1; attempt < 3; attempt++)
+                {
+                    var read = await Measure(() => reader.GetAsync(many));
+                    var snapshot = read.Value;
+                    Check(snapshot.Summary.Selected.Total == warm.Summary.Selected.Total &&
+                          snapshot.Groups.Sum(g => g.Metrics.Selected.Total) == warm.Summary.Selected.Total, "P&L");
+                    Check(snapshot.Groups.SelectMany(g => g.Metrics.TradeIds).Order().SequenceEqual(warm.Summary.TradeIds.Order()), "Exact partition");
+                    var presentation = new BreakdownPresentation(snapshot);
+                    var sort = await Measure(() => Task.FromResult(presentation.Sort(BreakdownSortColumn.Pnl, true)));
+                    var chart = await Measure(() => Task.FromResult(new BreakdownChartPresentation(
+                        sort.Value, BreakdownChartMetric.Pnl, many.Currency, presentation.Summary.Basis)));
+                    Check(chart.Value.Rows.Count == snapshot.Groups.Count, "All chart groups");
+                    if (attempt >= 0) Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        Trades = count, Dimension = grouping.ToString(), Groups = snapshot.Groups.Count,
+                        ReaderAndCalculator = read.Stats, Sort = sort.Stats, ChartPreparation = chart.Stats
+                    }));
+                }
+            }
+        }
         var cohort = new TradeIdCohort(warm.Groups.OrderByDescending(g => g.Metrics.EligibleTradeCount).First().Metrics.TradeIds);
         var tradeReader = new TradeListReader(factory);
         int lastPage = (cohort.TradeIds.Count - 1) / 20 + 1;
@@ -113,20 +146,66 @@ static async Task<(T Value, Measurement Stats)> Measure<T>(Func<Task<T>> action)
     return (value, new(timer.Elapsed.TotalMilliseconds, GC.GetTotalAllocatedBytes(precise: true) - allocated));
 }
 
+static async Task MeasureCalculation(int count)
+{
+    var account = Guid.NewGuid();
+    var instrument = Guid.NewGuid();
+    var setups = Enumerable.Range(0, count / 10).Select(_ => Guid.NewGuid()).ToArray();
+    var time = DateTimeOffset.UnixEpoch;
+    var facts = Enumerable.Range(0, count).Select(i => new BreakdownTradeFact(
+        new TradeAnalyticsFact(Guid.NewGuid(), TradeStatus.Closed, time, time, "USD",
+            setups[i % setups.Length], 1m, 0m, 1m), account, instrument, TradeDirection.Long)
+        { SetupName = $"Setup {i % setups.Length}" }).ToArray();
+    var query = new BreakdownQuery("USD", grouping: BreakdownGrouping.TradingSetup);
+    for (int attempt = -1; attempt < 3; attempt++)
+    {
+        var calc = await Measure(() => Task.FromResult(BreakdownMetricCalculator.Calculate(query, facts)));
+        Check(calc.Value.Groups.Count == setups.Length && calc.Value.Summary.Selected.Total == count, "Calculator totals");
+        using var source = new CancellationTokenSource();
+        var latency = new Stopwatch();
+        IEnumerable<BreakdownTradeFact> CancelHalfway()
+        {
+            for (int i = 0; i < facts.Length; i++)
+            {
+                if (i == facts.Length / 2)
+                {
+                    latency.Start();
+                    source.Cancel();
+                }
+                yield return facts[i];
+            }
+        }
+        try
+        {
+            BreakdownMetricCalculator.Calculate(query, CancelHalfway(), source.Token);
+            throw new InvalidOperationException("Canceled calculation produced a report.");
+        }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == source.Token)
+        {
+            latency.Stop();
+        }
+        if (attempt >= 0) Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            Trades = count, Groups = setups.Length, Calculator = calc.Stats,
+            CancellationMs = latency.Elapsed.TotalMilliseconds
+        }));
+    }
+}
+
 static void Check(bool condition, string label)
 {
     if (!condition) throw new InvalidOperationException("Synthetic reconciliation failed: " + label);
 }
 
-static async Task Seed(Factory factory, int count)
+static async Task Seed(Factory factory, int count, int references = 0)
 {
     DateTimeOffset audit = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     var accounts = Enumerable.Range(0, 10).Select(i => new TradingAccount($"Synthetic {i}", TradingAccountType.Personal,
         null, null, i % 5 == 0 ? "EUR" : "USD", 10000m, audit)).ToArray();
-    var instruments = Enumerable.Range(0, 20).Select(i => new Instrument($"TEST{i}", $"Synthetic {i}",
+    var instruments = Enumerable.Range(0, references > 0 ? references : 20).Select(i => new Instrument($"TEST{i}", $"Synthetic {i}",
         AssetClass.Futures, "TEST", "USD", .25m, .25m, audit)).ToArray();
-    var setups = Enumerable.Range(0, 8).Select(i => new TradingSetup($"Setup {i}", null, audit)).ToArray();
-    setups[^1].Deactivate(audit.AddDays(1));
+    var setups = Enumerable.Range(0, references > 0 ? references : 8).Select(i => new TradingSetup($"Setup {i}", null, audit)).ToArray();
+    setups[^1] = TradingSetup.Rehydrate(setups[^1].Id, setups[^1].Name, null, false, audit, audit.AddDays(1));
     await using (var context = factory.CreateDbContext())
     {
         await context.Database.MigrateAsync();
@@ -153,8 +232,8 @@ static async Task Seed(Factory factory, int count)
                 new(id, 2, close, shortTrade ? ExecutionSide.Buy : ExecutionSide.Sell,
                     2m, 100m + (shortTrade ? -gross : gross) / 2m, costs, 0m, null, null, null)
             };
-            trades.Add(Trade.Rehydrate(id, accounts[i % 10].Id, instruments[i % 20].Id,
-                new(1m, accounts[i % 10].Currency), i % 7 == 0 ? null : setups[i % 8].Id, executions, audit, audit));
+            trades.Add(Trade.Rehydrate(id, accounts[i % 10].Id, instruments[i % instruments.Length].Id,
+                new(1m, accounts[i % 10].Currency), i % 7 == 0 ? null : setups[i % setups.Length].Id, executions, audit, audit));
         }
         context.Trades.AddRange(trades.Select(TradePersistenceMapper.ToRecord));
         context.TradeExecutions.AddRange(trades.SelectMany(t => t.Executions).Select(TradeExecutionPersistenceMapper.ToRecord));

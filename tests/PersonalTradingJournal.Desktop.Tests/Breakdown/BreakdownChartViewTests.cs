@@ -34,7 +34,7 @@ public sealed class BreakdownChartViewTests
                 Enumerable.Range(1, 60).Select(n =>
                 {
                     decimal? value = n switch { 1 => 120m, 2 => -80m, 3 => 0m, 4 => null, _ => n };
-                    var row = BreakdownPresentationTests.Group(n, value) with { Label = n == 1 ? "Long synthetic instrument label · historical metadata retained and readable" : "Instrument " + n };
+                    var row = BreakdownPresentationTests.Group(n, value) with { Label = n == 1 ? "01 long synthetic instrument label · historical metadata retained and readable" : $"Instrument {n:00}" };
                     var m = row.Metrics;
                     return row with { Metrics = m with { Selected = m.Selected with { WinRatePercent = value is null ? null : value > 0 ? 100m : 0m,
                         Wins = value > 0 ? 1 : 0, Losses = value < 0 ? 1 : 0, BreakEvens = value == 0 ? 1 : 0,
@@ -76,6 +76,14 @@ public sealed class BreakdownChartViewTests
                     Assert.Equal(BreakdownPresentationTests.Key(2), f.Vm.SelectedDetails!.Group.Key);
                     table.SelectedItem = f.Vm.GroupRows[59]; Layout();
                     Assert.Equal(59, chart.SelectedIndex);
+                    chart.SelectedIndex = -1;
+                    table.SelectedIndex = -1;
+                    view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Layout();
+                    Assert.Same(f.Vm.SelectedChartRow, chart.SelectedItem);
+                    Assert.Same(f.Vm.SelectedGroup, table.SelectedItem);
+                    Assert.Equal(59, chart.SelectedIndex);
+                    Assert.Equal(width < 1080 ? 2 : 3, table.Columns.Single(c => c.SortMemberPath == "Pnl").DisplayIndex);
                     var inner = Descendants<ScrollViewer>(chart).First();
                     Assert.True(inner.VerticalOffset > 0);
                     var metric = (ComboBox)view.FindName("ChartMetricSelector");
@@ -109,12 +117,48 @@ public sealed class BreakdownChartViewTests
                     void Render(string state)
                         => SaveRender(view, theme, width, dpi, state);
                 }
+                // Measure WPF layout and rasterization separately from data retrieval.
+                var measurements = new List<string>();
+                foreach (var size in new[] { 24, 1_000, 10_000 })
+                {
+                    f.Reader.MakeResult = query => new(query, BreakdownPresentationTests.Metrics(size, size, size),
+                        Enumerable.Range(1, size).Select(i => BreakdownPresentationTests.Group(i, i)).ToArray());
+                    Pump(f.Vm.RefreshAsync());
+                    var table = (DataGrid)view.FindName("GroupTable");
+                    int reads = f.Reader.Calls.Count;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Draw();
+                    var draw = watch.Elapsed.TotalMilliseconds;
+                    watch.Restart();
+                    table.SelectedItem = f.Vm.GroupRows[^1];
+                    var key = f.Vm.SelectedGroupKey;
+                    Draw();
+                    var select = watch.Elapsed.TotalMilliseconds;
+                    watch.Restart();
+                    f.Vm.SortMetricCommand.Execute(null);
+                    Draw();
+                    measurements.Add($"{size} groups: render {draw:F1} ms, select last and render {select:F1} ms, sort and render {watch.Elapsed.TotalMilliseconds:F1} ms");
+                    Assert.NotNull(key);
+                    Assert.Equal(key, f.Vm.SelectedGroupKey);
+                    Assert.Equal(key, f.Vm.SelectedChartRow!.Group.Key);
+                    Assert.Equal(reads, f.Reader.Calls.Count);
+                    Assert.InRange(Descendants<DataGridRow>(table).Count(), 1, size - 1);
+
+                    void Draw()
+                    {
+                        view.Measure(new(1280, 800));
+                        view.Arrange(new(0, 0, 1280, 800));
+                        view.UpdateLayout();
+                        new RenderTargetBitmap(1280, 800, 96, 96, PixelFormats.Pbgra32).Render(view);
+                    }
+                }
+                File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "breakdown-chart-renders", "timings.txt"), measurements);
                 f.Reader.MakeResult = q => new(q, BreakdownPresentationTests.Metrics(0, 0, null), []);
                 Pump(f.Vm.RefreshAsync()); view.Measure(new(700, 900)); view.Arrange(new(0, 0, 700, 900)); view.UpdateLayout();
                 Assert.Empty(((ListBox)view.FindName("ComparisonChart")).Items);
-                Assert.Null(f.Vm.SelectedDetails); Assert.Contains(Descendants<TextBlock>(view), t => t.Text == "No matching groups to compare.");
+                Assert.Null(f.Vm.SelectedDetails); Assert.Contains(Descendants<TextBlock>(view), t => t.Text == "No matching closed Trades.");
                 Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("DetailsFields")).Visibility);
-                Assert.InRange(((Border)view.FindName("DetailsCard")).ActualHeight, 1, 150);
+                Assert.Equal(Visibility.Collapsed, ((Grid)view.FindName("ComparisonLayout")).Visibility);
                 SaveRender(view, "Dark", 700, 240, "empty");
             }
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }

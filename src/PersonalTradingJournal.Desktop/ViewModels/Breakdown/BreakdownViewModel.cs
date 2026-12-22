@@ -25,7 +25,7 @@ public sealed record BreakdownChoice<T>(T Value, string Name)
 }
 
 /// <summary>Session-local draft filters and one atomically published, query-owned result.</summary>
-public sealed class BreakdownViewModel : ObservableObject, IDisposable
+public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
 {
     private readonly IBreakdownAnalyticsReader _reader;
     private readonly ITradingAccountReader _accounts;
@@ -64,7 +64,12 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         _anchor = _weekAnchor = _monthAnchor = Today;
         _accountOptions = [_account]; _instrumentOptions = [_instrument];
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
-        RefreshCommand = new AsyncRelayCommand(RefreshAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => HasResult, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        RetryCommand = new AsyncRelayCommand(RetryAsync, () => CanRetry);
+        ResetDraftCommand = new RelayCommand(ResetDraft, () => HasResult);
+        SortMetricCommand = new RelayCommand(() => SortGroups(MetricColumn));
+        NaturalOrderCommand = new RelayCommand(() => SetOrder(null, false));
+        ShowTradesCommand = new RelayCommand(() => ChartMetric = BreakdownChartMetric.Trades);
         ResetCommand = new AsyncRelayCommand(ResetAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         CancelCommand = new RelayCommand(Cancel, () => IsLoading);
         PreviousPeriodCommand = new RelayCommand(() => MovePeriod(-1), () => CanMovePeriod(-1));
@@ -77,7 +82,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
          new(DashboardPeriod.Month, "Month"), new(DashboardPeriod.Year, "Current year"), new(DashboardPeriod.Custom, "Custom dates")];
     public IReadOnlyList<BreakdownChoice<BreakdownGrouping>> Groupings { get; } =
         [new(BreakdownGrouping.TradingSetup, "Setup"), new(BreakdownGrouping.Instrument, "Instrument"),
-         new(BreakdownGrouping.Direction, "Direction"), new(BreakdownGrouping.EntryWeekday, "Weekday"),
+         new(BreakdownGrouping.Direction, "Direction"), new(BreakdownGrouping.EntryWeekday, "Entry weekday"),
          new(BreakdownGrouping.EntryHour, "Entry hour"), new(BreakdownGrouping.Account, "Account"),
          new(BreakdownGrouping.HoldingDuration, "Hold time")];
     public IReadOnlyList<BreakdownChoice<BreakdownCalculationMode>> Modes { get; } =
@@ -99,7 +104,8 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public bool IsNavigablePeriod => Period is DashboardPeriod.Week or DashboardPeriod.Month;
     public string PreviousPeriodLabel => Period == DashboardPeriod.Week ? "Previous week" : "Previous month";
     public string NextPeriodLabel => Period == DashboardPeriod.Week ? "Next week" : "Next month";
-    public string DraftPeriodRange => IsNavigablePeriod
+    public bool IsCurrentYear => Period == DashboardPeriod.Year;
+    public string DraftPeriodRange => IsNavigablePeriod || IsCurrentYear
         ? string.Create(CalendarDateFormat.Current, $"{PeriodBounds().Start:dd MMM yyyy} – {PeriodBounds().End:dd MMM yyyy} · New York")
         : "";
     public IRelayCommand PreviousPeriodCommand { get; }
@@ -127,7 +133,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     }
     private void NotifyPeriod()
     {
-        foreach (string name in new[] { nameof(IsCustom), nameof(IsNavigablePeriod), nameof(DraftPeriodRange), nameof(PreviousPeriodLabel), nameof(NextPeriodLabel) }) OnPropertyChanged(name);
+        foreach (string name in new[] { nameof(IsCustom), nameof(IsCurrentYear), nameof(IsNavigablePeriod), nameof(DraftPeriodRange), nameof(PreviousPeriodLabel), nameof(NextPeriodLabel) }) OnPropertyChanged(name);
         PreviousPeriodCommand.NotifyCanExecuteChanged(); NextPeriodCommand.NotifyCanExecuteChanged();
     }
     public string Currency { get => _currency; set { if (value is not null && SetProperty(ref _currency, value)) Edited(); } }
@@ -135,7 +141,12 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public BreakdownCalculationMode Mode { get => _mode; set { if (SetProperty(ref _mode, value)) Edited(); } }
     public bool IsLoading { get => _loading; private set { SetProperty(ref _loading, value); CancelCommand.NotifyCanExecuteChanged(); } }
     public bool IsStale { get => _stale; private set => SetProperty(ref _stale, value); }
-    public string StatusMessage { get => _status; private set => SetProperty(ref _status, value); }
+    public string StatusMessage
+    {
+        get => _status;
+        private set { if (SetProperty(ref _status, value)) OnPropertyChanged(nameof(ShowStatus)); }
+    }
+    public bool ShowStatus => !string.IsNullOrEmpty(StatusMessage);
     public string? ErrorMessage { get => _error; private set => SetProperty(ref _error, value); }
     public string? DateValidation { get => _dateError; private set => SetProperty(ref _dateError, value); }
     public string? CurrencyValidation { get => _currencyError; private set => SetProperty(ref _currencyError, value); }
@@ -144,7 +155,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     private bool _openingTrades;
     public IAsyncRelayCommand<BreakdownGroupPresentation> ViewTradesCommand { get; }
     private bool CanViewTrades(BreakdownGroupPresentation? row) => _active && !_disposed && !_openingTrades &&
-        OpenTradesAsync is not null && row is not null && _groupRows.Any(r => ReferenceEquals(r, row)) && row.Source.Metrics.TradeIds.Count > 0;
+        OpenTradesAsync is not null && row is not null && OwnsRow(row) && row.Source.Metrics.TradeIds.Count > 0;
     private async Task ViewTradesAsync(BreakdownGroupPresentation? row)
     {
         if (!CanViewTrades(row) || _result is not { } result || OpenTradesAsync is not { } open) return;
@@ -156,18 +167,17 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         catch (Exception) { if (_active && !_disposed) ErrorMessage = "The contributing Trades could not be opened. Try View trades again."; }
         finally { _openingTrades = false; ViewTradesCommand.NotifyCanExecuteChanged(); }
     }
-    public Task RefreshAppliedAsync() => !_active || _disposed ? Task.CompletedTask
-        : _result is null ? RefreshAsync() : LoadTask = LoadAsync(_result.Query);
+    public Task RefreshAppliedAsync() => RefreshAsync();
     public BreakdownPresentation? Presentation => _presentation;
     public IReadOnlyList<BreakdownGroupPresentation> GroupRows => _groupRows;
     public BreakdownGroupKey? SelectedGroupKey => _selectedGroupKey;
     public BreakdownGroupPresentation? SelectedGroup
     {
-        get => _groupRows.FirstOrDefault(r => r.Key == _selectedGroupKey);
+        get => SelectedChartRow?.Group;
         set
         {
             // ItemsSource replacement can temporarily clear native selection. Identity is owned here.
-            if (value is null || !_groupRows.Any(r => ReferenceEquals(r, value))) return;
+            if (value is null || !OwnsRow(value)) return;
             _selectedGroupKey = value.Key;
             OnPropertyChanged(); OnPropertyChanged(nameof(SelectedGroupKey));
             NotifySelection();
@@ -176,30 +186,43 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public BreakdownSortColumn? SortColumn => _sortColumn;
     public bool SortDescending => _sortDescending;
     public IReadOnlyList<BreakdownChoice<BreakdownChartMetric>> ChartMetrics { get; } =
-        [new(BreakdownChartMetric.Pnl, "Selected P&L"), new(BreakdownChartMetric.Trades, "Eligible Trades"), new(BreakdownChartMetric.WinRate, "Win Rate")];
+        [new(BreakdownChartMetric.Pnl, "Selected P&L"), new(BreakdownChartMetric.Trades, "Eligible Trades"), new(BreakdownChartMetric.WinRate, "Win Rate"),
+         new(BreakdownChartMetric.Average, "Average trade"), new(BreakdownChartMetric.AverageR, "Avg R")];
     public BreakdownChartMetric ChartMetric
     {
         get => _chartMetric;
-        set { if (Enum.IsDefined(value) && SetProperty(ref _chartMetric, value)) { RebuildChart(); OnPropertyChanged(nameof(Chart)); OnPropertyChanged(nameof(ChartHeading)); NotifySelection(); } }
+        set { if (Enum.IsDefined(value) && SetProperty(ref _chartMetric, value)) { RebuildChart(); OnPropertyChanged(nameof(Chart)); OnPropertyChanged(nameof(ChartHeading)); OnPropertyChanged(nameof(OfferCount)); OnPropertyChanged(nameof(MetricSortLabel)); NotifySelection(); } }
     }
     public BreakdownChartPresentation? Chart => _chart;
     public BreakdownChartRow? SelectedChartRow
     {
-        get => _chart?.Rows.FirstOrDefault(r => r.Group.Key == _selectedGroupKey);
-        set { if (value is not null && _chart?.Rows.Any(r => ReferenceEquals(r, value)) == true) SelectedGroup = value.Group; }
+        get => _selectedGroupKey is { } key ? _chartRows.GetValueOrDefault(key) : null;
+        set { if (value is not null && ReferenceEquals(_chartRows.GetValueOrDefault(value.Group.Key), value)) SelectedGroup = value.Group; }
     }
     public BreakdownGroupDetails? SelectedDetails => SelectedGroup is { } group && _result is { } result
         ? new(group, $"{Groupings.First(g => g.Value == result.Query.Grouping).Name} · {result.Query.Currency} · {Modes.First(m => m.Value == result.Query.Mode).Name} · {group.Metrics.Basis}") : null;
-    public string SelectionPrompt => SelectedGroup is null ? "Select a group in the chart or table to inspect its calculated results." : "";
-    private void RebuildChart() => _chart = _presentation is null ? null : new(_groupRows, _chartMetric, _presentation.Source.Query.Currency, _presentation.Summary.Basis);
+    public string SelectionPrompt => HasComparison && SelectedGroup is null ? "Select a group in the chart or table to inspect its calculated results." : "";
+    private Dictionary<BreakdownGroupKey, BreakdownChartRow> _chartRows = [];
+    private bool OwnsRow(BreakdownGroupPresentation row) =>
+        ReferenceEquals(_chartRows.GetValueOrDefault(row.Key)?.Group, row);
+    private void RebuildChart()
+    {
+        _chart = _presentation is null ? null : new(_groupRows, _chartMetric, _presentation.Source.Query.Currency, _presentation.Summary.Basis);
+        _chartRows = _chart?.Rows.ToDictionary(r => r.Group.Key) ?? [];
+    }
     private void NotifySelection()
     {
-        OnPropertyChanged(nameof(SelectedChartRow)); OnPropertyChanged(nameof(SelectedDetails)); OnPropertyChanged(nameof(SelectionPrompt));
+        OnPropertyChanged(nameof(SelectedChartRow)); OnPropertyChanged(nameof(SelectedDetails)); OnPropertyChanged(nameof(DisplayedDetails)); OnPropertyChanged(nameof(SelectionPrompt));
     }
     public void SortGroups(BreakdownSortColumn column)
     {
         if (_presentation is null || !Enum.IsDefined(column)) return;
-        _sortDescending = _sortColumn == column && !_sortDescending;
+        SetOrder(column, _sortColumn == column ? !_sortDescending : false);
+    }
+    private void SetOrder(BreakdownSortColumn? column, bool descending)
+    {
+        if (_presentation is null) return;
+        _sortDescending = descending;
         _sortColumn = column;
         _groupRows = _presentation.Sort(column, _sortDescending);
         RebuildChart();
@@ -209,26 +232,31 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     {
         ViewTradesCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(Chart)); NotifySelection();
-        foreach (string name in new[] { nameof(GroupRows), nameof(SelectedGroup), nameof(SelectedGroupKey), nameof(SortColumn), nameof(SortDescending) })
+        foreach (string name in new[] { nameof(GroupRows), nameof(SelectedGroup), nameof(SelectedGroupKey), nameof(SortColumn), nameof(SortDescending), nameof(MetricSortLabel), nameof(SortDescription) })
             OnPropertyChanged(name);
     }
     public bool HasResult => Result is not null;
     public bool IsEmpty => Result?.Summary.EligibleTradeCount == 0;
-    public bool HasUnappliedChanges => !TryQuery(out var query, out _, out _) || query != Result?.Query;
+    public bool HasUnappliedChanges => Result is null
+        ? _draftVersion != _submittedDraftVersion && (!TryQuery(out var first, out _, out _) || first != _submitted)
+        : !TryQuery(out var query, out _, out _) || query != Result.Query;
     public string DraftStatus => HasUnappliedChanges ? "Unapplied filters — choose Apply filters to use these values." : "Filters match the last successful result.";
     public string LookupWarning => !_account.Available || !_instrument.Available
-        ? "A selected reference is unavailable. Its exact identity is retained; choose another explicitly or refresh this exact scope." : "";
+        ? "A selected reference is unavailable. Its exact identity is retained; choose another explicitly or apply this exact scope." : "";
     public string AppliedContext => Result is null ? "No successful result yet." :
         $"Last successful result · {Range(Result.Query)} · New York closure dates · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {Groupings.First(g => g.Value == Result.Query.Grouping).Name} · {Modes.First(m => m.Value == Result.Query.Mode).Name}";
     // Concise presentation of the successful scope, never of unapplied controls.
     public string CompactContext => Result is null ? "" :
-        $"{Range(Result.Query)} · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · New York closure dates";
+        $"{Range(Result.Query)} · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {GroupingName(Result.Query)} · {ModeName(Result.Query)} · New York closure dates";
     public string ChartHeading => Result is null ? "" :
-        $"{(ChartMetric == BreakdownChartMetric.Pnl ? Presentation!.Summary.Basis + " P&L" : ChartMetric == BreakdownChartMetric.Trades ? "Closed Trades" : "Win Rate")} by {Groupings.First(g => g.Value == Result.Query.Grouping).Name.ToLowerInvariant()}";
+        $"{(ChartMetric == BreakdownChartMetric.Pnl ? Presentation!.Summary.Basis + " P&L" : ChartMetric == BreakdownChartMetric.Trades ? "Closed Trades" : ChartMetrics.First(m => m.Value == ChartMetric).Name)} by {Groupings.First(g => g.Value == Result.Query.Grouping).Name.ToLowerInvariant()}";
     public string ResultStatus => Result is null ? "" : IsEmpty ? "No matching closed Trades." :
         $"{Result.Summary.EligibleTradeCount} closed Trades · {Result.Groups.Count} groups · {Result.Query.Currency} · {SourceName(Result.Summary.FinancialSources.Source)}";
-    public string CoverageStatus => Result is null ? "" :
-        $"Actual Net used: {Result.Summary.FinancialSources.NetUsedCount} · Gross fallback: {Result.Summary.FinancialSources.GrossFallbackCount} · Explicit Gross used: {Result.Summary.FinancialSources.GrossUsedCount} · Unavailable: {Result.Summary.FinancialSources.UnavailableCount}. Missing total costs: {Result.Summary.Data.MissingCostTradeCount}.";
+    public string CoverageStatus => Result?.Summary.FinancialSources is not { } sources ? "" :
+        $"{sources.EligibleTradeCount} closed · " + (sources.Mode == BreakdownCalculationMode.Gross
+            ? $"{sources.GrossUsedCount} explicit Gross"
+            : $"{sources.NetUsedCount} Net · {sources.GrossFallbackCount} Gross fallback") +
+        $" · {sources.UnavailableCount} unavailable";
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public IAsyncRelayCommand ApplyCommand { get; }
     public IAsyncRelayCommand RefreshCommand { get; }
@@ -240,6 +268,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     {
         if (_result?.Query.Grouping != BreakdownGrouping.TradingSetup && _submitted?.Grouping != BreakdownGrouping.TradingSetup) return;
         OnDataCommitted();
+        if (!HasResult) return;
         StatusMessage = "The Setup catalog changed. Refresh to see the current names.";
     }
 
@@ -247,6 +276,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return Task.CompletedTask;
         _active = _started = true;
+        UpdateYear();
         var previous = _result?.Query;
         var filter = previous?.TradeFilter;
         var query = new BreakdownQuery(previous?.Currency ?? _defaultCurrency, filter?.TradingAccountId,
@@ -263,6 +293,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return Task.CompletedTask;
         _active = true;
+        UpdateYear();
         if (breakdownScope is not null)
         {
             _started = true;
@@ -288,7 +319,12 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             }
             return LoadTask = LoadAsync(breakdownScope);
         }
-        if (_started) return IsLoading ? LoadTask : Task.CompletedTask;
+        if (_started)
+        {
+            if (IsLoading) return LoadTask;
+            if (_catalogDirty && HasResult && !CanRetry) return RefreshAsync();
+            return Task.CompletedTask;
+        }
         _started = true;
         if (!TryQuery(out var query, out _, out _)) return ApplyAsync();
         return LoadTask = LoadAsync(query!, initializeCurrency: _draftVersion == 0);
@@ -296,20 +332,22 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public void Deactivate()
     {
         _active = false;
-        if (IsLoading) StatusMessage = "Loading stopped on leaving Breakdown. Apply or Refresh to load again.";
+        if (IsLoading) { CanRetry = true; StatusMessage = "Loading stopped on leaving Breakdown. Retry to load again."; }
         InvalidateLoad();
     }
     public void Dispose() { if (_disposed) return; Deactivate(); _disposed = true; }
     public void OnDataCommitted()
     {
         if (_disposed) return;
+        if (IsLoading) CanRetry = true;
         InvalidateLoad();
-        IsStale = true;
-        StatusMessage = "Trade data changed. Refresh to update the last submitted scope, or Apply filters.";
+        IsStale = HasResult;
+        StatusMessage = HasResult ? "Trade data changed. Refresh the report or apply filters." : "Trade data changed. Apply filters.";
     }
     public Task ApplyAsync()
     {
         if (!_active || _disposed) return Task.CompletedTask;
+        UpdateYear();
         bool valid = TryQuery(out var query, out var dates, out var currency);
         DateValidation = dates; CurrencyValidation = currency;
         if (!valid)
@@ -324,8 +362,10 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         }
         return LoadTask = LoadAsync(query!);
     }
-    public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
-        : _submitted is null ? ApplyAsync() : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup);
+    public Task RefreshAsync() => !_active || _disposed || Result is null ? Task.CompletedTask
+        : LoadTask = LoadAsync(Result.Query, period: _appliedPeriod);
+    public Task RetryAsync() => !_active || _disposed || !CanRetry || _submitted is null ? Task.CompletedTask
+        : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup, _submittedPeriod);
     public Task ResetAsync()
     {
         if (!_active || _disposed) return Task.CompletedTask;
@@ -337,8 +377,9 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     }
     private void Cancel()
     {
-        InvalidateLoad(); ErrorMessage = null; StatusMessage = "Loading cancelled. Last successful result retained; Apply or Refresh to try again.";
-        FocusRequested?.Invoke("RefreshButton");
+        InvalidateLoad(); CanRetry = true; ErrorMessage = null;
+        StatusMessage = HasResult ? "Loading cancelled. Last successful result retained." : "Loading cancelled.";
+        FocusRequested?.Invoke("RetryButton");
     }
     public event Action<string>? FocusRequested;
     private void InvalidateLoad()
@@ -348,16 +389,21 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         previous?.Cancel(); // The owning async operation disposes its own source in finally.
         IsLoading = false;
     }
-    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null)
+    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null, DashboardPeriod? period = null)
     {
         InvalidateLoad();
         long generation = _generation, draftVersion = _draftVersion;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
+        if (initializeCurrency && !CanRetry) _initialCurrencyVersion = draftVersion;
+        _submittedDraftVersion = draftVersion;
+        _submittedPeriod = period ?? (target is null ? Period : _appliedPeriod);
+        CanRetry = false;
         _submitted = query;
+        NotifyDraft();
         _submittedSetup = target;
         _initializeCurrencyOnRetry = initializeCurrency;
-        ErrorMessage = null; IsLoading = true; StatusMessage = "Loading Breakdown… Last successful result remains below.";
+        ErrorMessage = null; IsLoading = true; StatusMessage = HasResult ? "Loading Breakdown… Last successful result remains below." : "Loading Breakdown…";
         try
         {
             // SQLite async calls and the complete calculator may execute synchronously.
@@ -377,7 +423,11 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             _submitted = loaded.effective;
             _initializeCurrencyOnRetry = false;
             _defaultCurrency = loaded.currencies.FirstOrDefault() ?? "USD";
-            if (initializeCurrency && _draftVersion == draftVersion) Currency = loaded.effective.Currency;
+            if (initializeCurrency && _draftVersion == _initialCurrencyVersion)
+            {
+                Currency = loaded.effective.Currency;
+                _submittedDraftVersion = _draftVersion;
+            }
             Accounts = Options(loaded.accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), _account, "All accounts");
             Instruments = Options(loaded.instruments.Select(i => new BreakdownReferenceOption(i.Id, i.Symbol + (i.IsActive ? "" : " · inactive"))), _instrument, "All instruments");
             SelectedAccount = Accounts.First(a => a.Id == _account.Id);
@@ -385,32 +435,48 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             Currencies = loaded.currencies.Concat(new[] { Currency }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             // Record the exact submitted scope before invoking the reader, including on cancellation.
             // Catalogs populate the controls only; result metadata still comes from the coherent reader snapshot.
-            var result = await Task.Run(() => _reader.GetAsync(loaded.effective, cancellation.Token), cancellation.Token);
+            var presentation = await Task.Run(async () =>
+            {
+                var snapshot = await _reader.GetAsync(loaded.effective, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                return new BreakdownPresentation(snapshot);
+            }, cancellation.Token);
             if (!Owns(generation)) return;
-            var presentation = new BreakdownPresentation(result);
+            var result = presentation.Source;
             var rows = presentation.Sort(_sortColumn, _sortDescending);
-            _resultAccount = loaded.accounts.FirstOrDefault(a => a.Id == loaded.effective.TradeFilter.TradingAccountId)?.Name
-                ?? (loaded.effective.TradeFilter.TradingAccountId is null ? "All accounts" : "Unavailable Account (exact scope)");
-            _resultInstrument = loaded.instruments.FirstOrDefault(i => i.Id == loaded.effective.TradeFilter.InstrumentId)?.Symbol
-                ?? (loaded.effective.TradeFilter.InstrumentId is null ? "All instruments" : "Unavailable Instrument (exact scope)");
+            var chart = new BreakdownChartPresentation(rows, _chartMetric, result.Query.Currency, presentation.Summary.Basis);
+            var chartRows = chart.Rows.ToDictionary(row => row.Group.Key);
+            _resultAccount = OptionName(Accounts, result.Query.TradeFilter.TradingAccountId);
+            _resultInstrument = OptionName(Instruments, result.Query.TradeFilter.InstrumentId);
+            _appliedPeriod = _submittedPeriod;
+            _catalogDirty = false;
             _result = result;
             _presentation = presentation;
             _groupRows = rows;
             // A retry must land on the requested ID. After success normal selection takes over.
             if (target is { } setup) _selectedGroupKey = BreakdownGroupKey.ForSetup(setup.Id);
             _submittedSetup = null;
-            if (!rows.Any(r => r.Key == _selectedGroupKey)) _selectedGroupKey = null;
-            RebuildChart();
+            if (_selectedGroupKey is { } key && !chartRows.ContainsKey(key)) _selectedGroupKey = null;
+            _chart = chart;
+            _chartRows = chartRows;
+            _missingTarget = target is not null && _selectedGroupKey is null;
             IsStale = false;
             StatusMessage = target is { } requested && _selectedGroupKey is null
                 ? $"No closed trades for {requested.Name} in the applied account, instrument, period and currency."
-                : IsEmpty ? "Loaded an empty population." : "Breakdown loaded.";
+                : IsEmpty ? "No matching closed Trades." : "";
             NotifyResult();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        { if (Owns(generation)) StatusMessage = "Loading cancelled. Last successful result retained."; }
+        { if (Owns(generation)) { CanRetry = true; StatusMessage = "Loading cancelled."; } }
         catch (Exception)
-        { if (Owns(generation)) { ErrorMessage = "Breakdown could not be loaded. Refresh to retry the submitted scope, or change filters and Apply."; StatusMessage = "Read failed; last successful result retained."; } }
+        {
+            if (Owns(generation))
+            {
+                CanRetry = true;
+                ErrorMessage = "Breakdown could not be loaded. Retry or change filters and apply.";
+                StatusMessage = HasResult ? "Last successful result retained." : "";
+            }
+        }
         finally
         {
             if (Owns(generation)) { _cancellation = null; IsLoading = false; }
@@ -422,14 +488,16 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         _draftVersion++;
         TryQuery(out _, out var dates, out var currency);
         DateValidation = dates; CurrencyValidation = currency;
-        OnPropertyChanged(nameof(HasUnappliedChanges)); OnPropertyChanged(nameof(DraftStatus)); OnPropertyChanged(nameof(LookupWarning));
+        NotifyDraft();
     }
     private void NotifyResult()
     {
+        RefreshCommand.NotifyCanExecuteChanged();
+        ResetDraftCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(Presentation));
         NotifyTable();
         foreach (var property in new[] { nameof(Result), nameof(HasResult), nameof(IsEmpty), nameof(AppliedContext),
-                     nameof(CompactContext), nameof(ChartHeading), nameof(ResultStatus), nameof(CoverageStatus), nameof(HasUnappliedChanges), nameof(DraftStatus), nameof(LookupWarning) })
+                     nameof(CompactContext), nameof(DraftChanges), nameof(HasData), nameof(HasComparison), nameof(ShowTable), nameof(ShowDetails), nameof(OfferCount), nameof(ChartHeading), nameof(ResultStatus), nameof(CoverageStatus), nameof(HasUnappliedChanges), nameof(DraftStatus), nameof(LookupWarning) })
             OnPropertyChanged(property);
     }
     private bool TryQuery(out BreakdownQuery? query, out string? dateError, out string? currencyError)
@@ -462,7 +530,10 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     }
     private static IReadOnlyList<BreakdownReferenceOption> Options(IEnumerable<BreakdownReferenceOption> values, BreakdownReferenceOption selected, string all)
     {
-        var options = values.OrderBy(v => v.Name, StringComparer.CurrentCulture).ThenBy(v => v.Id).ToList();
+        var options = values.GroupBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group => group.Count() > 1 || group.Key.Equals(all, StringComparison.OrdinalIgnoreCase)
+                ? group.Select(v => v with { Name = $"{v.Name} · {v.Id:D}" }) : group.AsEnumerable())
+            .OrderBy(v => v.Name, StringComparer.CurrentCulture).ThenBy(v => v.Id).ToList();
         options.Insert(0, new(null, all));
         if (!options.Any(v => v.Id == selected.Id)) options.Add(selected.Available
             ? new(selected.Id, $"{selected.Name} · unavailable", false) : selected);

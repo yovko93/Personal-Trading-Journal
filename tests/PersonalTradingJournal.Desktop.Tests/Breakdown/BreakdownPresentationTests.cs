@@ -68,7 +68,7 @@ public sealed class BreakdownPresentationTests
         var p = Snapshot([Group(3, 100m), Group(2, 9m), Group(1, 9m), Group(4, null)]);
         Assert.Equal(new[] { 1, 2, 3, 4 }.Select(Key), p.Sort(column, false).Select(r => r.Key));
         Assert.Equal(new[] { 3, 1, 2, 4 }.Select(Key), p.Sort(column, true).Select(r => r.Key));
-        Assert.Equal(new[] { 3, 2, 1, 4 }.Select(Key), p.Sort(null, false).Select(r => r.Key));
+        Assert.Equal(new[] { 1, 2, 3, 4 }.Select(Key), p.Sort(null, false).Select(r => r.Key));
     }
 
     [Fact]

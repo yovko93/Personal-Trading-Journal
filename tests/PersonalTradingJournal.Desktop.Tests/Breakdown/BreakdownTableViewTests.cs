@@ -86,6 +86,11 @@ public sealed class BreakdownTableViewTests
                     Assert.InRange(Descendants<DataGridRow>(table).Count(), 1, 79);
                     Assert.Equal("Breakdown group comparison", AutomationProperties.GetName(table));
                     Assert.Equal(8, table.Columns.Count);
+                    if (width == 700)
+                    {
+                        Assert.Equal(3, table.Columns.Single(column => !column.CanUserSort).DisplayIndex);
+                        Assert.Equal(DataGridRowDetailsVisibilityMode.VisibleWhenSelected, table.RowDetailsVisibilityMode);
+                    }
                     int reads = f.Reader.Calls.Count;
                     table.SelectedItem = f.Vm.GroupRows.Single(r => r.Key == BreakdownPresentationTests.Key(2));
                     Assert.Equal(BreakdownPresentationTests.Key(2), f.Vm.SelectedGroupKey);
@@ -183,7 +188,7 @@ public sealed class BreakdownTableViewTests
                     // off-screen recyclable wrapper for a name can prepare a filler header.
                     var presenter = Assert.Single(Descendants<DataGridColumnHeadersPresenter>(table));
                     var headersPeer = Assert.IsType<DataGridColumnHeadersPresenterAutomationPeer>(UIElementAutomationPeer.CreatePeerForElement(presenter));
-                    var headerPeer = headersPeer.GetChildren()[header.Column.DisplayIndex];
+                    var headerPeer = headersPeer.GetChildren()[table.Columns.IndexOf(header.Column)];
                     Assert.Equal("Basis / Coverage", headerPeer.GetName());
                     int reads = f.Reader.Calls.Count;
                     var snapshot = f.Vm.Result;

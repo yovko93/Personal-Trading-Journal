@@ -10,6 +10,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Instruments;
 
 public sealed class InstrumentsViewModel : ObservableObject
 {
+    internal event Action? CatalogChanged;
     private const string DefaultCurrency = "USD";
     private const NumberStyles DecimalNumberStyles =
         NumberStyles.AllowLeadingWhite |
@@ -688,6 +689,7 @@ public sealed class InstrumentsViewModel : ObservableObject
                 tickValue);
 
             await _createInstrumentUseCase.ExecuteAsync(command, cancellationToken);
+            CatalogChanged?.Invoke();
 
             bool wasReloaded;
             try
@@ -932,6 +934,7 @@ public sealed class InstrumentsViewModel : ObservableObject
             ResetEditValidation();
             IsEditFormVisible = false;
 
+            if (result.WasChanged) CatalogChanged?.Invoke();
             if (result.WasChanged &&
                 !await LoadAsync(forceRefresh: true, cancellationToken))
             {
@@ -998,6 +1001,7 @@ public sealed class InstrumentsViewModel : ObservableObject
                 return;
             }
 
+            CatalogChanged?.Invoke();
             Instruments = Instruments.Where(item => item.Id != instrumentId).ToArray();
             if (SelectedInstrument?.Id == instrumentId)
             {
@@ -1100,6 +1104,7 @@ public sealed class InstrumentsViewModel : ObservableObject
             await _instrumentLifecycleUseCase.ActivateAsync(
                 instrument.Id,
                 cancellationToken);
+            CatalogChanged?.Invoke();
             bool wasReloaded = await LoadAsync(forceRefresh: true, cancellationToken);
 
             if (!wasReloaded)
@@ -1147,6 +1152,7 @@ public sealed class InstrumentsViewModel : ObservableObject
             await _instrumentLifecycleUseCase.DeactivateAsync(
                 instrument.Id,
                 cancellationToken);
+            CatalogChanged?.Invoke();
             bool wasReloaded = await LoadAsync(forceRefresh: true, cancellationToken);
 
             if (!wasReloaded)

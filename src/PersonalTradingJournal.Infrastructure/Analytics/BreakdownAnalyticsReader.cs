@@ -45,7 +45,7 @@ public sealed class BreakdownAnalyticsReader(IDbContextFactory<JournalDbContext>
                 new TradeAnalyticsFact(row.Trade.Id, row.Browse.Status, row.Browse.OpenedAtUtc, row.Browse.ClosedAtUtc,
                     row.Trade.PricingCurrency, row.Trade.TradingSetupId, row.Browse.GrossPnL,
                     row.Browse.TotalCosts, row.Browse.NetPnL)
-                    { InstrumentSymbol = row.Instrument == null ? null : row.Instrument.Symbol },
+                    { InitialRisk = row.Trade.InitialRisk, InstrumentSymbol = row.Instrument == null ? null : row.Instrument.Symbol },
                 row.Trade.TradingAccountId, row.Trade.InstrumentId, row.Browse.Direction)
             {
                 AccountName = row.Account == null ? null : row.Account.Name,
