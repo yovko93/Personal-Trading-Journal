@@ -59,15 +59,17 @@ Other tests were running on the same machine. The 10,000-group samples ranged fr
 
 ### Windows checks
 
-The [compiled chart test](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownChartViewTests.cs) writes `breakdown-chart-renders/timings.txt` under the Desktop test output. A focused run before the last sorting change measured the following single samples in ms. The view was already initialized. Each measurement includes layout and rendering to a 1280 × 800 bitmap at 96 DPI after the dark high-DPI case. The first draw excludes loading the data. Selection and sorting retained the selected key without additional reads.
+The [compiled chart test](../tests/PersonalTradingJournal.Desktop.Tests/Breakdown/BreakdownChartViewTests.cs) writes `breakdown-chart-renders/timings.txt` under the Desktop test output. A focused Release run after the selection fix measured the following single samples in ms. The view was already initialized. Each measurement includes layout and rendering to a 1280 × 800 bitmap at 96 DPI after the dark high-DPI case. The first draw excludes loading the data. Selection and sorting retained the selected key without additional reads.
 
 | Groups | First draw | Select last and draw | Sort and draw |
 | ---: | ---: | ---: | ---: |
-| 24 | 330.2 | 42.3 | 292.2 |
-| 1,000 | 391.2 | 41.3 | 352.2 |
-| 10,000 | 252.9 | 52.6 | 313.8 |
+| 24 | 262.5 | 38.4 | 220.3 |
+| 1,000 | 229.5 | 45.1 | 223.1 |
+| 10,000 | 210.6 | 50.8 | 229.8 |
 
 In an isolated 1,000-Trade journal, the initial EUR report counted 200 closed Trades with 150 Net and 50 Gross fallback. Changing Group by to Setup, applying, selecting Setup 1 by keyboard and opening its Trades showed 21 of 21 contributors. Returning restored the group details and action focus. Narrator was active during a keyboard round trip. Only the Space key announcement could be confirmed from audio. Full spoken output across the filters, chart, table and return path remains unverified.
+
+During verification, the selected details survived the return from Trades but the native chart could lose its highlight. The regression test cleared both native indices while keeping the bound group, then checked that loading restored both indices to 59. Refreshing the bindings alone failed this test. Restoring the native indices passed in both themes and widths. The subsequent Release build had zero warnings and errors, and all 119 focused Desktop and 33 focused Infrastructure tests passed. The full Release results are tracked in [PR #44](https://github.com/yovko93/Personal-Trading-Journal/pull/44).
 
 ## Earlier milestones
 

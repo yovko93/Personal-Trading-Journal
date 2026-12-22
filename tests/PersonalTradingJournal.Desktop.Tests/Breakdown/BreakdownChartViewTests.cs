@@ -81,6 +81,7 @@ public sealed class BreakdownChartViewTests
                     view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                     Layout();
                     Assert.Same(f.Vm.SelectedChartRow, chart.SelectedItem);
+                    Assert.Equal(59, table.SelectedIndex);
                     Assert.Same(f.Vm.SelectedGroup, table.SelectedItem);
                     Assert.Equal(59, chart.SelectedIndex);
                     Assert.Equal(width < 1080 ? 2 : 3, table.Columns.Single(c => c.SortMemberPath == "Pnl").DisplayIndex);

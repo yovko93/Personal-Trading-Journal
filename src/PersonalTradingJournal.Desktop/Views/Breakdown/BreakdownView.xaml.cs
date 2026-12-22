@@ -24,9 +24,12 @@ public partial class BreakdownView : UserControl
         Loaded += (_, _) =>
         {
             Observe();
-            // On return from Trades, WPF can evaluate SelectedItem before ItemsSource.
-            ComparisonChart.GetBindingExpression(Selector.SelectedItemProperty)?.UpdateTarget();
-            GroupTable.GetBindingExpression(Selector.SelectedItemProperty)?.UpdateTarget();
+            // WPF can retain the bound item while its native selection is empty on return from Trades.
+            if (DataContext is BreakdownViewModel { SelectedChartRow: { } row })
+            {
+                RestoreSelection(ComparisonChart, row);
+                RestoreSelection(GroupTable, row.Group);
+            }
             _focus.Request(ReturnTarget);
         };
         Unloaded += (_, _) => { CurrencyOptions.ContextMenu.IsOpen = false; _focus.Invalidate(); Unobserve(); };
@@ -36,6 +39,12 @@ public partial class BreakdownView : UserControl
             if (DataContext is BreakdownViewModel { CurrencyValidation: not null }) MoreFilters.IsExpanded = true;
             if (IsLoaded) Observe();
         };
+    }
+    private static void RestoreSelection(Selector selector, object item)
+    {
+        if (selector.SelectedIndex >= 0 && ReferenceEquals(selector.SelectedItem, item)) return;
+        int index = selector.Items.IndexOf(item);
+        if (index >= 0) selector.SetCurrentValue(Selector.SelectedIndexProperty, index);
     }
     private FrameworkElement ReturnTarget()
     {
