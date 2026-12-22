@@ -4,9 +4,11 @@ using PersonalTradingJournal.Desktop.Navigation;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Trades;
 
+internal sealed record MistakeTradeScope(Guid Id, string DisplayName);
+
 public sealed partial class TradesViewModel
 {
-    internal Application.Mistakes.TradingMistakeDetails? MistakeScope { get; private set; }
+    internal MistakeTradeScope? MistakeScope { get; private set; }
     internal Func<Task>? ReturnToMistakesAsync { get; set; }
     internal Application.Setups.TradingSetupDetails? SetupScope { get; private set; }
     internal Func<Task>? ReturnToSetupsAsync { get; set; }
@@ -27,7 +29,7 @@ public sealed partial class TradesViewModel
     {
         get
         {
-            if (MistakeScope is not null) return $"Return to {MistakeScope.Name} in Mistakes.";
+            if (MistakeScope is not null) return $"Return to {MistakeScope.DisplayName} in Mistakes.";
             if (SetupScope is not null) return $"Return to {SetupScope.Name} in Trading Setups.";
             const string action = "Return to the analysis and refresh its applied filters. Your unapplied edits are kept.";
             // Focus goes to Back before the list read finishes. Announce the original
@@ -48,7 +50,7 @@ public sealed partial class TradesViewModel
         get
         {
             if (MistakeScope is { } mistake)
-                return $"Mistake · {mistake.Name}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
+                return $"Mistake · {mistake.DisplayName}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
             if (SetupScope is { } setup)
                 return $"Trading Setup · {setup.Name}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
             if (_analyticsScope is not { } scope) return "";
@@ -131,11 +133,11 @@ public sealed partial class TradesViewModel
     internal bool SetSetupScope(Application.Setups.TradingSetupDetails setup) =>
         !_browseDisposed && TryLeaveBreakdownScope() && BeginScope(null, setup);
 
-    internal bool SetMistakeScope(Application.Mistakes.TradingMistakeDetails mistake) =>
+    internal bool SetMistakeScope(MistakeTradeScope mistake) =>
         !_browseDisposed && TryLeaveBreakdownScope() && BeginScope(null, null, mistake);
 
     private bool BeginScope(IAnalyticsTradeContext? scope, Application.Setups.TradingSetupDetails? setup,
-        Application.Mistakes.TradingMistakeDetails? mistake = null)
+        MistakeTradeScope? mistake = null)
     {
         _ordinaryQuery ??= CreateTradeListQuery();
         InvalidateBrowse(); ResetTransientState();

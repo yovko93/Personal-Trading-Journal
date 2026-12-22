@@ -572,8 +572,10 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(1, fixture.MistakeReader.DetailsCallCount);
     }
 
-    [Fact]
-    public async Task MistakeScopeOpensExactTradesAndRestoresCatalogAndOrdinaryFilters()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MistakeScopeOpensExactTradesAndRestoresCatalogAndOrdinaryFilters(bool fromDelete)
     {
         var f = CreateFixture();
         using var main = f.Main;
@@ -589,17 +591,31 @@ public sealed partial class MainWindowViewModelTests
         var now = DateTimeOffset.UnixEpoch;
         var catalog = Enumerable.Range(1, 26).Select(i =>
             new TradingMistakeListItem(Guid.NewGuid(), $"Entry {i}", null, true, now, now) { TradeCount = i }).ToArray();
+        catalog[^2] = catalog[^2] with { HasNameCollision = true };
+        catalog[^1] = catalog[^1] with { Name = catalog[^2].Name, HasNameCollision = true };
         f.MistakeReader.EnqueueResult(catalog);
         main.NavigateCommand.Execute(NavigationDestination.Mistakes);
         var target = catalog[^1];
         f.MistakeReader.DetailsToReturn = target.ToDetails();
         f.Mistakes.Search = "entry";
         f.Mistakes.NextPageCommand.Execute(null);
-        await f.Mistakes.ViewCommand.ExecuteAsync(target.Id);
-        Assert.True(f.Mistakes.ViewTradesCommand.CanExecute(null));
-        await f.Mistakes.ViewTradesCommand.ExecuteAsync(null);
+        if (fromDelete)
+        {
+            f.MistakeDialogs.ConfirmationResult = true;
+            await f.Mistakes.DeleteCommand.ExecuteAsync(target.Id);
+            Assert.False(f.MistakeDialogs.ConfirmationRequest!.IsDestructive);
+            Assert.Contains(target.DisplayName, f.MistakeDialogs.ConfirmationRequest.Message);
+        }
+        else
+        {
+            await f.Mistakes.ViewCommand.ExecuteAsync(target.Id);
+            Assert.True(f.Mistakes.ViewTradesCommand.CanExecute(null));
+            await f.Mistakes.ViewTradesCommand.ExecuteAsync(null);
+        }
         Assert.Equal(NavigationDestination.Trades, main.CurrentDestination);
         Assert.Equal("Back to Mistakes", f.Trades.ReturnLabel);
+        Assert.Contains(target.DisplayName, f.Trades.AnalyticsScopeSummary);
+        Assert.Contains(target.DisplayName, f.Trades.ReturnHelp);
         var query = f.TradeListReader.RequestedQueries.Last();
         Assert.Equal(target.Id, query.Mistake?.MistakeId);
         Assert.Null(query.Setup);

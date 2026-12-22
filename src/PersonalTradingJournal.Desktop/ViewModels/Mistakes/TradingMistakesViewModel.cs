@@ -319,11 +319,12 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         }
     }
 
-    private int LinkedTradeCount(Guid id) => SelectedTradingMistake?.Id == id
-        ? SelectedTradingMistake.TradeCount
-        : TradingMistakes.FirstOrDefault(row => row.Id == id)?.TradeCount ?? 0;
+    private TradingMistakeDetails? DisplayedMistake(Guid id) => SelectedTradingMistake?.Id == id
+        ? SelectedTradingMistake
+        : TradingMistakes.FirstOrDefault(row => row.Id == id)?.ToDetails();
 
-    private bool CanDelete(Guid id) => CanUseRowAction(id) && (OpenTrades is not null || LinkedTradeCount(id) == 0);
+    private bool CanDelete(Guid id) => CanUseRowAction(id) && DisplayedMistake(id) is { } displayed &&
+        (OpenTrades is not null || displayed.TradeCount == 0);
 
     private bool CanUseRowAction(Guid mistakeId) =>
         mistakeId != Guid.Empty &&
@@ -358,7 +359,8 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
 
     private async Task<TradingMistakeDetails?> LoadDetailsAsync(
         Guid mistakeId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool select = true)
     {
         ActionErrorMessage = null;
         long workspace = _workspaceVersion;
@@ -387,8 +389,17 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
                 return null;
             }
 
-            ReturnRowId = mistake.Id;
-            SelectedTradingMistake = mistake;
+            // Usage can change independently of the catalog entry, including while Trades is open.
+            if (TradingMistakes.Any(row => row.Id == mistakeId && row.TradeCount != mistake.TradeCount))
+                TradingMistakes = TradingMistakes.Select(row => row.Id == mistakeId
+                    ? row with { TradeCount = mistake.TradeCount } : row).ToArray();
+            if (select)
+            {
+                ReturnRowId = mistake.Id;
+                SelectedTradingMistake = mistake;
+            }
+            else if (SelectedTradingMistake?.Id == mistakeId)
+                SelectedTradingMistake = SelectedTradingMistake with { TradeCount = mistake.TradeCount };
             return mistake;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -490,24 +501,33 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
 
     private async Task DeleteAsync(Guid mistakeId, CancellationToken cancellationToken)
     {
-        TradingMistakeListItem? row = TradingMistakes.FirstOrDefault(
-            item => item.Id == mistakeId);
-        if (!CanDelete(mistakeId)) return;
-        var selected = SelectedTradingMistake?.Id == mistakeId ? SelectedTradingMistake : null;
-        var expected = selected ?? row?.ToDetails();
-        string name = selected is not null ? SelectedDisplayName! : row?.DisplayName ?? "this mistake";
-        int count = LinkedTradeCount(mistakeId);
+        if (!CanDelete(mistakeId) || DisplayedMistake(mistakeId) is not { } expected) return;
+        long workspace = _workspaceVersion;
+        var current = await LoadDetailsAsync(mistakeId, cancellationToken, select: false);
+        if (current is null || workspace != _workspaceVersion || !CanUseRowAction(mistakeId)) return;
+        if (current != (expected with { TradeCount = current.TradeCount }))
+        {
+            await RefreshAfterDeleteConflictAsync(cancellationToken);
+            return;
+        }
+
+        string name = TradingMistakes.FirstOrDefault(row => row.Id == mistakeId && row.Name == current.Name)?.DisplayName ?? current.Name;
+        int count = current.TradeCount;
+        // A modal dialog pumps dispatcher events. Do not act on a superseded selection or count.
+        bool StillCurrent() => workspace == _workspaceVersion && CanUseRowAction(mistakeId) &&
+            DisplayedMistake(mistakeId) == current;
         if (count > 0)
         {
+            if (OpenTrades is null) return;
             string usage = count == 1 ? "1 trade" : $"{count} trades";
             bool review = _dialogService.Confirm(new ConfirmationDialogRequest(
                 "Mistake in use",
                 $"“{name}” is linked to {usage}. To delete it, remove this mistake from each trade first. " +
                 "Removing a link also removes its note.",
                 $"View trades ({count})"));
-            if (!review || !CanUseRowAction(mistakeId)) return;
-            var current = await LoadDetailsAsync(mistakeId, cancellationToken);
-            if (current is null) return;
+            if (!review || !StillCurrent()) return;
+            ReturnRowId = current.Id;
+            SelectedTradingMistake = current;
             Focus("Details");
             if (ViewTradesCommand.CanExecute(null)) await ViewTradesCommand.ExecuteAsync(null);
             return;
@@ -518,7 +538,7 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
             $"Delete \"{name}\"? This action cannot be undone.",
             "Delete Mistake",
             isDestructive: true));
-        if (!confirmed || !CanUseRowAction(mistakeId) || LinkedTradeCount(mistakeId) > 0)
+        if (!confirmed || !StillCurrent())
         {
             return;
         }
@@ -560,9 +580,7 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         }
         catch (MistakeConflictException)
         {
-            ActionErrorMessage = "This mistake changed elsewhere. Review the saved version before deleting it.";
-            await LoadAsync(true, cancellationToken);
-            Focus("ActionError");
+            await RefreshAfterDeleteConflictAsync(cancellationToken);
         }
         catch (KeyNotFoundException)
         {
@@ -586,6 +604,13 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         {
             IsDeleting = false;
         }
+    }
+
+    private async Task RefreshAfterDeleteConflictAsync(CancellationToken cancellationToken)
+    {
+        ActionErrorMessage = "This mistake changed elsewhere. Review the saved version before deleting it.";
+        await LoadAsync(true, cancellationToken);
+        Focus("ActionError");
     }
 
     private void ReplaceListItem(TradingMistakeDetails mistake)

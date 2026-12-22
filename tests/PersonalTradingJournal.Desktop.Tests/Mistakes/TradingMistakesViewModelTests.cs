@@ -190,14 +190,71 @@ public sealed class TradingMistakesViewModelTests
         var dialog = new FakeDialogService { ConfirmationResult = false };
         var deletionStore = new FakeTradingMistakeDeletionStore();
         TradingMistakesViewModel viewModel = Create(
+            reader: new FakeTradingMistakeReader { DetailsToReturn = details },
             deletionStore: deletionStore,
             dialog: dialog);
 
+        Assert.False(viewModel.DeleteCommand.CanExecute(details.Id));
+        await viewModel.ViewCommand.ExecuteAsync(details.Id);
         await viewModel.DeleteCommand.ExecuteAsync(details.Id);
 
         Assert.Equal("Delete trading mistake?", dialog.ConfirmationRequest?.Title);
         Assert.True(dialog.ConfirmationRequest?.IsDestructive);
         Assert.Equal(0, deletionStore.DeleteCallCount);
+    }
+
+    [Fact]
+    public async Task MistakeDeleteRechecksUsageBeforeChoosingTheDialogAndKeepsSelectionOnCancel()
+    {
+        var target = Item(true);
+        var other = Item(false);
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = other.ToDetails() };
+        reader.EnqueueResult([target, other]);
+        var dialog = new FakeDialogService();
+        var deletion = new FakeTradingMistakeDeletionStore();
+        var vm = Create(reader, deletionStore: deletion, dialog: dialog);
+        vm.OpenTrades = _ => throw new InvalidOperationException("The dialog was cancelled.");
+        await vm.EnsureLoadedAsync();
+        await vm.ViewCommand.ExecuteAsync(other.Id);
+
+        reader.DetailsToReturn = target.ToDetails() with { TradeCount = 1 };
+        await vm.DeleteCommand.ExecuteAsync(target.Id);
+        Assert.False(dialog.ConfirmationRequest!.IsDestructive);
+        Assert.Equal("View trades (1)", dialog.ConfirmationRequest.ConfirmButtonText);
+        Assert.Equal(1, vm.TradingMistakes[0].TradeCount);
+        Assert.Equal(other.Id, vm.SelectedTradingMistake?.Id);
+
+        reader.DetailsToReturn = target.ToDetails();
+        await vm.DeleteCommand.ExecuteAsync(target.Id);
+        Assert.True(dialog.ConfirmationRequest.IsDestructive);
+        Assert.Equal(0, vm.TradingMistakes[0].TradeCount);
+        Assert.Equal(other.Id, vm.SelectedTradingMistake?.Id);
+        Assert.Equal(0, deletion.DeleteCallCount);
+    }
+
+    [Fact]
+    public async Task MistakeDeleteDoesNotPromptAfterFailedReadOrNavigation()
+    {
+        var row = Item(true);
+        var reader = new FakeTradingMistakeReader { DetailsException = new IOException() };
+        reader.EnqueueResult([row]);
+        var dialog = new FakeDialogService();
+        var vm = Create(reader, dialog: dialog);
+        await vm.EnsureLoadedAsync();
+        await vm.DeleteCommand.ExecuteAsync(row.Id);
+        Assert.True(vm.HasActionError);
+        Assert.Null(dialog.ConfirmationRequest);
+
+        var pending = new TaskCompletionSource<TradingMistakeDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.DetailsException = null;
+        reader.PendingDetails = pending.Task;
+        var attempt = vm.DeleteCommand.ExecuteAsync(row.Id);
+        Assert.True(vm.IsLoadingDetails);
+        vm.ResetTransientState();
+        pending.SetResult(row.ToDetails());
+        await attempt;
+        Assert.Null(dialog.ConfirmationRequest);
+        Assert.Null(vm.SelectedTradingMistake);
     }
 
     [Fact]
@@ -243,10 +300,12 @@ public sealed class TradingMistakesViewModelTests
             HasTradeMistakes = true,
         };
         TradingMistakesViewModel viewModel = Create(
+            reader: new FakeTradingMistakeReader { DetailsToReturn = details },
             store: store,
             deletionStore: deletionStore,
             dialog: dialog);
 
+        await viewModel.ViewCommand.ExecuteAsync(details.Id);
         await viewModel.DeleteCommand.ExecuteAsync(details.Id);
 
         Assert.Equal("Cannot delete trading mistake", dialog.InformationRequest?.Title);
@@ -294,12 +353,14 @@ public sealed class TradingMistakesViewModelTests
         };
         var deletionStore = new BlockingDeletionStore();
         TradingMistakesViewModel viewModel = Create(
+            reader: new FakeTradingMistakeReader { DetailsToReturn = details },
             store: store,
             deletionStore: deletionStore,
             dialog: new FakeDialogService { ConfirmationResult = true });
 
+        await viewModel.ViewCommand.ExecuteAsync(details.Id);
         Task deleting = viewModel.DeleteCommand.ExecuteAsync(details.Id);
-        await deletionStore.Started.Task;
+        await deletionStore.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(viewModel.IsDeleting);
         Assert.False(viewModel.ViewCommand.CanExecute(Guid.NewGuid()));
@@ -372,7 +433,7 @@ public sealed class TradingMistakesViewModelTests
     {
         var old = Item(true);
         var newer = old with { Description = "Another editor's change" };
-        var reader = new FakeTradingMistakeReader();
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = newer.ToDetails() };
         reader.EnqueueResult([old]);
         reader.EnqueueResult([newer]);
         var store = new FakeTradingMistakeStore

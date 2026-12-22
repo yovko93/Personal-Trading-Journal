@@ -702,7 +702,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool returningToBreakdown = destination == NavigationDestination.Breakdown && CurrentDestination == NavigationDestination.Trades && _tradesViewModel.HasBreakdownScope;
         if (analyticsScope is not null && !_tradesViewModel.SetAnalyticsScope(analyticsScope)) return;
         if (commitGuard?.Invoke() == false) return;
-        if (mistakeTarget is not null && destination == NavigationDestination.Trades && !_tradesViewModel.SetMistakeScope(mistakeTarget)) return;
+        if (mistakeTarget is not null && destination == NavigationDestination.Trades &&
+            !_tradesViewModel.SetMistakeScope(new(mistakeTarget.Id, _tradingMistakesViewModel.SelectedDisplayName ?? mistakeTarget.Name))) return;
         if (CurrentDestination == NavigationDestination.Mistakes) _tradingMistakesViewModel.ResetTransientState();
         if (setupTarget is not null && destination == NavigationDestination.Trades && !_tradesViewModel.SetSetupScope(setupTarget)) return;
         if (CurrentDestination == NavigationDestination.Setups) _tradingSetupsViewModel.Deactivate();

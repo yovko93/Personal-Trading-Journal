@@ -566,8 +566,7 @@ public sealed partial class TradesViewModelTests
             tradeMistakeStore: store);
         var commits = 0;
         vm.TradeDataCommitted += (_, _) => commits++;
-        Assert.True(vm.SetMistakeScope(new(original.TradingMistakeId, "Entry", null, false,
-            original.CreatedAtUtc, original.UpdatedAtUtc) { TradeCount = 1 }));
+        Assert.True(vm.SetMistakeScope(new(original.TradingMistakeId, "Entry")));
         await vm.EnsureLoadedAsync();
         Assert.Single(vm.RecentTrades);
         await vm.ShowTradeDetailCommand.ExecuteAsync(row);
