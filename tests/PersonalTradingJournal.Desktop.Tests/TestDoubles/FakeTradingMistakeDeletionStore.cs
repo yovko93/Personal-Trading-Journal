@@ -19,7 +19,8 @@ internal sealed class FakeTradingMistakeDeletionStore : ITradingMistakeDeletionS
 
     public Task DeleteAsync(
         Guid mistakeId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TradingMistakeDetails? expected = null)
     {
         DeleteCallCount++;
         return DeleteException is null

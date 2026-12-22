@@ -3,7 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:validation="clr-namespace:PersonalTradingJournal.Desktop.Validation">
-    <ScrollViewer HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled"
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+    </UserControl.Resources>
+    <ScrollViewer x:Name="PageScroll" HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
         <ScrollViewer.Resources>
             <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource PtjScrollBarStyle}" />
@@ -19,30 +22,49 @@
                         Content="Refresh" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />
             </Grid>
 
-            <Border Margin="0,16,0,0">
-                <Border.Style><Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsCreateFormVisible}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Border.Style>
+            <Border x:Name="MistakeEditor" Margin="0,16,0,0" Style="{StaticResource PtjFormSectionStyle}"
+                    Visibility="{Binding EditorOpen, Converter={StaticResource Visible}}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="New Trading Mistake" />
-                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjSecondaryTextStyle}"
-                               Text="Define a reusable process or execution mistake for later review." TextWrapping="Wrap" />
-                    <TextBlock Margin="0,16,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Name" />
-                    <TextBox validation:FormValidation.IsInvalid="{Binding IsNameInvalid}"
-                             Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <TextBlock Style="{StaticResource PtjFormHelperTextStyle}"
-                               Text="Name the behavior, not the trade outcome—profit or loss alone does not define a mistake." />
-                    <StackPanel Margin="0,16,0,6" Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
-                        <TextBlock Margin="4,0,0,0" Style="{StaticResource PtjFormOptionalTextStyle}" Text="(Optional)" />
-                    </StackPanel>
-                    <TextBox MinHeight="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                             Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <TextBlock Margin="0,12,0,0" Text="{Binding ValidationErrorMessage}">
-                        <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasValidationError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
-                    <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelCreateCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding CreateCommand}" Content="Create Mistake" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="{Binding EditorTitle}" />
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjSecondaryTextStyle}" TextWrapping="Wrap"
+                               Visibility="{Binding IsEditFormVisible, Converter={StaticResource Visible}}"
+                               Text="Renaming this mistake updates its name on all linked trades." />
+                    <DockPanel Margin="0,16,0,6">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding NameLength, StringFormat={}{0} / 128}" />
+                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Name" />
+                    </DockPanel>
+                    <TextBox x:Name="MistakeNameInput" validation:FormValidation.IsInvalid="{Binding InvalidName}"
+                             AutomationProperties.Name="Mistake name, required, up to 128 characters" IsEnabled="{Binding EditorEnabled}"
+                             Text="{Binding EditorName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
+                    <TextBlock Style="{StaticResource PtjFormHelperTextStyle}" TextWrapping="Wrap"
+                               Text="Describe the behavior, for example “Entered before confirmation”." />
+                    <DockPanel Margin="0,16,0,6">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding DescriptionLength, StringFormat={}{0} / 2000}" />
+                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description (optional)" />
+                    </DockPanel>
+                    <TextBox x:Name="DescriptionInput" validation:FormValidation.IsInvalid="{Binding InvalidDescription}"
+                             MinHeight="80" MaxHeight="220" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto" IsEnabled="{Binding EditorEnabled}" AutomationProperties.Name="Mistake description, up to 2000 characters"
+                             Text="{Binding EditorDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
+                    <TextBlock x:Name="ValidationError" Style="{StaticResource PtjFormErrorTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding ValidationErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasValidationError, Converter={StaticResource Visible}}" />
+                    <TextBlock x:Name="EditError" Style="{StaticResource PtjFormErrorTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding EditErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasEditError, Converter={StaticResource Visible}}" />
+                    <TextBlock x:Name="SaveError" Style="{StaticResource PtjFormErrorTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding SaveErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasSaveError, Converter={StaticResource Visible}}" />
+                    <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Right">
+                        <Button Content="Reload saved version" Command="{Binding ReloadEditorCommand}" Style="{StaticResource PtjButtonStyle}"
+                                Visibility="{Binding Conflict, Converter={StaticResource Visible}}" />
+                        <Button Margin="8,0,0,0" Content="Use draft for new mistake" Command="{Binding RecoverCommand}" Style="{StaticResource PtjButtonStyle}"
+                                Visibility="{Binding CanRecover, Converter={StaticResource Visible}}" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,4,0,0" HorizontalAlignment="Right">
+                        <Button Command="{Binding EditorCancel}" Content="Cancel" Style="{DynamicResource PtjCancelButtonStyle}" />
+                        <Button Margin="8,0,0,0" Command="{Binding EditorSave}" Content="{Binding SaveLabel}" Style="{StaticResource PtjPrimaryButtonStyle}" />
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -57,10 +79,28 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="{Binding SelectedTradingMistake.Name}" />
-                    </Grid>
+                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" TextWrapping="Wrap" Text="{Binding SelectedDisplayName}" />
+                    <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Right" ItemHeight="36">
+                        <Button x:Name="ViewTrades" Margin="0,0,8,0" Padding="12,6" Command="{Binding ViewTradesCommand}"
+                                Content="{Binding TradesLabel}" Style="{StaticResource PtjViewButtonStyle}" />
+                        <Button x:Name="CloseMistake" Padding="12,6" Command="{Binding CloseDetailsCommand}"
+                                Content="Close" Style="{DynamicResource PtjCloseButtonStyle}" />
+                        <Button Margin="8,0,0,0" Padding="10,6" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingMistake.Id}"
+                                Content="Edit" Style="{StaticResource PtjEditButtonStyle}" />
+                        <Button Margin="8,0,0,0" AutomationProperties.Name="{Binding SelectedDisplayName, StringFormat=More actions for {0}}"
+                                interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
+                                Tag="{Binding}" ToolTip="More trading mistake actions">
+                            <Button.ContextMenu>
+                                <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
+                                    <MenuItem ToolTip="{Binding Tag.DeleteHint}" ToolTipService.ShowOnDisabled="True" Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding Tag.SelectedTradingMistake.Id}"
+                                              Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
+                                        <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDelete}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                            <Viewbox Width="18" Height="18"><Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Stretch="Uniform" /></Viewbox>
+                        </Button>
+                    </WrapPanel>
                     <Separator Margin="0,16,0,12" Style="{StaticResource PtjSeparatorStyle}" />
                     <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjDetailValueTextStyle}"
@@ -76,96 +116,82 @@
                             <TextBlock Style="{StaticResource PtjDetailValueTextStyle}" Text="{Binding SelectedTradingMistake.UpdatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm} UTC}" />
                         </StackPanel>
                     </WrapPanel>
-                    <StackPanel Margin="0,20,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingMistake.Id}"
-                                Content="Edit" >
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
-                                        <Setter Property="FontSize" Value="13" />
-                                        <Setter Property="Padding" Value="10,6" />
-                                        <Setter Property="MinHeight" Value="32" />
-                                    </Style>
-                                </Button.Style>
-                                </Button>
-                        <Button Margin="8,0,0,0" AutomationProperties.Name="More trading mistake actions"
-                                interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
-                                Tag="{Binding}" ToolTip="More trading mistake actions">
-                            <Button.ContextMenu>
-                                <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
-                                    <Separator Style="{StaticResource PtjEntityActionMenuSeparatorStyle}" />
-                                    <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding Tag.SelectedTradingMistake.Id}"
-                                              Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
-                                        <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDelete}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
-                                    </MenuItem>
-                                </ContextMenu>
-                            </Button.ContextMenu>
-                            <Viewbox Width="18" Height="18"><Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Stretch="Uniform" /></Viewbox>
-                        </Button>
-                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <Border x:Name="MistakeEditor" Margin="0,16,0,0">
-                <Border.Style><Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjFormSectionStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEditFormVisible}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Border.Style>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" Text="Edit Trading Mistake" />
-                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PtjSecondaryTextStyle}"
-                               Text="Clarify the process taxonomy while preserving historical trade review associations." TextWrapping="Wrap" />
-                    <TextBlock Margin="0,16,0,6" Style="{StaticResource PtjFormLabelTextStyle}" Text="Name" />
-                    <TextBox validation:FormValidation.IsInvalid="{Binding IsEditNameInvalid}"
-                             Text="{Binding EditNameText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <StackPanel Margin="0,16,0,6" Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource PtjFormLabelTextStyle}" Text="Description" />
-                        <TextBlock Margin="4,0,0,0" Style="{StaticResource PtjFormOptionalTextStyle}" Text="(Optional)" />
-                    </StackPanel>
-                    <TextBox MinHeight="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                             Text="{Binding EditDescriptionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}" />
-                    <TextBlock Margin="0,12,0,0" Text="{Binding EditErrorMessage}">
-                        <TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjFormErrorTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasEditError}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
-                    <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Command="{Binding CancelEditCommand}" Content="Cancel"  Style="{DynamicResource PtjCancelButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding SaveChangesCommand}" Content="Save Changes" Style="{StaticResource PtjPrimaryButtonStyle}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <StackPanel Margin="0,12">
+            <StackPanel Margin="0,4">
                 <TextBlock Text="Loading trading mistakes..."><TextBlock.Style><Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PtjCaptionTextStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsLoading}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding ListErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding SaveErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormErrorTextStyle}" Text="{Binding ActionErrorMessage}" />
-                <TextBlock Style="{StaticResource PtjFormSuccessTextStyle}" Text="{Binding SuccessMessage}" />
+                <TextBlock Text="The catalog may be out of date." Style="{StaticResource PtjCaptionTextStyle}"
+                           Visibility="{Binding HasListError, Converter={StaticResource Visible}}" />
+                <TextBlock x:Name="ListError" Style="{StaticResource PtjFormErrorTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding ListErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasListError, Converter={StaticResource Visible}}" />
+                <Button Content="Retry" HorizontalAlignment="Left" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}"
+                        Visibility="{Binding HasListError, Converter={StaticResource Visible}}" />
+                <TextBlock x:Name="ActionError" Style="{StaticResource PtjFormErrorTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding ActionErrorMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasActionError, Converter={StaticResource Visible}}" />
+                <TextBlock x:Name="Success" Style="{StaticResource PtjFormSuccessTextStyle}" TextWrapping="Wrap" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                           Text="{Binding SuccessMessage, NotifyOnTargetUpdated=True}" TargetUpdated="AnnounceStatus" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasSuccessMessage, Converter={StaticResource Visible}}" />
             </StackPanel>
-
+            <StackPanel Margin="0,16,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="Search" Margin="0,0,10,0" Style="{StaticResource PtjFormLabelTextStyle}" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search mistake names and descriptions" Style="{StaticResource PtjTextBoxStyle}" />
+                    <Button Grid.Column="2" Margin="8,0,0,0" Content="Clear" Command="{Binding ClearSearchCommand}" Style="{StaticResource PtjButtonStyle}" />
+                </Grid>
+                <WrapPanel Margin="0,8,0,10">
+                    <TextBlock Text="{Binding MatchSummary}" VerticalAlignment="Center" Style="{StaticResource PtjCaptionTextStyle}" AutomationProperties.LiveSetting="Polite" />
+                    <Button Margin="10,0,6,0" Content="Previous" Visibility="{Binding HasPages, Converter={StaticResource Visible}}" Command="{Binding PreviousPageCommand}" Style="{StaticResource PtjButtonStyle}" />
+                    <Button Content="Next" Visibility="{Binding HasPages, Converter={StaticResource Visible}}" Command="{Binding NextPageCommand}" Style="{StaticResource PtjButtonStyle}" />
+                </WrapPanel>
+                <TextBlock Text="No matching mistakes. Try another name or clear the search." TextWrapping="Wrap" Visibility="{Binding NoMatches, Converter={StaticResource Visible}}" Style="{StaticResource PtjSecondaryTextStyle}" />
+            </StackPanel>
             <Border Padding="24">
                 <Border.Style><Style TargetType="{x:Type Border}" BasedOn="{StaticResource PtjCardStyle}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsLoading}" Value="False" /><Condition Binding="{Binding HasTradingMistakes}" Value="False" /><Condition Binding="{Binding HasListError}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style>
                 <TextBlock HorizontalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
-                           Text="No trading mistakes yet. Create reusable process mistakes for trade review." />
+                           TextWrapping="Wrap" Text="No mistakes yet. Choose New Mistake to start your catalog." />
             </Border>
 
             <ScrollViewer x:Name="MistakeTableScroll" interactions:NestedTableWheelRouting.ForwardVerticalWheel="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                           HorizontalContentAlignment="Stretch">
-                <StackPanel MinWidth="590" Width="{Binding ViewportWidth, ElementName=MistakeTableScroll}">
+                <StackPanel Width="{Binding ViewportWidth, ElementName=MistakeTableScroll}">
                     <Grid x:Name="MistakeHeaders" Margin="17,0,17,8">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="168" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
                         <TextBlock Text="Name" Style="{StaticResource PtjFormLabelTextStyle}" />
                         <TextBlock Grid.Column="1" Margin="16,0" Text="Description" Style="{StaticResource PtjFormLabelTextStyle}" />
                         <TextBlock Grid.Column="2" HorizontalAlignment="Center" Text="Actions" Style="{StaticResource PtjFormLabelTextStyle}" />
                     </Grid>
-            <ItemsControl x:Name="MistakeRows" ItemsSource="{Binding TradingMistakes}">
+            <ItemsControl x:Name="MistakeRows" ItemsSource="{Binding VisibleRows}">
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <Border Padding="16" Margin="0,0,0,10" Style="{StaticResource PtjCardStyle}">
                         <Grid x:Name="MistakeRow">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="168" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
-                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding Name}" />
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="NameCell" VerticalAlignment="Center">
+                                <TextBlock FontWeight="SemiBold" Style="{StaticResource PtjBodyTextStyle}" Text="{Binding DisplayName}"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
+                                <TextBlock Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding Usage}" />
+                            </StackPanel>
                             <TextBlock Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Style="{StaticResource PtjSecondaryTextStyle}"
                                        x:Name="MistakeDescription" Text="{Binding Description, TargetNullValue=—}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                        Height="60" LineHeight="20" LineStackingStrategy="BlockLineHeight"
                                        ToolTip="{Binding Description, TargetNullValue=—}" AutomationProperties.Name="{Binding Description, TargetNullValue=—}" />
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
-                                <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="View trading mistake" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            <StackPanel x:Name="ActionsCell" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal">
+                                <Button x:Name="RowView" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DisplayName, StringFormat=View {0}}" Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         CommandParameter="{Binding Id}" ToolTip="View trading mistake details">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
@@ -176,7 +202,7 @@
 
                                     <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14"><Path Data="{StaticResource PtjIconView}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" StrokeThickness="1.7" /></Viewbox><TextBlock Margin="6,0,0,0" Text="View" /></StackPanel>
                                 </Button>
-                                <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="More trading mistake actions"
+                                <Button x:Name="RowMore" Width="78" Height="36" Padding="4,0" VerticalAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="{Binding DisplayName, StringFormat=More actions for {0}}"
                                         interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
                                         Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         ToolTip="More trading mistake actions">
@@ -185,7 +211,8 @@
                                             <MenuItem x:Name="RowEdit" Header="Edit"
                                                       Command="{Binding Tag.EditCommand}" CommandParameter="{Binding DataContext.Id}"  Style="{DynamicResource PtjEditMenuItemStyle}" />
                                             <Separator Style="{StaticResource PtjEntityActionMenuSeparatorStyle}" />
-                                            <MenuItem Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding DataContext.Id}"
+                                            <MenuItem ToolTip="{Binding DataContext.DeleteHint}" ToolTipService.ShowOnDisabled="True"
+                                                      Command="{Binding Tag.DeleteCommand}" CommandParameter="{Binding DataContext.Id}"
                                                       Header="Delete" Style="{StaticResource PtjDeleteMenuItemStyle}">
                                                 <MenuItem.Icon><Viewbox><Path Data="{StaticResource PtjIconDelete}" Fill="{x:Null}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" StrokeLineJoin="Round" StrokeThickness="1.8" /></Viewbox></MenuItem.Icon>
                                             </MenuItem>
@@ -196,6 +223,18 @@
                             </StackPanel>
                         </Grid>
                     </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                            <Setter TargetName="NameCell" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="MistakeDescription" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="MistakeDescription" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="MistakeDescription" Property="Grid.Row" Value="1" />
+                            <Setter TargetName="MistakeDescription" Property="Margin" Value="0,6" />
+                            <Setter TargetName="ActionsCell" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="ActionsCell" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="ActionsCell" Property="Grid.Row" Value="2" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
                 </StackPanel>

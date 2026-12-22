@@ -295,6 +295,21 @@ public sealed class TradeWorkspaceViewTests
                 page.UpdateLayout();
                 Assert.Equal(Visibility.Collapsed, mistakeEdit.Visibility);
                 Render(page, theme, width, dpi, "mistake-closed");
+                var editNote = Assert.Single(Descendants(page).OfType<Button>(), b =>
+                    ReferenceEquals(b.Command, details.EditMistakeNoteCommand));
+                Assert.True(editNote.IsEnabled);
+                editNote.Command.Execute(editNote.CommandParameter);
+                page.UpdateLayout();
+                Assert.Equal(Visibility.Visible, mistakeEdit.Visibility);
+                Assert.False(IsShown(mistakeChoice));
+                Assert.False(removeMistake.IsEnabled);
+                var note = (TextBox)page.FindName("MistakeNote");
+                Assert.Equal(details.EditingMistakeNote!.Note ?? "", note.Text);
+                Assert.Equal(2000, note.MaxLength);
+                Assert.True(details.AssignMistakeCommand.CanExecute(null));
+                details.CancelMistakeEditorCommand.Execute(null);
+                page.UpdateLayout();
+                Assert.True(removeMistake.IsEnabled);
                 pageScroll.ScrollToTop();
                 page.UpdateLayout();
                 details.ShowManualEntryCommand.Execute(null);

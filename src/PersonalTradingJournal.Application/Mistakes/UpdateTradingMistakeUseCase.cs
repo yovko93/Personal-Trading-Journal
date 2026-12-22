@@ -45,6 +45,9 @@ public sealed class UpdateTradingMistakeUseCase
                 $"Trading mistake '{command.TradingMistakeId}' was not found.");
         }
 
+        var original = command.Expected ?? TradingMistakeDetails.FromDomain(mistake);
+        if (!original.Matches(mistake)) throw new MistakeConflictException();
+
         string originalName = mistake.Name;
         bool wasChanged = mistake.UpdateDetails(
             command.Name,
@@ -66,7 +69,7 @@ public sealed class UpdateTradingMistakeUseCase
             throw new InvalidOperationException(DuplicateNameMessage);
         }
 
-        await _store.UpdateAsync(mistake, cancellationToken);
+        await _store.UpdateAsync(mistake, cancellationToken, original);
         return new UpdateTradingMistakeResult(
             TradingMistakeDetails.FromDomain(mistake),
             true);

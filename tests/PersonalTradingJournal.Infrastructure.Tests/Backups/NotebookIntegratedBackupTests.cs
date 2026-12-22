@@ -168,7 +168,8 @@ public sealed partial class NotebookPortabilityTests
         var note = await AddOriginal(f, NotebookFixture.Success(await s.Notes.ExecuteAsync(new CreateNotebookNote())));
         note = NotebookFixture.Success(await s.Notes.ExecuteAsync(new TrashNotebookNote(note.Id, note.Version)));
         var factory = f.Services.GetRequiredService<IDbContextFactory<JournalDbContext>>();
-        var files = new CleanupSignal(new NotebookImageFiles(f.Paths, factory, new NotebookImageTests.Probe()));
+        using var entered = new ManualResetEventSlim();
+        var files = new CleanupSignal(new NotebookImageFiles(f.Paths, factory, new NotebookImageTests.Probe()), factory, entered);
         var deleting = new NotebookService(factory, new NotebookJsonCodec(), imageFiles: files);
         Task<NotebookWriteResult>? deletion = null;
         var archive = await f.Service((phase, _) =>
@@ -176,8 +177,8 @@ public sealed partial class NotebookPortabilityTests
             if (phase == BackupArchivePhase.Capture)
             {
                 deletion = Task.Run(() => deleting.ExecuteAsync(new DeleteNotebookNote(note.Id, note.Version, true)));
-                files.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-                using var db = f.Context(); Assert.False(db.NotebookNotes.Any(x => x.Id == note.Id));
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "Notebook cleanup did not start during capture.");
+                Assert.True(files.DeletionCommitted);
                 Assert.False(deletion.IsCompleted);
                 Assert.True(File.Exists(Path.Combine(f.Paths.ScreenshotsDirectory, note.Images[0].StorageKey!)));
             }
@@ -199,13 +200,22 @@ public sealed partial class NotebookPortabilityTests
     }
 
     // Signal the real post-commit cleanup boundary without replacing its lease or filesystem behavior.
-    private sealed class CleanupSignal(INotebookImageFiles inner) : INotebookImageFiles
+    private sealed class CleanupSignal(INotebookImageFiles inner, IDbContextFactory<JournalDbContext> factory,
+        ManualResetEventSlim entered) : INotebookImageFiles
     {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool DeletionCommitted { get; private set; }
         public Task<NotebookStoredImage> StageAsync(Guid note, Guid image, Stream content, CancellationToken token) => inner.StageAsync(note, image, content, token);
         public Task<byte[]> ReadAsync(NotebookStoredImage image, CancellationToken token, bool requireAdmission = false) => inner.ReadAsync(image, token, requireAdmission);
         public Task<bool> DiscardUncommittedAsync(NotebookStoredImage image, CancellationToken token) => inner.DiscardUncommittedAsync(image, token);
         public Task<bool> CleanupDeletedNoteAsync(Guid note, CancellationToken token)
-        { Entered.TrySetResult(); return inner.CleanupDeletedNoteAsync(note, token); }
+        {
+            // Check the committed deletion on a separate connection before starting the
+            // two-second lease wait. The capture thread must be free to stage the bytes immediately.
+            using (var db = factory.CreateDbContext())
+                DeletionCommitted = !db.NotebookNotes.Any(x => x.Id == note);
+            var cleanup = inner.CleanupDeletedNoteAsync(note, token);
+            entered.Set();
+            return cleanup;
+        }
     }
 }

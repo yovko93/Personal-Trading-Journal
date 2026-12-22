@@ -4,8 +4,12 @@ using PersonalTradingJournal.Desktop.Navigation;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Trades;
 
+internal sealed record MistakeTradeScope(Guid Id, string DisplayName);
+
 public sealed partial class TradesViewModel
 {
+    internal MistakeTradeScope? MistakeScope { get; private set; }
+    internal Func<Task>? ReturnToMistakesAsync { get; set; }
     internal Application.Setups.TradingSetupDetails? SetupScope { get; private set; }
     internal Func<Task>? ReturnToSetupsAsync { get; set; }
     private IAnalyticsTradeContext? _analyticsScope;
@@ -16,8 +20,8 @@ public sealed partial class TradesViewModel
     private CancellationTokenSource _browseCancellation = new();
     public BreakdownTradeContext? BreakdownScope => _analyticsScope as BreakdownTradeContext;
     public bool HasBreakdownScope => BreakdownScope is not null;
-    public bool HasAnalyticsScope => _analyticsScope is not null || SetupScope is not null;
-    private string SourceName => SetupScope is not null ? "Trading Setups" : _analyticsScope is PerformanceTradeContext ? "Performance" : "Breakdown";
+    public bool HasAnalyticsScope => _analyticsScope is not null || SetupScope is not null || MistakeScope is not null;
+    private string SourceName => MistakeScope is not null ? "Mistakes" : SetupScope is not null ? "Trading Setups" : _analyticsScope is PerformanceTradeContext ? "Performance" : "Breakdown";
     public string ReturnLabel => $"Back to {SourceName}";
     private static string Contributors(int count) =>
         count == 1 ? "1 original contributor" : $"{count} original contributors";
@@ -25,6 +29,7 @@ public sealed partial class TradesViewModel
     {
         get
         {
+            if (MistakeScope is not null) return $"Return to {MistakeScope.DisplayName} in Mistakes.";
             if (SetupScope is not null) return $"Return to {SetupScope.Name} in Trading Setups.";
             const string action = "Return to the analysis and refresh its applied filters. Your unapplied edits are kept.";
             // Focus goes to Back before the list read finishes. Announce the original
@@ -34,7 +39,8 @@ public sealed partial class TradesViewModel
         }
     }
     public string ExitLabel => $"Exit {SourceName} scope";
-    public string EmptyTradeListMessage => SetupScope is not null ? "No trades currently use this Setup." : HasAnalyticsScope
+    public string EmptyTradeListMessage => MistakeScope is not null ? "No trades currently use this Mistake."
+        : SetupScope is not null ? "No trades currently use this Setup." : HasAnalyticsScope
         ? $"No original contributors are currently available. Refresh this list or return to {SourceName} to refresh the analysis."
         : HasClosurePeriod && AnchorDate is null ? "Select an anchor date or choose All dates to see Trades."
         : HasListFilters ? "No Trades match these filters. Change a selection or clear filters."
@@ -43,6 +49,8 @@ public sealed partial class TradesViewModel
     {
         get
         {
+            if (MistakeScope is { } mistake)
+                return $"Mistake · {mistake.DisplayName}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
             if (SetupScope is { } setup)
                 return $"Trading Setup · {setup.Name}\n{TotalCount} trades · All accounts, dates and currencies · Open and closed. Your Trades filters are paused.";
             if (_analyticsScope is not { } scope) return "";
@@ -64,7 +72,7 @@ public sealed partial class TradesViewModel
     {
         BackToBreakdownCommand = new AsyncRelayCommand(async () =>
         {
-            var back = SetupScope is not null ? ReturnToSetupsAsync : HasBreakdownScope ? ReturnToBreakdownAsync : ReturnToPerformanceAsync;
+            var back = MistakeScope is not null ? ReturnToMistakesAsync : SetupScope is not null ? ReturnToSetupsAsync : HasBreakdownScope ? ReturnToBreakdownAsync : ReturnToPerformanceAsync;
             if (HasAnalyticsScope && TryLeaveBreakdownScope() && back is not null) await back();
         });
         ExitBreakdownScopeCommand = new AsyncRelayCommand(ExitBreakdownScopeAsync);
@@ -82,7 +90,7 @@ public sealed partial class TradesViewModel
         }
 
         if (!HasAnalyticsScope) return true;
-        if (IsTradeFormVisible || IsCloseTradeVisible || IsAddScreenshotVisible || IsSaving || IsUpdatingTrade || IsDeletingTrade || IsTradingSetupSaving || IsAddingScreenshot || IsDeletingScreenshot || IsClosingTrade || IsTradeDetailLoading || IsTradeScreenshotsLoading || IsTradeMistakesLoading || IsScreenshotPreviewLoading)
+        if (IsTradeFormVisible || IsCloseTradeVisible || IsAddScreenshotVisible || IsSaving || IsUpdatingTrade || IsDeletingTrade || IsTradingSetupSaving || IsAddingScreenshot || IsDeletingScreenshot || IsClosingTrade || IsTradeDetailLoading || IsTradeScreenshotsLoading || IsTradeMistakesLoading || IsAssigningMistake || IsRemovingMistake || IsScreenshotPreviewLoading)
         {
             TradeListErrorMessage = $"Finish or cancel the current Trade operation before leaving the {SourceName} list. Your entered work is retained.";
             return false;
@@ -104,7 +112,7 @@ public sealed partial class TradesViewModel
         _browseActive = false; InvalidateBrowse(IsTradeListLoading || HasAnalyticsScope);
         // Performance is an excursion. Release its membership without issuing a read
         // while the list is inactive. Breakdown retains its established Back behavior.
-        if (SetupScope is not null || _analyticsScope is PerformanceTradeContext) RestoreOrdinaryQuery();
+        if (MistakeScope is not null || SetupScope is not null || _analyticsScope is PerformanceTradeContext) RestoreOrdinaryQuery();
         ClearTradingSetupSuccess();
         ShowTradeDetailCommand.Cancel(); ShowTradeEditCommand.Cancel(); ShowSelectedTradeEditCommand.Cancel();
         IsTradeDetailLoading = false;
@@ -125,10 +133,15 @@ public sealed partial class TradesViewModel
     internal bool SetSetupScope(Application.Setups.TradingSetupDetails setup) =>
         !_browseDisposed && TryLeaveBreakdownScope() && BeginScope(null, setup);
 
-    private bool BeginScope(IAnalyticsTradeContext? scope, Application.Setups.TradingSetupDetails? setup)
+    internal bool SetMistakeScope(MistakeTradeScope mistake) =>
+        !_browseDisposed && TryLeaveBreakdownScope() && BeginScope(null, null, mistake);
+
+    private bool BeginScope(IAnalyticsTradeContext? scope, Application.Setups.TradingSetupDetails? setup,
+        MistakeTradeScope? mistake = null)
     {
         _ordinaryQuery ??= CreateTradeListQuery();
         InvalidateBrowse(); ResetTransientState();
+        MistakeScope = mistake;
         SetupScope = setup;
         _analyticsScope = scope; CurrentPage = 1;
         CurrentSortColumn = TradeListSortColumn.OpenedAtUtc; CurrentSortDirection = TradeListSortDirection.Descending;
@@ -144,6 +157,7 @@ public sealed partial class TradesViewModel
     }
     private void RestoreOrdinaryQuery()
     {
+        MistakeScope = null;
         SetupScope = null;
         _analyticsScope = null;
         var query = _ordinaryQuery; _ordinaryQuery = null;

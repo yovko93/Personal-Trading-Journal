@@ -78,25 +78,32 @@ public sealed class TradeMistakeStore : ITradeMistakeStore
         await context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task RemoveAsync(
-        Guid tradeMistakeId,
-        CancellationToken cancellationToken = default)
-    {
-        ValidateIdentifier(
-            tradeMistakeId,
-            nameof(tradeMistakeId),
-            "A trade mistake identifier is required.");
+    public Task UpdateNoteAsync(TradeMistake assignment, TradeMistakeListItem expected, CancellationToken token) =>
+        ChangeAsync(assignment.Id, expected, assignment, token);
 
-        await using JournalDbContext context =
-            await _contextFactory.CreateDbContextAsync(cancellationToken);
-        TradeMistakeRecord record = await context.TradeMistakes
-            .SingleOrDefaultAsync(
-                candidate => candidate.Id == tradeMistakeId,
-                cancellationToken)
-            ?? throw new KeyNotFoundException(
-                $"Trade mistake '{tradeMistakeId}' could not be found.");
-        context.TradeMistakes.Remove(record);
-        await context.SaveChangesAsync(cancellationToken);
+    public Task RemoveAsync(Guid tradeMistakeId, CancellationToken cancellationToken = default,
+        TradeMistakeListItem? expected = null) =>
+        ChangeAsync(tradeMistakeId, expected, null, cancellationToken);
+
+    private async Task ChangeAsync(Guid tradeMistakeId, TradeMistakeListItem? expected,
+        TradeMistake? update, CancellationToken token)
+    {
+        ValidateIdentifier(tradeMistakeId, nameof(tradeMistakeId), "A trade mistake identifier is required.");
+        await using var db = await _contextFactory.CreateDbContextAsync(token);
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        var record = await db.TradeMistakes.SingleOrDefaultAsync(row => row.Id == tradeMistakeId, token)
+            ?? throw new KeyNotFoundException($"Trade mistake '{tradeMistakeId}' could not be found.");
+        if (expected is not null && !expected.Matches(TradeMistakePersistenceMapper.ToDomain(record)))
+            throw new MistakeConflictException();
+        if (update is null)
+            db.TradeMistakes.Remove(record);
+        else
+        {
+            record.Note = update.Note;
+            record.UpdatedAtUtc = update.UpdatedAtUtc;
+        }
+        await db.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
     }
 
     private static void ValidateIdentifier(

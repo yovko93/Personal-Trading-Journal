@@ -539,7 +539,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task NavigateAwayAndBackToMistakes_ResetsDetailEditAndCreateStateWithoutReloading()
+    public async Task MistakeDraftRequiresConsentOnNavigationAndWindowClose()
     {
         ViewModelFixture fixture = CreateFixture();
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Mistakes);
@@ -558,6 +558,11 @@ public sealed partial class MainWindowViewModelTests
         Assert.Empty(fixture.Mistakes.EditNameText);
         fixture.Mistakes.ShowCreateCommand.Execute(null);
         fixture.Mistakes.NameText = "Draft";
+        Assert.False(fixture.Main.CanCloseWindow());
+        fixture.Main.NavigateCommand.Execute(NavigationDestination.Dashboard);
+        Assert.Equal(NavigationDestination.Mistakes, fixture.Main.CurrentDestination);
+        Assert.Equal("Draft", fixture.Mistakes.NameText);
+        fixture.MistakeDialogs.ConfirmationResult = true;
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Dashboard);
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Mistakes);
         Assert.False(fixture.Mistakes.IsCreateFormVisible);
@@ -565,6 +570,69 @@ public sealed partial class MainWindowViewModelTests
         Assert.Same(loadedMistakes, fixture.Mistakes.TradingMistakes);
         Assert.Equal(1, fixture.MistakeReader.CallCount);
         Assert.Equal(1, fixture.MistakeReader.DetailsCallCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MistakeScopeOpensExactTradesAndRestoresCatalogAndOrdinaryFilters(bool fromDelete)
+    {
+        var f = CreateFixture();
+        using var main = f.Main;
+        main.NavigateCommand.Execute(NavigationDestination.Trades);
+        f.Trades.FilterOutcome = Application.Trades.TradeOutcomeFilter.Profit;
+        await f.Trades.FilterLoad;
+        f.TradeListReader.EnqueuePage([], 41);
+        await f.Trades.SortTradesCommand.ExecuteAsync(Application.Trades.TradeListSortColumn.Size);
+        f.TradeListReader.EnqueuePage([], 41);
+        await f.Trades.NextTradePageCommand.ExecuteAsync(null);
+        Assert.Equal(2, f.Trades.CurrentPage);
+        var order = f.Trades.CurrentSortDirection;
+        var now = DateTimeOffset.UnixEpoch;
+        var catalog = Enumerable.Range(1, 26).Select(i =>
+            new TradingMistakeListItem(Guid.NewGuid(), $"Entry {i}", null, true, now, now) { TradeCount = i }).ToArray();
+        catalog[^2] = catalog[^2] with { HasNameCollision = true };
+        catalog[^1] = catalog[^1] with { Name = catalog[^2].Name, HasNameCollision = true };
+        f.MistakeReader.EnqueueResult(catalog);
+        main.NavigateCommand.Execute(NavigationDestination.Mistakes);
+        var target = catalog[^1];
+        f.MistakeReader.DetailsToReturn = target.ToDetails();
+        f.Mistakes.Search = "entry";
+        f.Mistakes.NextPageCommand.Execute(null);
+        if (fromDelete)
+        {
+            f.MistakeDialogs.ConfirmationResult = true;
+            await f.Mistakes.DeleteCommand.ExecuteAsync(target.Id);
+            Assert.False(f.MistakeDialogs.ConfirmationRequest!.IsDestructive);
+            Assert.Contains(target.DisplayName, f.MistakeDialogs.ConfirmationRequest.Message);
+        }
+        else
+        {
+            await f.Mistakes.ViewCommand.ExecuteAsync(target.Id);
+            Assert.True(f.Mistakes.ViewTradesCommand.CanExecute(null));
+            await f.Mistakes.ViewTradesCommand.ExecuteAsync(null);
+        }
+        Assert.Equal(NavigationDestination.Trades, main.CurrentDestination);
+        Assert.Equal("Back to Mistakes", f.Trades.ReturnLabel);
+        Assert.Contains(target.DisplayName, f.Trades.AnalyticsScopeSummary);
+        Assert.Contains(target.DisplayName, f.Trades.ReturnHelp);
+        var query = f.TradeListReader.RequestedQueries.Last();
+        Assert.Equal(target.Id, query.Mistake?.MistakeId);
+        Assert.Null(query.Setup);
+        Assert.Null(query.TradingAccountId);
+        Assert.Null(query.Status);
+        Assert.Null(query.ClosurePeriod);
+        Assert.Equal(Application.Trades.TradeOutcomeFilter.All, query.Outcome);
+        await f.Trades.BackToBreakdownCommand.ExecuteAsync(null);
+        Assert.Equal(NavigationDestination.Mistakes, main.CurrentDestination);
+        Assert.Equal("entry", f.Mistakes.Search);
+        Assert.Equal(target.Id, Assert.Single(f.Mistakes.VisibleRows).Id);
+        Assert.Equal(target.Id, f.Mistakes.SelectedTradingMistake?.Id);
+        Assert.False(f.Trades.HasAnalyticsScope);
+        Assert.Equal(Application.Trades.TradeOutcomeFilter.Profit, f.Trades.FilterOutcome);
+        Assert.Equal(Application.Trades.TradeListSortColumn.Size, f.Trades.CurrentSortColumn);
+        Assert.Equal(order, f.Trades.CurrentSortDirection);
+        Assert.Equal(2, f.Trades.CurrentPage);
     }
 
     [Fact]
@@ -1404,6 +1472,7 @@ public sealed partial class MainWindowViewModelTests
                 setupStore,
                 new FakeTradingSetupDeletionStore()),
             setupDialogs, setupExamples, setupImages);
+        var mistakeDialogs = new FakeDialogService();
         var mistakes = new TradingMistakesViewModel(mistakeReader,
             new CreateTradingMistakeUseCase(mistakeStore, mistakeChecker, timeProvider),
             new GetTradingMistakeDetailsUseCase(mistakeReader),
@@ -1411,7 +1480,7 @@ public sealed partial class MainWindowViewModelTests
             new DeleteTradingMistakeUseCase(
                 mistakeStore,
                 new FakeTradingMistakeDeletionStore()),
-            new FakeDialogService());
+            mistakeDialogs);
         var trades = new TradesViewModel(
             tradeReferenceDataReader,
             setupReader,
@@ -1435,6 +1504,7 @@ public sealed partial class MainWindowViewModelTests
                 new FakeTradeMistakeStore(),
                 timeProvider),
             new RemoveTradeMistakeUseCase(new FakeTradeMistakeStore()),
+            new UpdateTradeMistakeNoteUseCase(new FakeTradeMistakeStore(), timeProvider),
             new CloseManualTradeUseCase(
                 new FakeTradeMutationStore(),
                 timeProvider),
@@ -1485,6 +1555,7 @@ public sealed partial class MainWindowViewModelTests
             accountReader,
             instrumentReader,
             mistakeReader,
+            mistakeDialogs,
             setupReader,
             setupStore,
             setupDialogs,
@@ -1540,6 +1611,7 @@ public sealed partial class MainWindowViewModelTests
         FakeTradingAccountReader AccountReader,
         FakeInstrumentReader InstrumentReader,
         FakeTradingMistakeReader MistakeReader,
+        FakeDialogService MistakeDialogs,
         FakeTradingSetupReader SetupReader,
         FakeTradingSetupStore SetupStore,
         FakeDialogService SetupDialogs,

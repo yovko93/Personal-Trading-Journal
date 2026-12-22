@@ -82,9 +82,18 @@ internal sealed class FakeTradeMistakeStore : ITradeMistakeStore
         }
     }
 
+    public int NoteUpdates { get; private set; }
+
+    public Task UpdateNoteAsync(TradeMistake assignment, TradeMistakeListItem expected, CancellationToken token)
+    {
+        TradeMistakeToReturn = assignment;
+        NoteUpdates++;
+        return Task.CompletedTask;
+    }
+
     public async Task RemoveAsync(
         Guid tradeMistakeId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, TradeMistakeListItem? expected = null)
     {
         RemoveCallCount++;
         RequestedTradeMistakeId = tradeMistakeId;

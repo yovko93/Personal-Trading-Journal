@@ -277,7 +277,7 @@ public sealed class AssignTradeMistakeUseCaseTests
 
         public Task UpdateAsync(
             TradingMistake mistake,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default, TradingMistakeDetails? expected = null) =>
             throw new NotSupportedException();
     }
 
@@ -318,9 +318,12 @@ public sealed class AssignTradeMistakeUseCaseTests
                 : Task.FromException(AddException);
         }
 
+        public Task UpdateNoteAsync(TradeMistake assignment, TradeMistakeListItem expected, CancellationToken token) =>
+            throw new NotSupportedException();
+
         public Task RemoveAsync(
             Guid tradeMistakeId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default, TradeMistakeListItem? expected = null) =>
             throw new NotSupportedException();
     }
 
@@ -477,9 +480,12 @@ public sealed class RemoveTradeMistakeUseCaseTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task UpdateNoteAsync(TradeMistake assignment, TradeMistakeListItem expected, CancellationToken token) =>
+            throw new NotSupportedException();
+
         public Task RemoveAsync(
             Guid tradeMistakeId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, TradeMistakeListItem? expected = null)
         {
             RemoveCallCount++;
             RemovedId = tradeMistakeId;

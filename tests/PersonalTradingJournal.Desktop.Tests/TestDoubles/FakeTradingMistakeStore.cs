@@ -11,6 +11,6 @@ internal sealed class FakeTradingMistakeStore : ITradingMistakeStore
     { AddCalls++; Mistake = mistake; return AddException is null ? Task.CompletedTask : Task.FromException(AddException); }
     public Task<TradingMistake?> GetByIdAsync(Guid id, CancellationToken token = default)
     { GetCalls++; RequestedId = id; return GetException is null ? Task.FromResult(Mistake) : Task.FromException<TradingMistake?>(GetException); }
-    public Task UpdateAsync(TradingMistake mistake, CancellationToken token = default)
+    public Task UpdateAsync(TradingMistake mistake, CancellationToken token = default, TradingMistakeDetails? expected = null)
     { UpdateCalls++; Mistake = mistake; return UpdateException is null ? Task.CompletedTask : Task.FromException(UpdateException); }
 }

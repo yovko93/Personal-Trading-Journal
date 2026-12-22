@@ -8,5 +8,6 @@ public interface ITradingMistakeDeletionStore
 
     Task DeleteAsync(
         Guid mistakeId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        TradingMistakeDetails? expected = null);
 }

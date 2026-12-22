@@ -17,7 +17,8 @@ public sealed class DeleteTradingMistakeUseCase
 
     public async Task<DeleteTradingMistakeResult> ExecuteAsync(
         Guid mistakeId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TradingMistakeDetails? expected = null)
     {
         if (mistakeId == Guid.Empty)
         {
@@ -26,11 +27,15 @@ public sealed class DeleteTradingMistakeUseCase
                 nameof(mistakeId));
         }
 
-        if (await _store.GetByIdAsync(mistakeId, cancellationToken) is null)
+        var current = await _store.GetByIdAsync(mistakeId, cancellationToken);
+        if (current is null)
         {
             throw new KeyNotFoundException(
                 $"Trading mistake '{mistakeId}' was not found.");
         }
+
+        expected ??= TradingMistakeDetails.FromDomain(current);
+        if (!expected.Matches(current)) throw new MistakeConflictException();
 
         if (await _deletionStore.HasTradeMistakesAsync(
                 mistakeId,
@@ -41,7 +46,7 @@ public sealed class DeleteTradingMistakeUseCase
 
         try
         {
-            await _deletionStore.DeleteAsync(mistakeId, cancellationToken);
+            await _deletionStore.DeleteAsync(mistakeId, cancellationToken, expected);
             return DeleteTradingMistakeResult.Deleted;
         }
         catch (TradingMistakeDeleteBlockedException)
