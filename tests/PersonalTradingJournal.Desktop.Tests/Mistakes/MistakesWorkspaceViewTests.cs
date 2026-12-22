@@ -36,12 +36,13 @@ public sealed class MistakesWorkspaceViewTests
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                     var now = DateTimeOffset.UnixEpoch;
                     TradingMistakeListItem[] catalog = [
-                        new(Guid.NewGuid(), "Early entry", "First explanation line.\nSecond explanation line.\n" + string.Join(" ", Enumerable.Repeat("Full retained description", 70)), true, now, now),
+                        new(Guid.NewGuid(), "Early entry", "First explanation line.\nSecond explanation line.\n" + string.Join(" ", Enumerable.Repeat("Full retained description", 70)), true, now, now) { TradeCount = 2 },
                         new(Guid.NewGuid(), "Late exit", null, false, now, now)];
                     var reader = new FakeTradingMistakeReader();
                     reader.EnqueueResult(catalog);
                     var store = new FakeTradingMistakeStore();
                     var vm = TradingMistakesViewModelTests.Create(reader, store);
+                    vm.OpenTrades = _ => Task.CompletedTask;
                     vm.EnsureLoadedAsync().GetAwaiter().GetResult();
                     var view = new TradingMistakesView { DataContext = vm, Background = (Brush)app.Resources["PtjBackgroundBrush"] };
                     VisualTreeHelper.SetRootDpi(view, new DpiScale(dpi / 96d, dpi / 96d));
@@ -131,8 +132,11 @@ public sealed class MistakesWorkspaceViewTests
                         Assert.Same(vm.EditCommand, edit.Command);
                         Assert.Equal(item.Id, edit.CommandParameter);
                         Assert.True(edit.Focusable && edit.Command.CanExecute(edit.CommandParameter));
-                        Assert.Contains(menu.Items.OfType<MenuItem>(), m => Equals(m.Header, "Delete") && ReferenceEquals(m.Command, vm.DeleteCommand));
-                        reader.DetailsToReturn = new(item.Id, item.Name, item.Description, item.IsActive, now, now);
+                        var delete = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Delete"));
+                        Assert.Same(vm.DeleteCommand, delete.Command);
+                        Assert.Equal(item.Id, delete.CommandParameter);
+                        Assert.True(delete.IsEnabled);
+                        reader.DetailsToReturn = item.ToDetails();
                         vm.EditCommand.ExecuteAsync(edit.CommandParameter).GetAwaiter().GetResult();
                         Assert.Equal(item.Id, reader.RequestedId);
                         vm.EditNameText = "Draft";
@@ -141,15 +145,30 @@ public sealed class MistakesWorkspaceViewTests
                         Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("MistakeEditor")).Visibility);
                         Assert.Null(vm.SelectedTradingMistake);
                     }
-                    reader.DetailsToReturn = new(catalog[0].Id, catalog[0].Name, catalog[0].Description, true, now, now);
+                    reader.DetailsToReturn = catalog[0].ToDetails();
                     vm.ViewCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult(); Layout();
                     var details = (Border)view.FindName("MistakeDetails");
                     Assert.Equal(Visibility.Visible, details.Visibility);
+                    var trades = (Button)view.FindName("ViewTrades");
+                    Assert.Equal("View trades (2)", trades.Content);
+                    Assert.True(trades.IsEnabled);
+                    var actions = ((WrapPanel)trades.Parent).Children.OfType<Button>().ToArray();
+                    Assert.Equal(4, actions.Length);
+                    Assert.True(trades.ActualHeight >= 36);
+                    Assert.All(actions, button => Assert.Equal(trades.ActualHeight, button.ActualHeight, 2));
                     Assert.Equal(2, SetupExampleViewTests.Children(details).OfType<Separator>().Count());
                     Assert.Contains(SetupExampleViewTests.Children(details).OfType<TextBlock>(), t => t.Text == catalog[0].Description);
                     Assert.DoesNotContain(SetupExampleViewTests.Children(view).OfType<TextBlock>(), t => t.Text is "Status" or "Active" or "Inactive");
-                    foreach (var more in SetupExampleViewTests.Children(details).OfType<Button>().Where(b => b.ContextMenu is not null))
-                        Assert.Equal(new[] { "Delete" }, more.ContextMenu.Items.OfType<MenuItem>().Select(m => m.Header));
+                    var moreButton = actions.Single(b => b.ContextMenu is not null);
+                    var detailsMenu = moreButton.ContextMenu!;
+                    detailsMenu.PlacementTarget = moreButton;
+                    detailsMenu.Measure(new Size(260, 300));
+                    detailsMenu.Arrange(new Rect(detailsMenu.DesiredSize));
+                    Layout();
+                    var detailsDelete = Assert.Single(detailsMenu.Items.OfType<MenuItem>());
+                    Assert.Equal("Delete", detailsDelete.Header);
+                    Assert.Equal(catalog[0].Id, detailsDelete.CommandParameter);
+                    Assert.True(detailsDelete.IsEnabled);
                     Render("details");
                     vm.EditCommand.ExecuteAsync(catalog[0].Id).GetAwaiter().GetResult(); Layout();
                     vm.EditDescriptionText = "Discard";

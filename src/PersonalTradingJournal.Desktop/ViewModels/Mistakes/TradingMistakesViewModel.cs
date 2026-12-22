@@ -319,9 +319,11 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         }
     }
 
-    private bool CanDelete(Guid id) => CanUseRowAction(id) &&
-        !(SelectedTradingMistake?.Id == id && SelectedTradingMistake.TradeCount > 0) &&
-        !TradingMistakes.Any(row => row.Id == id && row.TradeCount > 0);
+    private int LinkedTradeCount(Guid id) => SelectedTradingMistake?.Id == id
+        ? SelectedTradingMistake.TradeCount
+        : TradingMistakes.FirstOrDefault(row => row.Id == id)?.TradeCount ?? 0;
+
+    private bool CanDelete(Guid id) => CanUseRowAction(id) && (OpenTrades is not null || LinkedTradeCount(id) == 0);
 
     private bool CanUseRowAction(Guid mistakeId) =>
         mistakeId != Guid.Empty &&
@@ -494,12 +496,29 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         var selected = SelectedTradingMistake?.Id == mistakeId ? SelectedTradingMistake : null;
         var expected = selected ?? row?.ToDetails();
         string name = selected is not null ? SelectedDisplayName! : row?.DisplayName ?? "this mistake";
+        int count = LinkedTradeCount(mistakeId);
+        if (count > 0)
+        {
+            string usage = count == 1 ? "1 trade" : $"{count} trades";
+            bool review = _dialogService.Confirm(new ConfirmationDialogRequest(
+                "Mistake in use",
+                $"“{name}” is linked to {usage}. To delete it, remove this mistake from each trade first. " +
+                "Removing a link also removes its note.",
+                $"View trades ({count})"));
+            if (!review || !CanUseRowAction(mistakeId)) return;
+            var current = await LoadDetailsAsync(mistakeId, cancellationToken);
+            if (current is null) return;
+            Focus("Details");
+            if (ViewTradesCommand.CanExecute(null)) await ViewTradesCommand.ExecuteAsync(null);
+            return;
+        }
+
         bool confirmed = _dialogService.Confirm(new ConfirmationDialogRequest(
             "Delete trading mistake?",
             $"Delete \"{name}\"? This action cannot be undone.",
             "Delete Mistake",
             isDestructive: true));
-        if (!confirmed || !CanDelete(mistakeId))
+        if (!confirmed || !CanUseRowAction(mistakeId) || LinkedTradeCount(mistakeId) > 0)
         {
             return;
         }

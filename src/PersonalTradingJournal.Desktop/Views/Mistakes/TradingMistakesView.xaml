@@ -80,19 +80,13 @@
                 </Border.Style>
                 <StackPanel>
                     <TextBlock Style="{StaticResource PtjFormSectionTitleTextStyle}" TextWrapping="Wrap" Text="{Binding SelectedDisplayName}" />
-                    <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Right">
-                        <Button x:Name="ViewTrades" Margin="0,0,8,4" Command="{Binding ViewTradesCommand}" Content="{Binding TradesLabel}" Style="{StaticResource PtjViewButtonStyle}" />
-                        <Button x:Name="CloseMistake" Command="{Binding CloseDetailsCommand}" Content="Close"  Style="{DynamicResource PtjCloseButtonStyle}" />
-                        <Button Margin="8,0,0,0" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingMistake.Id}"
-                                Content="Edit" >
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
-                                        <Setter Property="FontSize" Value="13" />
-                                        <Setter Property="Padding" Value="10,6" />
-                                        <Setter Property="MinHeight" Value="32" />
-                                    </Style>
-                                </Button.Style>
-                                </Button>
+                    <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Right" ItemHeight="36">
+                        <Button x:Name="ViewTrades" Margin="0,0,8,0" Padding="12,6" Command="{Binding ViewTradesCommand}"
+                                Content="{Binding TradesLabel}" Style="{StaticResource PtjViewButtonStyle}" />
+                        <Button x:Name="CloseMistake" Padding="12,6" Command="{Binding CloseDetailsCommand}"
+                                Content="Close" Style="{DynamicResource PtjCloseButtonStyle}" />
+                        <Button Margin="8,0,0,0" Padding="10,6" Command="{Binding EditCommand}" CommandParameter="{Binding SelectedTradingMistake.Id}"
+                                Content="Edit" Style="{StaticResource PtjEditButtonStyle}" />
                         <Button Margin="8,0,0,0" AutomationProperties.Name="{Binding SelectedDisplayName, StringFormat=More actions for {0}}"
                                 interactions:EntityActionMenu.OpensContextMenu="True" Style="{StaticResource PtjOverflowButtonStyle}"
                                 Tag="{Binding}" ToolTip="More trading mistake actions">

@@ -201,6 +201,33 @@ public sealed class TradingMistakesViewModelTests
     }
 
     [Fact]
+    public async Task LinkedMistakeDeleteOffersOnlyTheLinkedTradesAndNeverDeletes()
+    {
+        var row = Item(false) with { TradeCount = 2 };
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = row.ToDetails() };
+        reader.EnqueueResult([row]);
+        var dialog = new FakeDialogService();
+        var deletion = new FakeTradingMistakeDeletionStore();
+        var vm = Create(reader, deletionStore: deletion, dialog: dialog);
+        TradingMistakeDetails? opened = null;
+        vm.OpenTrades = details => { opened = details; return Task.CompletedTask; };
+        await vm.EnsureLoadedAsync();
+        Assert.True(vm.DeleteCommand.CanExecute(row.Id));
+        await vm.DeleteCommand.ExecuteAsync(row.Id);
+        Assert.Null(opened);
+        Assert.Null(vm.SelectedTradingMistake);
+        Assert.False(dialog.ConfirmationRequest!.IsDestructive);
+        Assert.Contains("2 trades", dialog.ConfirmationRequest.Message);
+        Assert.Equal("View trades (2)", dialog.ConfirmationRequest.ConfirmButtonText);
+        dialog.ConfirmationResult = true;
+        await vm.DeleteCommand.ExecuteAsync(row.Id);
+        Assert.Equal(row.Id, opened?.Id);
+        Assert.Equal(row.Id, vm.SelectedTradingMistake?.Id);
+        Assert.Equal(0, deletion.DeleteCallCount);
+        Assert.Single(vm.TradingMistakes);
+    }
+
+    [Fact]
     public async Task ReferencedDeleteExplainsHistoricalLinkProtection()
     {
         TradingMistakeDetails details = Details();
