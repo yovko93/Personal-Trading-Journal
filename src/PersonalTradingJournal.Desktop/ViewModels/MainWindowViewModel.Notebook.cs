@@ -14,8 +14,7 @@ public sealed partial class MainWindowViewModel
             () => _tradesViewModel.HasTradeDetailDraft || _tradesViewModel.IsTradeFormVisible ||
                 _tradesViewModel.IsCloseTradeVisible || _tradesViewModel.IsAddScreenshotVisible, OpenRelatedNoteAsync);
         _tradingSetupsViewModel.RelatedNotes = _notebook.RelatedNotesFor(NotebookTargetKind.TradingSetup,
-            () => _tradingSetupsViewModel.PendingExample is not null ||
-                _tradingSetupsViewModel.IsCreateFormVisible || _tradingSetupsViewModel.IsEditFormVisible, OpenRelatedNoteAsync);
+            () => _tradingSetupsViewModel.IsImageFormOpen, OpenRelatedNoteAsync);
     }
 
     private async Task OpenRelatedNoteAsync(NotebookLink target, Guid? noteId)

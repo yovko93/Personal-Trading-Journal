@@ -193,7 +193,7 @@ public sealed partial class TradesViewModel
                 new TradeFilterOption(a.Id, a.IsActive ? a.Name : $"{a.Name} · inactive"))];
             FilterInstruments = [AllInstruments, .. data.Instruments.Select(i =>
                 new TradeFilterOption(i.Id, i.IsActive ? i.Symbol : $"{i.Symbol} · inactive"))];
-            FilterSetups = [AllSetups, NoSetup, .. setups.Select(s => new TradeFilterOption(s.Id, s.Name))];
+            FilterSetups = [AllSetups, NoSetup, .. setups.Select(s => new TradeFilterOption(s.Id, s.DisplayName))];
             _filterSetup = oldSetup.Id is { } setupId
                 ? FilterSetups.FirstOrDefault(x => x.Id == setupId) ?? AllSetups
                 : oldSetup;

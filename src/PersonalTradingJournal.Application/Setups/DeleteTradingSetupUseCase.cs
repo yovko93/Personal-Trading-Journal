@@ -42,6 +42,10 @@ public sealed class DeleteTradingSetupUseCase
             await _deletionStore.DeleteAsync(setupId, cancellationToken);
             return DeleteTradingSetupResult.Deleted;
         }
+        catch (SetupCleanupException)
+        {
+            return DeleteTradingSetupResult.DeletedWithCleanupWarning;
+        }
         catch (TradingSetupDeleteBlockedException)
         {
             return DeleteTradingSetupResult.Referenced;

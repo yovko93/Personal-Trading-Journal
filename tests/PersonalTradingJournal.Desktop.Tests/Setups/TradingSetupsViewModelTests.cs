@@ -326,6 +326,24 @@ public sealed class TradingSetupsViewModelTests
     }
 
     [Fact]
+    public async Task TradeChangeDuringCatalogReadCannotCacheOldCounts()
+    {
+        var reader = new FakeTradingSetupReader();
+        var row = Item(true);
+        var pending = new TaskCompletionSource<IReadOnlyList<TradingSetupListItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.EnqueuePending(pending.Task);
+        reader.EnqueueResult([row with { TradeCount = 1 }]);
+        var vm = Create(reader);
+        var loading = vm.EnsureLoadedAsync();
+        vm.InvalidateCatalog();
+        pending.SetResult([row]);
+        await loading;
+        await vm.EnsureLoadedAsync();
+        Assert.Equal(1, Assert.Single(vm.TradingSetups).TradeCount);
+        Assert.Equal(2, reader.CallCount);
+    }
+
+    [Fact]
     public async Task RefreshCancellationPropagatesToReader()
     {
         var reader = new BlockingReader();
@@ -341,6 +359,229 @@ public sealed class TradingSetupsViewModelTests
         vm.RefreshCommand.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
+    }
+
+    [Fact]
+    public async Task CatalogSearchPaginatesAndMatchesUnicodeInDescription()
+    {
+        var reader = new FakeTradingSetupReader();
+        var rows = Enumerable.Range(0, 1000).Select(n => Item(Guid.NewGuid(), $"Setup {n}", true)).ToArray();
+        rows[^1] = rows[^1] with { Description = "Пробив" };
+        reader.EnqueueResult(rows);
+        var vm = Create(reader);
+        await vm.EnsureLoadedAsync();
+        Assert.Equal(25, vm.VisibleRows.Count);
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(rows[25], vm.VisibleRows[0]);
+        vm.Search = " ПРОБИВ ";
+        Assert.Equal(rows[^1], Assert.Single(vm.VisibleRows));
+        vm.Search = "absent";
+        Assert.True(vm.NoMatches);
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Equal(rows[0], vm.VisibleRows[0]);
+        Assert.Equal(1, reader.CallCount);
+    }
+
+    [Fact]
+    public async Task ValidationRetainsPastedTextAndAllowsBoundaryLengths()
+    {
+        var store = new FakeTradingSetupStore();
+        var vm = Create(store: store);
+        vm.ShowCreateCommand.Execute(null);
+        vm.EditorName = new string('A', 129);
+        vm.EditorDescription = new string('D', 2001);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.Equal("Name", vm.FocusTarget);
+        Assert.Equal(129, vm.EditorName.Length);
+        vm.EditorName = new string('A', 128);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.True(vm.InvalidDescription);
+        Assert.Equal("Description", vm.FocusTarget);
+        Assert.Equal(2001, vm.EditorDescription.Length);
+        Assert.Equal(0, store.AddCallCount);
+        vm.EditorDescription = new string('D', 2000);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.Equal(1, store.AddCallCount);
+    }
+
+    [Fact]
+    public async Task RefreshKeepsUnsavedTextAndAllowsRecoveryOfNewUploadsOnly()
+    {
+        var setup = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        var images = new SetupExampleViewTests.Images();
+        await images.AddAsync(setup.Id, "original.png", [1], "5m", default);
+        var vm = Create(reader, examples: images, viewer: images);
+        await vm.EditCommand.ExecuteAsync(setup.Id);
+        Assert.True(vm.CanLeave());
+        vm.StagedExamples[0].Timeframe = "1h";
+        Assert.False(vm.CanLeave());
+        await vm.StageExamplesCommand.ExecuteAsync(null);
+        vm.EditorDescription = "draft";
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.True(vm.Missing);
+        Assert.True(vm.IsEditFormVisible);
+        Assert.Equal(3, vm.StagedExamples.Count);
+        vm.RecoverCommand.Execute(null);
+        Assert.True(vm.IsCreateFormVisible);
+        Assert.Equal("draft", vm.EditorDescription);
+        Assert.Equal(2, vm.StagedExamples.Count);
+        Assert.All(vm.StagedExamples, item => Assert.NotNull(item.Upload));
+    }
+
+    [Fact]
+    public async Task ConflictingEditsAreRetainedAndReloadRequiresConsent()
+    {
+        var setup = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        var dialogs = new FakeDialogService();
+        var store = new FakeTradingSetupStore { Setup = TradingSetup.Rehydrate(setup.Id, "Other", null, true, Timestamp, Timestamp) };
+        var vm = Create(reader, store, dialog: dialogs);
+        await vm.EditCommand.ExecuteAsync(setup.Id);
+        vm.EditorName = "Mine";
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.True(vm.Conflict);
+        Assert.Equal(0, store.UpdateCallCount);
+        reader.DetailsToReturn = setup with { Name = "Other" };
+        await vm.ReloadEditorCommand.ExecuteAsync(null);
+        Assert.Equal("Mine", vm.EditorName);
+        Assert.Equal("Error", vm.FocusTarget);
+        dialogs.ConfirmationResult = true;
+        await vm.ReloadEditorCommand.ExecuteAsync(null);
+        Assert.Equal("Other", vm.EditorName);
+        Assert.False(vm.Conflict);
+    }
+
+    [Fact]
+    public async Task GalleryLimitsWorkAndIgnoresLateThumbnailsAfterSwitch()
+    {
+        var first = Details();
+        var second = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = first };
+        var images = new SetupExampleViewTests.Images();
+        for (int i = 0; i < 30; i++) await images.AddAsync(first.Id, $"chart{i}.png", [1], null, default);
+        await images.AddAsync(second.Id, "other.png", [2], null, default);
+        var pending = new TaskCompletionSource<System.Windows.Media.ImageSource>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = new List<CancellationToken>();
+        images.ReadThumbnail = token => { calls.Add(token); return pending.Task; };
+        var vm = Create(reader, examples: images, viewer: images);
+        await vm.ViewCommand.ExecuteAsync(first.Id);
+        var old = vm.ThumbnailLoad;
+        var oldCards = vm.ExampleCards;
+        Assert.Equal(30, oldCards.Count);
+        Assert.Equal(3, calls.Count);
+        reader.DetailsToReturn = second;
+        images.ReadThumbnail = _ => throw new IOException("broken");
+        await vm.ViewCommand.ExecuteAsync(second.Id);
+        Assert.All(calls, token => Assert.True(token.IsCancellationRequested));
+        pending.SetResult(images.Thumbnail);
+        await Task.WhenAll(old, vm.ThumbnailLoad);
+        Assert.All(oldCards, card => Assert.Null(card.Thumbnail));
+        var current = Assert.Single(vm.ExampleCards);
+        Assert.True(current.Failed);
+        Assert.Equal(second.Id, current.Example.SetupId);
+        images.ReadThumbnail = null;
+        await vm.RetryThumbnailCommand.ExecuteAsync(current);
+        Assert.False(current.Failed);
+        Assert.Same(images.Thumbnail, current.Thumbnail);
+    }
+
+    [Fact]
+    public async Task LeavingReleasesDiscardedDraftAndGalleryAndRejectsLateNavigation()
+    {
+        var setup = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        var images = new SetupExampleViewTests.Images();
+        await images.AddAsync(setup.Id, "before.png", [1], null, default);
+        var vm = Create(reader, examples: images, viewer: images);
+        await vm.EditCommand.ExecuteAsync(setup.Id);
+        await vm.StageExamplesCommand.ExecuteAsync(null);
+        vm.Deactivate();
+        Assert.Empty(vm.StagedExamples);
+        Assert.Empty(vm.ExampleCards);
+        Assert.Null(vm.SelectedTradingSetup);
+        Assert.False(vm.IsImageFormOpen);
+
+        var pending = new TaskCompletionSource<TradingSetupDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadDetails = _ => pending.Task;
+        var opening = vm.OpenDetailsByIdAsync(setup.Id);
+        vm.Deactivate();
+        var another = Details();
+        reader.ReadDetails = null;
+        reader.DetailsToReturn = another;
+        Assert.True(await vm.OpenDetailsByIdAsync(another.Id));
+        pending.SetResult(setup);
+        Assert.False(await opening);
+        Assert.Equal(another, vm.SelectedTradingSetup);
+        Assert.Empty(vm.ExampleCards);
+    }
+
+    [Fact]
+    public async Task ClosingDetailsCancelsSlowOriginalAndIgnoresLateFailure()
+    {
+        var setup = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        var images = new SetupExampleViewTests.Images();
+        await images.AddAsync(setup.Id, "before.png", [1], null, default);
+        var pending = new TaskCompletionSource<System.Windows.Media.ImageSource>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken read = default;
+        images.ReadOriginal = token => { read = token; return pending.Task; };
+        var vm = Create(reader, examples: images, viewer: images);
+        await vm.ViewCommand.ExecuteAsync(setup.Id);
+        var preview = vm.ViewExampleCommand.ExecuteAsync(Assert.Single(vm.ExampleCards));
+        Assert.True(vm.CanLeave());
+        Assert.True(vm.CloseDetailsCommand.CanExecute(null));
+        vm.CloseDetailsCommand.Execute(null);
+        Assert.True(read.IsCancellationRequested);
+        pending.SetException(new IOException());
+        await preview;
+        Assert.Null(vm.Preview);
+        Assert.Null(vm.ActionErrorMessage);
+    }
+
+    [Fact]
+    public async Task PendingImageSaveLocksEditorAndRetainsDraftOnFailure()
+    {
+        var setup = Details();
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        var store = new FakeTradingSetupStore
+        {
+            Setup = TradingSetup.Rehydrate(setup.Id, setup.Name, setup.Description, true, Timestamp, Timestamp)
+        };
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var images = new SetupExampleViewTests.Images { PendingUpdate = pending.Task };
+        var vm = Create(reader, store, examples: images, viewer: images);
+        await vm.EditCommand.ExecuteAsync(setup.Id);
+        await vm.StageExamplesCommand.ExecuteAsync(null);
+        vm.StagedExamples[0].Timeframe = "1h";
+        var save = vm.EditorSave.ExecuteAsync(null);
+        Assert.False(vm.EditorEnabled);
+        Assert.False(vm.CanLeave());
+        Assert.False(vm.EditorCancel.CanExecute(null));
+        Assert.False(vm.RefreshCommand.CanExecute(null));
+        Assert.False(vm.RemoveStagedCommand.CanExecute(vm.StagedExamples[0]));
+        pending.SetException(new IOException());
+        await save;
+        Assert.True(vm.EditorEnabled);
+        Assert.True(vm.IsEditFormVisible);
+        Assert.Equal("1h", vm.StagedExamples[0].Timeframe);
+        Assert.Equal("Error", vm.FocusTarget);
+    }
+
+    [Fact]
+    public async Task LegacyDuplicateIsIdentifiableInDeleteConfirmation()
+    {
+        var setup = Details();
+        var row = Item(setup.Id, setup.Name, true) with { HasNameCollision = true };
+        var reader = new FakeTradingSetupReader { DetailsToReturn = setup };
+        reader.EnqueueResult([row, row with { Id = Guid.NewGuid() }]);
+        var dialog = new FakeDialogService();
+        var vm = Create(reader, dialog: dialog);
+        await vm.EnsureLoadedAsync();
+        await vm.ViewCommand.ExecuteAsync(setup.Id);
+        Assert.Equal(row.DisplayName, vm.SelectedDisplayName);
+        await vm.DeleteCommand.ExecuteAsync(setup.Id);
+        Assert.Contains(row.DisplayName, dialog.ConfirmationRequest!.Message);
     }
 
     internal static TradingSetupsViewModel Create(

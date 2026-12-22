@@ -20,7 +20,7 @@
         <StackPanel x:Name="SetupEditor" Margin="0,8,0,0"
                     Visibility="{Binding IsSetupEditorOpen, Converter={StaticResource VisibleIf}}">
             <ComboBox x:Name="ClassificationSetup" Margin="0,0,0,8" ItemsSource="{Binding TradeDetailTradingSetupOptions}"
-                      SelectedItem="{Binding SelectedTradeDetailTradingSetup}" DisplayMemberPath="Name"
+                      SelectedItem="{Binding SelectedTradeDetailTradingSetup}" DisplayMemberPath="DisplayName"
                       Style="{DynamicResource PtjComboBoxStyle}" AutomationProperties.Name="Trading Setup classification" />
             <WrapPanel HorizontalAlignment="Right">
                 <Button Content="Clear Setup" Command="{Binding ClearTradingSetupCommand}"

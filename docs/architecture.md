@@ -421,7 +421,7 @@ TradeMistake
     optional Note
 ```
 
-`Trade.SetTradingSetup(...)` owns the Domain mutation for assignment and clearing. Application use cases reload authoritative aggregates, require newly selected Setups to be active, and persist through the narrow Trade mutation boundary. Inactive Setups remain visible when historically referenced.
+`Trade.SetTradingSetup(...)` owns assignment and clearing. Application use cases load the authoritative Trade, check that a selected Setup exists and persist the assignment by ID. Every saved Setup is eligible. The legacy activity flag is preserved for existing journals and archived snapshots.
 
 Trading Mistakes are attached through separate `TradeMistake` association records rather than an aggregate-owned `Trade.Mistakes` collection. Application permits only active mistake definitions to be newly assigned, Infrastructure prevents duplicate `(TradeId, TradingMistakeId)` pairs, and inactive historical assignments remain visible and removable. Assignment and removal do not mutate `Trade.UpdatedAtUtc`; an occurrence Note is captured only during assignment and has no standalone edit workflow.
 

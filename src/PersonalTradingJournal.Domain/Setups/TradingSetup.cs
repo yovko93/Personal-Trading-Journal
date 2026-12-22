@@ -7,8 +7,8 @@ namespace PersonalTradingJournal.Domain.Setups;
 /// </summary>
 public sealed class TradingSetup : AuditableEntity
 {
-    private const int MaximumNameLength = 128;
-    private const int MaximumDescriptionLength = 2000;
+    public const int MaximumNameLength = 128;
+    public const int MaximumDescriptionLength = 2000;
 
     public TradingSetup(
         string name,

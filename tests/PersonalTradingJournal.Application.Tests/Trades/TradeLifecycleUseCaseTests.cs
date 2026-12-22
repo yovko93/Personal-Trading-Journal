@@ -511,7 +511,7 @@ public sealed class TradeLifecycleUseCaseTests
         public Task AddAsync(TradingSetup value, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<TradingSetup?> GetByIdAsync(Guid setupId, CancellationToken cancellationToken = default) =>
             Task.FromResult(setup?.Id == setupId ? setup : null);
-        public Task UpdateAsync(TradingSetup value, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateAsync(TradingSetup value, CancellationToken cancellationToken = default, TradingSetupDetails? expected = null) => Task.CompletedTask;
     }
 
     private sealed class FakeTradeDeletionStore(TradeDeletionInfo? result) : ITradeDeletionStore

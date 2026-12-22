@@ -71,7 +71,7 @@ public sealed class TradingSetupUseCaseTests
         { AddCalls++; Setup = setup; AddToken = token; return AddException is null ? Task.CompletedTask : Task.FromException(AddException); }
         public Task<TradingSetup?> GetByIdAsync(Guid id, CancellationToken token = default)
         { GetToken = token; return Task.FromResult(Setup); }
-        public Task UpdateAsync(TradingSetup setup, CancellationToken token = default)
+        public Task UpdateAsync(TradingSetup setup, CancellationToken token = default, TradingSetupDetails? expected = null)
         { UpdateCalls++; UpdateToken = token; return UpdateException is null ? Task.CompletedTask : Task.FromException(UpdateException); }
     }
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }

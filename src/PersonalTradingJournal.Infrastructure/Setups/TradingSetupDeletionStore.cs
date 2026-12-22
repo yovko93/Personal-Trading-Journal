@@ -62,8 +62,13 @@ public sealed class TradingSetupDeletionStore(
                 "The trading setup is referenced by existing data and cannot be deleted.",
                 exception);
         }
+        var errors = new List<Exception>();
         foreach (var key in keys)
-            await files.DeleteUnreferencedAsync(key, CancellationToken.None);
+        {
+            try { await files.DeleteUnreferencedAsync(key, CancellationToken.None); }
+            catch (Exception error) { errors.Add(error); }
+        }
+        if (errors.Count != 0) throw new SetupCleanupException(new AggregateException(errors));
     }
 
     private static async Task<bool> ReferencedAsync(JournalDbContext context, Guid setupId, CancellationToken token) =>

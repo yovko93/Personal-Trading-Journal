@@ -174,10 +174,10 @@
                                 <ComboBox AutomationProperties.Name="Trading Setup (optional)"
                                           ItemsSource="{Binding AvailableTradingSetups}"
                                           SelectedItem="{Binding SelectedTradingSetup}"
-                                          DisplayMemberPath="Name"
+                                          DisplayMemberPath="DisplayName"
                                           Style="{StaticResource PtjComboBoxStyle}" />
                                 <TextBlock TextWrapping="Wrap" Style="{StaticResource PtjFormHelperTextStyle}"
-                                            Text="Optional classification using an active Setup." />
+                                            Text="Optional classification using a saved Setup." />
                             </StackPanel>
 
                             <StackPanel Width="190" Margin="0,0,12,12">

@@ -504,7 +504,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task NavigateAwayAndBackToSetups_ResetsDetailEditAndCreateStateWithoutReloading()
+    public async Task SetupNavigationRequiresDiscardConsentForDraftAndKeepsLoadedRows()
     {
         ViewModelFixture fixture = CreateFixture();
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Setups);
@@ -523,7 +523,13 @@ public sealed partial class MainWindowViewModelTests
         Assert.Empty(fixture.Setups.EditNameText);
         fixture.Setups.ShowCreateCommand.Execute(null);
         fixture.Setups.NameText = "Draft";
+        Assert.False(fixture.Main.CanCloseWindow());
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Dashboard);
+        Assert.Equal(NavigationDestination.Setups, fixture.Main.CurrentDestination);
+        Assert.Equal("Draft", fixture.Setups.NameText);
+        fixture.SetupDialogs.ConfirmationResult = true;
+        fixture.Main.NavigateCommand.Execute(NavigationDestination.Dashboard);
+        Assert.Equal(NavigationDestination.Dashboard, fixture.Main.CurrentDestination);
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Setups);
         Assert.False(fixture.Setups.IsCreateFormVisible);
         Assert.Empty(fixture.Setups.NameText);
@@ -1393,7 +1399,7 @@ public sealed partial class MainWindowViewModelTests
             setupReader,
             new CreateTradingSetupUseCase(setupStore, setupNameChecker, timeProvider),
             new GetTradingSetupDetailsUseCase(setupReader),
-            new UpdateTradingSetupUseCase(setupStore, setupNameChecker, timeProvider),
+            new UpdateTradingSetupUseCase(setupStore, setupNameChecker, timeProvider, setupExamples),
             new DeleteTradingSetupUseCase(
                 setupStore,
                 new FakeTradingSetupDeletionStore()),

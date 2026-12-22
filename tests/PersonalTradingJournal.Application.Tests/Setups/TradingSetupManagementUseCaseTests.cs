@@ -157,7 +157,7 @@ public sealed class TradingSetupManagementUseCaseTests
             Task.FromResult(setup?.Id == setupId ? setup : null);
         public Task UpdateAsync(
             TradingSetup value,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, TradingSetupDetails? expected = null)
         {
             UpdateCallCount++;
             UpdatedSetup = value;

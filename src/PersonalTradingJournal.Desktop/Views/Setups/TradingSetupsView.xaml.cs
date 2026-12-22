@@ -9,19 +9,68 @@ namespace PersonalTradingJournal.Desktop.Views.Setups;
 
 public partial class TradingSetupsView : UserControl
 {
+    public static readonly DependencyProperty CompactProperty =
+        DependencyProperty.Register(nameof(Compact), typeof(bool), typeof(TradingSetupsView));
+    public bool Compact => (bool)GetValue(CompactProperty);
+
     public TradingSetupsView()
     {
         InitializeComponent();
+        SizeChanged += (_, e) => SetValue(CompactProperty, e.NewSize.Width < 680);
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is TradingSetupsViewModel previous)
+            {
+                WeakEventManager<TradingSetupsViewModel, EventArgs>.RemoveHandler(previous, nameof(previous.FocusRequested), MoveFocusToTarget);
                 WeakEventManager<TradingSetupsViewModel, EventArgs>.RemoveHandler(previous, nameof(previous.DetailsOpened), ScrollToDetails);
+            }
             if (e.NewValue is TradingSetupsViewModel current)
+            {
+                WeakEventManager<TradingSetupsViewModel, EventArgs>.AddHandler(current, nameof(current.FocusRequested), MoveFocusToTarget);
                 WeakEventManager<TradingSetupsViewModel, EventArgs>.AddHandler(current, nameof(current.DetailsOpened), ScrollToDetails);
+            }
         };
     }
 
-    private void ScrollToDetails(object? sender, EventArgs e) => PageScroll.ScrollToTop();
+    private void AnnounceStatus(object sender, DataTransferEventArgs e)
+    {
+        if (sender is not TextBlock label) return;
+        // Visibility is bound separately and can update after Text.
+        Dispatcher.InvokeAsync(() => Interactions.LiveAnnouncement.SetText(label, label.Text), DispatcherPriority.Loaded);
+    }
+
+    private void ScrollToDetails(object? sender, EventArgs e)
+    {
+        PageScroll.ScrollToTop();
+        Dispatcher.InvokeAsync(() => { if (CloseSetup.IsVisible) CloseSetup.Focus(); }, DispatcherPriority.Input);
+    }
+
+    private void MoveFocusToTarget(object? sender, EventArgs e)
+    {
+        if (sender is not TradingSetupsViewModel vm) return;
+        var target = vm.FocusTarget;
+        if (target is "Name" or "Details" or "Top") PageScroll.ScrollToTop();
+        if (target == "Top") return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!ReferenceEquals(DataContext, vm) || !IsVisible || vm.FocusTarget != target) return;
+            FrameworkElement element = target switch
+            {
+                "Name" => SetupNameInput,
+                "Description" => DescriptionInput,
+                "Details" => CloseSetup,
+                "Error" => EditError,
+                "Row" when vm.VisibleRows.FirstOrDefault(row => row.Id == vm.ReturnRowId) is { } row &&
+                    SetupRows.ItemContainerGenerator.ContainerFromItem(row) is ContentPresenter item &&
+                    SetupRows.ItemTemplate.FindName("RowView", item) is Button button => button,
+                _ => SearchBox
+            };
+            element.Focus();
+            // The previously focused row can request scrolling while the editor is being laid out.
+            if (target is "Name" or "Details") PageScroll.ScrollToTop();
+            else element.BringIntoView();
+        }, DispatcherPriority.Input);
+    }
 
     private void ScrollDetailsWheel(object sender, MouseWheelEventArgs e)
     {

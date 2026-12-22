@@ -210,9 +210,11 @@ The reader reconstructs the full Domain aggregate through `TradePersistenceMappe
 
 ### Setup and Mistake Classification Persistence
 
-`Trades.TradingSetupId` is nullable and references `TradingSetups.Id` with restrictive delete behavior. The normal Trade create path can persist the initial optional Setup in the same aggregate write, and the Trade mutation store persists later assignment, replacement, or clearing. Inactive referenced Setups remain queryable for historical display, while Application validation restricts new assignments to active records.
+`Trades.TradingSetupId` is nullable and references `TradingSetups.Id` with restrictive delete behavior. Each Trade can be classified at creation or later. Every saved Setup remains eligible, regardless of its legacy activity flag.
 
-Trading Setup details use an identifier-scoped no-tracking projection. Aggregate updates persist the complete validated Domain state, including normalized Name/Description and audit fields, without rewriting referencing Trades. Hard delete first uses a Setup-scoped `AnyAsync` reference check; the existing restrictive foreign key remains the race-safe final guard, and SQLite constraint failures are translated to a deterministic referenced result. Thus referenced Setups remain editable and deactivatable but cannot be hard deleted.
+The catalog groups Trade counts by Setup ID. Creation and renaming check trimmed names with ordinal, case-insensitive Unicode comparison inside the SQLite write transaction. Reads distinguish pre-existing collisions by ID. Editing checks the original details and the previous Timeframe of each changed example before committing. No schema or archive format change is needed.
+
+Deletion checks both Trades and typed Notebook links again inside the transaction. Once committed, failure to reclaim a file produces a cleanup warning. Cleanup checks shared ownership for every key.
 
 `TradeMistakes` stores separate association records rather than an embedded Trade collection. Each row has its own non-generated `Id` primary key, required `TradeId` and `TradingMistakeId` foreign keys, an optional `Note` limited to 2,000 characters, and UTC creation/update audit timestamps. Both foreign keys use restrictive delete behavior, and the unique `(TradeId, TradingMistakeId)` index prevents duplicate assignment.
 
@@ -284,8 +286,8 @@ Infrastructure tests cover:
 - runtime initializer creation, idempotency, and cancellation;
 - exact decimal sort-key ordering, Domain-to-browse parity, migration-3 projection creation followed by startup backfill, projection-version reconciliation, and transactional projection synchronization;
 - `TradeStore`, `TradeMutationStore`, `TradeDeletionStore`, `ManualTradeReferenceDataReader`, `TradeListReader`, `TradeDetailReader`, and fresh-read behavior;
-- Trading Setup and Trading Mistake catalog persistence, lifecycle, duplicate-name checks, and inactive visibility;
-- Trade Setup assignment/clearing and Trade Mistake assignment/removal, including active-selection validation and inactive historical preservation;
+- Trading Setup and Trading Mistake persistence, duplicate names and legacy compatibility
+- Trade classification and clearing, with historical identity preserved
 - market chronology, deterministic Trade-ID tie ordering, bounded selection, open/closed and inactive-reference projections, current labels versus historical pricing, scale-in and partial-exit economics, complete detail, execution sequence and provenance, fresh contexts, missing IDs, and cancellation;
 - correction replacement with preserved execution identities, recalculated economics, unchanged mistake/screenshot associations, and no duplicate rows;
 - hard delete of every Trade-dependent database row while retaining catalog and unrelated records, plus post-commit screenshot cleanup outcomes;

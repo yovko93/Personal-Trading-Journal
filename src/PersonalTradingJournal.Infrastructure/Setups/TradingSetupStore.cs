@@ -18,8 +18,11 @@ public sealed class TradingSetupStore(IDbContextFactory<JournalDbContext> contex
         ArgumentNullException.ThrowIfNull(setup);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await TradingSetupNameChecker.EnsureAvailableAsync(context, setup.Name, null, cancellationToken);
         context.TradingSetups.Add(TradingSetupPersistenceMapper.ToRecord(setup));
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<TradingSetup?> GetByIdAsync(Guid setupId,
@@ -38,12 +41,29 @@ public sealed class TradingSetupStore(IDbContextFactory<JournalDbContext> contex
     }
 
     public async Task UpdateAsync(TradingSetup setup,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, TradingSetupDetails? expected = null)
     {
         ArgumentNullException.ThrowIfNull(setup);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
-        context.TradingSetups.Update(TradingSetupPersistenceMapper.ToRecord(setup));
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var owner = await LoadForUpdateAsync(context, setup, expected, cancellationToken);
+        owner.Name = setup.Name;
+        owner.Description = setup.Description;
+        owner.UpdatedAtUtc = setup.UpdatedAtUtc;
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    internal static async Task<TradingSetupRecord> LoadForUpdateAsync(JournalDbContext context, TradingSetup setup,
+        TradingSetupDetails? expected, CancellationToken token)
+    {
+        var owner = await context.TradingSetups.SingleOrDefaultAsync(row => row.Id == setup.Id, token)
+            ?? throw new KeyNotFoundException("Setup no longer exists.");
+        if (expected is not null && !expected.Matches(TradingSetupPersistenceMapper.ToDomain(owner)))
+            throw new SetupConflictException();
+        if (owner.Name != setup.Name)
+            await TradingSetupNameChecker.EnsureAvailableAsync(context, setup.Name, setup.Id, token);
+        return owner;
     }
 }

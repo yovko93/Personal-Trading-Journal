@@ -58,7 +58,7 @@ Account metadata may change while Trades reference the account because Trades re
 
 ### TradingSetup
 
-`TradingSetup` represents a specific repeatable market configuration and is the canonical reusable trade-pattern catalog. It supports normalized Name/Description updates plus reversible active/inactive lifecycle state; canonical no-ops preserve audit timestamps. Only active Setups are newly assignable by Application workflows, while inactive historical references remain valid, visible, and editable. Unused Setups may be hard deleted, but referenced Setups cannot. No broader parent taxonomy or current Strategy concept is modeled.
+`TradingSetup` classifies a repeatable market configuration. Name is required (up to 128 characters) and Description is optional (up to 2000). Both are trimmed. Unchanged details retain their timestamps. Every saved Setup is selectable, including records with a legacy inactive flag. Trades and Notebook links protect their referenced Setups from deletion.
 
 ## Trade Executions and Lifecycle
 

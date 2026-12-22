@@ -51,6 +51,8 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     private BreakdownChartMetric _chartMetric;
     private BreakdownChartPresentation? _chart;
     private BreakdownQuery? _submitted;
+    private (Guid Id, string Name)? _submittedSetup;
+    private bool _initializeCurrencyOnRetry;
     private string _status = "Apply filters to load Breakdown.";
     private string? _error, _dateError, _currencyError;
     private string? _resultAccount, _resultInstrument;
@@ -234,6 +236,27 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
     public IRelayCommand CancelCommand { get; }
     private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
 
+    public void OnSetupCatalogChanged()
+    {
+        if (_result?.Query.Grouping != BreakdownGrouping.TradingSetup && _submitted?.Grouping != BreakdownGrouping.TradingSetup) return;
+        OnDataCommitted();
+        StatusMessage = "The Setup catalog changed. Refresh to see the current names.";
+    }
+
+    internal Task ActivateSetupAsync(Guid id, string name)
+    {
+        if (_disposed) return Task.CompletedTask;
+        _active = _started = true;
+        var previous = _result?.Query;
+        var filter = previous?.TradeFilter;
+        var query = new BreakdownQuery(previous?.Currency ?? _defaultCurrency, filter?.TradingAccountId,
+            filter?.InstrumentId, filter?.ClosedFromNewYork, filter?.ClosedThroughNewYork,
+            previous?.Mode ?? BreakdownCalculationMode.NetPreferred, BreakdownGrouping.TradingSetup);
+        // Keep any unapplied filter text. The applied context remains visible in the report.
+        Grouping = BreakdownGrouping.TradingSetup;
+        return LoadTask = LoadAsync(query, initializeCurrency: previous is null, target: (id, name));
+    }
+
     public Task ActivateAsync() => ActivateAsync(null);
 
     public Task ActivateAsync(BreakdownQuery? breakdownScope)
@@ -302,7 +325,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         return LoadTask = LoadAsync(query!);
     }
     public Task RefreshAsync() => !_active || _disposed ? Task.CompletedTask
-        : _submitted is null ? ApplyAsync() : LoadTask = LoadAsync(_submitted);
+        : _submitted is null ? ApplyAsync() : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup);
     public Task ResetAsync()
     {
         if (!_active || _disposed) return Task.CompletedTask;
@@ -325,13 +348,15 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
         previous?.Cancel(); // The owning async operation disposes its own source in finally.
         IsLoading = false;
     }
-    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false)
+    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null)
     {
         InvalidateLoad();
         long generation = _generation, draftVersion = _draftVersion;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
         _submitted = query;
+        _submittedSetup = target;
+        _initializeCurrencyOnRetry = initializeCurrency;
         ErrorMessage = null; IsLoading = true; StatusMessage = "Loading Breakdown… Last successful result remains below.";
         try
         {
@@ -350,6 +375,7 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             }, cancellation.Token);
             if (!Owns(generation)) return;
             _submitted = loaded.effective;
+            _initializeCurrencyOnRetry = false;
             _defaultCurrency = loaded.currencies.FirstOrDefault() ?? "USD";
             if (initializeCurrency && _draftVersion == draftVersion) Currency = loaded.effective.Currency;
             Accounts = Options(loaded.accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), _account, "All accounts");
@@ -370,10 +396,15 @@ public sealed class BreakdownViewModel : ObservableObject, IDisposable
             _result = result;
             _presentation = presentation;
             _groupRows = rows;
+            // A retry must land on the requested ID. After success normal selection takes over.
+            if (target is { } setup) _selectedGroupKey = BreakdownGroupKey.ForSetup(setup.Id);
+            _submittedSetup = null;
             if (!rows.Any(r => r.Key == _selectedGroupKey)) _selectedGroupKey = null;
             RebuildChart();
             IsStale = false;
-            StatusMessage = IsEmpty ? "Loaded an empty population." : "Breakdown loaded.";
+            StatusMessage = target is { } requested && _selectedGroupKey is null
+                ? $"No closed trades for {requested.Name} in the applied account, instrument, period and currency."
+                : IsEmpty ? "Loaded an empty population." : "Breakdown loaded.";
             NotifyResult();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

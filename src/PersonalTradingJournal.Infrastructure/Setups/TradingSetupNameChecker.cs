@@ -17,9 +17,22 @@ public sealed class TradingSetupNameChecker(IDbContextFactory<JournalDbContext> 
         string comparisonName = normalizedName.Trim();
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.TradingSetups.AsNoTracking().AnyAsync(
-            record => (!excludingSetupId.HasValue || record.Id != excludingSetupId.Value) &&
-                EF.Functions.Collate(record.Name.Trim(), "NOCASE") == comparisonName,
-            cancellationToken);
+        return await ExistsAsync(context, comparisonName, excludingSetupId, cancellationToken);
+    }
+
+    private static async Task<bool> ExistsAsync(JournalDbContext db, string name, Guid? exclude, CancellationToken token)
+    {
+        var names = db.TradingSetups.AsNoTracking().Where(row => !exclude.HasValue || row.Id != exclude.Value)
+            .Select(row => row.Name).AsAsyncEnumerable();
+        await foreach (var saved in names.WithCancellation(token))
+            if (string.Equals(saved.Trim(), name, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    // Run after acquiring SQLite's writer transaction. The earlier UI check alone can race.
+    internal static async Task EnsureAvailableAsync(JournalDbContext db, string name, Guid? exclude, CancellationToken token)
+    {
+        if (await ExistsAsync(db, name, exclude, token))
+            throw new InvalidOperationException(CreateTradingSetupUseCase.DuplicateNameMessage);
     }
 }

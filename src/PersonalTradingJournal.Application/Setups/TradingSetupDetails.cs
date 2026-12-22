@@ -11,6 +11,11 @@ public sealed record TradingSetupDetails(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc)
 {
+    public int TradeCount { get; init; }
+
+    public bool Matches(TradingSetup setup) =>
+        Id == setup.Id && Name == setup.Name && Description == setup.Description && UpdatedAtUtc == setup.UpdatedAtUtc;
+
     internal static TradingSetupDetails FromDomain(TradingSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
