@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PersonalTradingJournal.Application.Mistakes;
 using PersonalTradingJournal.Infrastructure.Persistence;
+using PersonalTradingJournal.Infrastructure.Persistence.Mapping;
 using PersonalTradingJournal.Infrastructure.Persistence.Records;
 
 namespace PersonalTradingJournal.Infrastructure.Mistakes;
@@ -28,11 +29,13 @@ public sealed class TradingMistakeDeletionStore(
 
     public async Task DeleteAsync(
         Guid mistakeId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TradingMistakeDetails? expected = null)
     {
         ValidateMistakeId(mistakeId);
         await using JournalDbContext context =
             await _contextFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         TradingMistakeRecord? record = await context.TradingMistakes
             .SingleOrDefaultAsync(
                 candidate => candidate.Id == mistakeId,
@@ -43,10 +46,14 @@ public sealed class TradingMistakeDeletionStore(
                 $"Trading mistake '{mistakeId}' was not found.");
         }
 
+        if (expected is not null && !expected.Matches(TradingMistakePersistenceMapper.ToDomain(record)))
+            throw new MistakeConflictException();
+
         context.TradingMistakes.Remove(record);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception)
             when (exception.InnerException is SqliteException

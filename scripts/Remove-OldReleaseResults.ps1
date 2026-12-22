@@ -9,12 +9,21 @@ $link = [IO.FileAttributes]::ReparsePoint
 $runPattern = '^release-[0-9]{8}-[0-9]{6}-[a-f0-9]{32}$'
 
 function Test-CompletedRun([IO.DirectoryInfo]$Run) {
-    # The first stage also writes summary.json. Both stages must be present.
+    # Test-Release also writes a summary when a project failed to produce a TRX.
+    # Preserve that evidence. Failed tests in a complete set still count.
     try {
         $summary = [IO.FileInfo]::new((Join-Path $Run.FullName 'summary.json'))
         if (!$summary.Exists -or ($summary.Attributes -band $link)) { return $false }
         $rows = [IO.File]::ReadAllText($summary.FullName) | ConvertFrom-Json
-        return ($rows.Stage -contains 'exclusive-wpf' -and $rows.Stage -contains 'parallel')
+        $exclusive = @($rows | Where-Object Stage -eq 'exclusive-wpf')
+        $parallel = @($rows | Where-Object Stage -eq 'parallel')
+        if ($rows.Count -ne 5 -or $exclusive.Count -ne 1 -or
+            $exclusive[0].Project -ne 'personaltradingjournal.desktop.tests' -or
+            $parallel.Count -ne 4) { return $false }
+        foreach ($project in 'domain', 'application', 'infrastructure', 'desktop') {
+            if ($parallel.Project -notcontains "personaltradingjournal.$project.tests") { return $false }
+        }
+        return $true
     }
     catch {
         Write-Warning "Skipping unreadable summary in $($Run.FullName)"
@@ -33,7 +42,8 @@ function Remove-OldReleaseRuns {
 
     # The directory name starts with the UTC start time. Preserve runs with extra
     # top-level material, links, or files outside the test output formats.
-    foreach ($run in $completed | Sort-Object { $_.Name.Substring(8, 15) }, CreationTimeUtc, Name -Descending | Select-Object -Skip 3) {
+    $kept = 0
+    foreach ($run in $completed | Sort-Object { $_.Name.Substring(8, 15) }, CreationTimeUtc, Name -Descending) {
         try {
             $path = (Resolve-Path -LiteralPath $run.FullName).ProviderPath
             if ($path -ne $run.FullName -or [IO.Path]::GetDirectoryName($path) -ne $root) { continue }
@@ -49,6 +59,10 @@ function Remove-OldReleaseRuns {
                     $_.Name -ne 'not-a-directory')
             } | Select-Object -First 1
             if ($unexpected) { continue }
+            if ($kept -lt 3) {
+                $kept++
+                continue
+            }
 
             if ($PSCmdlet.ShouldProcess($path, 'Remove old Release test results')) {
                 Remove-Item -LiteralPath $path -Recurse -Force

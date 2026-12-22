@@ -88,7 +88,7 @@ public sealed partial class TradesViewModel
         }
 
         if (!HasAnalyticsScope) return true;
-        if (IsTradeFormVisible || IsCloseTradeVisible || IsAddScreenshotVisible || IsSaving || IsUpdatingTrade || IsDeletingTrade || IsTradingSetupSaving || IsAddingScreenshot || IsDeletingScreenshot || IsClosingTrade || IsTradeDetailLoading || IsTradeScreenshotsLoading || IsTradeMistakesLoading || IsScreenshotPreviewLoading)
+        if (IsTradeFormVisible || IsCloseTradeVisible || IsAddScreenshotVisible || IsSaving || IsUpdatingTrade || IsDeletingTrade || IsTradingSetupSaving || IsAddingScreenshot || IsDeletingScreenshot || IsClosingTrade || IsTradeDetailLoading || IsTradeScreenshotsLoading || IsTradeMistakesLoading || IsAssigningMistake || IsRemovingMistake || IsScreenshotPreviewLoading)
         {
             TradeListErrorMessage = $"Finish or cancel the current Trade operation before leaving the {SourceName} list. Your entered work is retained.";
             return false;

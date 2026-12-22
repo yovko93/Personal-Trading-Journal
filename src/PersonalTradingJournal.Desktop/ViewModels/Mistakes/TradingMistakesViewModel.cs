@@ -91,7 +91,7 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
             () => SelectedTradingMistake is not null && !IsBusy && !IsEditFormVisible);
         CancelEditCommand = new RelayCommand(
             CancelEdit,
-            () => IsEditFormVisible && !IsUpdating);
+            () => IsEditFormVisible && !IsUpdating && !IsLoadingDetails);
         SaveChangesCommand = new AsyncRelayCommand(
             SaveChangesAsync,
             () => IsEditFormVisible && SelectedTradingMistake is not null && !IsBusy &&
@@ -364,10 +364,14 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         IsLoadingDetails = true;
         try
         {
-            TradingMistakeDetails? mistake = await _detailsUseCase.ExecuteAsync(
-                mistakeId,
-                cancellationToken);
-            if (workspace != _workspaceVersion || cancellationToken.IsCancellationRequested) return null;
+            TradingMistakeDetails? mistake;
+            long version;
+            do
+            {
+                version = _catalogVersion;
+                mistake = await _detailsUseCase.ExecuteAsync(mistakeId, cancellationToken);
+                if (workspace != _workspaceVersion || cancellationToken.IsCancellationRequested) return null;
+            } while (version != _catalogVersion);
             if (mistake is null)
             {
                 if (IsEditFormVisible) { ReportConflict(true); return null; }
@@ -487,13 +491,15 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         TradingMistakeListItem? row = TradingMistakes.FirstOrDefault(
             item => item.Id == mistakeId);
         if (!CanDelete(mistakeId)) return;
-        string name = row?.DisplayName ?? SelectedDisplayName ?? "this mistake";
+        var selected = SelectedTradingMistake?.Id == mistakeId ? SelectedTradingMistake : null;
+        var expected = selected ?? row?.ToDetails();
+        string name = selected is not null ? SelectedDisplayName! : row?.DisplayName ?? "this mistake";
         bool confirmed = _dialogService.Confirm(new ConfirmationDialogRequest(
             "Delete trading mistake?",
             $"Delete \"{name}\"? This action cannot be undone.",
             "Delete Mistake",
             isDestructive: true));
-        if (!confirmed)
+        if (!confirmed || !CanDelete(mistakeId))
         {
             return;
         }
@@ -504,12 +510,14 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         {
             DeleteTradingMistakeResult result = await _deleteUseCase.ExecuteAsync(
                 mistakeId,
-                cancellationToken);
+                cancellationToken,
+                expected);
             if (result == DeleteTradingMistakeResult.Referenced)
             {
                 _dialogService.ShowInformation(new InformationDialogRequest(
                     "Cannot delete trading mistake",
                     DeleteBlockedMessage));
+                await LoadAsync(true, cancellationToken);
                 return;
             }
 
@@ -530,6 +538,12 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (MistakeConflictException)
+        {
+            ActionErrorMessage = "This mistake changed elsewhere. Review the saved version before deleting it.";
+            await LoadAsync(true, cancellationToken);
+            Focus("ActionError");
         }
         catch (KeyNotFoundException)
         {
@@ -645,6 +659,8 @@ public sealed partial class TradingMistakesViewModel : ObservableObject
                         }
                         else if (saved is null || saved != (selected with { TradeCount = saved.TradeCount }))
                             ReportConflict(saved is null);
+                        else
+                            SelectedTradingMistake = saved;
                     }
                     _hasLoadedSuccessfully = true;
                     return true;

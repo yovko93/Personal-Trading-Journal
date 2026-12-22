@@ -3238,9 +3238,11 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             throw;
         }
-        catch (MistakeConflictException)
+        catch (Exception exception) when (EditingMistakeNote is not null &&
+            exception is MistakeConflictException or KeyNotFoundException)
         {
-            AssignMistakeErrorMessage = "This assignment changed. Copy your note, cancel and refresh the trade.";
+            TradeMistakesErrorMessage = "The assignment changed. Reload the assignments before editing.";
+            AssignMistakeErrorMessage = "Copy your note, cancel and choose Retry assignments.";
         }
         catch (KeyNotFoundException exception) when (
             exception.Message == AssignTradeMistakeUseCase.MissingMistakeMessage)
@@ -3313,6 +3315,7 @@ public sealed partial class TradesViewModel : ObservableObject
         catch (KeyNotFoundException)
         {
             RemoveMistakeErrorMessage = MissingTradeMistakeErrorMessage;
+            TradeMistakesErrorMessage = "Reload assignments before making further changes.";
         }
         catch (Exception)
         {
@@ -4026,12 +4029,9 @@ public sealed partial class TradesViewModel : ObservableObject
                     cancellationToken);
             if (SelectedTradeDetail?.Id == tradeId && IsTradeDetailVisible)
             {
-                // The picker and existing assignments must identify the same legacy duplicates.
-                var duplicates = _allTradingMistakes.Where(row => row.HasNameCollision).ToDictionary(row => row.Id);
-                TradeMistakes = duplicates.Count == 0 ? tradeMistakes : tradeMistakes.Select(link =>
-                    duplicates.TryGetValue(link.TradingMistakeId, out var row)
-                        ? link with { TradingMistakeName = row.DisplayName } : link).ToArray();
+                TradeMistakes = WithCatalogLabels(tradeMistakes, catalogRefreshed: false);
                 _loadedTradeMistakesTradeId = tradeId;
+                RemoveMistakeErrorMessage = null;
             }
 
             return true;
@@ -4278,7 +4278,9 @@ public sealed partial class TradesViewModel : ObservableObject
                     break;
                 }
                 RefreshMistakeFilters();
-                SynchronizeAvailableTradingMistakes();
+                var labeled = WithCatalogLabels(TradeMistakes, catalogRefreshed: true);
+                if (ReferenceEquals(labeled, TradeMistakes)) SynchronizeAvailableTradingMistakes();
+                else TradeMistakes = labeled;
                 _hasTradingMistakeOptionsLoadedSuccessfully = true;
                 return true;
             }
@@ -4302,6 +4304,25 @@ public sealed partial class TradesViewModel : ObservableObject
         {
             _tradingMistakeOptionsLoadGate.Release();
         }
+    }
+
+    // Either read may finish first. Reconcile labels by ID on catalog retry as well.
+    private IReadOnlyList<TradeMistakeListItem> WithCatalogLabels(
+        IReadOnlyList<TradeMistakeListItem> links, bool catalogRefreshed)
+    {
+        if (links.Count == 0 || _allTradingMistakes.Count == 0) return links;
+        var catalog = _allTradingMistakes.ToDictionary(row => row.Id);
+        TradeMistakeListItem[]? changed = null;
+        for (int i = 0; i < links.Count; i++)
+        {
+            var link = links[i];
+            if (!catalog.TryGetValue(link.TradingMistakeId, out var row) || link.TradingMistakeName == row.DisplayName) continue;
+            // A fresh assignment read joins the current name. A cached catalog can predate a rename.
+            if (!catalogRefreshed && link.TradingMistakeName != row.Name) continue;
+            changed ??= links.ToArray();
+            changed[i] = link with { TradingMistakeName = row.DisplayName };
+        }
+        return changed ?? links;
     }
 
     private void SynchronizeAvailableTradingMistakes()

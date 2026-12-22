@@ -33,6 +33,25 @@ public sealed class TradingMistakeDeletionStoreTests
     }
 
     [Fact]
+    public async Task DeleteRechecksTheConfirmedVersionInsideTheTransaction()
+    {
+        await using var database = await ReaderTestDatabase.CreateAsync();
+        var store = database.ServiceProvider.GetRequiredService<ITradingMistakeStore>();
+        var delete = database.ServiceProvider.GetRequiredService<ITradingMistakeDeletionStore>();
+        var reader = database.ServiceProvider.GetRequiredService<ITradingMistakeReader>();
+        var mistake = new TradingMistake("Unused", null, Timestamp);
+        await store.AddAsync(mistake);
+        var original = Assert.IsType<TradingMistakeDetails>(await reader.GetByIdAsync(mistake.Id));
+        mistake.UpdateDetails("Renamed", null, Timestamp.AddMinutes(1));
+        await store.UpdateAsync(mistake);
+        await Assert.ThrowsAsync<MistakeConflictException>(() => delete.DeleteAsync(mistake.Id, expected: original));
+        var current = Assert.IsType<TradingMistakeDetails>(await reader.GetByIdAsync(mistake.Id));
+        Assert.Equal("Renamed", current.Name);
+        await delete.DeleteAsync(mistake.Id, expected: current);
+        Assert.Null(await reader.GetByIdAsync(mistake.Id));
+    }
+
+    [Fact]
     public async Task DeleteAsyncRemovesUnusedMistake()
     {
         await using ReaderTestDatabase database = await ReaderTestDatabase.CreateAsync();

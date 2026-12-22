@@ -14,7 +14,8 @@ public sealed record TradingMistakeDetails(
     public int TradeCount { get; init; }
 
     public bool Matches(TradingMistake mistake) => Id == mistake.Id && Name == mistake.Name &&
-        Description == mistake.Description && UpdatedAtUtc == mistake.UpdatedAtUtc;
+        Description == mistake.Description && IsActive == mistake.IsActive &&
+        CreatedAtUtc == mistake.CreatedAtUtc && UpdatedAtUtc == mistake.UpdatedAtUtc;
 
     internal static TradingMistakeDetails FromDomain(TradingMistake mistake)
     {

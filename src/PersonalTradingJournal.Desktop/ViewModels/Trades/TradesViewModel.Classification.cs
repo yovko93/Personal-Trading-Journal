@@ -68,7 +68,11 @@ public sealed partial class TradesViewModel
         }, () => HasTradeMistakesError && CanOpenClassificationEditor());
         RetryMistakeOptionsCommand = new AsyncRelayCommand(async token =>
         {
-            await LoadTradingMistakeOptionsAsync(true, token);
+            var epoch = _browseEpoch;
+            var filter = FilterMistake.Filter;
+            if (await LoadTradingMistakeOptionsAsync(true, token) && _browseActive &&
+                epoch == _browseEpoch && !HasAnalyticsScope && filter != FilterMistake.Filter)
+                await LoadTradeListAsync(false, token);
         }, () => HasTradingMistakeOptionsError && !IsTradingMistakeOptionsLoading);
         EditMistakeNoteCommand = new RelayCommand<TradeMistakeListItem>(item =>
         {

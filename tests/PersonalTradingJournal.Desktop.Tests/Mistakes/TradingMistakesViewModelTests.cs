@@ -341,6 +341,69 @@ public sealed class TradingMistakesViewModelTests
     }
 
     [Fact]
+    public async Task MistakeDeleteDoesNotDiscardAnotherEditorsChanges()
+    {
+        var old = Item(true);
+        var newer = old with { Description = "Another editor's change" };
+        var reader = new FakeTradingMistakeReader();
+        reader.EnqueueResult([old]);
+        reader.EnqueueResult([newer]);
+        var store = new FakeTradingMistakeStore
+        {
+            Mistake = TradingMistake.Rehydrate(old.Id, old.Name, newer.Description, true, Timestamp, Timestamp)
+        };
+        var deletion = new FakeTradingMistakeDeletionStore();
+        var vm = Create(reader, store, deletionStore: deletion, dialog: new FakeDialogService { ConfirmationResult = true });
+        await vm.EnsureLoadedAsync();
+        await vm.DeleteCommand.ExecuteAsync(old.Id);
+        Assert.Equal(0, deletion.DeleteCallCount);
+        Assert.True(vm.HasActionError);
+        Assert.Equal(newer, Assert.Single(vm.TradingMistakes));
+    }
+
+    [Fact]
+    public async Task MistakeUsageRefreshSurvivesSavingUnchangedEditor()
+    {
+        var row = Item(true);
+        var reader = new FakeTradingMistakeReader { DetailsToReturn = row.ToDetails() };
+        reader.EnqueueResult([row]);
+        reader.EnqueueResult([row with { TradeCount = 3 }]);
+        var store = new FakeTradingMistakeStore
+        {
+            Mistake = TradingMistake.Rehydrate(row.Id, row.Name, null, true, Timestamp, Timestamp)
+        };
+        var vm = Create(reader, store);
+        await vm.EnsureLoadedAsync();
+        await vm.EditCommand.ExecuteAsync(row.Id);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.False(vm.Conflict);
+        await vm.EditorSave.ExecuteAsync(null);
+        Assert.Equal(0, store.UpdateCalls);
+        Assert.Equal(3, Assert.Single(vm.TradingMistakes).TradeCount);
+        Assert.Equal(3, vm.SelectedTradingMistake?.TradeCount);
+        Assert.False(vm.DeleteCommand.CanExecute(row.Id));
+    }
+
+    [Fact]
+    public async Task MistakeDetailsCannotPublishUsageFromBeforeCatalogInvalidation()
+    {
+        var row = Item(true);
+        var pending = new TaskCompletionSource<TradingMistakeDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new FakeTradingMistakeReader { PendingDetails = pending.Task };
+        var vm = Create(reader);
+        var open = vm.ViewCommand.ExecuteAsync(row.Id);
+        vm.InvalidateCatalog();
+        var current = row with { TradeCount = 2 };
+        reader.EnqueueResult([current]);
+        await vm.EnsureLoadedAsync();
+        reader.PendingDetails = null;
+        reader.DetailsToReturn = current.ToDetails();
+        pending.SetResult(row.ToDetails());
+        await open;
+        Assert.Equal(2, vm.SelectedTradingMistake?.TradeCount);
+    }
+
+    [Fact]
     public async Task RefreshUpdatesDetailsButProtectsDraftThroughConflictReloadAndDeletion()
     {
         var saved = Item(true);
@@ -498,7 +561,8 @@ public sealed class TradingMistakesViewModelTests
             CancellationToken cancellationToken = default) => Task.FromResult(false);
         public async Task DeleteAsync(
             Guid mistakeId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            TradingMistakeDetails? expected = null)
         {
             Started.TrySetResult();
             await _completion.Task.WaitAsync(cancellationToken);
