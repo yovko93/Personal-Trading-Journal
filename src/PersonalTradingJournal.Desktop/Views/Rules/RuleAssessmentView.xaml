@@ -65,8 +65,8 @@
         </StackPanel>
        </StackPanel>
        <WrapPanel>
-        <Button Content="Apply settings" Command="{Binding SaveCheckCommand}" />
-        <Button Content="Cancel" Command="{Binding CancelCheckCommand}" />
+        <Button Content="Apply settings" Command="{Binding SaveCheckCommand}" Style="{DynamicResource PtjJournalSaveButtonStyle}" />
+        <Button Content="Cancel" Command="{Binding CancelCheckCommand}" Style="{DynamicResource PtjCancelButtonStyle}" />
        </WrapPanel>
       </StackPanel>
       <TextBlock Text="{Binding SelectedRule.Details.Revision.Definition.Criterion}" Style="{StaticResource Body}"/>
