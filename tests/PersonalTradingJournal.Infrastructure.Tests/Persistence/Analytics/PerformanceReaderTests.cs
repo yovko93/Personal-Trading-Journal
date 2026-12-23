@@ -39,6 +39,10 @@ public sealed partial class BreakdownAnalyticsReaderTests
             var period = previous ? report.Previous : report.Current;
             var breakdown = await Reader(db).GetAsync(report.SetupBreakdown(previous));
             Assert.Equal(period.Metrics.Total, breakdown.Summary.Selected.Total);
+            Assert.Equal(period.AverageR, breakdown.Summary.AverageR);
+            Assert.Equal(period.AverageRTradeCount, breakdown.Summary.AverageRTradeCount);
+            Assert.Equal(period.AverageRTradeCount, breakdown.Groups.Sum(g => g.Metrics.AverageRTradeCount));
+            Assert.Equal(period.AverageR, Assert.Single(breakdown.Groups, g => g.Metrics.AverageR.HasValue).Metrics.AverageR);
             Assert.Equal(period.Cohort.TradeIds.Order(), breakdown.Summary.TradeIds.Order());
             var currency = (await dashboard.GetAsync(period.Range)).Currencies.Single(c => c.Currency == query.Currency);
             Assert.Equal(currency.AverageR, period.AverageR);
@@ -47,6 +51,21 @@ public sealed partial class BreakdownAnalyticsReaderTests
         await Add(db, TradeFact(account, instrument, 3, at, currency: "JPY"));
         Assert.Equal(18m, (await Reader(db).GetAsync(report.SetupBreakdown(false))).Summary.Selected.Total);
         Assert.Equal(2, report.Current.Cohort.TradeIds.Count);
+
+        // One Setup trade at 2R and two unclassified trades at 0.6R and 0.4R.
+        // The unclassified trade without verified Net contributes to neither R count nor mean.
+        await Add(db, TradeFact(account, instrument, 2, at, currency: "JPY"));
+        await using (var context = await db.ContextFactory.CreateDbContextAsync())
+        {
+            foreach (var trade in await context.Trades.Where(t => t.InitialRisk == null).ToListAsync()) trade.InitialRisk = 5;
+            await context.SaveChangesAsync();
+        }
+        var updated = await new PerformanceReader(db.ContextFactory).GetAsync(query);
+        var regrouped = await Reader(db).GetAsync(updated.SetupBreakdown(false));
+        Assert.Equal(3, regrouped.Summary.AverageRTradeCount);
+        Assert.Equal(1m, regrouped.Summary.AverageR);
+        Assert.Equal(updated.Current.AverageR, regrouped.Summary.AverageR);
+        Assert.Equal(new[] { 1, 2 }, regrouped.Groups.Select(g => g.Metrics.AverageRTradeCount).Order());
     }
 
     [Fact]

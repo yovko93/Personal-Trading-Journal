@@ -175,6 +175,14 @@ public sealed class BreakdownAccessibilityViewTests
                     Assert.False(notice.IsVisible); Assert.Equal(1, announcements);
                 }
                 finally { announcement.RemoveValueChanged(message, onAnnouncement); }
+                f.Vm.Currency = "JPY"; Idle();
+                var resetDraft = Descendants<Button>(view).Single(b => Equals(b.Content, "Reset draft"));
+                Assert.True(resetDraft.IsVisible);
+                FocusManager.SetFocusedElement(view, resetDraft);
+                f.Vm.ResetDraftCommand.Execute(null); Idle();
+                Assert.False(resetDraft.IsVisible);
+                Assert.Same(apply, FocusManager.GetFocusedElement(view));
+                FocusManager.SetFocusedElement(view, period); Idle();
                 // Exercise the real shared button template via routed keyboard input,
                 // not setters that pretend a hover/press occurred. More filters is UI-only.
                 var moreAction = (Button)view.FindName("MoreFiltersButton");
@@ -236,6 +244,8 @@ public sealed class BreakdownAccessibilityViewTests
                 guard.Request(() => period); view.DataContext = null; Idle(); Assert.Same(apply, FocusManager.GetFocusedElement(view));
                 view.DataContext = f.Vm;
                 f.Vm.OpenTradesAsync = _ => System.Threading.Tasks.Task.CompletedTask;
+                f.Reader.MakeResult = query => new(query, BreakdownPresentationTests.Metrics(2, 2, 5m),
+                    [BreakdownPresentationTests.Group(1, 10m), BreakdownPresentationTests.Group(2, -5m)]);
                 f.Vm.Currency = "EUR"; Pump(f.Vm.ApplyAsync()); Idle();
                 var chart = (ListBox)view.FindName("ComparisonChart");
                 Assert.Equal(KeyboardNavigationMode.Once, KeyboardNavigation.GetTabNavigation(chart));
@@ -259,7 +269,7 @@ public sealed class BreakdownAccessibilityViewTests
                 var cancel = Descendants<Button>(view).Single(b => ReferenceEquals(b.Command, f.Vm.CancelCommand));
                 Assert.True(cancel.IsVisible); Assert.True(cancel.IsEnabled);
                 FocusManager.SetFocusedElement(view, cancel); PressSpace(cancel); Idle();
-                Assert.Same(view.FindName("RefreshButton"), FocusManager.GetFocusedElement(view));
+                Assert.Same(view.FindName("RetryButton"), FocusManager.GetFocusedElement(view));
                 call.Result.Completion.SetResult(BreakdownFixture.Snapshot(call.Result.Query)); Pump(pending); Idle();
                 Assert.Contains("cancelled", f.Vm.StatusMessage); f.Reader.Hold = false;
                 f.Vm.Period = PersonalTradingJournal.Desktop.ViewModels.Dashboard.DashboardPeriod.Custom; Idle();

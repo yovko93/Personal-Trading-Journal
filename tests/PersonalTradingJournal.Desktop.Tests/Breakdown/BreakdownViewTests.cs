@@ -1,10 +1,14 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Analytics.Breakdown;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
@@ -132,10 +136,332 @@ public sealed class BreakdownViewTests
                 cancel.Command.Execute(null);
                 next.Result.Completion.SetResult(BreakdownFixture.Snapshot(next.Result.Query)); Pump(loading);
                 Assert.True(next.Result.Token.IsCancellationRequested); Assert.False(f.Vm.IsLoading);
+                VerifyResetWithDeletedReferences(view);
+                VerifyScopedPickers(view, cancel: true);
+                VerifyScopedPickers(view, cancel: false);
+                VerifyLoadingSkeleton();
+                VerifyEnterOnReturnFromTrades();
             }
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }
         });
     }
+
+    private static void VerifyScopedPickers(BreakdownView view, bool cancel)
+    {
+        using var f = new BreakdownFixture();
+        var catalog = new TaskCompletionSource<IReadOnlyList<AccountListItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Accounts.Load = () => catalog.Task;
+        var scope = new BreakdownQuery("EUR", BreakdownFixture.AccountId, BreakdownFixture.InstrumentId,
+            grouping: BreakdownGrouping.TradingSetup);
+        view.DataContext = cancel ? f.Vm : null;
+        var loading = f.Vm.ActivateAsync(scope);
+        if (cancel)
+        {
+            f.Vm.CancelCommand.Execute(null);
+            catalog.SetResult(f.Accounts.Rows);
+        }
+        else catalog.SetException(new IOException());
+        Pump(loading);
+        view.DataContext = f.Vm;
+        view.UpdateLayout();
+        var account = (ComboBox)view.FindName("AccountFilter");
+        var instrument = (ComboBox)view.FindName("InstrumentFilter");
+        Assert.Same(f.Vm.SelectedAccount, account.SelectedItem);
+        Assert.Same(f.Vm.SelectedInstrument, instrument.SelectedItem);
+        Assert.Contains(BreakdownFixture.AccountId.ToString(), account.Text);
+        Assert.Contains(BreakdownFixture.InstrumentId.ToString(), instrument.Text);
+        Assert.True(f.Vm.CanRetry);
+        Assert.Empty(f.Reader.Calls);
+
+        account.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
+        instrument.SetCurrentValue(ComboBox.SelectedIndexProperty, 0);
+        Assert.Null(f.Vm.SelectedAccount.Id);
+        Assert.Null(f.Vm.SelectedInstrument.Id);
+        f.Accounts.Load = null;
+        if (!cancel)
+        {
+            Pump(f.Vm.RetryAsync());
+            Assert.Equal(scope, Assert.Single(f.Reader.Calls).Query);
+            Assert.True(f.Vm.HasUnappliedChanges);
+        }
+        Pump(f.Vm.ApplyAsync());
+        var applied = f.Reader.Calls.Last().Query.TradeFilter;
+        Assert.Null(applied.TradingAccountId);
+        Assert.Null(applied.InstrumentId);
+    }
+
+    private static void VerifyLoadingSkeleton()
+    {
+        using var f = new BreakdownFixture();
+        f.Reader.Hold = true;
+        var load = f.Vm.ActivateAsync();
+        var request = f.Reader.Next();
+        Pump(request);
+        foreach (var (theme, width, dpi) in new[] { ("Light", 1080, 96), ("Dark", 700, 240) })
+        {
+            var preview = new BreakdownView { DataContext = f.Vm };
+            preview.Resources.MergedDictionaries.Add(CalendarViewLayoutTests.SharedThemeResources(theme));
+            VisualTreeHelper.SetRootDpi(preview, new(dpi / 96d, dpi / 96d));
+            preview.Measure(new(width, 570));
+            preview.Arrange(new(0, 0, width, 570));
+            preview.UpdateLayout();
+            var placeholder = (BreakdownSkeleton)preview.FindName("LoadingSkeleton");
+            Assert.Equal(Visibility.Visible, placeholder.Visibility);
+            Assert.True(placeholder.ActualHeight > 500);
+            Assert.False(placeholder.Focusable);
+            Assert.False(placeholder.IsHitTestVisible);
+            Assert.InRange(((ScrollViewer)preview.Content).ExtentWidth, 0, width);
+            SaveRender(preview, theme + "-loading", width, dpi);
+            preview.DataContext = null;
+        }
+
+        var view = new BreakdownView { DataContext = f.Vm };
+        var skeleton = (BreakdownSkeleton)view.FindName("LoadingSkeleton");
+        var report = (StackPanel)view.FindName("ReportDetails");
+        var window = new Window { Content = view, Width = 1000, Height = 750, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            skeleton.MotionEnabled = false;
+            window.Show();
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            Assert.False(report.IsVisible);
+            Assert.True(((ComboBox)view.FindName("PeriodFilter")).IsEnabled);
+            var cancel = Descendants<Button>(view).Single(b => Equals(b.Content, "Cancel loading"));
+            Assert.True(cancel.IsVisible && cancel.IsEnabled);
+            cancel.Command.Execute(null);
+            request.Result.Completion.SetCanceled();
+            Pump(load);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(((Button)view.FindName("RetryButton")).IsVisible);
+
+            var retry = f.Vm.RetryAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            Assert.True(skeleton.IsVisible);
+            request.Result.Completion.SetException(new IOException());
+            Pump(retry);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(((TextBlock)view.FindName("OperationError")).IsVisible);
+
+            skeleton.MotionEnabled = true;
+            retry = f.Vm.RetryAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            CompleteWithFade(skeleton, report, retry, request.Result);
+
+            var previous = f.Vm.Result;
+            f.Vm.Currency = "JPY";
+            var refresh = f.Vm.RefreshAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.Equal(previous!.Query, request.Result.Query);
+            Assert.True(report.IsVisible);
+            Assert.True(skeleton.IsVisible);
+            Assert.False(report.IsHitTestVisible);
+            Assert.True(cancel.IsVisible && cancel.IsEnabled);
+            cancel.Command.Execute(null);
+            request.Result.Completion.SetCanceled();
+            Pump(refresh);
+            Assert.Same(previous, f.Vm.Result);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
+
+            refresh = f.Vm.RefreshAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            request.Result.Completion.SetException(new IOException());
+            Pump(refresh);
+            Assert.Same(previous, f.Vm.Result);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
+
+            retry = f.Vm.RetryAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            CompleteWithFade(skeleton, report, retry, request.Result);
+            Assert.Equal("JPY", f.Vm.Currency);
+            Assert.True(f.Vm.HasUnappliedChanges);
+
+            skeleton.MotionEnabled = false;
+            refresh = f.Vm.RefreshAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            request.Result.Completion.SetResult(BreakdownFixture.Snapshot(request.Result.Query));
+            Pump(refresh);
+            Assert.False(skeleton.IsVisible);
+            Assert.Null(skeleton.FadeClock);
+            Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
+
+            skeleton.MotionEnabled = true;
+            refresh = f.Vm.RefreshAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            request.Result.Completion.SetResult(BreakdownMetricCalculator.Calculate(request.Result.Query, []));
+            Pump(refresh);
+            Assert.True(f.Vm.IsEmpty);
+            Assert.False(report.IsVisible);
+            Assert.False(skeleton.IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void VerifyEnterOnReturnFromTrades()
+    {
+        using var f = new BreakdownFixture();
+        Pump(f.Vm.ActivateAsync());
+        f.Reader.Drain();
+        f.Reader.Hold = true;
+        var view = new BreakdownView { DataContext = f.Vm };
+        var skeleton = (BreakdownSkeleton)view.FindName("LoadingSkeleton");
+        var report = (StackPanel)view.FindName("ReportDetails");
+        skeleton.MotionEnabled = true;
+        var window = new Window { Width = 1000, Height = 750, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            var opened = new List<Guid>();
+            f.Vm.OpenTradesAsync = context =>
+            {
+                opened.Add(Assert.Single(context.Cohort.TradeIds));
+                return Task.CompletedTask;
+            };
+            f.Vm.SelectedGroup = Assert.Single(f.Vm.GroupRows);
+            var original = Assert.Single(f.Vm.SelectedGroup.Source.Metrics.TradeIds);
+            f.Vm.Deactivate();
+            Pump(f.Vm.ActivateAsync());
+            var returning = f.Vm.RefreshAppliedAsync();
+            var read = f.Reader.Next();
+            Pump(read);
+            window.Content = view;
+            window.Show();
+            Idle();
+            var action = (Button)view.FindName("SelectedTradesButton");
+            Assert.True(skeleton.IsPending);
+            AssertEnterBlocked();
+            Assert.False(f.Vm.ViewTradesCommand.CanExecute(f.Vm.SelectedGroup));
+            CompleteWithFade(skeleton, report, returning, read.Result, AssertEnterBlocked);
+            Idle();
+            Assert.Same(action, FocusManager.GetFocusedElement(view));
+            Assert.True(action.IsEnabled);
+            PressEnter();
+            var refreshed = Assert.Single(f.Vm.Result!.Summary.TradeIds);
+            Assert.NotEqual(original, refreshed);
+            Assert.Equal(refreshed, Assert.Single(opened));
+
+            void AssertEnterBlocked()
+            {
+                Assert.True(skeleton.IsVisible);
+                PressEnter();
+                Assert.Empty(opened);
+                Assert.NotSame(action, FocusManager.GetFocusedElement(view));
+                Assert.False(action.IsKeyboardFocused);
+                Assert.False(action.IsEnabled);
+            }
+            void PressEnter()
+            {
+                var target = FocusManager.GetFocusedElement(view) as UIElement ?? view;
+                target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target),
+                    Environment.TickCount, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            }
+            static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CompleteWithFade(BreakdownSkeleton skeleton, StackPanel report,
+        Task loading, BreakdownFixture.Call call, Action? duringFade = null)
+    {
+        // Pause the real WPF clock at publication so slow dispatchers cannot skip the assertion.
+        var pending = DependencyPropertyDescriptor.FromProperty(BreakdownSkeleton.IsPendingProperty, typeof(BreakdownSkeleton))!;
+        void Pause(object? sender, EventArgs e) => skeleton.FadeClock?.Controller?.Pause();
+        pending.AddValueChanged(skeleton, Pause);
+        try
+        {
+            call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query));
+            Pump(loading);
+            Assert.False(skeleton.IsPending);
+            var clock = Assert.IsType<AnimationClock>(skeleton.FadeClock);
+            var controller = clock.Controller!;
+            controller.SeekAlignedToLastTick(clock.Timeline.Duration.TimeSpan / 2, TimeSeekOrigin.BeginTime);
+            Assert.InRange(skeleton.Opacity, .49, .51);
+            Assert.True(report.IsVisible);
+            Assert.False(report.IsHitTestVisible);
+            Assert.False(report.IsEnabled);
+            duringFade?.Invoke();
+            var hidden = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnHidden(object sender, DependencyPropertyChangedEventArgs e)
+            {
+                if (e.NewValue is false) hidden.TrySetResult();
+            }
+            skeleton.IsVisibleChanged += OnHidden;
+            try
+            {
+                controller.Resume();
+                Pump(hidden.Task.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+            finally { skeleton.IsVisibleChanged -= OnHidden; }
+            Assert.False(skeleton.IsVisible);
+            Assert.Null(skeleton.FadeClock);
+            Assert.False(skeleton.HasAnimatedProperties);
+            Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
+        }
+        finally { pending.RemoveValueChanged(skeleton, Pause); }
+    }
+
+    private static void VerifyResetWithDeletedReferences(BreakdownView view)
+    {
+        using var f = new BreakdownFixture();
+        view.DataContext = f.Vm;
+        f.Reader.MakeResult = query => BreakdownMetricCalculator.Calculate(query, []);
+        Pump(f.Vm.ActivateAsync());
+        f.Vm.SelectedAccount = f.Vm.Accounts.Last();
+        f.Vm.SelectedInstrument = f.Vm.Instruments.Last();
+        Pump(f.Vm.ApplyAsync());
+        f.Vm.SelectedAccount = f.Vm.Accounts.First();
+        f.Vm.SelectedInstrument = f.Vm.Instruments.First();
+        f.Vm.Deactivate();
+        f.Accounts.Rows = [];
+        f.Instruments.Rows = [];
+        f.Vm.OnReferenceCatalogChanged();
+        Pump(f.Vm.ActivateAsync());
+        Assert.True(f.Vm.HasUnappliedChanges);
+
+        int reads = f.Reader.Calls.Count;
+        f.Vm.ResetDraftCommand.Execute(null);
+        view.UpdateLayout();
+        var account = (ComboBox)view.FindName("AccountFilter");
+        var instrument = (ComboBox)view.FindName("InstrumentFilter");
+        Assert.Same(f.Vm.SelectedAccount, account.SelectedItem);
+        Assert.Same(f.Vm.SelectedInstrument, instrument.SelectedItem);
+        Assert.Equal(BreakdownFixture.AccountId, f.Vm.SelectedAccount.Id);
+        Assert.Equal(BreakdownFixture.InstrumentId, f.Vm.SelectedInstrument.Id);
+        Assert.False(f.Vm.SelectedAccount.Available);
+        Assert.False(f.Vm.SelectedInstrument.Available);
+        foreach (var picker in new[] { account, instrument })
+        {
+            Assert.True(picker.SelectedIndex > 0);
+            Assert.Contains("unavailable", picker.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("unavailable", AutomationProperties.GetHelpText(picker), StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.False(f.Vm.HasUnappliedChanges);
+        Assert.Equal(reads, f.Reader.Calls.Count);
+    }
+
     private static void Pump(Task work)
     {
         if (!work.IsCompleted)

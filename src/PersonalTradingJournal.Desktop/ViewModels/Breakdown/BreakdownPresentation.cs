@@ -4,17 +4,39 @@ using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 
-public enum BreakdownSortColumn { Group, Trades, WinRate, Pnl, Average, ProfitFactor, Coverage }
+public enum BreakdownSortColumn { Group, Trades, WinRate, Pnl, Average, ProfitFactor, Coverage, AverageR }
 
 /// <summary>Formatting only: never derive analytics from rows or enumerate contributing Trade IDs.</summary>
 public sealed record BreakdownMetricPresentation(BreakdownMetrics Source, string Currency)
 {
     public int Trades => Source.EligibleTradeCount;
-    public string Pnl => DashboardCurrencyPresentation.Money(Source.Selected.Total, Currency);
-    public string Average => DashboardCurrencyPresentation.Money(Source.Selected.AverageTrade.Value, Currency);
-    public string WinRate => Source.Selected.WinRatePercent is { } rate ? $"{rate:N1}%" : "—";
+    internal static string Money(decimal? value, string currency) =>
+        value is decimal amount && amount != 0 && Math.Abs(amount) < .005m
+            ? $"{(amount > 0 ? "+" : "")}{amount:G2} {currency}"
+            : DashboardCurrencyPresentation.Money(value, currency);
+    public string Pnl => Money(Source.Selected.Total, Currency);
+    public string Average => Money(Source.Selected.AverageTrade.Value, Currency);
+    public string AverageR => Source.AverageR switch
+    {
+        null => "—",
+        decimal r when r != 0 && Math.Abs(r) < .005m => $"{(r > 0 ? "+" : "")}{r:G2}R",
+        decimal r => $"{r:+0.00;-0.00;0.00}R"
+    };
+    public string RiskCoverage => $"{Source.AverageRTradeCount}/{Trades} with verified Net and positive Initial Risk";
+    public string RiskSummary => $"Avg R {AverageR} · {Source.AverageRTradeCount}/{Trades} eligible";
+    public string RiskDetails => $"Avg R {AverageR} · {RiskCoverage}" +
+        (Source.AverageR is null && Source.AverageRTradeCount > 0 ? " · outside display range" : "");
+    public string WinRate => Source.Selected.WinRatePercent switch
+    {
+        null => "—",
+        > 0 and < .05m => $"<{.05m:N2}%",
+        > 99.95m and < 100 => $">{99.95m:N2}%",
+        .05m or 99.95m => $"{Source.Selected.WinRatePercent:N2}%",
+        decimal rate => $"{rate:N1}%"
+    };
     public string ProfitFactor => Source.Selected.ProfitFactor.Status == ProfitFactorStatus.NoLosses ? "∞"
-        : Source.Selected.ProfitFactor.Value is { } factor ? $"{factor:N2}" : "—";
+        : Source.Selected.ProfitFactor.Value is not decimal factor ? "—"
+        : factor is > 0 and < .005m ? $"{factor:G2}" : $"{factor:N2}";
     public string FactorExplanation => Source.Selected.ProfitFactor.Status switch
     {
         ProfitFactorStatus.NoLosses => "Unbounded: positive profit and no losses.",
@@ -46,7 +68,7 @@ public sealed record BreakdownMetricPresentation(BreakdownMetrics Source, string
 public sealed record BreakdownGroupPresentation(BreakdownGroupMetrics Source, string Currency)
 {
     public BreakdownGroupKey Key => Source.Key;
-    public string Label => Source.Label;
+    public string Label { get; init; } = Source.Label;
     public BreakdownMetricPresentation Metrics { get; } = new(Source.Metrics, Currency);
     public string AccessibleDescription => $"{Label}. {Metrics.Trades} Trades. P&L {Metrics.Pnl}. Win Rate {Metrics.WinRate}. " +
         $"Average {Metrics.Average}. Profit Factor {Metrics.ProfitFactor}. {Metrics.FactorExplanation} {Metrics.Coverage}. {Metrics.Sample}";
@@ -55,7 +77,23 @@ public sealed record BreakdownGroupPresentation(BreakdownGroupMetrics Source, st
 public sealed record BreakdownPresentation(BreakdownAnalyticsSnapshot Source)
 {
     public BreakdownMetricPresentation Summary { get; } = new(Source.Summary, Source.Query.Currency);
-    public IReadOnlyList<BreakdownGroupPresentation> Rows { get; } = Source.Groups.Select(g => new BreakdownGroupPresentation(g, Source.Query.Currency)).ToArray();
+    public IReadOnlyList<BreakdownGroupPresentation> Rows { get; } = CreateRows(Source);
+
+    private static BreakdownGroupPresentation[] CreateRows(BreakdownAnalyticsSnapshot source)
+    {
+        var seen = new HashSet<string>(source.Groups.Count, StringComparer.OrdinalIgnoreCase);
+        var repeated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in source.Groups)
+            if (!seen.Add(group.Label)) repeated.Add(group.Label);
+        return source.Groups.Select(group =>
+        {
+            bool reserved = group.Key.Grouping == BreakdownGrouping.TradingSetup &&
+                group.Label.Equals("Unclassified", StringComparison.OrdinalIgnoreCase);
+            var label = group.Key.ReferenceId is Guid id && (reserved || repeated.Contains(group.Label))
+                ? $"{group.Label} · {id:D}" : group.Label;
+            return new BreakdownGroupPresentation(group, source.Query.Currency) { Label = label };
+        }).ToArray();
+    }
     public string GroupingNote => Source.Query.Grouping is BreakdownGrouping.EntryWeekday or BreakdownGrouping.EntryHour
         ? "Grouped by entry time in New York; period membership still uses closure dates." : "";
     public string SetupCoverage => Source.Query.Grouping == BreakdownGrouping.TradingSetup
@@ -64,7 +102,24 @@ public sealed record BreakdownPresentation(BreakdownAnalyticsSnapshot Source)
 
     public IReadOnlyList<BreakdownGroupPresentation> Sort(BreakdownSortColumn? column, bool descending)
     {
-        if (column is null) return Rows; // Calculator's deterministic initial order, not label order.
+        if (column is null)
+        {
+            if (Source.Query.Grouping is not (BreakdownGrouping.Account or BreakdownGrouping.Instrument or BreakdownGrouping.TradingSetup))
+                return Rows;
+            column = BreakdownSortColumn.Group;
+            descending = false;
+        }
+        if (column is BreakdownSortColumn.Trades or BreakdownSortColumn.WinRate or BreakdownSortColumn.Pnl
+            or BreakdownSortColumn.Average or BreakdownSortColumn.AverageR)
+        {
+            // Compute each numeric sort key once. Missing values stay last in both directions.
+            var comparer = Comparer<decimal?>.Create((left, right) =>
+            {
+                if (!left.HasValue || !right.HasValue) return right.HasValue.CompareTo(left.HasValue);
+                return descending ? right.Value.CompareTo(left.Value) : left.Value.CompareTo(right.Value);
+            });
+            return Rows.OrderBy(Value, comparer).ThenBy(row => row.Key).ToArray();
+        }
         return Rows.Order(Comparer<BreakdownGroupPresentation>.Create((a, b) =>
         {
             int result;
@@ -82,9 +137,10 @@ public sealed record BreakdownPresentation(BreakdownAnalyticsSnapshot Source)
             }
             else
             {
-                decimal? av = Value(a), bv = Value(b);
-                bool ai = column == BreakdownSortColumn.ProfitFactor && a.Source.Metrics.Selected.ProfitFactor.Status == ProfitFactorStatus.NoLosses;
-                bool bi = column == BreakdownSortColumn.ProfitFactor && b.Source.Metrics.Selected.ProfitFactor.Status == ProfitFactorStatus.NoLosses;
+                var av = a.Source.Metrics.Selected.ProfitFactor.Value;
+                var bv = b.Source.Metrics.Selected.ProfitFactor.Value;
+                bool ai = a.Source.Metrics.Selected.ProfitFactor.Status == ProfitFactorStatus.NoLosses;
+                bool bi = b.Source.Metrics.Selected.ProfitFactor.Status == ProfitFactorStatus.NoLosses;
                 bool am = av is null && !ai, bm = bv is null && !bi;
                 if (am != bm) return am ? 1 : -1; // Missing last in BOTH directions.
                 result = ai != bi ? (ai ? 1 : -1) : Nullable.Compare(av, bv);
@@ -99,7 +155,7 @@ public sealed record BreakdownPresentation(BreakdownAnalyticsSnapshot Source)
             BreakdownSortColumn.WinRate => row.Source.Metrics.Selected.WinRatePercent,
             BreakdownSortColumn.Pnl => row.Source.Metrics.Selected.Total,
             BreakdownSortColumn.Average => row.Source.Metrics.Selected.AverageTrade.Value,
-            BreakdownSortColumn.ProfitFactor => row.Source.Metrics.Selected.ProfitFactor.Value,
+            BreakdownSortColumn.AverageR => row.Source.Metrics.AverageR,
             _ => null
         };
     }

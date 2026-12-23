@@ -33,7 +33,7 @@ public sealed class BreakdownAccessibilityTests
         using var f = new BreakdownFixture(); await f.Vm.ActivateAsync();
         var targets = new List<string>(); f.Vm.FocusRequested += targets.Add;
         f.Reader.Hold = true; f.Reader.Drain(); var load = f.Vm.RefreshAsync(); var call = await f.Reader.Next();
-        f.Vm.CancelCommand.Execute(null); Assert.Equal("RefreshButton", Assert.Single(targets));
+        f.Vm.CancelCommand.Execute(null); Assert.Equal("RetryButton", Assert.Single(targets));
         call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query)); await load;
         f.Vm.SortGroups(BreakdownSortColumn.Pnl); f.Vm.SelectedGroup = f.Vm.GroupRows[0];
         Assert.Single(targets); Assert.Contains("cancelled", f.Vm.StatusMessage);

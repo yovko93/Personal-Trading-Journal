@@ -110,10 +110,15 @@ public static class BreakdownMetricCalculator
             }
         }
         int count = rows.Length;
+        var averageR = DashboardMetricCalculator.CalculateAverageR(rows.Select(row => row.Trade.Facts));
+        token.ThrowIfCancellationRequested();
         return new(BreakdownPnlMetrics.FromShared(selected.Snapshot(count)), BreakdownPnlMetrics.FromShared(gross.Snapshot(count)),
             new(mode, count, netUsed, fallback, grossUsed, unavailable),
             new(new(count, netKnown), new(count, grossKnown), new(count, costsKnown), new(count, classified), missingSetup),
-            Array.AsReadOnly(rows.Select(t => t.Trade.Facts.TradeId).ToArray()));
+            Array.AsReadOnly(rows.Select(t => t.Trade.Facts.TradeId).ToArray()))
+        {
+            AverageR = averageR.Value, AverageRTradeCount = averageR.Count
+        };
     }
 
     private static void Validate(BreakdownTradeFact trade)

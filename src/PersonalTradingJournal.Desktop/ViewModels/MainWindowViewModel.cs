@@ -189,6 +189,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_breakdownViewModel is not null)
             _tradingSetupsViewModel.Analyze = setup => OpenFromSetupAsync(setup, NavigationDestination.Breakdown);
         _tradesViewModel.TradeDataCommitted += OnTradeDataCommitted;
+        _accountsViewModel.CatalogChanged += OnReferenceCatalogChanged;
+        _instrumentsViewModel.CatalogChanged += OnReferenceCatalogChanged;
         _accountsViewModel.TradeDataCommitted += OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = OpenReadOnlyTradeAsync;
         if (_breakdownViewModel is not null)
@@ -357,6 +359,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tradingSetupsViewModel.OpenTrades = _tradingSetupsViewModel.Analyze = null;
         _tradesViewModel.ReturnToSetupsAsync = null;
         _tradesViewModel.TradeDataCommitted -= OnTradeDataCommitted;
+        _accountsViewModel.CatalogChanged -= OnReferenceCatalogChanged;
+        _instrumentsViewModel.CatalogChanged -= OnReferenceCatalogChanged;
         _accountsViewModel.TradeDataCommitted -= OnAccountTradesDeleted;
         _dashboardViewModel.OpenTradeAsync = null;
         _dashboardViewModel.OpenBreakdownAsync = null;
@@ -898,6 +902,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentDestination == NavigationDestination.Trades)
             _tradeNavigationLoad = _tradesViewModel.EnsureLoadedAsync();
     }
+
+    private void OnReferenceCatalogChanged() => _breakdownViewModel?.OnReferenceCatalogChanged();
 
     private void OnSetupCatalogCommitted(object? sender, EventArgs e)
     {

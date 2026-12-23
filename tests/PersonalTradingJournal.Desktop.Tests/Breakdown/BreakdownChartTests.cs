@@ -69,7 +69,7 @@ public sealed class BreakdownChartTests
         f.Vm.SelectedGroup = f.Vm.GroupRows[1]; var key = f.Vm.SelectedGroupKey;
         f.Vm.SelectedChartRow = oldRow; f.Vm.SelectedGroup = oldGroup; Assert.Equal(key, f.Vm.SelectedGroupKey);
         f.Reader.MakeResult = q => new(q, BreakdownPresentationTests.Metrics(1, 1, 1), [BreakdownPresentationTests.Group(3, 1) with { Label = "Same" }]);
-        await f.Vm.RefreshAsync(); Assert.Null(f.Vm.SelectedDetails); Assert.Null(f.Vm.SelectedChartRow); Assert.NotEmpty(f.Vm.SelectionPrompt);
+        await f.Vm.RefreshAsync(); Assert.Null(f.Vm.SelectedDetails); Assert.Null(f.Vm.SelectedChartRow); Assert.Empty(f.Vm.SelectionPrompt); Assert.Same(f.Vm.GroupRows[0], f.Vm.DisplayedDetails!.Group);
     }
 
     [Fact]
@@ -101,17 +101,17 @@ public sealed class BreakdownChartTests
         metrics = metrics with { Selected = metrics.Selected with { Wins = 0, Losses = 1, BreakEvens = 0 } };
         var row = new BreakdownGroupPresentation(BreakdownPresentationTests.Group(1, null) with { Metrics = metrics }, "EUR");
         var details = new BreakdownGroupDetails(row, "Instrument · EUR · Net preferred · Gross fallback");
-        Assert.Contains("1 financially evaluable", details.Counts); Assert.Contains("1 losses", details.Outcomes);
+        Assert.Contains("1 financially evaluable", details.Counts); Assert.Equal(1, details.Group.Source.Metrics.Selected.Losses);
         Assert.Contains("Gross fallback: 1", details.Group.Metrics.CoverageDetails);
         Assert.Contains("unavailable: 1", details.Group.Metrics.CoverageDetails);
-        Assert.Contains("Average loss (magnitude): —", details.Averages); Assert.Contains("Small sample", row.Metrics.Sample);
+        Assert.Equal("—", details.AverageLoss); Assert.Contains("Small sample", row.Metrics.Sample);
         var known = metrics with { Selected = metrics.Selected with
         {
             AverageWin = new(Application.Analytics.AveragePnlStatus.Defined, 12.34m),
             AverageLoss = new(Application.Analytics.AveragePnlStatus.Defined, 5.67m)
         } };
         var exact = new BreakdownGroupDetails(new(row.Source with { Metrics = known }, "EUR"), "context");
-        Assert.Contains($"Average winner: {12.34m:N2} EUR", exact.Averages);
-        Assert.Contains($"Average loss (magnitude): {5.67m:N2} EUR", exact.Averages);
+        Assert.Equal($"{12.34m:N2} EUR", exact.AverageWin);
+        Assert.Equal($"{5.67m:N2} EUR", exact.AverageLoss);
     }
 }

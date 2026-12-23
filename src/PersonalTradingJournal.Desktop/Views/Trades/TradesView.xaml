@@ -75,7 +75,11 @@
         <StackPanel>
             <Border x:Name="BreakdownScopeBanner" Style="{StaticResource PtjCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasAnalyticsScope, Converter={StaticResource CohortVisible}}">
                 <StackPanel>
-                    <TextBlock Text="{Binding AnalyticsScopeSummary}" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="BreakdownScopeHeading" Text="{Binding BreakdownScope.Heading}" Visibility="{Binding HasBreakdownScope, Converter={StaticResource CohortVisible}}"
+                               TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,0,0,3"
+                               ToolTip="{Binding BreakdownScope.ScopeHelp}" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Text="{Binding AnalyticsScopeSummary}" Style="{StaticResource PtjBodyTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               ToolTip="{Binding BreakdownScope.ScopeHelp}" AutomationProperties.HelpText="{Binding BreakdownScope.ScopeHelp, TargetNullValue=''}" />
                     <TextBlock Text="{Binding TradeListErrorMessage}" TextWrapping="Wrap" Margin="0,6,0,0"
                                Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding HasTradeListError, Converter={StaticResource CohortVisible}}"
                                AutomationProperties.LiveSetting="Assertive" interactions:LiveAnnouncement.Text="{Binding TradeListErrorMessage}" />

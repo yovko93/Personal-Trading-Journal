@@ -50,6 +50,8 @@ public sealed record BreakdownMetrics(BreakdownPnlMetrics Selected, BreakdownPnl
     BreakdownFinancialCoverage FinancialSources, BreakdownDataCoverage Data,
     IReadOnlyList<Guid> TradeIds)
 {
+    public decimal? AverageR { get; init; }
+    public int AverageRTradeCount { get; init; }
     public int EligibleTradeCount => Selected.Coverage.ClosedTradeCount;
 }
 

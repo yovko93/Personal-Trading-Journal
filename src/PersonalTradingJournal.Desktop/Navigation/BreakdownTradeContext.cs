@@ -7,6 +7,9 @@ namespace PersonalTradingJournal.Desktop.Navigation;
 public sealed record BreakdownTradeContext(Guid NavigationId, BreakdownGroupSelection Selection,
     string GroupLabel, string AppliedContext, string FinancialSource, TradeIdCohort Cohort) : IAnalyticsTradeContext
 {
+    public string PeriodLabel { get; init; } = "";
+    public string Heading => $"Breakdown · {GroupingLabel} · {GroupLabel}";
+    public string ScopeHelp => $"{AppliedContext}\nCurrent records for the original group only. New matches are excluded.";
     public int OriginalCount => Cohort.TradeIds.Count;
     public string GroupingLabel => Selection.Key.Grouping switch
     {
