@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -139,6 +140,7 @@ public sealed class BreakdownViewTests
                 VerifyScopedPickers(view, cancel: true);
                 VerifyScopedPickers(view, cancel: false);
                 VerifyLoadingSkeleton();
+                VerifyEnterOnReturnFromTrades();
             }
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }
         });
@@ -248,7 +250,7 @@ public sealed class BreakdownViewTests
             Pump(request);
             view.UpdateLayout();
             Assert.True(skeleton.IsVisible);
-            CompleteWithFade(retry, request.Result);
+            CompleteWithFade(skeleton, report, retry, request.Result);
 
             var previous = f.Vm.Result;
             f.Vm.Currency = "JPY";
@@ -267,6 +269,7 @@ public sealed class BreakdownViewTests
             Assert.Same(previous, f.Vm.Result);
             Assert.False(skeleton.IsVisible);
             Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
 
             refresh = f.Vm.RefreshAsync();
             request = f.Reader.Next();
@@ -278,13 +281,14 @@ public sealed class BreakdownViewTests
             Assert.Same(previous, f.Vm.Result);
             Assert.False(skeleton.IsVisible);
             Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
 
             retry = f.Vm.RetryAsync();
             request = f.Reader.Next();
             Pump(request);
             view.UpdateLayout();
             Assert.True(skeleton.IsVisible);
-            CompleteWithFade(retry, request.Result);
+            CompleteWithFade(skeleton, report, retry, request.Result);
             Assert.Equal("JPY", f.Vm.Currency);
             Assert.True(f.Vm.HasUnappliedChanges);
 
@@ -299,6 +303,7 @@ public sealed class BreakdownViewTests
             Assert.False(skeleton.IsVisible);
             Assert.Null(skeleton.FadeClock);
             Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
 
             skeleton.MotionEnabled = true;
             refresh = f.Vm.RefreshAsync();
@@ -313,43 +318,109 @@ public sealed class BreakdownViewTests
             Assert.False(skeleton.IsVisible);
         }
         finally { window.Close(); }
+    }
 
-        void CompleteWithFade(Task loading, BreakdownFixture.Call call)
+    private static void VerifyEnterOnReturnFromTrades()
+    {
+        using var f = new BreakdownFixture();
+        Pump(f.Vm.ActivateAsync());
+        f.Reader.Drain();
+        f.Reader.Hold = true;
+        var view = new BreakdownView { DataContext = f.Vm };
+        var skeleton = (BreakdownSkeleton)view.FindName("LoadingSkeleton");
+        var report = (StackPanel)view.FindName("ReportDetails");
+        skeleton.MotionEnabled = true;
+        var window = new Window { Width = 1000, Height = 750, ShowActivated = false, ShowInTaskbar = false };
+        try
         {
-            // Pause the real WPF clock at publication so slow dispatchers cannot skip the assertion.
-            var pending = DependencyPropertyDescriptor.FromProperty(BreakdownSkeleton.IsPendingProperty, typeof(BreakdownSkeleton))!;
-            void Pause(object? sender, EventArgs e) => skeleton.FadeClock?.Controller?.Pause();
-            pending.AddValueChanged(skeleton, Pause);
+            var opened = new List<Guid>();
+            f.Vm.OpenTradesAsync = context =>
+            {
+                opened.Add(Assert.Single(context.Cohort.TradeIds));
+                return Task.CompletedTask;
+            };
+            f.Vm.SelectedGroup = Assert.Single(f.Vm.GroupRows);
+            var original = Assert.Single(f.Vm.SelectedGroup.Source.Metrics.TradeIds);
+            f.Vm.Deactivate();
+            Pump(f.Vm.ActivateAsync());
+            var returning = f.Vm.RefreshAppliedAsync();
+            var read = f.Reader.Next();
+            Pump(read);
+            window.Content = view;
+            window.Show();
+            Idle();
+            var action = (Button)view.FindName("SelectedTradesButton");
+            Assert.True(skeleton.IsPending);
+            AssertEnterBlocked();
+            Assert.False(f.Vm.ViewTradesCommand.CanExecute(f.Vm.SelectedGroup));
+            CompleteWithFade(skeleton, report, returning, read.Result, AssertEnterBlocked);
+            Idle();
+            Assert.Same(action, FocusManager.GetFocusedElement(view));
+            Assert.True(action.IsEnabled);
+            PressEnter();
+            var refreshed = Assert.Single(f.Vm.Result!.Summary.TradeIds);
+            Assert.NotEqual(original, refreshed);
+            Assert.Equal(refreshed, Assert.Single(opened));
+
+            void AssertEnterBlocked()
+            {
+                Assert.True(skeleton.IsVisible);
+                PressEnter();
+                Assert.Empty(opened);
+                Assert.NotSame(action, FocusManager.GetFocusedElement(view));
+                Assert.False(action.IsKeyboardFocused);
+                Assert.False(action.IsEnabled);
+            }
+            void PressEnter()
+            {
+                var target = FocusManager.GetFocusedElement(view) as UIElement ?? view;
+                target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target),
+                    Environment.TickCount, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            }
+            static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CompleteWithFade(BreakdownSkeleton skeleton, StackPanel report,
+        Task loading, BreakdownFixture.Call call, Action? duringFade = null)
+    {
+        // Pause the real WPF clock at publication so slow dispatchers cannot skip the assertion.
+        var pending = DependencyPropertyDescriptor.FromProperty(BreakdownSkeleton.IsPendingProperty, typeof(BreakdownSkeleton))!;
+        void Pause(object? sender, EventArgs e) => skeleton.FadeClock?.Controller?.Pause();
+        pending.AddValueChanged(skeleton, Pause);
+        try
+        {
+            call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query));
+            Pump(loading);
+            Assert.False(skeleton.IsPending);
+            var clock = Assert.IsType<AnimationClock>(skeleton.FadeClock);
+            var controller = clock.Controller!;
+            controller.SeekAlignedToLastTick(clock.Timeline.Duration.TimeSpan / 2, TimeSeekOrigin.BeginTime);
+            Assert.InRange(skeleton.Opacity, .49, .51);
+            Assert.True(report.IsVisible);
+            Assert.False(report.IsHitTestVisible);
+            Assert.False(report.IsEnabled);
+            duringFade?.Invoke();
+            var hidden = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnHidden(object sender, DependencyPropertyChangedEventArgs e)
+            {
+                if (e.NewValue is false) hidden.TrySetResult();
+            }
+            skeleton.IsVisibleChanged += OnHidden;
             try
             {
-                call.Completion.SetResult(BreakdownFixture.Snapshot(call.Query));
-                Pump(loading);
-                Assert.False(skeleton.IsPending);
-                var clock = Assert.IsType<AnimationClock>(skeleton.FadeClock);
-                var controller = clock.Controller!;
-                controller.SeekAlignedToLastTick(clock.Timeline.Duration.TimeSpan / 2, TimeSeekOrigin.BeginTime);
-                Assert.InRange(skeleton.Opacity, .49, .51);
-                Assert.True(report.IsVisible);
-                Assert.False(report.IsHitTestVisible);
-                var hidden = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                void OnHidden(object sender, DependencyPropertyChangedEventArgs e)
-                {
-                    if (e.NewValue is false) hidden.TrySetResult();
-                }
-                skeleton.IsVisibleChanged += OnHidden;
-                try
-                {
-                    controller.Resume();
-                    Pump(hidden.Task.WaitAsync(TimeSpan.FromSeconds(4)));
-                }
-                finally { skeleton.IsVisibleChanged -= OnHidden; }
-                Assert.False(skeleton.IsVisible);
-                Assert.Null(skeleton.FadeClock);
-                Assert.False(skeleton.HasAnimatedProperties);
-                Assert.True(report.IsHitTestVisible);
+                controller.Resume();
+                Pump(hidden.Task.WaitAsync(TimeSpan.FromSeconds(4)));
             }
-            finally { pending.RemoveValueChanged(skeleton, Pause); }
+            finally { skeleton.IsVisibleChanged -= OnHidden; }
+            Assert.False(skeleton.IsVisible);
+            Assert.Null(skeleton.FadeClock);
+            Assert.False(skeleton.HasAnimatedProperties);
+            Assert.True(report.IsHitTestVisible);
+            Assert.True(report.IsEnabled);
         }
+        finally { pending.RemoveValueChanged(skeleton, Pause); }
     }
 
     private static void VerifyResetWithDeletedReferences(BreakdownView view)

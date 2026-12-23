@@ -349,6 +349,7 @@
                 <Style TargetType="StackPanel">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Visibility, ElementName=LoadingSkeleton}" Value="Visible">
+                            <Setter Property="IsEnabled" Value="False" />
                             <Setter Property="IsHitTestVisible" Value="False" />
                             <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
                         </DataTrigger>

@@ -158,6 +158,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         {
             if (!SetProperty(ref _loading, value)) return;
             CancelCommand.NotifyCanExecuteChanged();
+            ViewTradesCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(ShowLoadingSkeleton));
         }
     }
@@ -195,7 +196,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     private bool _openingTrades;
     public IAsyncRelayCommand<BreakdownGroupPresentation> ViewTradesCommand { get; }
     private bool CanViewTrades(BreakdownGroupPresentation? row) => _active && !_disposed && !_openingTrades &&
-        OpenTradesAsync is not null && row is not null && OwnsRow(row) && row.Source.Metrics.TradeIds.Count > 0;
+        !ShowLoadingSkeleton && OpenTradesAsync is not null && row is not null && OwnsRow(row) && row.Source.Metrics.TradeIds.Count > 0;
     private async Task ViewTradesAsync(BreakdownGroupPresentation? row)
     {
         if (!CanViewTrades(row) || _result is not { } result || OpenTradesAsync is not { } open) return;

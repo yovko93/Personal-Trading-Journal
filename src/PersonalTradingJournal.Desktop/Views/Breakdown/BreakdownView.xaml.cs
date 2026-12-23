@@ -30,7 +30,8 @@ public partial class BreakdownView : UserControl
                 RestoreSelection(ComparisonChart, row);
                 RestoreSelection(GroupTable, row.Group);
             }
-            _focus.Request(ReturnTarget);
+            // The skeleton can still cover the new selection after the refresh has completed.
+            _focus.Request(ReturnTarget, DataContext is BreakdownViewModel { SelectedGroup: not null } ? ReportDetails : null);
         };
         Unloaded += (_, _) => { CurrencyOptions.ContextMenu.IsOpen = false; _focus.Invalidate(); Unobserve(); };
         DataContextChanged += (_, _) =>
@@ -109,7 +110,7 @@ public partial class BreakdownView : UserControl
         if (e.PropertyName is nameof(BreakdownViewModel.SelectedGroup) or nameof(BreakdownViewModel.Chart) && _observed?.SelectedGroup is null &&
             (ComparisonChart.IsKeyboardFocusWithin || GroupTable.IsKeyboardFocusWithin || SelectedTradesButton.IsKeyboardFocused ||
              ReferenceEquals(FocusManager.GetFocusedElement(this), SelectedTradesButton)))
-            _focus.Request(() => _observed?.HasChart == true ? ChartMetricSelector : PeriodFilter);
+            _focus.Request(() => _observed?.HasChart == true ? ChartMetricSelector : PeriodFilter, ReportDetails);
     }
     private void OnComparisonSizeChanged(object sender, SizeChangedEventArgs e)
     {
