@@ -51,7 +51,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     private BreakdownChartMetric _chartMetric;
     private BreakdownChartPresentation? _chart;
     private BreakdownQuery? _submitted;
-    private (Guid Id, string Name)? _submittedSetup;
+    private (Guid Id, string Name)? _submittedSetup, _appliedSetup;
     private bool _initializeCurrencyOnRetry;
     private string _status = "Apply filters to load Breakdown.";
     private string? _error, _dateError, _currencyError;
@@ -193,6 +193,18 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         {
             // ItemsSource replacement can temporarily clear native selection. Identity is owned here.
             if (value is null || !OwnsRow(value)) return;
+            if (_appliedSetup is { } setup && value.Key != BreakdownGroupKey.ForSetup(setup.Id))
+            {
+                if (MissingTarget && !IsLoading && !IsStale && !CanRetry) StatusMessage = "";
+                if (_submittedSetup?.Id == setup.Id)
+                {
+                    _submittedSetup = null;
+                    OnPropertyChanged(nameof(RetryScope));
+                }
+                _appliedSetup = null;
+                OnPropertyChanged(nameof(ShowTable));
+                OnPropertyChanged(nameof(ShowDetails));
+            }
             _selectedGroupKey = value.Key;
             OnPropertyChanged(); OnPropertyChanged(nameof(SelectedGroupKey));
             NotifySelection();
@@ -252,9 +264,9 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     }
     public bool HasResult => Result is not null;
     public bool IsEmpty => Result?.Summary.EligibleTradeCount == 0;
-    public bool HasUnappliedChanges => Result is null
-        ? _draftVersion != _submittedDraftVersion && (!TryQuery(out var first, out _, out _) || first != _submitted)
-        : !TryQuery(out var query, out _, out _) || query != Result.Query;
+    public bool HasUnappliedChanges => (Result?.Query ?? _submitted) is { } baseline
+        ? !TryQuery(out var query, out _, out _) || query != baseline
+        : _draftVersion != 0;
     public string DraftStatus => HasUnappliedChanges ? "Unapplied filters — choose Apply filters to use these values." : "Filters match the last successful result.";
     public string LookupWarning => !_account.Available || !_instrument.Available
         ? "A selected reference is unavailable. Its exact identity is retained; choose another explicitly or apply this exact scope." : "";
@@ -326,6 +338,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
             if (_result is not null && _result.Query != breakdownScope)
             {
                 _result = null;
+                _appliedSetup = null;
                 _presentation = null;
                 _groupRows = [];
                 _selectedGroupKey = null;
@@ -378,7 +391,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         return LoadTask = LoadAsync(query!);
     }
     public Task RefreshAsync() => !_active || _disposed || Result is null ? Task.CompletedTask
-        : LoadTask = LoadAsync(Result.Query, period: _appliedPeriod);
+        : LoadTask = LoadAsync(Result.Query, target: _appliedSetup, period: _appliedPeriod);
     public Task RetryAsync() => !_active || _disposed || !CanRetry || _submitted is null ? Task.CompletedTask
         : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup, _submittedPeriod);
     public Task ResetAsync()
@@ -407,11 +420,10 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null, DashboardPeriod? period = null)
     {
         InvalidateLoad();
-        long generation = _generation, draftVersion = _draftVersion;
+        long generation = _generation;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
-        if (initializeCurrency && !CanRetry) _initialCurrencyVersion = draftVersion;
-        _submittedDraftVersion = draftVersion;
+        if (initializeCurrency && !CanRetry) _initialCurrencyVersion = _draftVersion;
         _submittedPeriod = period ?? (target is null ? Period : _appliedPeriod);
         CanRetry = false;
         _submitted = query;
@@ -439,10 +451,8 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
             _initializeCurrencyOnRetry = false;
             _defaultCurrency = loaded.currencies.FirstOrDefault() ?? "USD";
             if (initializeCurrency && _draftVersion == _initialCurrencyVersion)
-            {
                 Currency = loaded.effective.Currency;
-                _submittedDraftVersion = _draftVersion;
-            }
+            NotifyDraft();
             Accounts = Options(loaded.accounts.Select(a => new BreakdownReferenceOption(a.Id, a.Name + (a.IsActive ? "" : " · inactive"))), _account, "All accounts");
             Instruments = Options(loaded.instruments.Select(i => new BreakdownReferenceOption(i.Id, i.Symbol + (i.IsActive ? "" : " · inactive"))), _instrument, "All instruments");
             SelectedAccount = Accounts.First(a => a.Id == _account.Id);
@@ -468,15 +478,15 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
             _result = result;
             _presentation = presentation;
             _groupRows = rows;
-            // A retry must land on the requested ID. After success normal selection takes over.
-            if (target is { } setup) _selectedGroupKey = BreakdownGroupKey.ForSetup(setup.Id);
+            // Refresh resolves the applied Setup again, even if it temporarily has no rows.
+            _appliedSetup = _submittedSetup;
+            if (_appliedSetup is { } setup) _selectedGroupKey = BreakdownGroupKey.ForSetup(setup.Id);
             _submittedSetup = null;
             if (_selectedGroupKey is { } key && !chartRows.ContainsKey(key)) _selectedGroupKey = null;
             _chart = chart;
             _chartRows = chartRows;
-            _missingTarget = target is not null && _selectedGroupKey is null;
             IsStale = false;
-            StatusMessage = target is { } requested && _selectedGroupKey is null
+            StatusMessage = _appliedSetup is { } requested && _selectedGroupKey is null
                 ? $"No closed trades for {requested.Name} in the applied account, instrument, period and currency."
                 : IsEmpty ? "No matching closed Trades." : "";
             NotifyResult();

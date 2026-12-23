@@ -7,8 +7,8 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Breakdown;
 
 public sealed partial class BreakdownViewModel
 {
-    private bool _canRetry, _catalogDirty, _missingTarget;
-    private long _submittedDraftVersion, _initialCurrencyVersion;
+    private bool _canRetry, _catalogDirty;
+    private long _initialCurrencyVersion;
     private DashboardPeriod _submittedPeriod, _appliedPeriod;
     public IAsyncRelayCommand RetryCommand { get; }
     public IRelayCommand ResetDraftCommand { get; }
@@ -18,12 +18,13 @@ public sealed partial class BreakdownViewModel
     public bool HasData => HasResult && !IsEmpty;
     public bool HasComparison => GroupRows.Count > 1;
     public bool HasChart => HasComparison || (HasData && Result?.Query.Grouping == BreakdownGrouping.Instrument);
-    public bool ShowTable => HasComparison || (HasData && _missingTarget);
-    public bool ShowDetails => HasData && (!_missingTarget || HasComparison);
+    private bool MissingTarget => _appliedSetup.HasValue && _selectedGroupKey is null;
+    public bool ShowTable => HasComparison || (HasData && MissingTarget);
+    public bool ShowDetails => HasData && (!MissingTarget || HasComparison);
     public bool OfferCount => HasChart && ChartMetric == BreakdownChartMetric.Pnl &&
         Result?.Summary.Selected.Total is null;
     public BreakdownGroupDetails? DisplayedDetails => SelectedDetails ??
-        (GroupRows.Count == 1 && !_missingTarget ? new(GroupRows[0], CompactContext) : null);
+        (GroupRows.Count == 1 && !MissingTarget ? new(GroupRows[0], CompactContext) : null);
 
     private BreakdownSortColumn MetricColumn => ChartMetric switch
     {
@@ -124,8 +125,10 @@ public sealed partial class BreakdownViewModel
     {
         if (Result is not { Query: var query }) return;
         var filter = query.TradeFilter;
-        SelectedAccount = Restore(Accounts, filter.TradingAccountId);
-        SelectedInstrument = Restore(Instruments, filter.InstrumentId);
+        Accounts = IncludeApplied(Accounts, filter.TradingAccountId);
+        Instruments = IncludeApplied(Instruments, filter.InstrumentId);
+        SelectedAccount = Accounts.First(option => option.Id == filter.TradingAccountId);
+        SelectedInstrument = Instruments.First(option => option.Id == filter.InstrumentId);
         Mode = query.Mode;
         Currency = query.Currency;
         Grouping = query.Grouping;
@@ -142,12 +145,12 @@ public sealed partial class BreakdownViewModel
         if (!CanRetry && !IsLoading)
         {
             ErrorMessage = null;
-            if (!IsStale && !_missingTarget) StatusMessage = IsEmpty ? "No matching closed Trades." : "";
+            if (!IsStale && !MissingTarget) StatusMessage = IsEmpty ? "No matching closed Trades." : "";
         }
         Edited();
         NotifyPeriod();
 
-        static BreakdownReferenceOption Restore(IReadOnlyList<BreakdownReferenceOption> options, Guid? id) =>
-            options.FirstOrDefault(option => option.Id == id) ?? new(id, $"Unavailable · {id:D}", false);
+        static IReadOnlyList<BreakdownReferenceOption> IncludeApplied(IReadOnlyList<BreakdownReferenceOption> options, Guid? id) =>
+            options.Any(option => option.Id == id) ? options : [.. options, new(id, $"Unavailable · {id:D}", false)];
     }
 }

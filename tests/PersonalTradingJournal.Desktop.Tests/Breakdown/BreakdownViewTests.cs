@@ -132,10 +132,51 @@ public sealed class BreakdownViewTests
                 cancel.Command.Execute(null);
                 next.Result.Completion.SetResult(BreakdownFixture.Snapshot(next.Result.Query)); Pump(loading);
                 Assert.True(next.Result.Token.IsCancellationRequested); Assert.False(f.Vm.IsLoading);
+                VerifyResetWithDeletedReferences(view);
             }
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }
         });
     }
+
+    private static void VerifyResetWithDeletedReferences(BreakdownView view)
+    {
+        using var f = new BreakdownFixture();
+        view.DataContext = f.Vm;
+        f.Reader.MakeResult = query => BreakdownMetricCalculator.Calculate(query, []);
+        Pump(f.Vm.ActivateAsync());
+        f.Vm.SelectedAccount = f.Vm.Accounts.Last();
+        f.Vm.SelectedInstrument = f.Vm.Instruments.Last();
+        Pump(f.Vm.ApplyAsync());
+        f.Vm.SelectedAccount = f.Vm.Accounts.First();
+        f.Vm.SelectedInstrument = f.Vm.Instruments.First();
+        f.Vm.Deactivate();
+        f.Accounts.Rows = [];
+        f.Instruments.Rows = [];
+        f.Vm.OnReferenceCatalogChanged();
+        Pump(f.Vm.ActivateAsync());
+        Assert.True(f.Vm.HasUnappliedChanges);
+
+        int reads = f.Reader.Calls.Count;
+        f.Vm.ResetDraftCommand.Execute(null);
+        view.UpdateLayout();
+        var account = (ComboBox)view.FindName("AccountFilter");
+        var instrument = (ComboBox)view.FindName("InstrumentFilter");
+        Assert.Same(f.Vm.SelectedAccount, account.SelectedItem);
+        Assert.Same(f.Vm.SelectedInstrument, instrument.SelectedItem);
+        Assert.Equal(BreakdownFixture.AccountId, f.Vm.SelectedAccount.Id);
+        Assert.Equal(BreakdownFixture.InstrumentId, f.Vm.SelectedInstrument.Id);
+        Assert.False(f.Vm.SelectedAccount.Available);
+        Assert.False(f.Vm.SelectedInstrument.Available);
+        foreach (var picker in new[] { account, instrument })
+        {
+            Assert.True(picker.SelectedIndex > 0);
+            Assert.Contains("unavailable", picker.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("unavailable", AutomationProperties.GetHelpText(picker), StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.False(f.Vm.HasUnappliedChanges);
+        Assert.Equal(reads, f.Reader.Calls.Count);
+    }
+
     private static void Pump(Task work)
     {
         if (!work.IsCompleted)

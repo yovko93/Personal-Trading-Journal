@@ -390,8 +390,9 @@ internal sealed class BreakdownFixture : IDisposable
     }
     internal sealed class InstrumentsReader : IInstrumentReader
     {
+        internal IReadOnlyList<InstrumentListItem> Rows = [new(InstrumentId, "TEST", "Synthetic instrument", AssetClass.Futures, "CME", "USD", .25m, .5m, 2m, false)];
         public Task<IReadOnlyList<InstrumentListItem>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<InstrumentListItem>>([new(InstrumentId, "TEST", "Synthetic instrument", AssetClass.Futures, "CME", "USD", .25m, .5m, 2m, false)]);
+            Task.FromResult(Rows);
         public Task<InstrumentDetails?> GetByIdAsync(Guid instrumentId, CancellationToken cancellationToken = default) => Task.FromResult<InstrumentDetails?>(null);
     }
     private sealed class Clock : TimeProvider

@@ -8,6 +8,115 @@ namespace PersonalTradingJournal.Desktop.Tests.Breakdown;
 
 public sealed class BreakdownWorkflowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshKeepsRequestedSetupUntilItsExactTradesReturn(bool initiallyPresent)
+    {
+        using var f = new BreakdownFixture();
+        var alpha = Setup("Alpha");
+        var beta = Setup("Beta");
+        var id = alpha.Facts.TradingSetupId!.Value;
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, initiallyPresent ? [alpha, beta] : [beta]);
+        await f.Vm.ActivateSetupAsync(id, "Alpha");
+        if (initiallyPresent) Assert.Equal(BreakdownGroupKey.ForSetup(id), f.Vm.SelectedGroupKey);
+
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [beta]);
+        await f.Vm.RefreshAsync();
+        Assert.Null(f.Vm.DisplayedDetails);
+        Assert.True(f.Vm.ShowTable);
+        Assert.False(f.Vm.ShowDetails);
+        Assert.Contains("Alpha", f.Vm.StatusMessage);
+
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [alpha, beta]);
+        await f.Vm.RefreshAppliedAsync();
+        Assert.Equal(BreakdownGroupKey.ForSetup(id), f.Vm.SelectedGroupKey);
+        Assert.Empty(f.Vm.StatusMessage);
+        Guid? opened = null;
+        f.Vm.OpenTradesAsync = context =>
+        {
+            opened = Assert.Single(context.Cohort.TradeIds);
+            return Task.CompletedTask;
+        };
+        await f.Vm.ViewTradesCommand.ExecuteAsync(f.Vm.DisplayedDetails!.Group);
+        Assert.Equal(alpha.Facts.TradeId, opened);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectingAnotherGroupOrApplyingReleasesMissingSetup(bool select)
+    {
+        using var f = new BreakdownFixture();
+        var beta = Setup("Beta");
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [beta]);
+        await f.Vm.ActivateSetupAsync(Guid.NewGuid(), "Alpha");
+        Assert.Null(f.Vm.DisplayedDetails);
+        if (select) f.Vm.SelectedGroup = Assert.Single(f.Vm.GroupRows);
+        else await f.Vm.ApplyAsync();
+        Assert.True(f.Vm.ShowDetails);
+        Assert.Empty(f.Vm.StatusMessage);
+        await f.Vm.RefreshAsync();
+        Assert.Equal("Beta", f.Vm.DisplayedDetails!.Group.Label);
+    }
+
+    [Fact]
+    public async Task SelectionAfterFailedRefreshReplacesSetupInRetry()
+    {
+        using var f = new BreakdownFixture();
+        var alpha = Setup("Alpha");
+        var beta = Setup("Beta");
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [beta]);
+        await f.Vm.ActivateSetupAsync(alpha.Facts.TradingSetupId!.Value, "Alpha");
+        f.Reader.MakeResult = _ => throw new IOException();
+        await f.Vm.RefreshAsync();
+        Assert.Contains("Alpha", f.Vm.RetryScope);
+
+        string scope = f.Vm.RetryScope;
+        f.Vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(f.Vm.RetryScope)) scope = f.Vm.RetryScope;
+        };
+        var chosen = Assert.Single(f.Vm.GroupRows);
+        f.Vm.SelectedGroup = chosen;
+        Assert.DoesNotContain("Alpha", scope);
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [alpha, beta]);
+        await f.Vm.RetryAsync();
+        Assert.Equal(chosen.Key, f.Vm.SelectedGroupKey);
+    }
+
+    private static BreakdownTradeFact Setup(string name) =>
+        new(FactData(name, "EUR", 1m, 1m), BreakdownFixture.AccountId, BreakdownFixture.InstrumentId, TradeDirection.Long)
+        { SetupName = name, SetupIsActive = true };
+
+    [Fact]
+    public async Task FirstRetryKeepsLaterDraftVisibleDuringAndAfterAnotherFailure()
+    {
+        using var f = new BreakdownFixture();
+        f.Reader.MakeResult = _ => throw new IOException();
+        await f.Vm.ActivateAsync();
+        Assert.False(f.Vm.HasUnappliedChanges);
+        f.Vm.Currency = "JPY";
+        Assert.True(f.Vm.HasUnappliedChanges);
+        f.Reader.Drain();
+        f.Reader.Hold = true;
+        var retry = f.Vm.RetryAsync();
+        var request = await f.Reader.Next();
+        bool duringRetry = f.Vm.HasUnappliedChanges;
+        request.Completion.SetException(new IOException());
+        await retry;
+        Assert.True(duringRetry);
+        Assert.True(f.Vm.HasUnappliedChanges);
+        Assert.Contains("EUR", f.Vm.RetryScope);
+        Assert.Equal("JPY", f.Vm.Currency);
+
+        f.Reader.Hold = false;
+        f.Reader.MakeResult = q => BreakdownFixture.Snapshot(q);
+        await f.Vm.ApplyAsync();
+        Assert.Equal(new[] { "EUR", "EUR", "JPY" }, f.Reader.Calls.Select(call => call.Query.Currency));
+        Assert.False(f.Vm.HasUnappliedChanges);
+    }
+
     [Fact]
     public async Task CurrentYearRollsAtNewYorkMidnightOnlyWhenApplied()
     {

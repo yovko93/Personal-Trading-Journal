@@ -10,15 +10,15 @@ The scope above the figures describes the last successful query. A separate mess
 | --- | --- |
 | Apply | Validate and request May. |
 | Refresh | Reload March with the original dates and filters. Keep the May draft. |
-| Retry | Request April again, including a targeted Setup if present. Keep the May draft. Available after failure or cancellation until the next request. |
+| Retry | Request April again, including a targeted Setup if present. Keep the May draft. Edits stay marked as unapplied even if the first report fails repeatedly. |
 | Reset draft | Restore March in the controls without reading the database. |
 | Restore defaults | Load all history across accounts and instruments with the default currency, Net preferred and instrument grouping. |
 
-Unavailable catalog entries retain their IDs. After account or instrument edits the report is marked stale and reloads on reactivation when there is no pending retry. Historical duplicate names include IDs. An actual Setup named Unclassified also includes its ID so it stays distinct from a missing assignment.
+**Reset draft** shows deleted accounts and instruments as unavailable in their pickers and retains the applied IDs. After account or instrument edits the report is marked stale and reloads on reactivation when there is no pending retry. Historical duplicate names include IDs. An actual Setup named Unclassified also includes its ID so it stays distinct from a missing assignment.
 
 ### Reading the report
 
-- With no matches, change the period or currency directly. **Instrument** shows the chart and metric picker even when there is just one symbol. Other single groups show compact details and a Trades action. A missing target Setup is reported separately. With multiple groups, selecting a chart or table row updates the same details. At narrow widths the table puts group, count, P&L and the action first.
+- With no matches, change the period or currency directly. **Instrument** shows the chart and metric picker even when there is just one symbol. Other single groups show compact details and a Trades action. When you open a specific Setup, **Refresh** looks for its ID again. If it is missing, Breakdown shows a message and keeps other groups available for selection. It never opens another group automatically. Select a different group or apply filters to leave that Setup context. With multiple groups, selecting a chart or table row updates the same details. At narrow widths the table puts group, count, P&L and the action first.
 - **Metric details** shows wins, losses, break-even count, average win and average loss magnitude. Hover over the coverage figures for the full definitions.
 - The coverage line counts actual Net, Gross fallback or explicitly selected Gross, and unavailable values. Incomplete monetary coverage leaves the affected totals unavailable. You can switch to Trade count and still inspect the contributors.
 - **Metric** changes the chart locally. **Sort by metric** orders both views by unrounded values, with missing values last. **Natural order** restores label order for Setup, instrument and account, and the original bucket order for the other dimensions. A selected group survives reordering by key.
