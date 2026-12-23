@@ -157,6 +157,9 @@
             <Border x:Name="ScopeSummary" Style="{DynamicResource PtjCardStyle}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock x:Name="SelectedScopeHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" Text="{Binding ScopeHeading}" />
+                    <Button x:Name="AssessDay" Content="Assess day rules…" Command="{Binding AssessDayCommand}"
+                            Style="{DynamicResource PtjSecondaryButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                            AutomationProperties.HelpText="Assess saved data for the selected New York date and account scope." />
                     <TextBlock x:Name="ScopeCounts" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" Text="{Binding Current.Counts}"
                                AutomationProperties.LiveSetting="Polite" />
                     <TextBlock x:Name="JournalDraftNotice" Style="{StaticResource Message}" Text="{Binding Current.DraftNotice}" />

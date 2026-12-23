@@ -15,6 +15,33 @@ namespace PersonalTradingJournal.Desktop.Tests.Rules;
 public sealed class RulesSqliteTests
 {
     [Fact]
+    public async Task EditingUnchangedDefinitionPreservesCatalogAndStillChecksConcurrency()
+    {
+        await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
+        var store = db.Provider.GetRequiredService<ITradingRuleStore>();
+        var reader = db.Provider.GetRequiredService<ITradingRuleReader>();
+        var writer = new WriteTradingRuleUseCase(store, TimeProvider.System);
+        var id = Guid.NewGuid();
+        var original = new TradingRuleDefinition("Plan", "Check", "Proof", new(RuleProfitBasis.StrictNet, 10, "USD"));
+        await writer.ExecuteAsync(new(id, 0, TradingRuleAuthoringAction.Create, original));
+        var page = await reader.ReadCatalogAsync();
+        var vm = new RulesViewModel(reader, store, writer, new FakeDialogService());
+        await vm.ActivateAsync();
+        await vm.EditRowCommand.ExecuteAsync(Assert.Single(vm.Rules));
+        vm.Fields[0].Text += " ";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("No changes to save.", vm.Message);
+        Assert.False(vm.IsEditing);
+        Assert.Single(await reader.ReadRevisionsAsync(id));
+        Assert.Equal(page.CatalogVersion, (await reader.ReadCatalogAsync()).CatalogVersion);
+        Assert.Equal(TradingRuleWriteStatus.Unchanged, (await writer.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, original))).Status);
+        var revised = new TradingRuleDefinition("Plan", "Updated");
+        await writer.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, revised));
+        Assert.Equal(TradingRuleWriteStatus.Conflict, (await writer.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, revised))).Status);
+        Assert.Equal(2, (await reader.ReadRevisionsAsync(id)).Count);
+    }
+
+    [Fact]
     public async Task EmptyCriterionCreateClearAndFreshServicesReloadKeepPriorTextAndTypedCondition()
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();

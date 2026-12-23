@@ -637,8 +637,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ct.ThrowIfCancellationRequested(); NavigateCore(NavigationDestination.Rules, null);
         if (CurrentDestination != NavigationDestination.Rules) return false;
         await _rulesViewModel.LoadTask; ct.ThrowIfCancellationRequested();
-        var rule = _rulesViewModel.Rules.FirstOrDefault(r => r.Id == id);
-        return rule is not null && _rulesViewModel.TrySelect(rule);
+        if (_disposed || CurrentDestination != NavigationDestination.Rules) return false;
+        return _rulesViewModel.ShowPlanRule(id, () => NavigateCore(NavigationDestination.TradingPlan, null));
     }
 
     private async Task<bool> OpenReviewPreparationAsync(PersonalTradingJournal.Application.TradingPlans.ReviewPlanRevision revision)

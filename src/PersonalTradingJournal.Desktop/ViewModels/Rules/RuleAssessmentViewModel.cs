@@ -38,7 +38,7 @@ public sealed record AssessmentRow(TradingRuleAssessmentDetails Details)
 }
 
 /// <summary>One explicit immutable target at a time. No evaluation engine or inferred sufficiency.</summary>
-public sealed class RuleAssessmentViewModel : ObservableObject
+public sealed partial class RuleAssessmentViewModel : ObservableObject
 {
     private readonly IManualRuleAssessmentReader _discovery;
     private readonly ITradingRuleReader _reader;
@@ -67,14 +67,19 @@ public sealed class RuleAssessmentViewModel : ObservableObject
     private AssessmentRow? _latest;
 
     public RuleAssessmentViewModel(IManualRuleAssessmentReader discovery, ITradingRuleReader reader,
-        ITradingRuleStore rules, ITradingRuleAssessmentStore assessments, RecordTradingRuleAssessmentUseCase writer, IDialogService dialogs, IAutomaticRuleChecks? checks = null)
+        ITradingRuleStore rules, ITradingRuleAssessmentStore assessments, RecordTradingRuleAssessmentUseCase writer, IDialogService dialogs, IAutomaticRuleChecks? checks = null,
+        WriteTradingRuleUseCase? ruleWriter = null)
     {
         _discovery = discovery; _reader = reader; _rules = rules; _assessments = assessments; _writer = writer; _dialogs = dialogs;
         _checks = checks;
-        RunChecksCommand = new AsyncRelayCommand(RunChecksAsync, () => !IsBusy && _available && _target is not null && _checks is not null);
+        _ruleWriter = ruleWriter;
+        EditCheckCommand = new RelayCommand(EditCheck, () => CanRecord && _ruleWriter is not null);
+        SaveCheckCommand = new AsyncRelayCommand(SaveCheckAsync, () => !IsBusy && IsEditingCheck && !_unverified);
+        CancelCheckCommand = new RelayCommand(() => { IsEditingCheck = false; Changed(); }, () => !IsBusy);
+        RunChecksCommand = new AsyncRelayCommand(RunChecksAsync, () => CanEdit && !_unverified && _available && _target is not null && _checks is not null);
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => CanRecord);
         RefreshCommand = new AsyncRelayCommand(async () => { if (TryLeave()) { ResetDraft(); await LoadAsync(); } }, () => !IsBusy);
-        CancelCommand = new RelayCommand(() => { _read?.Cancel(); SaveCommand.Cancel(); RunChecksCommand.Cancel(); }, () => IsBusy);
+        CancelCommand = new RelayCommand(() => { _read?.Cancel(); SaveCommand.Cancel(); SaveCheckCommand.Cancel(); RunChecksCommand.Cancel(); }, () => IsBusy);
         CloseCommand = new RelayCommand(() => CloseRequested?.Invoke());
         RuleHistoryCommand = new AsyncRelayCommand(async () =>
         {
@@ -108,9 +113,9 @@ public sealed class RuleAssessmentViewModel : ObservableObject
     public string LatestLabel => _latest?.Heading ?? "Not assessed — no record for this rule and target";
     public bool HasTarget => _target is not null;
     public bool IsBusy => _loading || _writing;
-    public bool CanEdit => !IsBusy;
-    public bool CanRecord => !IsBusy && !_unverified && _available && _target is not null && Applies(_selected?.Details.Revision, _target);
-    public bool HasUnsavedChanges => Explanation.Length > 0 || Evidence.Any(e => e.Selected) || _chosen.Count > 0 || Sufficient || ExplicitViolation || Outcome != TradingRuleAssessmentOutcome.CannotEvaluate || Gap != TradingRuleEvidenceSufficiency.Missing;
+    public bool CanEdit => !IsBusy && !IsEditingCheck;
+    public bool CanRecord => CanEdit && !_unverified && _available && _target is not null && Applies(_selected?.Details.Revision, _target);
+    public bool HasUnsavedChanges => IsEditingCheck || Explanation.Length > 0 || Evidence.Any(e => e.Selected) || _chosen.Count > 0 || Sufficient || ExplicitViolation || Outcome != TradingRuleAssessmentOutcome.CannotEvaluate || Gap != TradingRuleEvidenceSufficiency.Missing;
     public string Explanation { get => _explanation; set { SetProperty(ref _explanation, value); if (_validation.Length > 0) Validation = ""; } }
     public bool Sufficient { get => _sufficient; set => SetProperty(ref _sufficient, value); }
     public bool ExplicitViolation { get => _explicitViolation; set => SetProperty(ref _explicitViolation, value); }
@@ -147,7 +152,7 @@ public sealed class RuleAssessmentViewModel : ObservableObject
     public IAsyncRelayCommand RunChecksCommand { get; }
     private async Task RunChecksAsync(CancellationToken token)
     {
-        if (_target is null || _checks is null || IsBusy || !TryLeave()) return;
+        if (_target is null || _checks is null || !_available || _unverified || !CanEdit || !TryLeave()) return;
         var target = _target;
         _writing = true; Changed(); Message = "Checking recorded data against applicable typed Rules…";
         try
@@ -166,6 +171,11 @@ public sealed class RuleAssessmentViewModel : ObservableObject
                 return;
             }
             ResetDraft(); ResetHistory(); await LoadAsync();
+            if (result.Recorded == 0 && result.Unchanged == 0 && _available)
+            {
+                Message = "No matching checks. Choose Check settings for a rule and select a loss limit for this target.";
+                return;
+            }
             Message = $"Checks committed: {result.Recorded} new, {result.Unchanged} identical results retained. Rules without typed criteria were not assessed. " +
                 (_available ? "Review each Rule's result and coverage in history." : "Readback could not load the target. Refresh to inspect the saved history.");
         }
@@ -182,6 +192,7 @@ public sealed class RuleAssessmentViewModel : ObservableObject
     public bool TryLeave()
     {
         if (_writing) { Message = "Wait for the assessment save to finish or cancel it before closing."; return false; }
+        if (IsEditingCheck) return _dialogs.Confirm(new("Discard check settings?", "Discard the unsaved settings for this global rule?", "Discard settings", isDestructive: true));
         return !HasUnsavedChanges || _dialogs.Confirm(new("Discard assessment changes?", "Discard the unsaved explanation and evidence selection? Recorded assessments remain unchanged.", "Discard changes", isDestructive: true));
     }
     internal void ExplainUncoordinatedOwnerClose() => Message = "Close Rule assessments before closing this window. Your unsaved explanation and evidence are still available.";
@@ -191,7 +202,7 @@ public sealed class RuleAssessmentViewModel : ObservableObject
         foreach (var row in Evidence) { if (row.Selected) _chosen[row.Option.Reference] = row.Option; else _chosen.Remove(row.Option.Reference); }
         OnPropertyChanged(nameof(SelectedSources));
     }
-    private void ResetDraft() { Explanation = ""; Sufficient = false; ExplicitViolation = false; Outcome = TradingRuleAssessmentOutcome.CannotEvaluate; Gap = TradingRuleEvidenceSufficiency.Missing; _chosen.Clear(); Evidence = []; _unverified = false; Validation = ""; }
+    private void ResetDraft() { IsEditingCheck = false; Explanation = ""; Sufficient = false; ExplicitViolation = false; Outcome = TradingRuleAssessmentOutcome.CannotEvaluate; Gap = TradingRuleEvidenceSufficiency.Missing; _chosen.Clear(); Evidence = []; _unverified = false; Validation = ""; }
     private void ResetHistory() { _historyPage = 1; _historyCursors.Clear(); _historyCursors.Add(null); History = []; _latest = null; }
     private async Task ChangeRules(int delta) { if (!TryLeave()) return; ResetDraft(); _rulePage += delta; _selected = null; ResetHistory(); await LoadAsync(); }
     private async Task ChangeHistory(int delta) { _historyPage += delta; await LoadAsync(); }
@@ -254,7 +265,7 @@ public sealed class RuleAssessmentViewModel : ObservableObject
             _olderEvidence = evidence.Count > 20;
             Message = selected is null ? "No applicable Rules. Create a matching rule in Planning → Rules." :
                 _target is not null && !(_available && Applies(selected.Details.Revision, _target)) ? "Historical records remain readable. This target or current Rule is unavailable, archived, or no longer applicable; new assessments are blocked." :
-                "Assess only recorded, saved data. Run checks evaluates typed criteria only when clicked. Missing costs cannot establish adherence.";
+                "Run checks applies every matching loss limit to the saved data for this target. You can also record a manual assessment.";
         }
         catch (OperationCanceledException) { if (generation == _generation) Message = "Loading cancelled. Unsaved explanation retained."; }
         catch (Exception) { if (generation == _generation) { _available = false; Message = "Assessments could not be loaded. Your explanation is retained; use Refresh when ready."; } }
@@ -283,7 +294,7 @@ public sealed class RuleAssessmentViewModel : ObservableObject
             var result = await _writer.ExecuteAsync(command, token);
             if (result.Status != TradingRuleWriteStatus.Saved)
             {
-                _unverified = true;
+                _unverified = result.Status != TradingRuleWriteStatus.MissingEvidence;
                 Message = result.Status == TradingRuleWriteStatus.MissingEvidence ? "Evidence is insufficient. Keep your explanation and choose appropriate evidence or Cannot evaluate." :
                     "Rule, target, sources or previous assessment changed. Nothing was written. Your explanation is retained; copy it if needed, then Refresh before resubmitting.";
                 return;
@@ -306,6 +317,8 @@ public sealed class RuleAssessmentViewModel : ObservableObject
     private void Changed()
     {
         foreach (string name in new[] { nameof(IsBusy), nameof(CanEdit), nameof(CanRecord), nameof(HasTarget), nameof(TargetLabel), nameof(SelectedRule), nameof(Latest), nameof(LatestLabel), nameof(Pages), nameof(SelectedSources) }) OnPropertyChanged(name);
+        EditCheckCommand.NotifyCanExecuteChanged(); SaveCheckCommand.NotifyCanExecuteChanged(); CancelCheckCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanEditCheck));
         SaveCommand.NotifyCanExecuteChanged(); RefreshCommand.NotifyCanExecuteChanged(); CancelCommand.NotifyCanExecuteChanged();
         RunChecksCommand.NotifyCanExecuteChanged(); RuleHistoryCommand.NotifyCanExecuteChanged();
         NextRulesCommand.NotifyCanExecuteChanged(); PreviousRulesCommand.NotifyCanExecuteChanged(); OlderCommand.NotifyCanExecuteChanged(); NewerCommand.NotifyCanExecuteChanged();

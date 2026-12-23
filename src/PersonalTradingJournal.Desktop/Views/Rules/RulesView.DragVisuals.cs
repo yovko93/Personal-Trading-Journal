@@ -15,7 +15,7 @@ public partial class RulesView
     private double _originalOpacity;
 
     internal Cursor? RowCursor(DependencyObject? hit, Border row) =>
-        DataContext is RulesViewModel { IsBusy: false } && CanStartRowDrag(hit, row)
+        DataContext is RulesViewModel { CanReorder: true } && CanStartRowDrag(hit, row)
             ? ReferenceEquals(_dragRow, row) ? RuleDragCursor.Grabbing : Cursors.Hand : null;
 
     private void OnRowQueryCursor(object sender, QueryCursorEventArgs e)

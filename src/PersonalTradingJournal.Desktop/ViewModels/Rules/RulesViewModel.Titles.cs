@@ -12,7 +12,8 @@ public sealed partial class RulesViewModel
     private bool _titleWriteNeedsRefresh;
     private bool CanWriteTitles => _titleStore is not null && !IsBusy && !_titleWriteNeedsRefresh;
     public IReadOnlyList<RuleTitle> Titles { get => _titles; private set => SetProperty(ref _titles, value); }
-    public bool IsTitleEditorOpen { get => _titleEditorOpen; private set { SetProperty(ref _titleEditorOpen, value); NotifyTitleCommands(); } }
+    public bool IsTitleEditorOpen { get => _titleEditorOpen; private set { SetProperty(ref _titleEditorOpen, value); OnPropertyChanged(nameof(ActiveSaveCommand)); OnPropertyChanged(nameof(TitleCaption)); NotifyTitleCommands(); } }
+    public string TitleCaption => _editingTitle is null ? "Add page title" : "Edit page title";
     public string TitleName
     {
         get => _titleName;
@@ -91,16 +92,18 @@ public sealed partial class RulesViewModel
         bool committed = false;
         try
         {
-            committed = await _titleStore.SaveAsync(title?.Id, delete ? null : TitleName, title?.Version ?? 0, token);
+            string? name = delete ? null : TitleName;
+            committed = await Task.Run(() => _titleStore.SaveAsync(title?.Id, name, title?.Version ?? 0, token), token);
             if (!committed)
             {
                 Feedback("Title changed elsewhere. Refresh before trying again; your draft is retained.", RuleFeedbackKind.Error);
                 return;
             }
 
-            Titles = await _titleStore.ReadAsync(CancellationToken.None);
+            Verifying = true;
+            Titles = await Task.Run(() => _titleStore.ReadAsync(CancellationToken.None));
             if (!delete) CloseTitles();
-            else { _editingTitle = null; TitleName = ""; }
+            else { _editingTitle = null; TitleName = ""; OnPropertyChanged(nameof(TitleCaption)); }
             Feedback(delete ? "Title deleted." : "Title saved.", RuleFeedbackKind.Success);
         }
         catch
@@ -109,6 +112,6 @@ public sealed partial class RulesViewModel
             _titleWriteNeedsRefresh = true;
             ShowTitleRefreshError(committed);
         }
-        finally { IsWriting = false; }
+        finally { IsWriting = false; Verifying = false; }
     }
 }

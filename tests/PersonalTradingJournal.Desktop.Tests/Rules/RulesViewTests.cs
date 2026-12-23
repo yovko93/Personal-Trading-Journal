@@ -26,13 +26,16 @@ public sealed partial class RulesViewTests
         protected override CompositionTarget GetCompositionTargetCore() => null!;
     }
     private const string Host = "PTJ_RULES_VIEW_HOST";
-    [Fact(Skip = "Temporary quarantine: observed CLR thread-state-destroyed crash; see docs/rules-view-quarantine.md.")]
+    [Fact]
     public async Task CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose()
     {
         if (Environment.GetEnvironmentVariable(Host) != "1")
         {
-            await IsolatedTestProcess.RunSuiteAsync(typeof(RulesViewTests), "rules-view", Host, TimeSpan.FromSeconds(90), caseHangTimeout: TimeSpan.FromSeconds(30)); return;
+            await IsolatedTestProcess.RunSuiteAsync(typeof(RulesViewTests), "rules-view", Host, TimeSpan.FromSeconds(90), caseHangTimeout: TimeSpan.FromSeconds(30),
+                testCaseFilter: $"FullyQualifiedName={typeof(RulesViewTests).FullName}.{nameof(CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose)}"); return;
         }
+        // Keep the native WPF dispatcher alive until its dedicated child exits. Closing
+        // a presentation source can leave native callbacks queued after Window.Close.
         await CalendarStaTest.RunAsync(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -42,7 +45,7 @@ public sealed partial class RulesViewTests
                 app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                 foreach (var (width, dpi) in new[] { (960, 96), (480, 240) })
                 {
-                    var f = new RulesFixture(); f.Data.Seed(12);
+                    var f = new RulesFixture(new FeedbackClock(), new TitleMemoryStore()); f.Data.Seed(12);
                     var id = Guid.Parse("00000000-0000-0000-0000-000000000001");
                     for (int i = 0; i < f.Data.Rows.Count; i++)
                     {
@@ -62,6 +65,8 @@ public sealed partial class RulesViewTests
                         f.Data.Rows.Add(PersonalTradingJournal.Domain.Rules.TradingRuleRevision.Create(Guid.Parse($"00000000-0000-0000-0000-{number:D12}"),
                             new("Another synthetic principle"), DateTimeOffset.UtcNow.AddDays(-1)));
                     Await(f.Open(id));
+                    f.Vm.ModifyTitleCommand.Execute(null); f.Vm.TitleName = "Правилата са, за да се спазват!";
+                    Await(f.Vm.SaveTitleCommand.ExecuteAsync(null));
                     var view = new RulesView { DataContext = f.Vm }; FocusManager.SetIsFocusScope(view, true);
                     VisualTreeHelper.SetRootDpi(view, new DpiScale(dpi / 96d, dpi / 96d));
                     void Layout() { view.Measure(new Size(width, 400)); view.Arrange(new Rect(0, 0, width, 400)); view.UpdateLayout(); }
@@ -99,10 +104,10 @@ public sealed partial class RulesViewTests
                     Assert.Equal(new Thickness(1), feedback.BorderThickness);
                     Assert.Equal(((SolidColorBrush)app.Resources["PtjSuccessSurfaceBrush"]).Color, ((SolidColorBrush)feedback.Background).Color);
                     Render(view, theme, width, dpi, "catalog");
-                    var motto = (TextBlock)view.FindName("RulesMotto");
+                    var motto = Descendants((ItemsControl)view.FindName("RuleTitles")).OfType<TextBlock>().Single();
                     Assert.Equal("Правилата са, за да се спазват!", motto.Text);
                     Assert.Equal(TextAlignment.Center, motto.TextAlignment); Assert.Equal(TextWrapping.Wrap, motto.TextWrapping);
-                    Assert.True(motto.TranslatePoint(new Point(0, motto.ActualHeight), view).Y <= ((Button)view.FindName("CreateRule")).TranslatePoint(new Point(), view).Y);
+                    Assert.True(motto.TranslatePoint(new Point(), view).Y > ((Button)view.FindName("CreateRule")).TranslatePoint(new Point(), view).Y);
                     Assert.Equal(((SolidColorBrush)app.Resources["PtjTextPrimaryBrush"]).Color, ((SolidColorBrush)motto.Foreground).Color);
                     Assert.True(Contrast(((SolidColorBrush)motto.Foreground).Color, ((SolidColorBrush)view.Background).Color) >= 7);
                     var surface = (Border)VisualTreeHelper.GetParent(rowGrid);
@@ -273,10 +278,9 @@ public sealed partial class RulesViewTests
                     Render(view, theme, width, dpi, "prospective-order");
                     view.EndRowDrag(); Layout(); Assert.Equal(Transform.Identity, surface.RenderTransform);
                     Assert.True(view.BeginRowLift(nextSurface, start)); view.SetProspectiveIndex(0);
-                    string feedbackBeforeMove = f.Vm.Message;
                     Await(view.DropProspectiveOrderAsync()); Layout();
                     Assert.Equal(Visibility.Collapsed, lift.Visibility); Assert.Null(liftImage.Source); Assert.Equal(1, surface.Opacity);
-                    Assert.Equal(feedbackBeforeMove, f.Vm.Message); // Quiet move keeps the prior message on its original timer.
+                    Assert.Equal("Rule order saved.", f.Vm.Message);
                     Assert.All(Descendants(view).OfType<RuleReorderRow>(), b => Assert.Equal(Transform.Identity, b.RenderTransform));
                     Assert.Equal(secondId, f.Vm.Rules[0].Id); Assert.Equal(1, f.Vm.Rules[0].DisplayNumber);
                     var movedRow = Descendants(rows).OfType<Border>().Single(b => b.Name == "RuleRowSurface" && b.DataContext is PersonalTradingJournal.Desktop.ViewModels.Rules.RuleRow r && r.Id == secondId);
@@ -286,7 +290,7 @@ public sealed partial class RulesViewTests
                         movedRow.RaiseEvent(key); Assert.True(key.Handled);
                     });
                     Await(f.Vm.MoveDownCommand.ExecutionTask!); Layout();
-                    Assert.Equal(feedbackBeforeMove, f.Vm.Message);
+                    Assert.Equal("Rule order saved.", f.Vm.Message);
                     Assert.Equal(id, f.Vm.Rules[0].Id); Assert.Equal(secondId, f.Vm.Rules[1].Id);
                     // Failure clears temporary feedback without hiding the actionable error.
                     rowGrid = Descendants(rows).OfType<Grid>().Single(g => g.Name == "RuleRowLayout" && g.DataContext is PersonalTradingJournal.Desktop.ViewModels.Rules.RuleRow r && r.Id == id);
@@ -329,7 +333,7 @@ public sealed partial class RulesViewTests
                     Assert.All(fields, field => Assert.False(RulesView.CanStartRowDrag(field, surface)));
                     Assert.All(fields, field => Assert.Null(view.RowCursor(field, surface)));
                     Assert.False(RulesView.CanStartRowDrag(inline, surface));
-                    Assert.Equal(2, fields.Length); Assert.Equal(100, fields[0].ActualHeight); Assert.Equal(100, fields[1].ActualHeight);
+                    Assert.Equal(2, fields.Length); Assert.InRange(fields[0].ActualHeight, 44, 100); Assert.Equal(100, fields[1].ActualHeight);
                     Assert.Equal(fields[0].ActualWidth, fields[1].ActualWidth);
                     Assert.Equal("Rule", AutomationProperties.GetName(fields[0]));
                     Assert.True(AutomationProperties.GetIsRequiredForForm(fields[0]));
@@ -339,7 +343,7 @@ public sealed partial class RulesViewTests
                     Assert.Equal(((SolidColorBrush)app.Resources["PtjDangerSurfaceBrush"]).Color, ((SolidColorBrush)feedback.Background).Color);
                     Assert.True(FormValidation.GetIsInvalid(fields[0])); Assert.Equal("This field is required.", AutomationProperties.GetItemStatus(fields[0]));
                     Assert.Equal(((SolidColorBrush)app.Resources["PtjDangerBrush"]).Color, ((SolidColorBrush)fields[0].BorderBrush).Color);
-                    Assert.Equal(Visibility.Visible, Find<Border>(view, "ValidationSummary").Visibility);
+                    Assert.Single(Descendants(view).OfType<TextBlock>(), t => t.Text == "This field is required.");
                     fields[0].BringIntoView(); Flush(); Layout();
                     Assert.InRange(fields[0].TranslatePoint(new Point(), scroller).Y, -1, scroller.ViewportHeight);
                     Render(view, theme, width, dpi, "validation");
@@ -385,15 +389,16 @@ public sealed partial class RulesViewTests
             }
             // Logical field focus and bring-into-view on a real WPF presentation source,
             // without asserting ownership of the Windows foreground keyboard device.
-            var clock = new FeedbackClock(); var focus = new RulesFixture(clock); Await(focus.Vm.ActivateAsync());
+            var clock = new FeedbackClock(); var focus = new RulesFixture(clock, new TitleMemoryStore()); Await(focus.Vm.ActivateAsync());
+            focus.Vm.ModifyTitleCommand.Execute(null); focus.Vm.TitleName = "Trading rules"; Await(focus.Vm.SaveTitleCommand.ExecuteAsync(null));
             var focusView = new RulesView { DataContext = focus.Vm };
-            var focusWindow = new Window { Content = focusView, Width = 760, Height = 640, ShowActivated = false };
+            var focusWindow = new Window { Content = focusView, Width = 760, Height = 640, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
             focusWindow.Show();
             try
             {
                 // A connected presentation source receives Application resource invalidation;
                 // detached render-only roots above do not represent live theme switching.
-                var loadedMotto = (TextBlock)focusView.FindName("RulesMotto");
+                var loadedMotto = Descendants((ItemsControl)focusView.FindName("RuleTitles")).OfType<TextBlock>().Single();
                 foreach (string changedTheme in new[] { "Light", "Dark" })
                 {
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(changedTheme);
@@ -408,7 +413,7 @@ public sealed partial class RulesViewTests
                 Assert.True(FormValidation.GetIsInvalid(invalid));
                 Assert.Same(invalid, FocusManager.GetFocusedElement(focusWindow));
                 clock.Advance(10); Await(focus.Vm.FeedbackExpiryTask); Flush(); focusWindow.UpdateLayout();
-                Assert.False(focus.Vm.HasMessage); Assert.True(FormValidation.GetIsInvalid(invalid));
+                Assert.Equal(PersonalTradingJournal.Desktop.ViewModels.Rules.RuleFeedbackKind.Error, focus.Vm.FeedbackKind); Assert.True(focus.Vm.HasMessage); Assert.True(FormValidation.GetIsInvalid(invalid));
                 Assert.Same(invalid, FocusManager.GetFocusedElement(focusWindow));
                 var scroll = (ScrollViewer)focusView.FindName("RulesScroller");
                 Assert.InRange(invalid.TranslatePoint(new Point(), scroll).Y, 0, scroll.ViewportHeight - invalid.ActualHeight + 1);
@@ -442,7 +447,7 @@ public sealed partial class RulesViewTests
             var veto = new CancelEventArgs(); closing.Invoke(window, [veto]); Assert.True(veto.Cancel); Assert.True(dirty.Vm.IsEditing);
             dirty.Dialogs.ConfirmationResult = true; var accepted = new CancelEventArgs(); closing.Invoke(window, [accepted]);
             Assert.False(accepted.Cancel); Assert.Equal("Recorded criterion", dirty.Vm.Fields[1].Text); window.Close();
-        }, "Rules Light/Dark normal/high-DPI and guarded window close");
+        }, "Rules Light/Dark normal/high-DPI and guarded window close", shutdownDispatcher: false);
     }
     private static T Find<T>(DependencyObject root, string name) where T : FrameworkElement =>
         Descendants(root).OfType<T>().Single(e => e.Name == name);

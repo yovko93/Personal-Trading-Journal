@@ -3231,7 +3231,8 @@ public sealed partial class TradesViewModelTests
         UpdateTradeUseCase? updateTradeUseCase = null,
         IImportedTradeDescriptionStore? importedDescriptionStore = null,
         ITradeInitialRiskStore? initialRiskStore = null,
-        ITradingPlanStore? riskTradingPlanStore = null)
+        ITradingPlanStore? riskTradingPlanStore = null,
+        PersonalTradingJournal.Desktop.Dialogs.IRuleAssessmentDialog? ruleAssessments = null)
     {
         reader ??= new FakeManualTradeReferenceDataReader();
         tradeListReader ??= new FakeTradeListReader();
@@ -3313,7 +3314,7 @@ public sealed partial class TradesViewModelTests
             timeProvider,
             importedDescriptionStore,
             initialRiskStore,
-            riskTradingPlanStore);
+            riskTradingPlanStore, ruleAssessments: ruleAssessments);
     }
 
     private static ManualTradeSaveFixture CreateSaveFixture(

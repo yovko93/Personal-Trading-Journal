@@ -54,6 +54,8 @@ public sealed partial class SessionPreparationViewModel
         using var operation = Begin(ct);
         try
         {
+            // Links reference exact identities, independently of the size of the picker.
+            await RefreshLinkedRulesAsync(operation.Token);
             // Bounded pages, no automatic retry of a changing catalog and no partial publication.
             var choices = new List<RuleRow>(); long? version = null; int? count = null;
             for (int page = 1; ; page++)
@@ -71,41 +73,50 @@ public sealed partial class SessionPreparationViewModel
                 if (result.Items.Count == 0 || choices.Count >= MaximumRuleChoices) throw new InvalidDataException("Incomplete Rule catalog.");
             }
             if (choices.Count != count || choices.Select(r => r.Id).Distinct().Count() != choices.Count) throw new InvalidDataException("Invalid Rule page membership.");
+            foreach (var group in choices.GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                foreach (var choice in group) choice.DistinguishName();
             RuleChoices = choices;
-            foreach (var row in _linkedRules)
-            {
-                var link = row.Link;
-                var current = await Task.Run(() => _rulesStore.GetLatestAsync(link.RuleId, operation.Token), operation.Token);
-                bool available = current is { IsActive: true, Definition.IsGlobal: true };
-                string status = current is null ? "Current Rule unavailable; saved context remains readable." :
-                    !available ? "Current Rule deleted/archived or legacy scoped; new links are not permitted." :
-                    current.Revision != link.ExpectedRevision ? "Current Rule changed. Select its intended revision, then explicitly refresh references." : "Selected Rule is current.";
-                if (IsReadOnly)
-                {
-                    var frozen = (_historical ?? _plan.LatestReadyRevision)!.References.Rules.Single(r => r.RuleId == link.RuleId);
-                    row.Present(FormatRule(TradingRuleRevision.Rehydrate(frozen.RuleId, frozen.Revision, frozen.Definition, true, frozen.RecordedAtUtc), "saved · read-only") +
-                        "\n\n" + (available && current!.Revision != link.ExpectedRevision ? "Current Rule changed. The saved definition remains unchanged; start a Draft to change preparation." : status), available,
-                        available && current!.Revision != link.ExpectedRevision ? "Current Rule changed; saved context is unchanged." : status,
-                        frozen.Definition.Name, !available || current!.Revision != link.ExpectedRevision);
-                }
-                else
-                {
-                    var exact = await Task.Run(() => _rulesReader.ReadRevisionsAsync(link.RuleId,
-                        link.ExpectedRevision == int.MaxValue ? null : link.ExpectedRevision + 1, 1, operation.Token), operation.Token);
-                    var selected = exact.SingleOrDefault(r => r.Revision.Revision == link.ExpectedRevision && r.Revision.RuleId == link.RuleId);
-                    row.Present(selected is null ? "Selected Rule definition unavailable. Remove/relink explicitly; input is retained.\n" + status :
-                        FormatRule(selected.Revision, "selected") + "\n\n" + status, available,
-                        selected is null ? "Selected Rule definition unavailable. Remove/relink explicitly; input is retained." : status,
-                        selected?.Revision.Definition.Name, !available || current!.Revision != link.ExpectedRevision || selected is null);
-                    if (!available || current!.Revision != link.ExpectedRevision || selected is null) ObserveWriteFailure(TradingPlanWriteStatus.ReferenceChanged, invalidateCurrency: false);
-                }
-                operation.Token.ThrowIfCancellationRequested();
-            }
+            _ruleCandidate = null;
+            OnPropertyChanged(nameof(RuleCandidate));
         }
         catch (OperationCanceledException) { Report("Rule loading cancelled. Links and entered input are retained.", PlanNoticeKind.Info); }
         catch (Exception) { Report("Rules could not be loaded. Retry loading; links and entered input are retained.", PlanNoticeKind.Error); }
         finally { End(); }
     }
+
+    private async Task RefreshLinkedRulesAsync(CancellationToken token)
+    {
+        foreach (var row in _linkedRules)
+        {
+            var link = row.Link;
+            var current = await Task.Run(() => _rulesStore!.GetLatestAsync(link.RuleId, token), token);
+            bool available = current is { IsActive: true, Definition.IsGlobal: true };
+            string status = current is null ? "Current Rule unavailable; saved context remains readable." :
+                !available ? "Current Rule deleted/archived or legacy scoped; new links are not permitted." :
+                current.Revision != link.ExpectedRevision ? "Current Rule changed. Select its intended revision, then explicitly refresh references." : "Selected Rule is current.";
+            if (IsReadOnly)
+            {
+                var frozen = (_historical ?? _plan.LatestReadyRevision)!.References.Rules.Single(r => r.RuleId == link.RuleId);
+                row.Present(FormatRule(TradingRuleRevision.Rehydrate(frozen.RuleId, frozen.Revision, frozen.Definition, true, frozen.RecordedAtUtc), "saved · read-only") +
+                    "\n\n" + (available && current!.Revision != link.ExpectedRevision ? "Current Rule changed. The saved definition remains unchanged; start a Draft to change preparation." : status), available,
+                    available && current!.Revision != link.ExpectedRevision ? "Current Rule changed; saved context is unchanged." : status,
+                    frozen.Definition.Name, !available || current!.Revision != link.ExpectedRevision);
+            }
+            else
+            {
+                var exact = await Task.Run(() => _rulesReader!.ReadRevisionsAsync(link.RuleId,
+                    link.ExpectedRevision == int.MaxValue ? null : link.ExpectedRevision + 1, 1, token), token);
+                var selected = exact.SingleOrDefault(r => r.Revision.Revision == link.ExpectedRevision && r.Revision.RuleId == link.RuleId);
+                row.Present(selected is null ? "Selected Rule definition unavailable. Remove/relink explicitly; input is retained.\n" + status :
+                    FormatRule(selected.Revision, "selected") + "\n\n" + status, available,
+                    selected is null ? "Selected Rule definition unavailable. Remove/relink explicitly; input is retained." : status,
+                    selected?.Revision.Definition.Name, !available || current!.Revision != link.ExpectedRevision || selected is null);
+                if (!available || current!.Revision != link.ExpectedRevision || selected is null) ObserveWriteFailure(TradingPlanWriteStatus.ReferenceChanged, invalidateCurrency: false);
+            }
+            token.ThrowIfCancellationRequested();
+        }
+    }
+
     public async Task LinkRuleAsync(CancellationToken ct = default)
     {
         if (!CanEdit || RuleCandidate is not { } candidate || !RuleChoices.Contains(candidate) || _rulesStore is null) return;

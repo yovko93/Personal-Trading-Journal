@@ -215,7 +215,10 @@ public sealed class TradingPlanWorkspaceTests
         Assert.Equal(NavigationDestination.Rules, shell.CurrentDestination); Assert.Equal(rule.RuleId, rules.SelectedRule!.Id);
         Assert.Same(editor, f.Vm.Editor); Assert.Equal(0, f.Interaction.Prompts); Assert.Equal(0, f.Store.Writes);
         f.Interaction.Choice = PlanLeaveChoice.Cancel; Assert.False(await shell.PreparePlanCloseAsync());
-        shell.NavigateCommand.Execute(NavigationDestination.TradingPlan);
+        Assert.True(rules.CanReturnToPlan);
+        Assert.Equal(rule.RuleId, rules.FocusRuleId);
+        rules.ReturnToPlanCommand.Execute(null);
+        Assert.Equal(NavigationDestination.TradingPlan, shell.CurrentDestination);
         Assert.Same(editor, f.Vm.Editor); Assert.Equal("retained invalid count", editor.MaximumTrades.Text);
         Assert.True(f.Vm.IsHistorySelected);
     }
