@@ -31,6 +31,8 @@ public sealed class BreakdownSkeleton : FrameworkElement
     private readonly TranslateTransform _sweep = new();
     private readonly LinearGradientBrush _mask;
     private bool _drawn;
+    private BreakdownPresentation? _previous;
+    internal AnimationClock? FadeClock { get; private set; }
 
     public BreakdownSkeleton()
     {
@@ -55,9 +57,11 @@ public sealed class BreakdownSkeleton : FrameworkElement
 
     private void UpdatePending()
     {
-        BeginAnimation(OpacityProperty, null);
+        StopFade();
+        var report = DataContext as BreakdownViewModel;
         if (IsPending)
         {
+            _previous = report?.Presentation;
             _drawn = false;
             if (IsVisible) UpdateMotion();
             else Visibility = Visibility.Visible;
@@ -65,15 +69,30 @@ public sealed class BreakdownSkeleton : FrameworkElement
         }
 
         _sweep.BeginAnimation(TranslateTransform.XProperty, null);
-        // A fast read can finish before the first paint. Never delay the result for an animation.
-        if (!_drawn || !IsVisible || !MotionEnabled || DataContext is not BreakdownViewModel { HasData: true })
+        // Failed, cancelled and superseded refreshes retain the same presentation.
+        bool published = report is { HasData: true } && !ReferenceEquals(_previous, report.Presentation);
+        _previous = null;
+        if (!published || !_drawn || !IsVisible || !MotionEnabled)
         {
             Visibility = Visibility.Collapsed;
             return;
         }
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(200)) { FillBehavior = FillBehavior.Stop };
-        fade.Completed += (_, _) => { if (!IsPending) Visibility = Visibility.Collapsed; };
-        BeginAnimation(OpacityProperty, fade);
+        var clock = fade.CreateClock();
+        FadeClock = clock;
+        clock.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(FadeClock, clock)) Visibility = Visibility.Collapsed;
+        };
+        ApplyAnimationClock(OpacityProperty, clock);
+    }
+
+    private void StopFade()
+    {
+        if (FadeClock is not { } clock) return;
+        FadeClock = null;
+        ApplyAnimationClock(OpacityProperty, null);
+        clock.Controller!.Remove();
     }
 
     private void UpdateMotion()
@@ -81,7 +100,7 @@ public sealed class BreakdownSkeleton : FrameworkElement
         _sweep.BeginAnimation(TranslateTransform.XProperty, null);
         if (!IsPending)
         {
-            BeginAnimation(OpacityProperty, null);
+            StopFade();
             Visibility = Visibility.Collapsed;
         }
         else if (IsVisible && MotionEnabled)

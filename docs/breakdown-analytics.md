@@ -4,7 +4,7 @@
 
 Open **Analysis → Breakdown**. Choose a period, account and instrument, choose a dimension in the highlighted **Group by** row, then select **Apply**. Expand **More filters** to edit **Currency** and **P&L basis**. The hint follows the selected basis. On first use the app takes the first catalog currency in ordinal order, falling back to USD. It never converts amounts. Periods use New York calendar dates of closure. **Current year** resolves the year again at Apply. Returning to the screen can show a newer draft year while the report retains its original dates.
 
-While the first report loads, placeholders show where the metrics, comparison chart, details and table will appear. You can edit filters or select **Cancel loading**. The placeholders fade into the report when data arrives. With Windows animations off they stay still and disappear immediately. Refresh and retries keep an existing report visible.
+On first load and **Refresh**, placeholders cover the metrics, comparison chart, details and table. You can edit filters or select **Cancel loading**. The placeholders fade into the report when data arrives. With Windows animations off they stay still and disappear immediately. Cancelling a refresh or encountering a read error immediately restores the last successful report. Retrying that refresh shows the placeholders again.
 
 The scope above the figures describes the last successful query. A separate message shows edits. For example, if March is visible, loading April failed and you have since selected May, choose one of the following actions.
 
@@ -13,8 +13,10 @@ The scope above the figures describes the last successful query. A separate mess
 | Apply | Validate and request May. |
 | Refresh | Reload March with the original dates and filters. Keep the May draft. |
 | Retry | Request April again, including a targeted Setup if present. Keep the May draft. Edits stay marked as unapplied even if the first report fails repeatedly. |
-| Reset draft | Restore March in the controls without reading the database. |
+| Reset draft | Restore March without another read. Clear validation feedback and retain any pending Retry, stale report or missing Setup message. |
 | Restore defaults | Load all history across accounts and instruments with the default currency, Net preferred and instrument grouping. |
+
+When entering from Dashboard or Performance, the account and instrument pickers show the requested IDs until the catalog supplies their names. If loading stops, choose **All accounts** or **All instruments** to clear those filters for **Apply**. **Retry** keeps the incoming scope.
 
 **Reset draft** shows deleted accounts and instruments as unavailable in their pickers and retains the applied IDs. After account or instrument edits the report is marked stale and reloads on reactivation when there is no pending retry. Historical duplicate names include IDs. An actual Setup named Unclassified also includes its ID so it stays distinct from a missing assignment.
 

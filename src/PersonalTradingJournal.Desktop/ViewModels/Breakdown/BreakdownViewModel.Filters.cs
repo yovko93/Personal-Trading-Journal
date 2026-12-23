@@ -125,10 +125,7 @@ public sealed partial class BreakdownViewModel
     {
         if (Result is not { Query: var query }) return;
         var filter = query.TradeFilter;
-        Accounts = IncludeApplied(Accounts, filter.TradingAccountId);
-        Instruments = IncludeApplied(Instruments, filter.InstrumentId);
-        SelectedAccount = Accounts.First(option => option.Id == filter.TradingAccountId);
-        SelectedInstrument = Instruments.First(option => option.Id == filter.InstrumentId);
+        SelectReferences(query, awaitingCatalog: false);
         Mode = query.Mode;
         Currency = query.Currency;
         Grouping = query.Grouping;
@@ -142,15 +139,25 @@ public sealed partial class BreakdownViewModel
                 ? DashboardPeriod.Custom : _appliedPeriod;
         }
         else Period = DashboardPeriod.All;
-        if (!CanRetry && !IsLoading)
-        {
-            ErrorMessage = null;
-            if (!IsStale && !MissingTarget) StatusMessage = IsEmpty ? "No matching closed Trades." : "";
-        }
+        FiltersRejected = false;
+        if (!CanRetry && !IsLoading) ErrorMessage = null;
         Edited();
         NotifyPeriod();
+    }
 
-        static IReadOnlyList<BreakdownReferenceOption> IncludeApplied(IReadOnlyList<BreakdownReferenceOption> options, Guid? id) =>
-            options.Any(option => option.Id == id) ? options : [.. options, new(id, $"Unavailable · {id:D}", false)];
+    private void SelectReferences(BreakdownQuery query, bool awaitingCatalog)
+    {
+        // WPF ignores SelectedItem if the option is not yet in ItemsSource.
+        var filter = query.TradeFilter;
+        Accounts = Include(Accounts, filter.TradingAccountId, "Account");
+        Instruments = Include(Instruments, filter.InstrumentId, "Instrument");
+        SelectedAccount = Accounts.First(option => option.Id == filter.TradingAccountId);
+        SelectedInstrument = Instruments.First(option => option.Id == filter.InstrumentId);
+
+        IReadOnlyList<BreakdownReferenceOption> Include(IReadOnlyList<BreakdownReferenceOption> options, Guid? id, string label)
+        {
+            if (options.Any(option => option.Id == id)) return options;
+            return [.. options, new(id, awaitingCatalog ? $"{label} {id:D}" : $"Unavailable · {id:D}", awaitingCatalog)];
+        }
     }
 }

@@ -52,7 +52,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     private BreakdownChartPresentation? _chart;
     private BreakdownQuery? _submitted;
     private (Guid Id, string Name)? _submittedSetup, _appliedSetup;
-    private bool _initializeCurrencyOnRetry;
+    private bool _initializeCurrencyOnRetry, _submittedRefresh;
     private string _status = "Apply filters to load Breakdown.";
     private string? _error, _dateError, _currencyError;
     private string? _resultAccount, _resultInstrument;
@@ -151,15 +151,43 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     public string ModeHint => Mode == BreakdownCalculationMode.Gross
         ? "Gross excludes trading costs."
         : "Uses Gross when Net is unavailable.";
-    public bool IsLoading { get => _loading; private set { SetProperty(ref _loading, value); CancelCommand.NotifyCanExecuteChanged(); } }
+    public bool IsLoading
+    {
+        get => _loading;
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            CancelCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(ShowLoadingSkeleton));
+        }
+    }
+    public bool ShowLoadingSkeleton => IsLoading && (!HasResult || _submittedRefresh);
     public bool IsStale { get => _stale; private set => SetProperty(ref _stale, value); }
+    // A rejected draft temporarily takes precedence over feedback from the last request.
+    private bool _filtersRejected;
+    private bool FiltersRejected
+    {
+        get => _filtersRejected;
+        set
+        {
+            if (_filtersRejected == value) return;
+            _filtersRejected = value;
+            OnPropertyChanged(nameof(ErrorMessage));
+            OnPropertyChanged(nameof(StatusMessage));
+            OnPropertyChanged(nameof(ShowStatus));
+        }
+    }
     public string StatusMessage
     {
-        get => _status;
+        get => FiltersRejected ? "Filters were not applied." : _status;
         private set { if (SetProperty(ref _status, value)) OnPropertyChanged(nameof(ShowStatus)); }
     }
     public bool ShowStatus => !string.IsNullOrEmpty(StatusMessage);
-    public string? ErrorMessage { get => _error; private set => SetProperty(ref _error, value); }
+    public string? ErrorMessage
+    {
+        get => FiltersRejected ? "Correct the filters and apply again." : _error;
+        private set => SetProperty(ref _error, value);
+    }
     public string? DateValidation { get => _dateError; private set => SetProperty(ref _dateError, value); }
     public string? CurrencyValidation { get => _currencyError; private set => SetProperty(ref _currencyError, value); }
     public BreakdownAnalyticsSnapshot? Result => _result;
@@ -325,10 +353,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         {
             _started = true;
             var filter = breakdownScope.TradeFilter;
-            SelectedAccount = Accounts.FirstOrDefault(account => account.Id == filter.TradingAccountId)
-                ?? new(filter.TradingAccountId, $"Account {filter.TradingAccountId}");
-            SelectedInstrument = Instruments.FirstOrDefault(instrument => instrument.Id == filter.InstrumentId)
-                ?? new(filter.InstrumentId, $"Instrument {filter.InstrumentId}");
+            SelectReferences(breakdownScope, awaitingCatalog: true);
             StartDateText = filter.ClosedFromNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             EndDateText = filter.ClosedThroughNewYork?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             Period = filter.ClosedFromNewYork is null ? DashboardPeriod.All : DashboardPeriod.Custom;
@@ -369,6 +394,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         if (IsLoading) CanRetry = true;
         InvalidateLoad();
+        FiltersRejected = false;
         IsStale = HasResult;
         StatusMessage = HasResult ? "Trade data changed. Refresh the report or apply filters." : "Trade data changed. Apply filters.";
     }
@@ -380,7 +406,8 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         DateValidation = dates; CurrencyValidation = currency;
         if (!valid)
         {
-            InvalidateLoad(); ErrorMessage = "Correct the filters and apply again."; StatusMessage = "Filters were not applied.";
+            if (IsLoading) CancelLoad();
+            FiltersRejected = true;
             FocusRequested?.Invoke(currency is not null ? "CurrencyFilter"
                 : !Enum.IsDefined(Period) ? "PeriodFilter"
                 : !Enum.IsDefined(Grouping) ? "GroupingFilter"
@@ -391,9 +418,9 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         return LoadTask = LoadAsync(query!);
     }
     public Task RefreshAsync() => !_active || _disposed || Result is null ? Task.CompletedTask
-        : LoadTask = LoadAsync(Result.Query, target: _appliedSetup, period: _appliedPeriod);
+        : LoadTask = LoadAsync(Result.Query, target: _appliedSetup, period: _appliedPeriod, refresh: true);
     public Task RetryAsync() => !_active || _disposed || !CanRetry || _submitted is null ? Task.CompletedTask
-        : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup, _submittedPeriod);
+        : LoadTask = LoadAsync(_submitted, _initializeCurrencyOnRetry, _submittedSetup, _submittedPeriod, _submittedRefresh);
     public Task ResetAsync()
     {
         if (!_active || _disposed) return Task.CompletedTask;
@@ -405,9 +432,13 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     }
     private void Cancel()
     {
+        CancelLoad();
+        FocusRequested?.Invoke("RetryButton");
+    }
+    private void CancelLoad()
+    {
         InvalidateLoad(); CanRetry = true; ErrorMessage = null;
         StatusMessage = HasResult ? "Loading cancelled. Last successful result retained." : "Loading cancelled.";
-        FocusRequested?.Invoke("RetryButton");
     }
     public event Action<string>? FocusRequested;
     private void InvalidateLoad()
@@ -417,9 +448,11 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         previous?.Cancel(); // The owning async operation disposes its own source in finally.
         IsLoading = false;
     }
-    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null, DashboardPeriod? period = null)
+    private async Task LoadAsync(BreakdownQuery query, bool initializeCurrency = false, (Guid Id, string Name)? target = null, DashboardPeriod? period = null, bool refresh = false)
     {
         InvalidateLoad();
+        FiltersRejected = false;
+        _submittedRefresh = refresh;
         long generation = _generation;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
@@ -430,7 +463,10 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
         NotifyDraft();
         _submittedSetup = target;
         _initializeCurrencyOnRetry = initializeCurrency;
-        ErrorMessage = null; IsLoading = true; StatusMessage = HasResult ? "Loading Breakdown… Last successful result remains below." : "Loading Breakdown…";
+        ErrorMessage = null;
+        IsLoading = true;
+        StatusMessage = refresh ? "Refreshing Breakdown…" :
+            HasResult ? "Loading Breakdown… Last successful result remains below." : "Loading Breakdown…";
         try
         {
             // SQLite async calls and the complete calculator may execute synchronously.

@@ -325,6 +325,15 @@
             <TextBlock Text="Outdated report" Visibility="{Binding IsStale, Converter={StaticResource Visible}}" Foreground="{DynamicResource PtjWarningBrush}" />
             <TextBlock x:Name="AppliedScope" Text="{Binding CompactContext}" Style="{StaticResource Caption}" Margin="0,4,0,3" Visibility="{Binding HasResult, Converter={StaticResource Visible}}" ToolTip="{Binding AppliedContext}" AutomationProperties.HelpText="{Binding AppliedContext}" AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding CompactContext}" />
             <WrapPanel Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" Margin="0,0,0,8">
+                <WrapPanel.Style>
+                    <Style TargetType="WrapPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowLoadingSkeleton}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </WrapPanel.Style>
                 <Button Content="Change period" Click="OnChangePeriod" Margin="0,0,8,0"/>
                 <Button Content="Change currency" Click="OnChangeCurrency"/>
             </WrapPanel>
@@ -513,22 +522,8 @@
                 <TextBlock Text="{Binding Presentation.SetupCoverage}" Style="{StaticResource OptionalText}" />
             </StackPanel>
         </StackPanel>
-        <local:BreakdownSkeleton x:Name="LoadingSkeleton" Grid.Row="1"
-                                 MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
-            <local:BreakdownSkeleton.Style>
-                <Style TargetType="local:BreakdownSkeleton">
-                    <Style.Triggers>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsLoading}" Value="True" />
-                                <Condition Binding="{Binding HasResult}" Value="False" />
-                            </MultiDataTrigger.Conditions>
-                            <Setter Property="IsPending" Value="True" />
-                        </MultiDataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </local:BreakdownSkeleton.Style>
-        </local:BreakdownSkeleton>
+        <local:BreakdownSkeleton x:Name="LoadingSkeleton" Grid.Row="1" IsPending="{Binding ShowLoadingSkeleton}"
+                                 MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
         </Grid>
     </ScrollViewer>
 </UserControl>

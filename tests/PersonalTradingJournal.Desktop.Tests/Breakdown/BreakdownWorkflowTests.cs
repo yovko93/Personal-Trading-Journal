@@ -9,6 +9,47 @@ namespace PersonalTradingJournal.Desktop.Tests.Breakdown;
 public sealed class BreakdownWorkflowTests
 {
     [Theory]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("retry")]
+    public async Task ResetAfterRejectedApplyRestoresReportFeedbackWithoutReading(string state)
+    {
+        using var f = new BreakdownFixture();
+        var beta = Setup("Beta");
+        f.Reader.MakeResult = q => BreakdownMetricCalculator.Calculate(q, [beta]);
+        await f.Vm.ActivateSetupAsync(Guid.NewGuid(), "Alpha");
+        Assert.Contains("Alpha", f.Vm.StatusMessage);
+        if (state == "stale") f.Vm.OnReferenceCatalogChanged();
+        if (state == "retry")
+        {
+            f.Reader.MakeResult = _ => throw new IOException();
+            f.Vm.Currency = "JPY";
+            await f.Vm.ApplyAsync();
+            Assert.Contains("JPY", f.Vm.RetryScope);
+        }
+        var prior = (f.Vm.StatusMessage, f.Vm.ErrorMessage, f.Vm.RetryScope);
+        int reads = f.Reader.Calls.Count;
+        f.Vm.Currency = "";
+        await f.Vm.ApplyAsync();
+        Assert.NotNull(f.Vm.CurrencyValidation);
+        Assert.Contains("Correct the filters", f.Vm.ErrorMessage);
+
+        f.Vm.ResetDraftCommand.Execute(null);
+        Assert.Equal("EUR", f.Vm.Currency);
+        Assert.False(f.Vm.HasUnappliedChanges);
+        Assert.Null(f.Vm.CurrencyValidation);
+        Assert.Equal(prior, (f.Vm.StatusMessage, f.Vm.ErrorMessage, f.Vm.RetryScope));
+        Assert.Equal(reads, f.Reader.Calls.Count);
+        if (state == "retry")
+        {
+            f.Reader.MakeResult = q => BreakdownFixture.Snapshot(q);
+            await f.Vm.RetryAsync();
+            Assert.Equal("JPY", f.Reader.Calls.Last().Query.Currency);
+            Assert.Equal("EUR", f.Vm.Currency);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RefreshKeepsRequestedSetupUntilItsExactTradesReturn(bool initiallyPresent)
