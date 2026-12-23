@@ -158,6 +158,11 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,12,12">
+        <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <StackPanel>
             <WrapPanel x:Name="FilterToolbar">
                 <StackPanel Style="{StaticResource Filter}" Width="148">
@@ -298,18 +303,20 @@
                     </TextBlock>
                 </DockPanel>
             </Border>
-            <Button Content="Cancel loading" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" >
-            <Button.Style>
-                <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="Padding" Value="12,5" />
-                    <Setter Property="MinHeight" Value="32" />
-                </Style>
-            </Button.Style>
-            </Button>
-            <TextBlock x:Name="OperationStatus" Text="{Binding StatusMessage}" TextWrapping="Wrap"
-                       interactions:LiveAnnouncement.Text="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"
-                       Visibility="{Binding ShowStatus, Converter={StaticResource Visible}}" Margin="0,2,0,6" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Cancel loading" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding CancelCommand}" HorizontalAlignment="Left" Margin="12,2,0,6" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" >
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                            <Setter Property="FontSize" Value="13" />
+                            <Setter Property="Padding" Value="12,5" />
+                            <Setter Property="MinHeight" Value="32" />
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock x:Name="OperationStatus" VerticalAlignment="Center" Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                           interactions:LiveAnnouncement.Text="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding ShowStatus, Converter={StaticResource Visible}}" Margin="0,2,0,6" />
+            </DockPanel>
             <TextBlock x:Name="OperationError" Style="{StaticResource OptionalText}" Text="{Binding ErrorMessage}" interactions:LiveAnnouncement.Text="{Binding ErrorMessage}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Assertive" Margin="0,0,0,6" />
             <DockPanel Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="0,2,0,6">
                 <Button x:Name="RetryButton" Content="Retry" IsVisibleChanged="OnTemporaryActionVisibilityChanged" Command="{Binding RetryCommand}" AutomationProperties.HelpText="{Binding RetryScope}" Margin="0,0,8,0"/>
@@ -327,7 +334,19 @@
                 <TextBlock Text="{Binding Presentation.Summary.CoverageWarning}" Style="{StaticResource OptionalText}" Margin="0,0,0,5"/>
                 <TextBlock Text="{Binding Presentation.GroupingNote}" Style="{StaticResource OptionalText}" Margin="0,0,0,5"/>
             </StackPanel>
-            <UniformGrid x:Name="KpiCards" Columns="4" SizeChanged="OnKpiSizeChanged" Margin="0,0,-10,0" Visibility="{Binding DataContext.HasData, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" DataContext="{Binding Presentation.Summary}">
+        </StackPanel>
+        <StackPanel Grid.Row="1" x:Name="ReportDetails" Visibility="{Binding HasData, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Visibility, ElementName=LoadingSkeleton}" Value="Visible">
+                            <Setter Property="IsHitTestVisible" Value="False" />
+                            <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <UniformGrid x:Name="KpiCards" Columns="4" SizeChanged="OnKpiSizeChanged" Margin="0,0,-10,0" DataContext="{Binding Presentation.Summary}">
                 <Border Style="{StaticResource Kpi}" ToolTip="{Binding CoverageDetails}">
                     <StackPanel><TextBlock Text="{Binding Basis, StringFormat={}{0} P&amp;L}" Style="{StaticResource Caption}" /><TextBlock Text="{Binding Pnl}" Style="{StaticResource SummaryMoney}" AutomationProperties.HelpText="{Binding CoverageDetails}" /></StackPanel>
                 </Border>
@@ -494,5 +513,22 @@
                 <TextBlock Text="{Binding Presentation.SetupCoverage}" Style="{StaticResource OptionalText}" />
             </StackPanel>
         </StackPanel>
+        <local:BreakdownSkeleton x:Name="LoadingSkeleton" Grid.Row="1"
+                                 MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
+            <local:BreakdownSkeleton.Style>
+                <Style TargetType="local:BreakdownSkeleton">
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsLoading}" Value="True" />
+                                <Condition Binding="{Binding HasResult}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="IsPending" Value="True" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </local:BreakdownSkeleton.Style>
+        </local:BreakdownSkeleton>
+        </Grid>
     </ScrollViewer>
 </UserControl>

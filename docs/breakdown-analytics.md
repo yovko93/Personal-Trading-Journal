@@ -4,6 +4,8 @@
 
 Open **Analysis → Breakdown**. Choose a period, account and instrument, choose a dimension in the highlighted **Group by** row, then select **Apply**. Expand **More filters** to edit **Currency** and **P&L basis**. The hint follows the selected basis. On first use the app takes the first catalog currency in ordinal order, falling back to USD. It never converts amounts. Periods use New York calendar dates of closure. **Current year** resolves the year again at Apply. Returning to the screen can show a newer draft year while the report retains its original dates.
 
+While the first report loads, placeholders show where the metrics, comparison chart, details and table will appear. You can edit filters or select **Cancel loading**. The placeholders fade into the report when data arrives. With Windows animations off they stay still and disappear immediately. Refresh and retries keep an existing report visible.
+
 The scope above the figures describes the last successful query. A separate message shows edits. For example, if March is visible, loading April failed and you have since selected May, choose one of the following actions.
 
 | Action | Effect |

@@ -133,9 +133,95 @@ public sealed class BreakdownViewTests
                 next.Result.Completion.SetResult(BreakdownFixture.Snapshot(next.Result.Query)); Pump(loading);
                 Assert.True(next.Result.Token.IsCancellationRequested); Assert.False(f.Vm.IsLoading);
                 VerifyResetWithDeletedReferences(view);
+                VerifyLoadingSkeleton();
             }
             finally { view.DataContext = null; SynchronizationContext.SetSynchronizationContext(prior); }
         });
+    }
+
+    private static void VerifyLoadingSkeleton()
+    {
+        using var f = new BreakdownFixture();
+        f.Reader.Hold = true;
+        var load = f.Vm.ActivateAsync();
+        var request = f.Reader.Next();
+        Pump(request);
+        foreach (var (theme, width, dpi) in new[] { ("Light", 1080, 96), ("Dark", 700, 240) })
+        {
+            var preview = new BreakdownView { DataContext = f.Vm };
+            preview.Resources.MergedDictionaries.Add(CalendarViewLayoutTests.SharedThemeResources(theme));
+            VisualTreeHelper.SetRootDpi(preview, new(dpi / 96d, dpi / 96d));
+            preview.Measure(new(width, 570));
+            preview.Arrange(new(0, 0, width, 570));
+            preview.UpdateLayout();
+            var placeholder = (BreakdownSkeleton)preview.FindName("LoadingSkeleton");
+            Assert.Equal(Visibility.Visible, placeholder.Visibility);
+            Assert.True(placeholder.ActualHeight > 500);
+            Assert.False(placeholder.Focusable);
+            Assert.False(placeholder.IsHitTestVisible);
+            Assert.InRange(((ScrollViewer)preview.Content).ExtentWidth, 0, width);
+            SaveRender(preview, theme + "-loading", width, dpi);
+            preview.DataContext = null;
+        }
+
+        var view = new BreakdownView { DataContext = f.Vm };
+        var skeleton = (BreakdownSkeleton)view.FindName("LoadingSkeleton");
+        var report = (StackPanel)view.FindName("ReportDetails");
+        var window = new Window { Content = view, Width = 1000, Height = 750, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            skeleton.MotionEnabled = false;
+            window.Show();
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            Assert.False(report.IsVisible);
+            Assert.True(((ComboBox)view.FindName("PeriodFilter")).IsEnabled);
+            var cancel = Descendants<Button>(view).Single(b => Equals(b.Content, "Cancel loading"));
+            Assert.True(cancel.IsVisible && cancel.IsEnabled);
+            cancel.Command.Execute(null);
+            request.Result.Completion.SetCanceled();
+            Pump(load);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(((Button)view.FindName("RetryButton")).IsVisible);
+
+            var retry = f.Vm.RetryAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            Assert.True(skeleton.IsVisible);
+            request.Result.Completion.SetException(new IOException());
+            Pump(retry);
+            Assert.False(skeleton.IsVisible);
+            Assert.True(((TextBlock)view.FindName("OperationError")).IsVisible);
+
+            skeleton.MotionEnabled = true;
+            retry = f.Vm.RetryAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            view.UpdateLayout();
+            Assert.True(skeleton.IsVisible);
+            var hidden = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            skeleton.IsVisibleChanged += (_, e) => { if (e.NewValue is false) hidden.TrySetResult(); };
+            request.Result.Completion.SetResult(BreakdownFixture.Snapshot(request.Result.Query));
+            Pump(retry);
+            Assert.False(skeleton.IsPending);
+            Assert.True(report.IsVisible);
+            Pump(hidden.Task.WaitAsync(TimeSpan.FromSeconds(4)));
+            Assert.False(skeleton.IsVisible);
+            Assert.True(report.IsHitTestVisible);
+            Assert.False(skeleton.HasAnimatedProperties);
+
+            var refresh = f.Vm.RefreshAsync();
+            request = f.Reader.Next();
+            Pump(request);
+            Assert.True(report.IsVisible);
+            Assert.False(skeleton.IsVisible);
+            request.Result.Completion.SetResult(BreakdownMetricCalculator.Calculate(request.Result.Query, []));
+            Pump(refresh);
+            Assert.True(f.Vm.IsEmpty);
+            Assert.False(report.IsVisible);
+            Assert.False(skeleton.IsVisible);
+        }
+        finally { window.Close(); }
     }
 
     private static void VerifyResetWithDeletedReferences(BreakdownView view)

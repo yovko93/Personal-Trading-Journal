@@ -96,8 +96,10 @@ public partial class BreakdownView : UserControl
     }
     private void OnMoreFiltersChanged(object sender, RoutedEventArgs e)
         => AutomationProperties.SetItemStatus(MoreFiltersButton, MoreFilters.IsExpanded ? "Expanded" : "Collapsed");
+    internal static int CardColumns(double width) => width < 480 ? 1 : width < 900 ? 2 : 4;
+    internal static bool StackComparison(double width) => width < 900;
     private void OnKpiSizeChanged(object sender, SizeChangedEventArgs e)
-        => KpiCards.Columns = e.NewSize.Width < 480 ? 1 : e.NewSize.Width < 900 ? 2 : 4;
+        => KpiCards.Columns = CardColumns(e.NewSize.Width);
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(BreakdownViewModel.HasChart)) ArrangeComparison(ComparisonLayout.ActualWidth);
@@ -115,7 +117,7 @@ public partial class BreakdownView : UserControl
     }
     private void ArrangeComparison(double width)
     {
-        bool narrow = width < 900 || DataContext is BreakdownViewModel { HasChart: false };
+        bool narrow = StackComparison(width) || DataContext is BreakdownViewModel { HasChart: false };
         ChartColumn.Width = new GridLength(narrow ? 1 : 2, GridUnitType.Star);
         DetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(DetailsCard, narrow ? 0 : 1); Grid.SetRow(DetailsCard, narrow ? 1 : 0);
