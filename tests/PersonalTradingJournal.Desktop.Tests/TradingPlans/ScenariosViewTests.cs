@@ -20,7 +20,7 @@ public sealed class ScenariosViewTests
 {
     private const string Host = "PTJ_PLAN_SCENARIOS_VIEW_HOST";
     [Fact]
-    public async Task CompiledScenarioCardsPreserveBindingsOrderValidationFocusAndLightDarkLayouts()
+    public async Task SharedScenarioEditorPreservesBindingsOrderValidationFocusAndLightDarkLayouts()
     {
         if (Environment.GetEnvironmentVariable(Host) != "1")
         {
@@ -41,6 +41,8 @@ public sealed class ScenariosViewTests
             {
                 app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
                 var f = fixtures.Dequeue(); using var vm = f.Vm;
+                vm.InstrumentToAdd = f.Catalog.Items[1];
+                vm.AddInstrumentCommand.Execute(null);
                 vm.AddScenarioCommand.Execute(null); vm.AddScenarioCommand.Execute(null);
                 vm.Scenarios[1].Direction = PersonalTradingJournal.Domain.Trades.TradeDirection.Short;
                 foreach (var row in vm.Scenarios)
@@ -57,26 +59,37 @@ public sealed class ScenariosViewTests
                 void Layout() { scroll.Measure(new Size(width, 1000)); scroll.Arrange(new Rect(0, 0, width, 1000)); scroll.UpdateLayout(); }
                 Layout(); Layout();
                 var inputs = Descendants(section).OfType<TextBox>().Where(t => t.DataContext is PreparationField).ToArray();
-                Assert.Equal(13, inputs.Length);
+                Assert.Equal(5, inputs.Length); // one set of four fields plus the shared no-trade condition
                 foreach (var input in inputs)
                 {
                     Assert.True(input.Focusable); Assert.True(input.IsTabStop); Assert.NotEmpty(AutomationProperties.GetName(input));
                     Assert.InRange(input.TranslatePoint(new Point(input.ActualWidth, 0), section).X, 1, section.ActualWidth);
                 }
-                var cards = (ItemsControl)section.FindName("ScenarioCards");
-                var first = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(0);
-                var second = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(1);
-                var third = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(2);
-                var offset = second.TranslatePoint(new Point(), first);
-                Assert.True(width > 900 ? offset.X >= first.ActualWidth - 1 && Math.Abs(offset.Y) < 1 : offset.Y >= first.ActualHeight - 1);
-                Assert.True(third.TranslatePoint(new Point(), first).Y >= first.ActualHeight - 1);
-                var condition = inputs.Single(t => ReferenceEquals(t.DataContext, vm.Scenarios[0].Condition));
+                var selector = (ComboBox)section.FindName("ScenarioSelector");
+                var details = (Expander)section.FindName("ScenarioDetails");
+                Assert.Equal(3, selector.Items.Count);
+                Assert.Same(vm.Scenarios[2], selector.SelectedItem);
+                Assert.Single(Descendants(section).OfType<Expander>(), e => e.Name == "ScenarioDetails");
+                selector.SetCurrentValue(ComboBox.SelectedIndexProperty, 0); Layout();
+                Assert.Same(vm.Scenarios[0], details.DataContext);
+                var condition = Descendants(details).OfType<TextBox>().Single(t => ReferenceEquals(t.DataContext, vm.Scenarios[0].Condition));
                 condition.SetCurrentValue(TextBox.TextProperty, "Bound\nIF field"); Assert.Equal("Bound\nIF field", vm.Scenarios[0].Condition.Text);
+                var first = vm.Scenarios[0];
                 var moved = vm.Scenarios[1];
-                Descendants(second).OfType<Expander>().Single().IsExpanded = true; Layout();
-                Assert.DoesNotContain(Descendants(second).OfType<Button>(), b => b.Content?.ToString()?.Contains("Playbook") == true);
-                var up = Descendants(second).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Move scenario earlier");
+                var instrument = (ComboBox)section.FindName("Instrument");
+                Assert.Equal(f.Instrument.Id, instrument.SelectedValue);
+                selector.SetCurrentValue(ComboBox.SelectedIndexProperty, 1); Layout();
+                Assert.Same(moved, details.DataContext);
+                Assert.Equal(f.Catalog.Items[1].Id, instrument.SelectedValue);
+                Assert.Equal(f.Instrument.Id, first.InstrumentId);
+                Assert.Contains("ES", moved.SelectorLabel);
+                Assert.NotEqual(first.Condition.Text, moved.Condition.Text);
+                Assert.DoesNotContain(Descendants(details).OfType<Button>(), b => b.Content?.ToString()?.Contains("Playbook") == true);
+                var up = Descendants(details).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Move scenario earlier");
                 Assert.True(up.IsEnabled); up.Command.Execute(up.CommandParameter); Layout(); Assert.Same(moved, vm.Scenarios[0]);
+                Assert.Same(moved, selector.SelectedItem); Assert.Same(moved, details.DataContext);
+                Assert.StartsWith("1/3 · ", moved.SelectorLabel);
+                Assert.Equal("Bound\nIF field", first.Condition.Text);
                 Render(scroll, theme, width, dpi, "multiple");
                 moved.Condition.Text = new('x', 4001); Layout();
                 var invalid = Descendants(section).OfType<TextBox>().Single(t => ReferenceEquals(t.DataContext, moved.Condition));
@@ -87,7 +100,7 @@ public sealed class ScenariosViewTests
                 foreach (var row in vm.Scenarios.ToArray()) row.RemoveCommand.Execute(null);
                 vm.IsStandAside = true; vm.StandAside.Text = "No confirmation. No entries today.";
                 scroll.ScrollToTop(); Layout();
-                Assert.Empty(vm.Scenarios); Assert.Empty(Descendants(section).OfType<ComboBox>());
+                Assert.Empty(vm.Scenarios); Assert.Null(vm.SelectedScenario); Assert.Equal(Visibility.Collapsed, ((StackPanel)section.FindName("ScenarioEditor")).Visibility);
                 Render(scroll, theme, width, dpi, "stand-aside");
 
                 var readyFixture = new SessionPreparationTests.Fixture(); using var unused = readyFixture.Vm;
@@ -97,7 +110,8 @@ public sealed class ScenariosViewTests
                 using var reading = new SessionPreparationViewModel(readyPlan, readyFixture.Store, readyFixture.Catalog);
                 section.DataContext = reading; Layout();
                 Assert.All(Descendants(section).OfType<TextBox>(), t => Assert.True(t.IsReadOnly));
-                Assert.All(Descendants(section).OfType<ComboBox>(), c => Assert.False(c.IsEnabled));
+                Assert.Equal(Visibility.Collapsed, selector.Visibility);
+                Assert.False(instrument.IsEnabled);
                 Render(scroll, theme, width, dpi, "ready");
             }
             // Both reusable sections share one real owner and one first-invalid-field focus intent.
@@ -111,9 +125,16 @@ public sealed class ScenariosViewTests
             try
             {
                 ValidationFocusOwner.Ready(window, combined);
+                focusVm.AddScenarioCommand.Execute(null);
+                Assert.Same(focusVm.Scenarios[1], focusVm.SelectedScenario);
+                var scenarioSection = (ScenariosSection)combined.Children[1];
+                var focusDetails = (Expander)scenarioSection.FindName("ScenarioDetails");
+                focusDetails.IsExpanded = false;
                 focusVm.Scenarios[0].Response.Text = new('x', 4001);
                 Assert.Equal(PersonalTradingJournal.Application.TradingPlans.TradingPlanWriteStatus.Invalid, focusVm.SaveAsync().GetAwaiter().GetResult());
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Same(focusVm.Scenarios[0], focusVm.SelectedScenario);
+                Assert.True(focusDetails.IsExpanded);
                 var input = Assert.IsType<TextBox>(Keyboard.FocusedElement);
                 Assert.Same(focusVm.Scenarios[0].Response, input.DataContext); Assert.True(FormValidation.GetIsInvalid(input));
                 Assert.True(ownerScroll.VerticalOffset > 0); Assert.Equal(0, focusFixture.Store.Writes);

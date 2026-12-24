@@ -2,10 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PersonalTradingJournal.Desktop.Views.TradingPlans"
-             xmlns:plans="clr-namespace:PersonalTradingJournal.Domain.TradingPlans;assembly=PersonalTradingJournal.Domain"
-             xmlns:trades="clr-namespace:PersonalTradingJournal.Domain.Trades;assembly=PersonalTradingJournal.Domain"
              xmlns:validation="clr-namespace:PersonalTradingJournal.Desktop.Validation"
-             xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              DataContextChanged="OnDataContextChanged"
              Background="Transparent" Foreground="{DynamicResource PtjTextPrimaryBrush}"
              FontSize="13" KeyboardNavigation.TabNavigation="Continue">
@@ -24,16 +21,6 @@
         <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource PlanAction}">
             <Setter Property="Margin" Value="0,4,8,4" />
         </Style>
-        <Style x:Key="ScenarioHeading" TargetType="TextBlock" BasedOn="{StaticResource Body}">
-            <Setter Property="FontSize" Value="18" /><Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
-            <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Direction}" Value="{x:Static trades:TradeDirection.Short}">
-                    <Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <DataTemplate x:Key="Field">
             <Grid Margin="0,2">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition /></Grid.ColumnDefinitions>
@@ -51,81 +38,78 @@
         </DataTemplate>
           </ResourceDictionary>
     </UserControl.Resources>
-    <local:PlanSectionExpander x:Name="SectionExpander" Margin="12" Header="If / Then Scenarios" Tag="02" Style="{StaticResource PlanSectionExpander}" IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:ScenariosSection}, Mode=TwoWay}" AutomationProperties.Name="If / Then Scenarios">
-    <StackPanel>
- <Button HorizontalAlignment="Right" Content="Add Scenario" Command="{Binding AddScenarioCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Add Scenario" />
-        <TextBlock Text="{Binding StateLabel}" Style="{StaticResource Body}" Margin="0,6" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
-        <TextBlock Text="{Binding Message}" Style="{StaticResource Body}" Margin="0,4"
-                   interactions:LiveAnnouncement.Text="{Binding Message}" AutomationProperties.LiveSetting="Polite" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
-        <TextBlock Text="No scenarios. Add Scenario using an instrument from Session Preparation, or choose Stand Aside below. No example conditions are filled automatically."
-                   Visibility="{Binding HasNoScenarios, Converter={StaticResource VisibleIf}}" Style="{StaticResource Body}" Margin="0,4" />
-        <ItemsControl x:Name="ScenarioCards" ItemsSource="{Binding Scenarios}" SizeChanged="OnCardsSizeChanged">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemContainerStyle>
-                <Style TargetType="ContentPresenter">
-                    <Setter Property="Width" Value="{Binding CardWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScenariosSection}}}" />
-                </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Margin="0,6,12,10" Padding="10" CornerRadius="6" BorderThickness="0,3,0,0"
-                            Background="{DynamicResource PtjSurfaceBrush}">
-                        <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /><Style.Triggers><DataTrigger Binding="{Binding Direction}" Value="{x:Static trades:TradeDirection.Short}"><Setter Property="BorderBrush" Value="{DynamicResource PtjPlanVioletBrush}" /></DataTrigger></Style.Triggers></Style></Border.Style>
-                        <StackPanel>
-                            <Grid Margin="0,0,0,4">
-                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                             <Button x:Name="Role" Content="{Binding Role}" Command="{Binding ToggleRoleCommand}" AutomationProperties.Name="{Binding RoleAction}"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource PlanPill}"><Style.Triggers><DataTrigger Binding="{Binding Role}" Value="{x:Static plans:TradingPlanScenarioRole.Alternative}"><Setter Property="Foreground" Value="{DynamicResource PtjPlanVioletBrush}" /><Setter Property="Background" Value="{DynamicResource PtjPlanVioletSurfaceBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                             <Button x:Name="Direction" Grid.Column="1" Content="{Binding DirectionLabel}" Command="{Binding ToggleDirectionCommand}" AutomationProperties.Name="{Binding DirectionAction}"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource PlanPill}"><Style.Triggers><DataTrigger Binding="{Binding Direction}" Value="{x:Static trades:TradeDirection.Short}"><Setter Property="Foreground" Value="{DynamicResource PtjPlanVioletBrush}" /><Setter Property="Background" Value="{DynamicResource PtjPlanVioletSurfaceBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                             <StackPanel Grid.Column="2" DataContext="{Binding Name}">
-                              <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" Style="{StaticResource PlanInput}" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="80" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Error}" validation:FormValidation.IsInvalid="{Binding IsInvalid}" />
-                              <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
-                             </StackPanel>
-                             <Button Grid.Column="3" Content="Delete" Command="{Binding RemoveCommand}" AutomationProperties.Name="Delete Draft scenario" VerticalAlignment="Top" >
-                             <Button.Style>
-                                 <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
-                                     <Setter Property="FontSize" Value="13" />
-                                     <Setter Property="Padding" Value="8,4" />
-                                     <Setter Property="MinHeight" Value="32" />
-                                     <Setter Property="Margin" Value="4,2" />
-                                 </Style>
-                             </Button.Style>
-                             </Button>
-                            </Grid>
-                            <ContentControl Tag="IF" Content="{Binding Condition}" ContentTemplate="{StaticResource Field}" />
-                            <ContentControl Tag="THEN" Content="{Binding Response}" ContentTemplate="{StaticResource Field}" />
-                            <ContentControl Tag="INVALID IF" Content="{Binding Invalidation}" ContentTemplate="{StaticResource Field}" />
-                            <TextBlock Text="{Binding SavedGuidance}" Style="{StaticResource Body}"
-                                       Visibility="{Binding HasSavedGuidance, Converter={StaticResource VisibleIf}}" />
-                            <Expander Header="Scenario options" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,4">
-                             <StackPanel>
-                              <Label Content="Instrument" Target="{Binding ElementName=Instrument}" />
-                              <ComboBox x:Name="Instrument" ItemsSource="{Binding Owner.Contexts}" DisplayMemberPath="Label" SelectedValuePath="InstrumentId" SelectedValue="{Binding InstrumentId}" IsEnabled="{Binding Owner.CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Scenario instrument" />
-                             <WrapPanel>
-                                <Button Content="Move earlier" Command="{Binding MoveUpCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Move scenario earlier" />
-                                <Button Content="Move later" Command="{Binding MoveDownCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Move scenario later" />
-                             </WrapPanel>
-                             </StackPanel>
-                            </Expander>
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <Border Padding="10,6" Margin="0,4,0,0" CornerRadius="8" Background="{DynamicResource PtjSurfaceElevatedBrush}"
-                BorderBrush="{DynamicResource PtjAccentBrush}" BorderThickness="3,0,0,0">
-            <Grid>
-             <Grid.ColumnDefinitions><ColumnDefinition Width="155" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                <CheckBox Content="Stand aside only" IsChecked="{Binding IsStandAside}" IsEnabled="{Binding CanEdit}"
-                          Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,4" VerticalAlignment="Center" AutomationProperties.Name="Stand aside only — no trading scenarios" AutomationProperties.HelpText="{Binding IntentMessage}" ToolTip="{Binding IntentMessage}">
-                    <CheckBox.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></CheckBox.ContentTemplate>
-                </CheckBox>
-                <StackPanel Grid.Column="1" DataContext="{Binding StandAside}">
-                 <TextBox Style="{StaticResource PlanInput}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Error}" validation:FormValidation.IsInvalid="{Binding IsInvalid}" />
-                 <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
-                </StackPanel>
-            </Grid>
-        </Border>
-        <TextBlock Text="{Binding IntentMessage}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjTextSecondaryBrush}" Margin="0,4" />
-    </StackPanel>
+    <local:PlanSectionExpander x:Name="SectionExpander" Margin="14" Header="{Binding ScenarioTitle}" Style="{StaticResource PlanSectionExpander}"
+      IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:ScenariosSection}, Mode=TwoWay}" AutomationProperties.Name="Scenario direction or stand aside">
+     <StackPanel>
+      <TextBlock Text="{Binding Message}" Style="{StaticResource Body}" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
+      <WrapPanel Visibility="{Binding ShowIntentConflict, Converter={StaticResource VisibleIf}}">
+       <TextBlock Text="Stand aside requires removing the existing scenarios." Foreground="{DynamicResource PtjWarningBrush}" Style="{StaticResource Body}" />
+       <Button x:Name="ResolveConflict" Content="Keep scenarios" Command="{Binding TradeCommand}" Style="{StaticResource Action}" />
+       <Button Content="Review removal" Command="{Binding StandAsideCommand}" Style="{StaticResource Action}" />
+      </WrapPanel>
+      <WrapPanel Visibility="{Binding ShowQuickDirection, Converter={StaticResource VisibleIf}}">
+       <Button x:Name="QuickLong" Content="↑ Long" Command="{Binding AddLongCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Create Long scenario" />
+       <Button Content="↓ Short" Command="{Binding AddShortCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Create Short scenario" />
+       <TextBlock Text="{Binding SelectedInstrument.Label}" VerticalAlignment="Center" Style="{StaticResource Body}" />
+      </WrapPanel>
+      <StackPanel x:Name="ScenarioEditor">
+       <StackPanel.Style>
+        <Style TargetType="StackPanel">
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding HasNoScenarios}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </StackPanel.Style>
+       <WrapPanel>
+        <ComboBox x:Name="ScenarioSelector" Width="249" Margin="0,2,10,2" Style="{StaticResource PlanSelect}"
+                  ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" DisplayMemberPath="SelectorLabel"
+                  Visibility="{Binding HasMultipleScenarios, Converter={StaticResource VisibleIf}}" IsEnabled="{Binding CanSelectContext}"
+                  ToolTip="{Binding SelectedScenario.InstrumentLabel}" AutomationProperties.Name="Select scenario" />
+        <TextBlock Text="{Binding SelectedScenario.SingleLabel}" ToolTip="{Binding SelectedScenario.InstrumentLabel}" VerticalAlignment="Center" Margin="0,2,14,2">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding HasMultipleScenarios}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+        <StackPanel Orientation="Horizontal" DataContext="{Binding SelectedScenario}" Visibility="{Binding Owner.IsEditingDraft, Converter={StaticResource VisibleIf}}">
+         <Button x:Name="Direction" Content="↑ Long" Tag="{Binding IsLong}" Command="{Binding LongCommand}" Style="{StaticResource PlanChoice}" />
+         <Button x:Name="Short" Content="↓ Short" Tag="{Binding IsShort}" Command="{Binding ShortCommand}" Style="{StaticResource PlanChoice}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsEditingDraft, Converter={StaticResource VisibleIf}}">
+         <Button Content="Add Scenario" Command="{Binding AddScenarioCommand}" Style="{StaticResource PlanAction}" Visibility="{Binding ShowAdditionalScenario, Converter={StaticResource VisibleIf}}" />
+         <Button Content="Delete" Command="{Binding SelectedScenario.RemoveCommand}" Style="{StaticResource PlanRemove}" Margin="0,2"
+                 ToolTip="Delete the selected scenario" AutomationProperties.Name="Delete selected scenario" />
+        </StackPanel>
+       </WrapPanel>
+       <Expander x:Name="ScenarioDetails" DataContext="{Binding SelectedScenario}" Header="{Binding DetailsLabel}" Margin="0,6,0,4" Foreground="{DynamicResource PtjAccentBrush}">
+       <StackPanel Margin="0,6,0,0">
+        <Button x:Name="Role" Content="{Binding Role}" Command="{Binding ToggleRoleCommand}" Style="{StaticResource PlanPill}" AutomationProperties.Name="{Binding RoleAction}"
+                HorizontalAlignment="Left" Visibility="{Binding Owner.IsEditingDraft, Converter={StaticResource VisibleIf}}" />
+        <ContentControl Tag="Name" Content="{Binding Name}" ContentTemplate="{StaticResource Field}" />
+        <ContentControl Tag="IF" Content="{Binding Condition}" ContentTemplate="{StaticResource Field}" />
+        <ContentControl Tag="THEN" Content="{Binding Response}" ContentTemplate="{StaticResource Field}" />
+        <ContentControl Tag="INVALID IF" Content="{Binding Invalidation}" ContentTemplate="{StaticResource Field}" />
+        <TextBlock Text="{Binding SavedGuidance}" Style="{StaticResource Body}" Visibility="{Binding HasSavedGuidance, Converter={StaticResource VisibleIf}}" />
+        <Label Content="Instrument" Target="{Binding ElementName=Instrument}" />
+        <ComboBox x:Name="Instrument" ItemsSource="{Binding Owner.Contexts}" DisplayMemberPath="Label" SelectedValuePath="InstrumentId" SelectedValue="{Binding InstrumentId}" IsEnabled="{Binding Owner.CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Scenario instrument" />
+        <StackPanel Visibility="{Binding Owner.IsEditingDraft, Converter={StaticResource VisibleIf}}">
+         <WrapPanel Visibility="{Binding Owner.HasMultipleScenarios, Converter={StaticResource VisibleIf}}">
+         <Button Content="Move earlier" Command="{Binding MoveUpCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Move scenario earlier" />
+         <Button Content="Move later" Command="{Binding MoveDownCommand}" Style="{StaticResource Action}" AutomationProperties.Name="Move scenario later" />
+         </WrapPanel>
+        </StackPanel>
+       </StackPanel>
+       </Expander>
+      </StackPanel>
+      <Expander x:Name="Conditions" Header="{Binding ConditionsLabel}" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,4">
+       <StackPanel DataContext="{Binding StandAside}">
+        <TextBox Style="{StaticResource PlanInput}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Error}" validation:FormValidation.IsInvalid="{Binding IsInvalid}" />
+        <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
+       </StackPanel>
+      </Expander>
+     </StackPanel>
     </local:PlanSectionExpander>
 </UserControl>

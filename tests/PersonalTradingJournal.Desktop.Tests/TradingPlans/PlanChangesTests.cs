@@ -27,7 +27,9 @@ public sealed class PlanChangesTests
         Assert.Null(vm.SelectedAccount!.Id); Assert.Null(vm.Editor);
         vm.PlanCurrency = ""; await vm.CreateDraftAsync();
         Assert.NotNull(vm.Editor); Assert.Equal("EUR", vm.Editor.PlanCurrency);
-        Assert.Equal(f.Source.Content.Focus, vm.Editor.Focus.Text);
+        Assert.Empty(vm.Editor.Focus.Text);
+        Assert.Equal(f.Source.Content.Session, vm.Editor.Session);
+        Assert.Empty(vm.Editor.Scenarios);
         Assert.Equal(sourceKey.NewYorkDate.AddDays(1), vm.Editor.Key.NewYorkDate);
         Assert.NotEqual(saved.Plan!.Id, vm.Editor.CurrentPlan.Id);
         Assert.Empty(vm.Editor.VisibleScreenshots);

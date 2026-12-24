@@ -19,6 +19,8 @@ public interface ITradingPlanInteraction
     bool ConfirmDelete(string date, string scope) => false;
     bool ConfirmCopyForwardCurrency(string sourceCurrency, string currentCurrency, string plannedCurrency) => false;
 }
+public sealed record DraftStartOption(DraftStartMode Mode, string Label);
+
 public sealed record PlanAccountOption(Guid? Id, string Name, string Currency, bool IsActive, bool IsAvailable = true)
 {
     public string Label => Id is null ? "All Accounts" : $"{Name} · {Currency}" + (!IsAvailable ? " · unavailable" : IsActive ? "" : " · inactive");
@@ -69,7 +71,13 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
         ReloadCommand = new AsyncRelayCommand(ReloadAsync, () => !IsBusy && !_guarding);
         CreateDraftCommand = new AsyncRelayCommand(CreateDraftAsync, () => CanCreateDraft);
         SaveCommand = new AsyncRelayCommand(async () => await SaveAsync(), () => CanSave);
-        MarkReadyCommand = new AsyncRelayCommand(MarkReadyAsync, () => Editor?.CanEdit == true && !IsBusy && !HasPendingDate);
+        EditDraftCommand = new RelayCommand(() =>
+        {
+            if (!CanEditSavedDraft) return;
+            Editor!.SetDraftLocked(false);
+            if (Notice.Kind == PlanNoticeKind.Success) Report("");
+        }, () => CanEditSavedDraft);
+        MarkReadyCommand = new AsyncRelayCommand(MarkReadyAsync, () => ShowDraftActions && !IsBusy && !HasPendingDate);
         StartDraftCommand = new AsyncRelayCommand(StartDraftAsync, () => Editor?.IsReadOnly == true && !IsBusy && !HasPendingDate);
         DeletePlanCommand = new AsyncRelayCommand(DeletePlanAsync, () => HasEditor && !IsBusy && !_guarding);
         CancelCommand = new AsyncRelayCommand(CancelAsync, () => IsBusy);
@@ -99,7 +107,65 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public IReadOnlyList<PlanAccountOption> Accounts => _choices;
     private string _globalCurrency = "";
     public bool IsGlobalScope => _account is { Id: null };
-    public bool ShowCurrencyField => IsGlobalScope || HasEditor;
+    private TradingPlanLoadedState? _previous;
+    private static readonly DraftStartOption Blank = new(DraftStartMode.Blank, "Blank plan");
+    private DraftStartOption _selectedStart = Blank;
+    public IReadOnlyList<DraftStartOption> StartOptions { get; private set; } = [Blank];
+    public DraftStartOption SelectedStart
+    {
+        get => _selectedStart;
+        set
+        {
+            if (value is null || !StartOptions.Contains(value) || !SetProperty(ref _selectedStart, value)) return;
+            Notify();
+        }
+    }
+    public bool HasStartOptions => _previous is not null && ShowEmpty;
+    public bool UsesPrevious => HasStartOptions && SelectedStart.Mode != DraftStartMode.Blank;
+    public string StartSummary
+    {
+        get
+        {
+            if (!UsesPrevious || _previous?.Summary is not { } s) return "";
+            var currency = s.PlannedCurrency ?? (s.Limits.RiskPerTrade.HasValue || s.Limits.DailyLossLimit.HasValue
+                ? "Review currency" : s.Currency);
+            string Amount(decimal? value) => value.HasValue ? $"{value} {currency}" : "Not set";
+            var limits = s.Limits;
+            return $"{s.AccountName} · {currency} · {s.Session?.ToString().Replace("NewYork", "New York") ?? "No session"} · " +
+                (s.Instruments.IsEmpty ? "No instruments" : string.Join(", ", s.Instruments)) +
+                $"\nRisk / Trade  {Amount(limits.RiskPerTrade)}     Daily loss  {Amount(limits.DailyLossLimit)}" +
+                $"\nMax trades  {limits.MaximumTrades?.ToString() ?? "Not set"}     Stop after losses  {limits.StopAfterConsecutiveLosses?.ToString() ?? "Not set"}     Linked rules  {s.RuleCount}";
+        }
+    }
+    public string StartNote => SelectedStart.Mode == DraftStartMode.PreviousSettings
+        ? "Reuse the session, instruments, currency, limits and rules. Start fresh with today’s focus, market view and scenarios."
+        : "Includes the previous focus, scenarios, levels and news. Review dated observations before Ready. Screenshots are excluded.";
+    public bool ShowCurrencyField => HasEditor || IsGlobalScope && !UsesPrevious;
+    public bool ShowDraftActions => Editor is { IsReadOnly: false };
+    public string ReadyAction => Editor?.IsDirty == true ? "Save & Mark Ready" : "Mark as Ready";
+
+    private async Task<TradingPlanLoadedState?> PreviousAsync(TradingPlanKey key, CancellationToken ct)
+    {
+        var query = new TradingPlanHistoryQuery(key.AccountId, DateOnly.MinValue, key.NewYorkDate, limit: 1);
+        var previous = (await Task.Run(() => _store.HistoryAsync(query, key.NewYorkDate, ct), ct)).SingleOrDefault();
+        if (previous is not null && (previous.Key.AccountId != key.AccountId || previous.Key.NewYorkDate >= key.NewYorkDate || previous.Summary is null))
+            throw new InvalidOperationException("Unexpected previous plan.");
+        return previous;
+    }
+    private void SetPrevious(TradingPlanLoadedState? previous)
+    {
+        _previous = previous;
+        if (previous is null) StartOptions = [Blank];
+        else
+        {
+            var label = $"{Format(previous.Key.NewYorkDate)} · {previous.Status}";
+            StartOptions = [new(DraftStartMode.PreviousSettings, $"Previous settings · {label}"), Blank,
+                new(DraftStartMode.CopyPrevious, $"Copy previous plan · {label}")];
+        }
+        _selectedStart = StartOptions[0];
+        OnPropertyChanged(nameof(StartOptions));
+        OnPropertyChanged(nameof(SelectedStart));
+    }
     public string PlanCurrency
     {
         get => Editor?.PlanCurrency ?? _globalCurrency;
@@ -116,6 +182,7 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public bool IsLoading => _loading;
     public bool IsBusy => _loading || _writing || _historyLoading || _historyTransition || Editor?.IsBusy == true;
     public bool CanSelectContext => !_writing && !_historyTransition && Editor?.IsBusy != true && !_guarding && !_disposed;
+    private bool CanEditSavedDraft => Editor?.IsDraftLocked == true && !IsBusy && !HasPendingDate && !_guarding && !_disposed;
     public bool CanSave => Editor?.CanEdit == true && !IsBusy && !HasPendingDate;
     public bool CanCreateDraft => !HasEditor && !IsBusy && _account?.IsActive == true && !HasPendingDate && _contextLoaded;
     private bool _contextLoaded;
@@ -126,7 +193,8 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
             "Select All Accounts for shared preparation, or an exact Account."
         : !_contextLoaded ? "The selected context could not be loaded. Retry loading; no empty Plan has been saved."
         : !_account.IsActive ? "No Plan for this date. Reopen this Account in Accounts before creating preparation."
-        : IsGlobalScope && !ValidCurrency(PlanCurrency) ? "Create Draft reuses the previous saved shared preparation when available. Otherwise enter an explicit currency (up to 8 uppercase characters). No currency conversion is performed."
+        : UsesPrevious ? "Start a new plan"
+        : IsGlobalScope && !ValidCurrency(PlanCurrency) ? "Enter the shared currency (up to 8 uppercase characters). No currency conversion is performed."
         : "No Plan for this scope and New York date. Create Draft explicitly to begin; opening this page saves nothing.";
     public string ContextLabel => $"{Format(_date)} · New York · " + (Editor?.IsReadOnly == true
         ? $"{Editor.CurrentPlan.LatestReadyRevision!.References.Account.Name} · {Editor.CurrentPlan.LatestReadyRevision.References.Account.Currency} · saved Account context"
@@ -149,6 +217,7 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public IAsyncRelayCommand OpenDateCommand { get; }
     public IAsyncRelayCommand ReloadCommand { get; }
     public IAsyncRelayCommand CreateDraftCommand { get; }
+    public IRelayCommand EditDraftCommand { get; }
     public IAsyncRelayCommand SaveCommand { get; }
     public IAsyncRelayCommand MarkReadyCommand { get; }
     public IAsyncRelayCommand StartDraftCommand { get; }
@@ -201,6 +270,7 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     {
         _load?.Cancel(); using var cancellation = new CancellationTokenSource(); _load = cancellation;
         long epoch = ++_epoch; var date = _date; var account = _account;
+        SetPrevious(null);
         _loading = true; _contextLoaded = false; Report("Loading Session Brief…", PlanNoticeKind.Info); Notify();
         SessionPreparationViewModel? candidate = null;
         try
@@ -226,15 +296,20 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
             var key = new TradingPlanKey(account.Id, date);
             var plan = await Task.Run(() => _store.LoadAsync(key, cancellation.Token), cancellation.Token);
             if (plan is not null && plan.Key != key) throw new InvalidOperationException("Mismatched Plan context.");
+            var previous = plan is null && account.IsActive ? await PreviousAsync(key, cancellation.Token) : null;
             if (plan is not null)
             {
                 candidate = CreateEditor(plan);
                 await LoadSourcesAsync(candidate, cancellation.Token);
+                candidate.SetDraftLocked(true);
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_disposed || epoch != _epoch || date != _date || account.Id != _account?.Id) return;
             ReplaceEditor(candidate); candidate = null; _contextLoaded = true;
-            Message = plan is null ? "" : "Session Brief loaded.";
+            SetPrevious(previous);
+            if (Editor?.Notice.Kind is PlanNoticeKind.Error or PlanNoticeKind.Warning)
+                Report(Editor.Message, Editor.Notice.Kind);
+            else Message = "";
         }
         catch (OperationCanceledException) { if (epoch == _epoch && !_disposed) Report("Loading cancelled. Select Reload to try again; no Plan was changed.", PlanNoticeKind.Info); }
         catch (Exception) { if (epoch == _epoch && !_disposed) Report("Session Brief could not be loaded. Reload to try again; no Plan was changed.", PlanNoticeKind.Error); }
@@ -264,19 +339,30 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     {
         if (_editor is not null) { _editor.PropertyChanged -= EditorChanged; _editor.Dispose(); }
         _editor = editor;
+        if (editor is not null) SetPrevious(null);
         if (editor is not null) editor.PropertyChanged += EditorChanged;
         OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(PlanCurrency)); Notify();
     }
     private void EditorChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(SessionPreparationViewModel.Notice)) Report(Editor!.Message, Editor.Notice.Kind);
+        if (args.PropertyName == nameof(SessionPreparationViewModel.IsDirty) && Editor!.IsDirty && Notice.Kind == PlanNoticeKind.Success)
+            Report("");
+        if (args.PropertyName == nameof(SessionPreparationViewModel.ConfirmStandAside) && Editor!.ConfirmStandAside)
+            PreparationExpanded = true;
         if (args.PropertyName is nameof(SessionPreparationViewModel.IsBusy) or nameof(SessionPreparationViewModel.IsDirty) or nameof(SessionPreparationViewModel.StateLabel)) Notify();
     }
     public async Task<bool> SaveAsync()
     {
         if (!CanSave) { if (HasPendingDate) await InvalidDateAsync(); return false; }
         Report("Saving Draft…", PlanNoticeKind.Info);
-        return await Editor!.SaveAsync() == TradingPlanWriteStatus.Success;
+        var result = await Editor!.SaveAsync();
+        if (result == TradingPlanWriteStatus.Invalid && Editor.HasCurrencyError)
+        {
+            ReadinessFocusRequest++;
+            OnPropertyChanged(nameof(ReadinessFocusRequest));
+        }
+        return result == TradingPlanWriteStatus.Success;
     }
     public async Task CreateDraftAsync()
     {
@@ -286,14 +372,21 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
         try
         {
             Report("Creating Draft…", PlanNoticeKind.Info);
-            // Let the atomic Create policy find saved shared currency before requiring a
-            // blank-form fallback. Invalid raw text remains on screen if no source exists.
+            var start = new DraftStart(SelectedStart.Mode, UsesPrevious ? _previous!.Token : null);
             var empty = new TradingPlanContent(planCurrency: IsGlobalScope && ValidCurrency(PlanCurrency) ? PlanCurrency : null);
-            var result = await Task.Run(() => _store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, key, empty), cancellation.Token), cancellation.Token);
+            var result = await Task.Run(() => _store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, key, empty, start: start), cancellation.Token), cancellation.Token);
             if (result.Status == TradingPlanWriteStatus.Success && result.Plan is { WorkingDraft: not null } plan && plan.Key == key &&
                 plan.Version == 1 && plan.LatestReadyRevision is null && plan.WorkingDraft.DerivedFromRevision is null && plan.WorkingDraft.Content.Screenshots.IsEmpty)
-            { ReplaceEditor(CreateEditor(plan)); await LoadSourcesAsync(Editor!, CancellationToken.None); Report(result.PrefilledFromDate is { } sourceDate ? $"Draft created from saved preparation on {Format(sourceDate)}; screenshots excluded. Review references and values before Ready." : "Draft created and verified. Complete preparation, then Save Draft.", result.References.IsDefaultOrEmpty ? PlanNoticeKind.Success : PlanNoticeKind.Warning); }
+            {
+                ReplaceEditor(CreateEditor(plan));
+                await LoadSourcesAsync(Editor!, CancellationToken.None);
+                if (Editor!.Notice.Kind is not (PlanNoticeKind.Warning or PlanNoticeKind.Error))
+                    Report(result.PrefilledFromDate is { } sourceDate
+                        ? $"Draft created from {Format(sourceDate)} · screenshots excluded. Review references and values before Ready."
+                        : "Draft created and verified.", result.References.IsDefaultOrEmpty ? PlanNoticeKind.Success : PlanNoticeKind.Warning);
+            }
             else Report(result.Status == TradingPlanWriteStatus.TargetAlreadyExists ? "A Plan was created elsewhere. Reload this exact date and Account." :
+                result.Status == TradingPlanWriteStatus.Conflict ? "The previous plan changed. Reload to review its latest settings before creating a Draft." :
                 result.Status == TradingPlanWriteStatus.Cancelled ? "Creation cancelled. No success was reported." :
                 IsGlobalScope && !ValidCurrency(PlanCurrency) ? "No usable shared preparation supplied a currency. Enter a valid currency, then Create Draft. Your input is retained." : "Draft could not be created and verified. Reload to check the stored state.",
                 result.Status == TradingPlanWriteStatus.Cancelled ? PlanNoticeKind.Info : PlanNoticeKind.Error);
@@ -304,30 +397,63 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     }
     public async Task MarkReadyAsync()
     {
-        if (IsBusy || HasPendingDate || Editor is null) return;
+        if (IsBusy || HasPendingDate || !ShowDraftActions || Editor is null) return;
         var selected = Editor.SelectedInstrument?.InstrumentId;
         _writing = true; Notify();
         try
         {
+            if (Editor.ConfirmStandAside)
+            {
+                PreparationExpanded = true;
+                Report("Confirm or cancel the change to Stand aside first.", PlanNoticeKind.Warning);
+                return;
+            }
+            using var cancel = new CancellationTokenSource();
+            _write = cancel;
+            var saved = false;
+            if (Editor.IsDirty)
+            {
+                if (!Editor.ValidateBeforeReadySave())
+                {
+                    ReadinessFocusRequest++; OnPropertyChanged(nameof(ReadinessFocusRequest));
+                    return;
+                }
+                Report("Saving Draft…", PlanNoticeKind.Info);
+                if (await Editor.SaveAsync(cancel.Token) != TradingPlanWriteStatus.Success)
+                {
+                    ReadinessFocusRequest++; OnPropertyChanged(nameof(ReadinessFocusRequest));
+                    return;
+                }
+                saved = true;
+            }
+            if (cancel.IsCancellationRequested)
+            {
+                Report("Draft retained. Mark as Ready cancelled.", PlanNoticeKind.Info);
+                return;
+            }
             Report("Marking preparation Ready…", PlanNoticeKind.Info);
-            var result = await Editor.MarkReadyAsync();
+            var result = await Editor.MarkReadyAsync(cancel.Token);
             if (result.Status == TradingPlanWriteStatus.Success)
             {
                 ReplaceEditor(CreateEditor(result.Plan!));
                 Editor!.SelectedInstrument = Editor.Contexts.FirstOrDefault(c => c.InstrumentId == selected);
                 await Editor.LoadThumbnailsAsync(CancellationToken.None);
-                Report($"Ready revision {result.Plan!.LatestReadyRevision!.Id.Revision} saved and verified · read-only.", PlanNoticeKind.Success);
+                Report("Ready plan saved and verified · read-only.", PlanNoticeKind.Success);
             }
-            else { ReadinessFocusRequest++; OnPropertyChanged(nameof(ReadinessFocusRequest)); }
+            else
+            {
+                if (saved) Report("Draft saved. Ready was not verified. " + Editor.Message, Editor.Notice.Kind);
+                ReadinessFocusRequest++; OnPropertyChanged(nameof(ReadinessFocusRequest));
+            }
         }
-        finally { _writing = false; Notify(); }
+        finally { _write = null; _writing = false; Notify(); }
     }
     public int ReadinessFocusRequest { get; private set; }
     public async Task StartDraftAsync()
     {
         if (IsBusy || HasPendingDate || Editor?.IsReadOnly != true) return;
         var editor = Editor; _writing = true; Notify();
-        Report("Starting a new Draft from the preserved Ready revision…", PlanNoticeKind.Info);
+        Report("Starting a new Draft from the Ready plan…", PlanNoticeKind.Info);
         using var cancellation = new CancellationTokenSource(); _write = cancellation;
         try
         {
@@ -342,7 +468,8 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
             if (result.Status == TradingPlanWriteStatus.Success)
             {
                 ReplaceEditor(CreateEditor(result.Plan!)); await LoadSourcesAsync(Editor!, CancellationToken.None);
-                Report("New working Draft saved. The source Ready revision is preserved.", PlanNoticeKind.Warning);
+                if (Editor!.Notice.Kind is not (PlanNoticeKind.Warning or PlanNoticeKind.Error))
+                    Report("New Draft saved. The Ready plan is preserved for reviews.", PlanNoticeKind.Success);
             }
         }
         catch (OperationCanceledException) { Report("Start Draft cancelled. No success was reported.", PlanNoticeKind.Info); }
@@ -368,7 +495,9 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
             if (result.Status == TradingPlanWriteStatus.Success && result.DeletedPlanId == target.Id)
             {
                 ReplaceEditor(null); ClearLeaveConsent(); _contextLoaded = true; Report("");
-                PublishPlans([]); ClearHistorical(); _historyPlan = null; RevisionRows = []; NotifyHistory();
+                PublishPlans([]); NotifyHistory();
+                try { SetPrevious(await PreviousAsync(target.Key, cancellation.Token)); }
+                catch (Exception) { Report("Plan deleted. Reload to check previous settings.", PlanNoticeKind.Warning); }
             }
             else Report(result.Status == TradingPlanWriteStatus.Conflict
                 ? "The Plan changed elsewhere. Deletion was rejected; your entered input is retained. Reload after preserving it."
@@ -428,7 +557,9 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public void ClearLeaveConsent() { _discardAccepted = false; _acceptedIdentity = null; }
     private void Notify()
     {
-        foreach (string name in new[] { nameof(HasEditor), nameof(IsBusy), nameof(IsLoading), nameof(CanSelectContext), nameof(CanSave), nameof(CanCreateDraft), nameof(ShowEmpty), nameof(EmptyMessage), nameof(ContextLabel), nameof(StateLabel), nameof(HasPendingDate), nameof(CanInteractEditor), nameof(ShowCurrencyField) }) OnPropertyChanged(name);
+        foreach (string name in new[] { nameof(HasEditor), nameof(IsBusy), nameof(IsLoading), nameof(CanSelectContext), nameof(CanSave), nameof(CanCreateDraft), nameof(ShowEmpty), nameof(EmptyMessage), nameof(ContextLabel), nameof(StateLabel), nameof(HasPendingDate), nameof(CanInteractEditor), nameof(ShowCurrencyField),
+            nameof(HasStartOptions), nameof(UsesPrevious), nameof(StartSummary), nameof(StartNote), nameof(ShowDraftActions), nameof(ReadyAction) }) OnPropertyChanged(name);
+        EditDraftCommand?.NotifyCanExecuteChanged();
         foreach (var command in new[] { PreviousDayCommand, NextDayCommand, TodayCommand, OpenDateCommand, ReloadCommand, CreateDraftCommand, SaveCommand, MarkReadyCommand, StartDraftCommand, DeletePlanCommand, CancelCommand }) command?.NotifyCanExecuteChanged();
         NotifyHistory();
     }

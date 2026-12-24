@@ -27,10 +27,12 @@ public sealed class DailyTradingPrincipleStore(IDbContextFactory<JournalDbContex
     }
     public Task<PrincipleWriteResult> AddAsync(string text, long expectedVersion, CancellationToken cancellationToken = default) =>
         DailyTradingPrincipleLimits.IsValid(text) ? Write(text, null, expectedVersion, cancellationToken) : Task.FromResult(new PrincipleWriteResult(PrincipleWriteStatus.Invalid));
+    public Task<PrincipleWriteResult> UpdateAsync(Guid id, string text, long expectedVersion, CancellationToken cancellationToken = default) =>
+        id != Guid.Empty && DailyTradingPrincipleLimits.IsValid(text) ? Write(text, id, expectedVersion, cancellationToken) : Task.FromResult(new PrincipleWriteResult(PrincipleWriteStatus.Invalid));
     public Task<PrincipleWriteResult> RemoveAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default) =>
         id != Guid.Empty ? Write(null, id, expectedVersion, cancellationToken) : Task.FromResult(new PrincipleWriteResult(PrincipleWriteStatus.Invalid));
 
-    private async Task<PrincipleWriteResult> Write(string? text, Guid? remove, long expected, CancellationToken ct)
+    private async Task<PrincipleWriteResult> Write(string? text, Guid? target, long expected, CancellationToken ct)
     {
         try
         {
@@ -42,11 +44,14 @@ public sealed class DailyTradingPrincipleStore(IDbContextFactory<JournalDbContex
             await db.Database.UseTransactionAsync(tx, ct);
             var state = await db.DailyTradingPrincipleState.SingleAsync(ct);
             if (state.Version != expected) return new(PrincipleWriteStatus.Conflict);
-            if (remove is { } id)
+            if (target is { } id)
             {
                 var row = await db.DailyTradingPrinciples.SingleOrDefaultAsync(x => x.Id == id, ct);
                 if (row is null) return new(PrincipleWriteStatus.Conflict);
-                db.Remove(row);
+                if (text is null) db.Remove(row);
+                else if (row.Text == text)
+                    return new(PrincipleWriteStatus.Success, await Read(db, ct));
+                else row.Text = text;
             }
             else
             {

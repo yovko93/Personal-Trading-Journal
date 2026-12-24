@@ -6,6 +6,9 @@
   <Setter Property="IsExpanded" Value="True" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type local:PlanSectionExpander}">
    <StackPanel>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
       HorizontalContentAlignment="Stretch" Foreground="{TemplateBinding Foreground}"
       AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" ToolTip="{Binding ActionDescription, RelativeSource={RelativeSource TemplatedParent}}" Padding="4,5" Margin="0,0,0,4">
@@ -31,10 +34,21 @@
       <TextBlock Grid.Column="2" Text="{TemplateBinding Header}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
      </Grid>
     </ToggleButton>
+     <ContentPresenter x:Name="Actions" Grid.Column="1" Content="{TemplateBinding HeaderActions}"
+                       VerticalAlignment="Center" HorizontalAlignment="Right" Visibility="Collapsed" />
+    </Grid>
     <ContentPresenter x:Name="Body" ContentSource="Content" HorizontalAlignment="Stretch" Visibility="Collapsed" />
    </StackPanel>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible" /></Trigger>
+    <Trigger Property="IsExpanded" Value="True">
+     <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+     <Setter TargetName="Actions" Property="Visibility" Value="Visible" />
+    </Trigger>
+    <Trigger Property="StackHeaderActions" Value="True">
+     <Setter TargetName="Actions" Property="Grid.Row" Value="1" />
+     <Setter TargetName="Actions" Property="Grid.Column" Value="0" />
+     <Setter TargetName="Actions" Property="HorizontalAlignment" Value="Left" />
+    </Trigger>
     <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Number" Property="Visibility" Value="Collapsed" /></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
@@ -73,14 +87,6 @@
    <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" /></Trigger>
   </Style.Triggers>
  </Style>
- <Style x:Key="PlanEditAction" TargetType="Button" BasedOn="{StaticResource PlanReadyAction}">
-  <Setter Property="Background" Value="{DynamicResource PtjPlanEditBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource PtjPlanEditBrush}" />
-  <Style.Triggers>
-   <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlanEditHoverBrush}" /></Trigger>
-   <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjPlanEditPressedBrush}" /></Trigger>
-   <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" /></Trigger>
-  </Style.Triggers>
- </Style>
  <!-- Local to the Trading Plan components; shared templates retain focus, validation and all interaction states. -->
  <Style x:Key="PlanStatusBadge" TargetType="ContentControl">
   <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" /><Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" />
@@ -99,6 +105,32 @@
   <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="8,4" />
   <Setter Property="VerticalContentAlignment" Value="Center" />
  </Style>
+ <Style x:Key="PlanToolToggle" TargetType="ToggleButton">
+  <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}" />
+  <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+  <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}" />
+  <Setter Property="BorderThickness" Value="1" />
+  <Setter Property="Padding" Value="8,4" />
+  <Setter Property="MinHeight" Value="32" />
+  <Setter Property="FontSize" Value="13" />
+  <Setter Property="FontWeight" Value="SemiBold" />
+  <Setter Property="Template">
+   <Setter.Value><ControlTemplate TargetType="ToggleButton">
+    <Border x:Name="Chrome" CornerRadius="5" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" /></Trigger>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" />
+      <Setter TargetName="Chrome" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+     </Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.5" /></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value>
+  </Setter>
+ </Style>
  <Style x:Key="PlanAction" TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}">
   <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="10,4" />
   <Setter Property="Margin" Value="0,2,6,2" />
@@ -109,6 +141,54 @@
  </Style>
  <Style x:Key="PlanRemove" TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRemoveButtonStyle}">
   <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="8,4" /><Setter Property="Margin" Value="4,2" />
+ </Style>
+ <Style x:Key="PlanIntentChoice" TargetType="Button">
+  <Setter Property="FontSize" Value="13" />
+  <Setter Property="FontWeight" Value="SemiBold" />
+  <Setter Property="MinHeight" Value="30" />
+  <Setter Property="Padding" Value="8,4" />
+  <Setter Property="Background" Value="Transparent" />
+  <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}" />
+  <Setter Property="Template">
+   <Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Segment" Background="{TemplateBinding Background}" CornerRadius="5"
+            BorderThickness="1" BorderBrush="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsKeyboardFocused" Value="True">
+      <Setter TargetName="Segment" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value>
+  </Setter>
+  <Style.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" /></Trigger>
+   <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+    <Setter Property="Background" Value="{DynamicResource PtjPlanReadyBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PtjPlanOnActionBrush}" />
+    <Setter Property="AutomationProperties.ItemStatus" Value="Selected" />
+   </DataTrigger>
+   <Trigger Property="IsPressed" Value="True">
+    <Setter Property="Background" Value="{DynamicResource PtjPlanReadyPressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PtjPlanOnActionBrush}" />
+   </Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.75" /></Trigger>
+  </Style.Triggers>
+ </Style>
+ <Style x:Key="PlanChoice" TargetType="Button" BasedOn="{StaticResource PlanAction}">
+  <Setter Property="Margin" Value="0,2,8,2" />
+  <Setter Property="Padding" Value="14,5" />
+  <Style.Triggers>
+   <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="AutomationProperties.ItemStatus" Value="Selected" />
+   </DataTrigger>
+  </Style.Triggers>
  </Style>
  <Style x:Key="PlanPill" TargetType="Button" BasedOn="{StaticResource PlanAction}">
   <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}" /><Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" />

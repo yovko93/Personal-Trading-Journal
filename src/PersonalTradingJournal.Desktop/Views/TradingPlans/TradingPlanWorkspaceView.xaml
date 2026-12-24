@@ -38,19 +38,32 @@
     <RadioButton Content="History" IsChecked="{Binding IsHistorySelected, Mode=OneWay}" Command="{Binding ShowHistoryCommand}" GroupName="PlanTab" Style="{StaticResource PlanTab}" AutomationProperties.Name="History tab" />
    </StackPanel>
    <WrapPanel x:Name="TopActions" Grid.Column="1" HorizontalAlignment="Right" Visibility="{Binding IsBriefSelected, Converter={StaticResource VisibleIf}}">
-    <Button x:Name="SaveDraft" Content="Save Draft" Command="{Binding SaveCommand}" Style="{StaticResource PlanSaveDraft}" />
-    <Button Content="Mark as Ready" Command="{Binding MarkReadyCommand}" Style="{StaticResource PlanReadyAction}" />
-    <Button x:Name="StartDraft" Content="Start Draft / Edit" Command="{Binding StartDraftCommand}" Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" >
-    <Button.Style>
-        <Style TargetType="Button" BasedOn="{StaticResource PtjEditButtonStyle}">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="12,4" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Margin" Value="0,2,6,2" />
-        </Style>
-    </Button.Style>
+    <Button x:Name="SaveDraft" Content="Save Draft" Visibility="{Binding Editor.IsEditingDraft, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Command="{Binding SaveCommand}" Style="{StaticResource PlanSaveDraft}" />
+    <Button x:Name="EditDraft" Content="Edit" Command="{Binding EditDraftCommand}" Style="{StaticResource PtjEditButtonStyle}" FontSize="13" MinHeight="32" Padding="12,4" Margin="0,2,6,2"
+            Visibility="{Binding Editor.IsDraftLocked, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" AutomationProperties.Name="Edit saved draft" />
+    <Button Content="{Binding ReadyAction}" Visibility="{Binding ShowDraftActions, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Command="{Binding MarkReadyCommand}" Style="{StaticResource PlanReadyAction}" />
+    <Button x:Name="StartDraft" Content="Edit" Command="{Binding StartDraftCommand}" Style="{StaticResource PtjEditButtonStyle}" FontSize="13" MinHeight="32" Padding="12,4" Margin="0,2,6,2"
+            Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed, TargetNullValue=Collapsed}"
+            AutomationProperties.Name="Edit ready plan" ToolTip="Edit this plan in a working draft" />
+    <Button x:Name="More" Content="More  ▾" Style="{StaticResource PlanAction}" interactions:EntityActionMenu.OpensContextMenu="True" AutomationProperties.Name="More plan actions">
+     <Button.ContextMenu>
+      <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
+       <MenuItem Header="Reload" Command="{Binding ReloadCommand}">
+        <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" /></MenuItem.Icon>
+       </MenuItem>
+       <MenuItem Header="Check references" IsEnabled="{Binding CanInteractEditor}" Command="{Binding Editor.CheckReferencesCommand}" Visibility="{Binding ShowDraftActions, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+        <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" /></MenuItem.Icon>
+       </MenuItem>
+       <MenuItem Header="Refresh references and save Draft" IsEnabled="{Binding CanInteractEditor}" Command="{Binding Editor.RefreshReferencesCommand}" Visibility="{Binding Editor.IsEditingDraft, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+        <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74E;" /></MenuItem.Icon>
+       </MenuItem>
+       <Separator Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+       <MenuItem Header="Delete Plan" Command="{Binding DeletePlanCommand}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Style="{StaticResource PtjDeleteMenuItemStyle}" AutomationProperties.Name="Delete loaded Plan">
+        <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74D;" Foreground="{DynamicResource PtjDangerBrush}" /></MenuItem.Icon>
+       </MenuItem>
+      </ContextMenu>
+     </Button.ContextMenu>
     </Button>
-    <Button Content="Delete Plan" Command="{Binding DeletePlanCommand}" Style="{StaticResource PlanRemove}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Delete loaded Plan" />
     <Button Content="Cancel operation" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource VisibleIf}}" >
     <Button.Style>
         <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
@@ -64,7 +77,7 @@
    </WrapPanel>
   </Grid>
   <Grid>
-  <local:TradingPlanHistoryView Visibility="{Binding IsHistorySelected, Converter={StaticResource VisibleIf}}" />
+  <local:TradingPlanHistoryView Visibility="{Binding ShowHistoryPage, Converter={StaticResource VisibleIf}}" />
   <Grid Visibility="{Binding IsBriefSelected, Converter={StaticResource VisibleIf}}">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
   <StackPanel>
@@ -77,63 +90,81 @@
       <DataTrigger Binding="{Binding IsReadOnly}" Value="True"><Setter Property="Content" Value="Ready" /><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" /><Setter Property="Background" Value="{DynamicResource PtjSuccessSurfaceBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource PtjSuccessBrush}" /></DataTrigger>
      </Style.Triggers>
     </Style></ContentControl.Style></ContentControl>
-   <ContentControl x:Name="IntentBadge" Background="{DynamicResource PtjInformationSurfaceBrush}" Foreground="{DynamicResource PtjInformationBrush}" BorderBrush="{DynamicResource PtjInformationBrush}"><ContentControl.Style>
-    <Style TargetType="ContentControl" BasedOn="{StaticResource PlanStatusBadge}"><Setter Property="Content" Value="Look for opportunities" /><Style.Triggers><DataTrigger Binding="{Binding IsStandAside}" Value="True"><Setter Property="Content" Value="Stand Aside" /></DataTrigger></Style.Triggers></Style>
-   </ContentControl.Style></ContentControl>
-   <ContentControl Content="Read-only" Style="{StaticResource PlanStatusBadge}" Visibility="{Binding IsReadOnly, Converter={StaticResource VisibleIf}}" />
    <ContentControl Content="Unsaved changes" Style="{StaticResource PlanStatusBadge}" Foreground="{DynamicResource PtjWarningBrush}" Background="{DynamicResource PtjJournalReviewBrush}" BorderBrush="{DynamicResource PtjWarningBrush}" Visibility="{Binding IsDirty, Converter={StaticResource VisibleIf}}" />
   </WrapPanel>
   <WrapPanel x:Name="Toolbar">
    <StackPanel Margin="0,0,12,4">
-    <StackPanel Orientation="Horizontal">
+    <WrapPanel>
+     <TextBlock Text="NY date" VerticalAlignment="Center" Style="{StaticResource Body}" Margin="0,0,8,0" />
      <Button Content="‹" Command="{Binding PreviousDayCommand}" Style="{StaticResource Action}" Padding="8,4" AutomationProperties.Name="Previous calendar day" />
-     <DatePicker x:Name="PlanDate" Width="148" Margin="0,4,8,4" Style="{StaticResource Date}" Tag="{Binding DateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+     <DatePicker x:Name="PlanDate" Width="158" Margin="0,4,8,4" Style="{StaticResource Date}" Tag="{Binding DateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
         SelectedDate="{Binding CalendarDate}" IsEnabled="{Binding CanSelectContext}" AutomationProperties.Name="New York plan date" />
      <Button Content="›" Command="{Binding NextDayCommand}" Style="{StaticResource Action}" Padding="8,4" AutomationProperties.Name="Next calendar day" />
-     <Button Content="Go" ToolTip="Apply typed New York date (Enter)" AutomationProperties.Name="Open typed New York date" Command="{Binding OpenDateCommand}" Style="{StaticResource Action}" />
+     <Button Visibility="{Binding HasPendingDate, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Content="Go" ToolTip="Apply typed New York date (Enter)" AutomationProperties.Name="Open typed New York date" Command="{Binding OpenDateCommand}" Style="{StaticResource Action}" />
      <Button Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource Action}" />
-    </StackPanel>
+    </WrapPanel>
    </StackPanel>
    <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
     <Label Content="Account" Target="{Binding ElementName=Account}" Padding="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
     <ComboBox x:Name="Account" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Label"
-      Style="{StaticResource PlanSelect}" Width="190" VerticalAlignment="Center" IsEnabled="{Binding CanSelectContext}" Margin="0,4" AutomationProperties.Name="Trading Plan scope: All Accounts or exact Account" />
+      Style="{StaticResource PlanSelect}" Width="174" VerticalAlignment="Center" IsEnabled="{Binding CanSelectContext}" Margin="0,4" AutomationProperties.Name="Trading Plan scope: All Accounts or exact Account" />
    </StackPanel>
-   <StackPanel Orientation="Horizontal" Margin="0,0,12,4" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}}">
-    <Label Content="Session" Target="{Binding ElementName=Session}" Padding="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-    <ComboBox x:Name="Session" ItemsSource="{Binding Editor.Sessions}" SelectedItem="{Binding Editor.Session}" IsEnabled="{Binding Editor.CanEdit}"
-      Style="{StaticResource PlanSelect}" Width="135" VerticalAlignment="Center" Margin="0,4" AutomationProperties.Name="Planned session, optional in Draft">
-     <ComboBox.ItemTemplate><DataTemplate><TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{Binding}" />
-      <Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Static plan:TradingPlanSession.NewYork}"><Setter Property="Text" Value="New York" /></DataTrigger></Style.Triggers>
-     </Style></TextBlock.Style></TextBlock></DataTemplate></ComboBox.ItemTemplate>
-    </ComboBox>
-   </StackPanel>
-   <StackPanel Margin="0,4,12,8" Orientation="Horizontal" Visibility="{Binding ShowCurrencyField, Converter={StaticResource VisibleIf}}">
+   <WrapPanel Margin="0,4,12,8" Orientation="Horizontal" Visibility="{Binding ShowCurrencyField, Converter={StaticResource VisibleIf}}">
     <Label Content="Currency" Target="{Binding ElementName=PlannedCurrency}" Padding="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-    <TextBox x:Name="PlannedCurrency" Width="80" Text="{Binding PlanCurrency, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding Editor.IsReadOnly}" Style="{StaticResource PlanInput}" AutomationProperties.Name="Planned currency" AutomationProperties.HelpText="Currency of planned amounts. No currency conversion; leave unset for an unchanged exact Account's default." />
-    <TextBlock Text="{Binding Editor.CurrencyError}" Foreground="{DynamicResource PtjDangerBrush}" TextWrapping="Wrap"><TextBlock.Style><Style TargetType="TextBlock">
+    <TextBox x:Name="PlannedCurrency" validation:FormValidation.IsInvalid="{Binding Editor.HasCurrencyError, FallbackValue=False}" Width="80" Text="{Binding PlanCurrency, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding Editor.FieldsReadOnly, FallbackValue=False}" Style="{StaticResource PlanInput}" AutomationProperties.Name="Planned currency" AutomationProperties.HelpText="Currency of planned amounts. No currency conversion; leave unset for an unchanged exact Account's default." />
+    <TextBlock MaxWidth="190" Text="{Binding Editor.CurrencyError}" Foreground="{DynamicResource PtjDangerBrush}" TextWrapping="Wrap"><TextBlock.Style><Style TargetType="TextBlock">
      <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
     </Style></TextBlock.Style></TextBlock>
-   </StackPanel>
+   </WrapPanel>
   </WrapPanel>
   </StackPanel>
   <StackPanel Grid.Row="1">
    <TextBlock Text="{Binding DateError}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding HasDateError, Converter={StaticResource VisibleIf}}" />
 
+   <TextBlock Text="A linked rule changed or is unavailable. Review the saved links in Risk &amp; Rules."
+              Style="{StaticResource Body}" Foreground="{DynamicResource PtjWarningBrush}" Margin="0,2,0,6"
+              Visibility="{Binding Editor.HasRuleWarnings, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
    <ContentControl x:Name="Status" Content="{Binding Notice}" ContentTemplate="{StaticResource PlanInfoBox}" HorizontalContentAlignment="Stretch" />
   </StackPanel>
   <ScrollViewer x:Name="PageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
-   <StackPanel>
+   <Grid x:Name="BriefColumns" SizeChanged="OnBriefSizeChanged">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <StackPanel x:Name="MainColumn" Margin="0,0,14,0">
+     <Border Style="{StaticResource Section}" Visibility="{Binding ShowEmpty, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Padding="18">
+      <StackPanel>
+       <TextBlock Text="{Binding EmptyMessage}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource PtjAccentBrush}" TextWrapping="Wrap" />
+       <StackPanel Visibility="{Binding HasStartOptions, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" Margin="0,14,0,0">
+        <Label Content="Start with" Target="{Binding ElementName=StartMode}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,0,0,5" />
+        <ComboBox x:Name="StartMode" ItemsSource="{Binding StartOptions}" SelectedItem="{Binding SelectedStart}" IsEnabled="{Binding CanCreateDraft}"
+                  DisplayMemberPath="Label" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Start with" />
+        <StackPanel Visibility="{Binding UsesPrevious, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+         <TextBlock Text="{Binding StartSummary}" LineHeight="24" Margin="0,12,0,4" Style="{StaticResource Body}" />
+         <TextBlock Text="{Binding StartNote}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+        </StackPanel>
+       </StackPanel>
+       <Button Content="Create Draft" Command="{Binding CreateDraftCommand}" Style="{StaticResource PlanPrimary}" HorizontalAlignment="Left" Margin="0,16,0,0" />
+      </StackPanel>
+     </Border>
+     <StackPanel Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" IsEnabled="{Binding CanInteractEditor}">
+      <Border Style="{StaticResource Section}" Padding="18" Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+       <StackPanel DataContext="{Binding Editor}">
+        <TextBlock Text="Today’s Focus" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource PtjAccentBrush}" />
+        <TextBlock Text="{Binding Focus.Text}" TextWrapping="Wrap" Margin="0,6,0,14" FontSize="15" />
+        <TextBlock Text="{Binding ReadySummary}" Style="{StaticResource Body}" LineHeight="24" />
+        <CheckBox Content="Show full plan and screenshots" IsChecked="{Binding ShowReadyDetails}" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,14,0,0" />
+       </StackPanel>
+      </Border>
+      <StackPanel Visibility="{Binding Editor.ShowPlanDetails, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+      <local:SessionPreparationSection x:Name="Preparation" IsSectionExpanded="{Binding DataContext.PreparationExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" Margin="0,0,0,8" />
+      <Border Style="{StaticResource Section}"><local:ScenariosSection x:Name="Scenarios" IsSectionExpanded="{Binding DataContext.ScenariosExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" /></Border>
+      </StackPanel>
+     </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="SideColumn" Grid.Column="1">
     <Border Style="{StaticResource Section}" Padding="12" DataContext="{Binding Principles}">
      <local:PlanSectionExpander x:Name="PrinciplesExpander" Header="Daily Trading Principles" Style="{StaticResource PlanSectionExpander}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}" AutomationProperties.Name="Daily Trading Principles" AutomationProperties.HelpText="Current global reminders shared across dates and accounts, not historical preparation or assessments.">
       <StackPanel>
-       <Grid x:Name="PrincipleEntry" SizeChanged="OnPrincipleEntrySizeChanged"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <TextBox x:Name="PrincipleInput" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PlanInput}" TextWrapping="Wrap" MaxHeight="110" VerticalScrollBarVisibility="Auto" Margin="0,2,8,2"
-          AutomationProperties.Name="New daily trading principle" AutomationProperties.HelpText="{Binding Error}" AutomationProperties.ItemStatus="{Binding Error}" validation:FormValidation.IsInvalid="{Binding HasError}">
-         <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding AddCommand}" /></TextBox.InputBindings>
-        </TextBox>
-        <Button x:Name="PrincipleAdd" Grid.Column="1" Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PlanPrimary}" VerticalAlignment="Center" AutomationProperties.Name="Add daily trading principle" />
-       </Grid>
        <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding HasError, Converter={StaticResource VisibleIf}}" interactions:LiveAnnouncement.Text="{Binding Error}" AutomationProperties.LiveSetting="Polite" />
        <ContentControl Content="{Binding Notice}" ContentTemplate="{StaticResource PlanInfoBox}" HorizontalContentAlignment="Stretch" />
        <WrapPanel>
@@ -149,57 +180,82 @@
         </Button.Style>
         </Button>
        </WrapPanel>
-       <ItemsControl x:Name="PrincipleRows" ItemsSource="{Binding Rows}">
+       <TextBlock Text="Shared across all dates and accounts" Foreground="{DynamicResource PtjTextSecondaryBrush}" Style="{StaticResource Body}" Margin="0,0,0,8" />
+       <ItemsControl x:Name="PrincipleRows" ItemsSource="{Binding VisibleRows}">
         <ItemsControl.ItemTemplate><DataTemplate>
-         <Border Background="{DynamicResource PtjSurfaceElevatedBrush}" BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,3" MinHeight="42">
-         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="38" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <Border Width="30" Height="28" CornerRadius="8" Background="{DynamicResource PtjJournalReviewSurfaceBrush}" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}" BorderThickness="1" VerticalAlignment="Center" HorizontalAlignment="Left">
-           <TextBlock Text="{Binding Number}" Foreground="{DynamicResource PtjAccentBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-          <Button Grid.Column="2" Content="×" VerticalAlignment="Center" Click="OnPrincipleRemoveClick" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Text, StringFormat=Remove daily principle: {0}}" >
-          <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
-                  <Setter Property="FontSize" Value="13" />
-                  <Setter Property="Padding" Value="8,4" />
-                  <Setter Property="MinHeight" Value="32" />
-                  <Setter Property="Margin" Value="4,2" />
-              </Style>
-          </Button.Style>
-          </Button>
-         </Grid></Border>
+         <Border BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+          <Grid>
+           <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource PtjSurfaceElevatedBrush}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,4,0,0">
+            <TextBlock Text="{Binding Number}" FontWeight="SemiBold" Foreground="{DynamicResource PtjAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+           </Border>
+           <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource Body}" VerticalAlignment="Center" Visibility="{Binding Reading, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+           <Button Grid.Column="2" x:Name="EditPrinciple" Content="Edit" Style="{StaticResource PtjEditButtonStyle}" FontSize="13" MinHeight="32" Padding="10,4" Visibility="{Binding Reading, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" VerticalAlignment="Center"
+                   Margin="8,2,0,2" Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                   AutomationProperties.Name="{Binding Number, StringFormat=Edit principle {0}}" />
+           <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Visibility="{Binding Editing, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+            <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+             <TextBox x:Name="PrincipleEditInput" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanWrite}"
+                      Style="{StaticResource PlanInput}" TextWrapping="Wrap" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="Edit daily trading principle" AutomationProperties.HelpText="{Binding Error}" validation:FormValidation.IsInvalid="{Binding HasError}">
+              <TextBox.InputBindings>
+               <KeyBinding Key="Enter" Command="{Binding UpdateCommand}" />
+               <KeyBinding Key="Escape" Command="{Binding CancelEditCommand}" />
+              </TextBox.InputBindings>
+             </TextBox>
+             <DockPanel Margin="0,4,0,0">
+              <ToggleButton x:Name="RemovePrinciple" DockPanel.Dock="Right" Content="Remove" Style="{StaticResource PlanToolToggle}"
+                            Foreground="{DynamicResource PtjDangerBrush}" BorderThickness="0" Background="Transparent"
+                            IsEnabled="{Binding CanUpdate}" AutomationProperties.Name="Remove principle" />
+              <WrapPanel>
+               <Button Content="Save" Command="{Binding UpdateCommand}" Style="{StaticResource PlanReadyAction}" AutomationProperties.Name="Save principle" />
+               <Button Content="Cancel" Command="{Binding CancelEditCommand}" Style="{StaticResource PtjCancelButtonStyle}" FontSize="13" MinHeight="32" Padding="10,4" Margin="0,2,6,2" AutomationProperties.Name="Cancel principle edit" />
+              </WrapPanel>
+             </DockPanel>
+            </StackPanel>
+            <WrapPanel Visibility="{Binding IsChecked, ElementName=RemovePrinciple, Converter={StaticResource VisibleIf}}" HorizontalAlignment="Right">
+             <TextBlock Text="Remove this principle?" Style="{StaticResource Body}" VerticalAlignment="Center" />
+             <Button x:Name="ConfirmRemoval" Content="Confirm removal" Style="{StaticResource PlanRemove}" Click="OnPrincipleRemoveClick"
+                     Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                     AutomationProperties.Name="{Binding Number, StringFormat=Confirm removal of principle {0}}" />
+            </WrapPanel>
+           </StackPanel>
+          </Grid>
+         </Border>
         </DataTemplate></ItemsControl.ItemTemplate>
        </ItemsControl>
+       <WrapPanel>
+        <Button x:Name="BeginAdd" Content="＋ Add principle" Style="{StaticResource Action}" Command="{Binding BeginAddCommand}" Visibility="{Binding ShowAddButton, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+        <Button Content="{Binding ShowLabel}" Command="{Binding ToggleListCommand}" Style="{StaticResource Action}" Visibility="{Binding CanExpandList, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+       </WrapPanel>
+       <StackPanel Visibility="{Binding IsAdding, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}">
+       <Grid x:Name="PrincipleEntry" SizeChanged="OnPrincipleEntrySizeChanged"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBox x:Name="PrincipleInput" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PlanInput}" TextWrapping="Wrap" MaxHeight="110" VerticalScrollBarVisibility="Auto" Margin="0,2,8,2"
+          AutomationProperties.Name="New daily trading principle" AutomationProperties.HelpText="{Binding Error}" AutomationProperties.ItemStatus="{Binding Error}" validation:FormValidation.IsInvalid="{Binding HasError}">
+         <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding AddCommand}" /></TextBox.InputBindings>
+        </TextBox>
+        <Button x:Name="PrincipleAdd" Grid.Column="1" Content="Add" Command="{Binding AddCommand}" Style="{StaticResource PlanPrimary}" VerticalAlignment="Center" AutomationProperties.Name="Add daily trading principle" />
+       </Grid>
+
+        <Button Content="Cancel" Command="{Binding CancelAddCommand}" HorizontalAlignment="Left" Style="{StaticResource PtjCancelButtonStyle}" FontSize="13" MinHeight="32" Padding="10,4" Margin="0,4,8,4" AutomationProperties.Name="Cancel adding principle" />
+       </StackPanel>
       </StackPanel>
      </local:PlanSectionExpander>
     </Border>
-    <Border Style="{StaticResource Section}" Visibility="{Binding ShowEmpty, Converter={StaticResource VisibleIf}}" Padding="20">
-     <StackPanel><TextBlock Text="{Binding EmptyMessage}" Style="{StaticResource Body}" />
-      <Button Content="Create Draft" Command="{Binding CreateDraftCommand}" Style="{StaticResource PlanPrimary}" HorizontalAlignment="Left" Margin="0,12,0,0" />
-     </StackPanel>
-    </Border>
-    <StackPanel Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}}" IsEnabled="{Binding CanInteractEditor}">
-     <local:SessionPreparationSection x:Name="Preparation" IsSectionExpanded="{Binding DataContext.PreparationExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" Margin="0,0,0,8" />
-     <Border Style="{StaticResource Section}"><local:ScenariosSection x:Name="Scenarios" IsSectionExpanded="{Binding DataContext.ScenariosExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" /></Border>
-     <Border Style="{StaticResource Section}"><local:RiskReadinessSection x:Name="Risk" IsSectionExpanded="{Binding DataContext.RiskExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" /></Border>
-     <WrapPanel DataContext="{Binding Editor}">
-      <Button Content="Refresh references and save Draft" Command="{Binding RefreshReferencesCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
-              FontSize="13" MinHeight="32" Padding="10,4" Margin="0,4,8,4" />
-      <TextBlock Text="Review changed sources, then refresh references. Monetary values are never converted." Style="{StaticResource Body}" VerticalAlignment="Center" />
-     </WrapPanel>
+     <Border Style="{StaticResource Section}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" IsEnabled="{Binding CanInteractEditor}">
+      <local:RiskReadinessSection x:Name="Risk" IsSectionExpanded="{Binding DataContext.RiskExpanded, RelativeSource={RelativeSource AncestorType=local:TradingPlanWorkspaceView}, Mode=TwoWay}" DataContext="{Binding Editor}" />
+     </Border>
     </StackPanel>
-   </StackPanel>
+   </Grid>
   </ScrollViewer>
-  <StackPanel Grid.Row="3" Margin="0,6,0,0">
+  <StackPanel Grid.Row="3">
    <WrapPanel>
-    <Button Content="Review this plan after the session →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" />
-    <Button Content="Return to Review" Command="{Binding ReturnToReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding CanReturnToReview, Converter={StaticResource VisibleIf}}" />
-    <Button x:Name="Reload" Content="Reload" Command="{Binding ReloadCommand}" Style="{StaticResource Action}" />
-    <TextBlock Text="New York dates · session is selected above" Style="{StaticResource Body}" VerticalAlignment="Center" />
+    <Button Content="Daily Review →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+    <Button Content="Return to Review" Command="{Binding ReturnToReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding CanReturnToReview, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+    <TextBlock Text="{Binding Editor.PreservedReadyLabel}" Style="{StaticResource Body}" VerticalAlignment="Center" />
    </WrapPanel>
-   <TextBlock Text="{Binding Editor.PreservedReadyLabel}" Style="{StaticResource Body}" />
   </StackPanel>
  </Grid>
-  </Grid>
+ </Grid>
  </DockPanel>
 </UserControl>

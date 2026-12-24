@@ -69,6 +69,11 @@ public sealed record TradingPlanContent
         Instruments.Select(i => new TradingPlanInstrumentContext(i.InstrumentId)),
         Scenarios.Select(s => WithoutLink(s, s.Id)), riskLimits: RiskLimits, rules: Rules, planCurrency: PlanCurrency);
 
+    /// <summary>Reuse the trading setup without carrying dated observations or a direction into a new session.</summary>
+    public TradingPlanContent PreviousSettings(string? savedCurrency) => new(Session,
+        instruments: Instruments.Select(i => new TradingPlanInstrumentContext(i.InstrumentId)),
+        riskLimits: RiskLimits, rules: Rules, planCurrency: savedCurrency ?? PlanCurrency);
+
     /// <summary>Create-only policy: retain saved daily values, never assets or confirmations.
     /// The caller supplies the saved currency, never a current replacement currency.</summary>
     public TradingPlanContent PrefillPreviousDay(string? savedCurrency) => new(Session, Focus, Intent,

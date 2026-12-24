@@ -1,5 +1,51 @@
 # Trading Plan
 
+## Using Trading Plan
+
+Choose the New York date and either one Account or **All Accounts**. Opening an empty date only previews prior preparation. **Create Draft** writes the plan.
+
+| Start option | What appears in the new Draft |
+| --- | --- |
+| **Previous settings** | Session, instruments, currency, limits and Rule links. Enter a fresh focus, bias, thesis and scenarios. This is the default when an earlier plan exists in the same scope. |
+| **Blank plan** | No previous preparation. Choose a currency for All Accounts. This is the only choice without an earlier plan. |
+| **Copy previous plan** | Includes dated observations, levels, news and scenarios. Review them before marking Ready. Screenshots, retired links and old confirmations stay behind. |
+
+The preview uses the nearest earlier active plan and prefers its saved working Draft over its latest Ready revision. If the source changes, reload and review it again. **History → Preview → Copy Forward** starts from the current Ready plan. Review currency and amounts together when an Account has changed. There is no automatic conversion.
+
+### Session Brief
+
+Use the switch beside **Session plan** to choose [Opportunities](images/trading-plan/wpf-scenarios-dark.png) or [Stand aside](images/trading-plan/wpf-stand-aside-dark.png). The selected option has a teal background. On narrow cards, the switch moves below the heading.
+
+For **Opportunities**, enter **Today’s Focus**, select a session and instrument, then choose a bias and enter a **Market Thesis** for each instrument. Select **Long** or **Short** to create the first scenario. Direction is independent of bias. The plan needs at least one scenario, with a direction for each. Choose **•••** beside Instrument to add another instrument or remove the selected one. Levels, news, screenshots, no-trade conditions and scenario details expand on demand. **Risk & Rules** shows saved limits including zero. Blank limits are unset. Choose **Edit limits** to change them.
+
+**Add Scenario** selects the new scenario immediately. With [multiple scenarios](images/trading-plan/wpf-three-scenarios.png), use the list to switch between them. The number, instrument, role and direction identify each entry. **Long**, **Short** and **Scenario details** apply to the selected scenario. **Delete** beside **Add Scenario** removes only that scenario from the working Draft, even when the details are collapsed. No-trade conditions apply to the whole plan.
+
+For **Stand aside**, keep the session, instrument and focus, and enter a reason. If scenarios exist, **Cancel** keeps them. **Remove & switch** removes them from the working Draft only. A no-trade condition can also coexist with opportunities.
+
+**Save Draft** accepts incomplete preparation with valid field values. Once the save succeeds, the fields lock and **Edit** replaces **Save Draft**. Reopening a saved Draft also starts in this mode. **Edit** unlocks it without writing anything. A failed save keeps the form editable.
+
+**Save & Mark Ready** checks readiness, saves the changed Draft and marks that saved version Ready. If the save fails, Ready stops. If the second step fails, the Draft is saved and any prior Ready revision is preserved. An unchanged saved Draft offers **Mark as Ready**. Expand the Ready summary to inspect details and screenshots. Choose **Edit** to start a new working Draft from the Ready plan. The More menu contains reload, reference checks, explicit refresh and deletion.
+
+### History
+
+History shows one saved plan for each New York date and account scope. **Open Plan** opens the current Draft or Ready plan. For a Ready plan, **Preview** displays a read-only view with **Start Draft** and **Copy Forward**. You can return to your unfinished Session Brief without losing typed changes.
+
+The journal keeps earlier Ready snapshots internally so Daily Review and Initial Risk can identify the plan in effect at trade entry. A Daily Review link opens the cited snapshot in a separate read-only view. That view offers **Return to Review** and cannot start or copy a Draft.
+
+### Daily Trading Principles
+
+The same reminders apply across dates and accounts. **Edit** opens the selected row even on an empty day or a Ready plan. Press **Enter** to save or **Esc** to cancel. **Remove** sits to the right of Save and Cancel. Choose **Confirm removal** to delete the principle. **Show all** reveals entries after the first three. Changes preserve the row’s identity and position and leave Drafts, Ready revisions and Review evidence untouched. If another writer changes the list, compare the reloaded text with your retained edit before saving again. If the row disappeared, cancel or copy your text to a new reminder.
+
+### Desktop screenshots
+
+The compiled WPF workspace with sample data shows [a new day](images/trading-plan/wpf-no-plan.png), [editing a principle](images/trading-plan/wpf-edit-principle.png), [Stand aside](images/trading-plan/wpf-stand-aside.png) and [the Ready summary in dark mode](images/trading-plan/wpf-ready.png).
+
+See also [instrument actions](images/trading-plan/wpf-instruments.png), [the saved Draft](images/trading-plan/wpf-saved-draft.png) and [History](images/trading-plan/wpf-history.png). Press **More** again to close the menu in [light](images/trading-plan/wpf-more-light.png) or [dark](images/trading-plan/wpf-more-dark.png) mode.
+
+![Session Brief with two main text fields and editable daily principles](images/trading-plan/wpf-compact.png)
+
+See the [original review and mockups in Bulgarian](trading-plan-review.md). The entries below describe earlier releases.
+
 ## Scenario options after Playbook retirement
 
 Scenario options include instrument selection and ordering. Ready revisions with historical guidance display their own frozen text. Starting a draft from a Ready revision, copying forward, and prefilling a day retain the scenario text and omit retired links. Older verification entries below describe their respective releases. [Historical Playbook archive](playbook.md)

@@ -8,6 +8,56 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.TradingPlans;
 
 public sealed class PlanLifecycleChangesTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettingsCarryOnlyReusableValuesAndBlankBypassesPrefill(bool ready)
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.CreatePlan();
+        if (ready) p = await f.Ready(p);
+        var original = p.WorkingDraft?.Content ?? p.LatestReadyRevision!.Content;
+        var key = new TradingPlanKey(p.Key.AccountId, p.Key.NewYorkDate.AddDays(4));
+        var preview = Assert.Single(await f.Store.HistoryAsync(new(p.Key.AccountId, DateOnly.MinValue, key.NewYorkDate, limit: 1), key.NewYorkDate));
+        Assert.Equal(original.RiskLimits, preview.Summary!.Limits);
+        var result = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, key, new(),
+            start: new(DraftStartMode.PreviousSettings, preview.Token)));
+        Assert.Equal(TradingPlanWriteStatus.Success, result.Status);
+        var settings = result.Plan!.WorkingDraft!.Content;
+        Assert.Equal(original.Session, settings.Session);
+        Assert.Equal(original.RiskLimits, settings.RiskLimits);
+        Assert.Equal(original.Rules.ToArray(), settings.Rules.ToArray());
+        Assert.Equal(original.Instruments.Select(i => i.InstrumentId), settings.Instruments.Select(i => i.InstrumentId));
+        Assert.All(settings.Instruments, i => { Assert.Null(i.Bias); Assert.Empty(i.MarketThesis); Assert.Null(i.Levels.PreviousDayHigh); });
+        Assert.Equal("USD", settings.PlanCurrency);
+        Assert.Empty(settings.Focus); Assert.Empty(settings.NewsAndRestrictions); Assert.Empty(settings.Scenarios);
+        Assert.Empty(settings.StandAside); Assert.Empty(settings.Screenshots);
+        var next = new TradingPlanKey(key.AccountId, key.NewYorkDate.AddDays(1));
+        var blank = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, next, new(), start: new(DraftStartMode.Blank, null)));
+        Assert.Null(blank.PrefilledFromDate);
+        Assert.Empty(blank.Plan!.WorkingDraft!.Content.Instruments);
+        Assert.Null(blank.Plan.WorkingDraft.Content.Session);
+    }
+
+    [Theory]
+    [InlineData(DraftStartMode.PreviousSettings)]
+    [InlineData(DraftStartMode.CopyPrevious)]
+    public async Task PreviewCannotSilentlySwitchVersionOrSource(DraftStartMode mode)
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.CreatePlan();
+        var key = new TradingPlanKey(p.Key.AccountId, p.Key.NewYorkDate.AddDays(3));
+        TradingPlanWriteCommand Create(TradingPlan source) => new(TradingPlanWriteOperation.CreateDraft, key, new(),
+            start: new(mode, new(source.Id, source.Version)));
+        var stale = Create(p);
+        var ready = await f.Ready(p);
+        Assert.Equal(TradingPlanWriteStatus.Conflict, (await f.Store.WriteAsync(stale)).Status);
+        var intermediate = new TradingPlanKey(key.AccountId, key.NewYorkDate.AddDays(-1));
+        Assert.Equal(TradingPlanWriteStatus.Success, (await f.Store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, intermediate, new()))).Status);
+        Assert.Equal(TradingPlanWriteStatus.Conflict, (await f.Store.WriteAsync(Create(ready))).Status);
+        Assert.Null(await f.Store.LoadAsync(key));
+    }
+
     [Fact]
     public async Task LegacyDraftConfirmationsDoNotBlockOrBecomeNewReadyEvidence()
     {

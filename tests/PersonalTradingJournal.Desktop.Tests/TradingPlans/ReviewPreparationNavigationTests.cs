@@ -41,9 +41,16 @@ public sealed class ReviewPreparationNavigationTests
         int writes = f.Store.Writes;
         await daily.OpenPreparationCommand.ExecuteAsync(citation.Preparation);
         Assert.Equal(NavigationDestination.TradingPlan, shell.CurrentDestination);
-        Assert.True(f.Vm.IsHistorySelected); Assert.Contains("Ready revision 1", f.Vm.HistoricalViewer!.StateLabel); Assert.Equal(first.Id, f.Vm.RevisionRows.Single().Revision.Id);
+        Assert.False(f.Vm.IsHistorySelected); Assert.True(f.Vm.IsReviewSource);
+        Assert.True(f.Vm.HistoricalViewer!.IsReadOnly);
+        Assert.Equal("Ready · read-only", f.Vm.HistoricalViewer.StateLabel);
+        Assert.Equal(first.Content.Focus, f.Vm.HistoricalViewer.Focus.Text);
+        Assert.False(f.Vm.CopyForwardCommand.CanExecute(null)); Assert.False(f.Vm.DeriveHistoricalCommand.CanExecute(null));
         Assert.Same(editor, f.Vm.Editor); Assert.Equal("invalid retained count", editor.MaximumTrades.Text); Assert.Equal("invalid retained date", f.Vm.DateText);
         f.Vm.ReturnToReviewCommand.Execute(null);
+        Assert.False(f.Vm.IsReviewSource);
+        Assert.False(f.Vm.HasHistoricalViewer);
+        Assert.True(f.Vm.IsBriefSelected);
         Assert.Equal(NavigationDestination.DailyReview, shell.CurrentDestination); Assert.Same(snapshot, daily.Snapshot);
         f.Store.ReadyRead = (_, _) => Task.FromResult<Domain.TradingPlans.TradingPlanReadyRevision?>(null);
         await daily.OpenPreparationCommand.ExecuteAsync(reference);

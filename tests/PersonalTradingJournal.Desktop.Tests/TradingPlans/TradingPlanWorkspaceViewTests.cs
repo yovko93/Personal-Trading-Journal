@@ -65,8 +65,18 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                 Assert.Same(vm.Editor, ((ScenariosSection)page.FindName("Scenarios")).DataContext);
                 Assert.Same(vm.Editor, ((RiskReadinessSection)page.FindName("Risk")).DataContext);
                 var editor = vm.Editor!;
-                var delete = Descendants(page).OfType<Button>().Single(b => Equals(b.Content, "Delete Plan"));
-                Assert.True(delete.IsEnabled); Assert.True(delete.IsTabStop);
+                var edit = (Button)page.FindName("EditDraft");
+                Assert.True(IsPresented(edit)); Assert.True(edit.IsEnabled);
+                edit.Command.Execute(null); Layout();
+                Assert.False(IsPresented(edit));
+                var more = (Button)page.FindName("More");
+                Assert.True(more.IsTabStop);
+                var menu = more.ContextMenu;
+                menu.PlacementTarget = more;
+                var delete = menu.Items.OfType<MenuItem>().Single(b => Equals(b.Header, "Delete Plan"));
+                Layout();
+                Assert.Same(vm.DeletePlanCommand, delete.Command);
+                Assert.True(delete.IsEnabled);
                 Assert.Equal("Delete loaded Plan", AutomationProperties.GetName(delete));
                 Assert.DoesNotContain(Descendants(page).OfType<CheckBox>(), b => b.DataContext is PlanChecklistItem);
                 var save = (Button)page.FindName("SaveDraft"); Assert.True(save.IsEnabled); Assert.True(save.IsTabStop);
@@ -75,7 +85,7 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                 foreach (var action in Descendants(toolbar).OfType<Button>().Where(b => IsPresented(b) && b.ActualWidth > 0))
                     Assert.InRange(action.TranslatePoint(new Point(action.ActualWidth, 0), page).X, 0, width + 1);
                 Assert.Equal(0, ((ScrollViewer)page.FindName("PageScroll")).ScrollableWidth);
-                Assert.Single(Descendants(page).OfType<TextBlock>(), t => IsPresented(t) && t.ActualHeight > 0 && t.Text == "Session Preparation");
+                Assert.Single(Descendants(page).OfType<TextBlock>(), t => IsPresented(t) && t.ActualHeight > 0 && t.Text == "Session plan");
                 editor.Focus.Text = "Synthetic focus: wait for observable confirmation, not a prediction.";
                 editor.Scenarios[0].Condition.Text = string.Join('\n', Enumerable.Repeat("Synthetic IF context remains explicit and wraps without horizontal clipping.", 4));
                 while (editor.Scenarios.Count > 1) editor.Scenarios.Last().RemoveCommand.Execute(null);
@@ -90,11 +100,17 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                 Assert.True(FormValidation.GetIsInvalid(invalid)); Assert.NotEmpty(AutomationProperties.GetHelpText(invalid));
                 Render(page, theme, width, dpi, "invalid");
                 editor.MaximumTrades.Text = "3"; foreach (var check in editor.Checklist) check.IsChecked = true;
-                Pump(vm.SaveAsync()); Pump(vm.MarkReadyAsync()); Layout();
+                Pump(vm.SaveAsync()); Layout();
+                Assert.True(IsPresented(edit)); Assert.False(IsPresented(save));
+                Assert.True(editor.Focus.IsReadOnly);
+                Assert.False(((ComboBox)((SessionPreparationSection)page.FindName("Preparation")).FindName("SessionSelector")).IsEnabled);
+                Pump(vm.MarkReadyAsync()); Layout();
                 Assert.True(vm.Editor!.IsReadOnly); Assert.False(save.IsEnabled); Assert.True(IsPresented(startDraft)); Assert.True(startDraft.IsEnabled);
                 Assert.All(Descendants(page).OfType<TextBox>().Where(t => t.DataContext is PreparationField), t => Assert.True(t.IsReadOnly));
                 Assert.All(Descendants(page).OfType<CheckBox>().Where(b => b.DataContext is PlanChecklistItem), b => Assert.False(b.IsEnabled));
                 scroll.ScrollToTop(); Layout(); Render(page, theme, width, dpi, "ready");
+                Assert.Equal("Edit", startDraft.Content);
+                Assert.False(IsPresented(edit)); Assert.False(IsPresented(save));
                 Pump(vm.StartDraftAsync()); Layout(); Assert.False(vm.Editor!.IsReadOnly); Assert.Equal(0, vm.Editor.CompletedConfirmations); Assert.False(IsPresented(startDraft));
                 Assert.Contains("preserved", vm.Editor.PreservedReadyLabel); Render(page, theme, width, dpi, "draft-after-ready");
                 fixture.Store.Read = (_, _) => throw new IOException("Synthetic read failure, not for UI");
@@ -102,6 +118,8 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                 Assert.False(vm.CanCreateDraft); Assert.Contains("could not be loaded", vm.Message); Assert.False(IsPresented(startDraft)); Render(page, theme, width, dpi, "error");
                 fixture.Store.Read = null;
                 Pump(vm.SelectContextAsync(fixture.Source.Store.Plan.Key.NewYorkDate.AddDays(4), vm.SelectedAccount));
+                Assert.Equal(3, vm.StartOptions.Count);
+                vm.SelectedStart = vm.StartOptions.Single(s => s.Mode == PersonalTradingJournal.Application.TradingPlans.DraftStartMode.CopyPrevious);
                 Pump(vm.CreateDraftAsync()); Layout();
                 Assert.NotNull(vm.Editor); Assert.False(vm.Editor.IsReadOnly);
                 Assert.Equal(editor.Focus.Text, vm.Editor.Focus.Text);
@@ -111,7 +129,7 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                 fixture.Interaction.DeleteAccepted = true;
                 Pump(vm.DeletePlanAsync()); Layout();
                 Assert.Null(vm.Editor); Assert.True(vm.ShowEmpty); Assert.Empty(vm.Message);
-                Assert.False(IsPresented(delete)); Assert.True(vm.CanCreateDraft);
+                Assert.Equal(Visibility.Collapsed, delete.Visibility); Assert.True(vm.CanCreateDraft);
                 Assert.False(IsPresented((TextBox)page.FindName("PlannedCurrency")));
                 Render(page, theme, width, dpi, "deleted");
                 // Each next rendering host reads this persisted Draft, not stale in-memory source state.
@@ -120,6 +138,7 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
             app.Resources = themes["Light"];
             using var focus = fixture.NewWorkspace(); Pump(focus.ActivateAsync());
             Pump(focus.SelectContextAsync(fixture.Source.Store.Plan.Key.NewYorkDate, focus.Accounts.First(a => a.Id.HasValue)));
+            focus.EditDraftCommand.Execute(null);
             var realPage = new TradingPlanWorkspaceView { DataContext = focus };
             var window = new Window { Content = realPage, Width = 670, Height = 800 };
             var diagnostic = ValidationFocusTrace.Attach("plan-workspace", window, focus.Editor!);
@@ -135,23 +154,35 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
                     Descendants(realPage).OfType<TextBox>().Single(t => ReferenceEquals(t.DataContext, field)));
                 var editor = focus.Editor!; editor.RiskPerTrade.Text = "bad";
                 diagnostic?.Record("before-risk-save");
-                TargetReady(editor.RiskPerTrade);
+                Assert.False(((Expander)((RiskReadinessSection)realPage.FindName("Risk")).FindName("LimitEditor")).IsExpanded);
                 var riskSave = focus.SaveAsync(); diagnostic?.Record("risk-save-returned", new { riskSave.IsCompleted, riskSave.Status });
                 Pump(riskSave); Idle(); diagnostic?.Record("risk-after-original-idle");
                 FocusState("risk validation completed");
+                TargetReady(editor.RiskPerTrade);
                 Assert.Same(editor.RiskPerTrade, Assert.IsType<TextBox>(Keyboard.FocusedElement).DataContext);
                 Assert.True(((ScrollViewer)realPage.FindName("PageScroll")).VerticalOffset > 0);
                 editor.Scenarios[0].Condition.Text = new string('x', 4001);
                 diagnostic?.Record("before-scenario-save");
-                TargetReady(editor.Scenarios[0].Condition);
+                Assert.False(((Expander)((ScenariosSection)realPage.FindName("Scenarios")).FindName("ScenarioDetails")).IsExpanded);
                 var scenarioSave = focus.SaveAsync(); diagnostic?.Record("scenario-save-returned", new { scenarioSave.IsCompleted, scenarioSave.Status });
                 Pump(scenarioSave); Idle(); diagnostic?.Record("scenario-after-original-idle");
                 FocusState("scenario validation completed");
+                TargetReady(editor.Scenarios[0].Condition);
                 Assert.Same(editor.Scenarios[0].Condition, Assert.IsType<TextBox>(Keyboard.FocusedElement).DataContext);
                 editor.Contexts[0].Levels[0].Text = "bad";
-                TargetReady(editor.Contexts[0].Levels[0]); Pump(focus.SaveAsync()); Idle();
+                Assert.False(((Expander)((SessionPreparationSection)realPage.FindName("Preparation")).FindName("Extras")).IsExpanded);
+                Pump(focus.SaveAsync()); Idle();
                 FocusState("level validation completed");
+                TargetReady(editor.Contexts[0].Levels[0]);
                 Assert.Same(editor.Contexts[0].Levels[0], Assert.IsType<TextBox>(Keyboard.FocusedElement).DataContext);
+                editor.Contexts[0].Levels[0].Text = "";
+                editor.Scenarios[0].Condition.Text = "";
+                editor.RiskPerTrade.Text = "";
+                focus.PlanCurrency = "usd";
+                Pump(focus.SaveAsync()); Idle();
+                Assert.True(editor.HasCurrencyError);
+                Assert.Same(realPage.FindName("PlannedCurrency"), Keyboard.FocusedElement);
+                focus.PlanCurrency = "";
                 focus.DateText = "broken typed date"; Pump(focus.OpenDateCommand.ExecuteAsync(null)); Idle();
                 Assert.Equal("broken typed date", Assert.IsType<TextBox>(Keyboard.FocusedElement).Text);
                 window.Focus(); Idle(); Assert.Equal("broken typed date", focus.DateText);
@@ -162,6 +193,7 @@ public sealed class TradingPlanWorkspaceViewTests(Xunit.Abstractions.ITestOutput
             // destroy the retained session until the owner close's final result is accepted.
             using var closing = fixture.NewWorkspace(); Pump(closing.ActivateAsync());
             Pump(closing.SelectContextAsync(fixture.Source.Store.Plan.Key.NewYorkDate, closing.Accounts.First(a => a.Id.HasValue)));
+            closing.EditDraftCommand.Execute(null);
             using var shell = MainWindowViewModelTests.CreatePlanShell(closing);
             shell.NavigateCommand.Execute(PersonalTradingJournal.Desktop.Navigation.NavigationDestination.TradingPlan);
             app.Resources.Add(new DataTemplateKey(typeof(TradingPlanWorkspaceViewModel)), new DataTemplate(typeof(TradingPlanWorkspaceViewModel))

@@ -12,8 +12,13 @@
  </ResourceDictionary></UserControl.Resources>
  <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel>
+   <WrapPanel Visibility="{Binding IsReviewSource, Converter={StaticResource VisibleIf}}">
+    <TextBlock Text="Review · saved preparation" Style="{StaticResource PtjSectionTitleTextStyle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+    <Button Content="Return to Review" Command="{Binding ReturnToReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding CanReturnToReview, Converter={StaticResource VisibleIf}}" />
+   </WrapPanel>
+   <StackPanel Visibility="{Binding IsHistorySelected, Converter={StaticResource VisibleIf}}">
    <TextBlock Text="Saved preparation · New York dates" Style="{StaticResource PtjSectionTitleTextStyle}" />
-   <TextBlock Text="History viewing does not replace your Session Brief. Opening a Plan or transferring a Ready revision asks you to resolve unsaved edits." Style="{StaticResource Body}" />
+   <TextBlock Text="One saved plan per date and account. Preview a Ready plan to copy it to another date." Style="{StaticResource Body}" />
    <WrapPanel IsEnabled="{Binding CanUseHistory}">
     <StackPanel Width="240" Margin="0,0,8,8"><Label Content="Account" Target="{Binding ElementName=HistoryAccount}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0" />
      <ComboBox x:Name="HistoryAccount" Style="{StaticResource PlanSelect}" ItemsSource="{Binding HistoryAccounts}" SelectedItem="{Binding HistoryAccount}" DisplayMemberPath="Label" AutomationProperties.Name="History exact Account" AutomationProperties.HelpText="{Binding HistoryAccount.Id}" />
@@ -50,43 +55,24 @@
      <Border Style="{StaticResource Card}"><StackPanel>
       <TextBlock Text="{Binding Date}" Style="{StaticResource Body}" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Account}" Style="{StaticResource Body}" />
-      <WrapPanel><TextBlock Text="{Binding Session}" Style="{StaticResource Body}" /><TextBlock Text="{Binding Lifecycle}" Style="{StaticResource Body}" FontWeight="SemiBold" /><TextBlock Text="{Binding Ready}" Style="{StaticResource Body}" /></WrapPanel>
+      <WrapPanel><TextBlock Text="{Binding Session}" Style="{StaticResource Body}" /><TextBlock Text="{Binding Lifecycle}" Style="{StaticResource Body}" FontWeight="SemiBold" /></WrapPanel>
       <TextBlock Text="{Binding Instruments}" Style="{StaticResource Body}" />
       <TextBlock Text="{Binding Saved}" Style="{StaticResource Body}" />
       <WrapPanel>
        <Button Content="Open Plan" Command="{Binding DataContext.OpenPlanCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}" Style="{StaticResource Action}" AutomationProperties.HelpText="Open this saved Plan through the unsaved-work guard" />
-       <Button Content="Revisions" Command="{Binding DataContext.ShowRevisionsCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}" Style="{StaticResource Action}" AutomationProperties.HelpText="Inspect immutable Ready revisions without changing the editor" />
+       <Button Content="Preview" Command="{Binding DataContext.PreviewPlanCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}"
+               Visibility="{Binding CanPreview, Converter={StaticResource VisibleIf}}" Style="{StaticResource Action}" AutomationProperties.HelpText="Preview the saved plan and copy it to another date" />
       </WrapPanel>
      </StackPanel></Border>
     </DataTemplate></ItemsControl.ItemTemplate>
    </ItemsControl>
    <WrapPanel><TextBlock Text="{Binding HistoryPageLabel}" Style="{StaticResource Body}" VerticalAlignment="Center" /><Button Content="Newer Plans" Command="{Binding NewerPlansCommand}" Style="{StaticResource Action}" /><Button Content="Older Plans" Command="{Binding OlderPlansCommand}" Style="{StaticResource Action}" /></WrapPanel>
-   <Border Style="{StaticResource Card}" Visibility="{Binding HasSelectedHistory, Converter={StaticResource VisibleIf}}">
-    <StackPanel>
-     <TextBlock Text="Ready revisions · selected Plan" Style="{StaticResource PtjSectionTitleTextStyle}" />
-     <TextBlock Text="{Binding SelectedHistoryRow.Date}" Style="{StaticResource Body}" /><TextBlock Text="{Binding SelectedHistoryRow.Account}" Style="{StaticResource Body}" />
-     <ItemsControl ItemsSource="{Binding RevisionRows}"><ItemsControl.ItemTemplate><DataTemplate><WrapPanel>
-      <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-      <Button Content="View revision" Command="{Binding DataContext.ViewRevisionCommand, RelativeSource={RelativeSource AncestorType=local:TradingPlanHistoryView}}" CommandParameter="{Binding}" AutomationProperties.HelpText="{Binding Label}" >
-      <Button.Style>
-          <Style TargetType="Button" BasedOn="{StaticResource PtjViewButtonStyle}">
-              <Setter Property="FontSize" Value="13" />
-              <Setter Property="Padding" Value="10,4" />
-              <Setter Property="MinHeight" Value="32" />
-              <Setter Property="Margin" Value="0,4,8,4" />
-              <Setter Property="VerticalAlignment" Value="Bottom" />
-          </Style>
-      </Button.Style>
-      </Button>
-     </WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-     <WrapPanel><Button Content="Newer revisions" Command="{Binding NewerRevisionsCommand}" Style="{StaticResource Action}" /><Button Content="Older revisions" Command="{Binding OlderRevisionsCommand}" Style="{StaticResource Action}" /></WrapPanel>
-    </StackPanel>
-   </Border>
+   </StackPanel>
    <StackPanel Visibility="{Binding HasHistoricalViewer, Converter={StaticResource VisibleIf}}">
     <Border Style="{StaticResource Card}"><StackPanel>
      <TextBlock x:Name="HistoricalIdentity" Text="{Binding HistoricalLabel}" Style="{StaticResource Body}" FontWeight="SemiBold" Focusable="True" AutomationProperties.HeadingLevel="Level2" AutomationProperties.Name="{Binding HistoricalLabel}" />
-     <TextBlock Text="Source: this exact persisted Ready revision, not pending editor changes. Start Draft keeps the original date. Copy Forward creates a new Draft for another date in the same Account." Style="{StaticResource Body}" />
-     <WrapPanel><Button Content="Start Draft from this revision" Command="{Binding DeriveHistoricalCommand}" Style="{StaticResource Action}" />
+     <StackPanel Visibility="{Binding IsHistorySelected, Converter={StaticResource VisibleIf}}">
+     <WrapPanel><Button Content="Start Draft" Command="{Binding DeriveHistoricalCommand}" Style="{StaticResource Action}" />
       <StackPanel Width="180" Margin="0,4,8,4"><Label Content="Copy to · New York date" Target="{Binding ElementName=CopyTarget}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0" />
        <TextBox x:Name="CopyTarget" Text="{Binding CopyDate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PlanInput}" IsEnabled="{Binding CanUseHistory}" AutomationProperties.Name="Copy Forward target New York date" AutomationProperties.HelpText="{Binding CopyError}" />
       </StackPanel><Button Content="Copy Forward" Command="{Binding CopyForwardCommand}" Style="{StaticResource Action}" />
@@ -108,6 +94,7 @@
      </Button>
      <TextBlock Text="Copy retains session, focus, instrument identities, scenarios, planned limits and linked Rules. Bias, thesis, levels, news, stand-aside text and all confirmations reset. The new Plan is Draft, never Ready." Style="{StaticResource Body}" />
      <Button Content="Open existing Plan" Command="{Binding OpenRecoveryCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" Visibility="{Binding HasRecoveryTarget, Converter={StaticResource VisibleIf}}" />
+     </StackPanel>
     </StackPanel></Border>
     <local:SessionPreparationSection x:Name="HistoricalPreparation" DataContext="{Binding HistoricalViewer}" />
     <local:ScenariosSection DataContext="{Binding HistoricalViewer}" />

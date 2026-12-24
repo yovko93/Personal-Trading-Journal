@@ -8,8 +8,8 @@ public sealed partial class SessionPreparationViewModel
     internal TradingPlan CurrentPlan => _plan;
     internal string EditIdentity => Fingerprint();
     public bool HasPreservedReady => !IsReadOnly && _plan.LatestReadyRevision is not null;
-    public string PreservedReadyLabel => _plan.WorkingDraft is not null && _plan.LatestReadyRevision is { } ready
-        ? $"Working Draft · Ready revision {ready.Id.Revision} remains preserved." : "";
+    public string PreservedReadyLabel => HasPreservedReady
+        ? "Working Draft · Ready plan preserved for reviews." : "";
     public bool IsHosted { get; internal set; }
     public bool ShowComponentContext => !IsHosted;
     private TaskCompletionSource _idle = CompletedIdle();
@@ -18,12 +18,27 @@ public sealed partial class SessionPreparationViewModel
     private static TaskCompletionSource CompletedIdle()
     { var value = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); value.SetResult(); return value; }
 
+    // A save verifies the current selection and returns the token that MarkReady must use.
+    // Do not save an incomplete plan as a side effect of pressing the combined action.
+    internal bool ValidateBeforeReadySave()
+    {
+        // The combined action itself retries the save. A conflict or stale
+        // reference must still be resolved explicitly.
+        var first = ReadinessBlockers.FirstOrDefault(b => b.Field is not ("Draft" or "Save") &&
+            (b.Field != "References" || RequiresReferenceRefresh));
+        if (first is null) return true;
+        Report(first.Message, PlanNoticeKind.Warning);
+        ValidationAttempt++; OnPropertyChanged(nameof(ValidationAttempt));
+        return false;
+    }
+
     public async Task<TradingPlanWriteResult> MarkReadyAsync(CancellationToken ct = default)
     {
-        if (!CanEdit) return new(TradingPlanWriteStatus.Invalid);
+        if (IsReadOnly || !CanSelectContext) return new(TradingPlanWriteStatus.Invalid);
         if (!IsPreparationComplete || !TryBuildContent(out var content))
         {
-            Report(ReadinessBlockers.FirstOrDefault()?.Message ?? "Save the complete Draft first.", PlanNoticeKind.Warning);
+            var problem = ReadinessBlockers.FirstOrDefault()?.Message ?? "Save the complete Draft first.";
+            Report(IsDraftLocked ? $"Select Edit to complete this draft. {problem}" : problem, PlanNoticeKind.Warning);
             ValidationAttempt++; OnPropertyChanged(nameof(ValidationAttempt));
             return new(TradingPlanWriteStatus.Invalid);
         }
@@ -60,8 +75,8 @@ public sealed partial class SessionPreparationViewModel
             Report(result.Status switch
             {
                 TradingPlanWriteStatus.Conflict => "The Plan changed elsewhere. Reload only after preserving or discarding your entered changes.",
-                TradingPlanWriteStatus.ReferenceChanged => "References changed. Review and explicitly refresh/relink the Draft. A Ready revision is never rewritten.",
-                TradingPlanWriteStatus.ReferenceUnavailable => "A reference is inactive or unavailable. The preserved Ready revision and entered preparation are unchanged.",
+                TradingPlanWriteStatus.ReferenceChanged => "References changed. Review and refresh the links in the Draft. The Ready plan remains unchanged.",
+                TradingPlanWriteStatus.ReferenceUnavailable => "A reference is inactive or unavailable. The Ready plan and your input are unchanged.",
                 TradingPlanWriteStatus.Cancelled => "Operation cancelled. The current preparation is retained.",
                 TradingPlanWriteStatus.Invalid => "Preparation is not Ready. Save the Draft, resolve the listed requirements.",
                 _ => "The transition could not be saved and verified. Current preparation is retained. Reload to check the stored state before trying again."

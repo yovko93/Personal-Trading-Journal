@@ -24,6 +24,8 @@ public sealed class ScenarioEditor : ObservableObject
         Invalidation = owner.ScenarioField("INVALID IF — cancellation condition", content.Invalidation);
         RemoveCommand = new RelayCommand(() => owner.RemoveScenario(this), () => owner.CanEdit);
         ToggleRoleCommand = new RelayCommand(() => Role = Role == TradingPlanScenarioRole.Primary ? TradingPlanScenarioRole.Alternative : TradingPlanScenarioRole.Primary, () => owner.CanEdit);
+        LongCommand = new RelayCommand(() => Direction = TradeDirection.Long, () => owner.CanEdit);
+        ShortCommand = new RelayCommand(() => Direction = TradeDirection.Short, () => owner.CanEdit);
         ToggleDirectionCommand = new RelayCommand(() => Direction = Direction == TradeDirection.Long ? TradeDirection.Short : TradeDirection.Long, () => owner.CanEdit);
         MoveUpCommand = new RelayCommand(() => owner.MoveScenario(this, -1), () => owner.CanMoveScenario(this, -1));
         MoveDownCommand = new RelayCommand(() => owner.MoveScenario(this, 1), () => owner.CanMoveScenario(this, 1));
@@ -52,7 +54,7 @@ public sealed class ScenarioEditor : ObservableObject
         set
         {
             if (_owner.CanEdit && (!value.HasValue || Enum.IsDefined(value.Value)) && SetProperty(ref _direction, value))
-            { OnPropertyChanged(nameof(Heading)); OnPropertyChanged(nameof(DirectionLabel)); OnPropertyChanged(nameof(DirectionAction)); _owner.ScenarioChanged(); }
+            { OnPropertyChanged(nameof(IsLong)); OnPropertyChanged(nameof(IsShort)); OnPropertyChanged(nameof(Heading)); OnPropertyChanged(nameof(DirectionLabel)); OnPropertyChanged(nameof(DirectionAction)); _owner.ScenarioChanged(); }
         }
     }
     public string Heading => Direction is { } d ? $"{d} Scenario" : "Scenario · direction not selected";
@@ -60,6 +62,23 @@ public sealed class ScenarioEditor : ObservableObject
     public string DirectionLabel => Direction switch { TradeDirection.Long => "↑ Long", TradeDirection.Short => "↓ Short", _ => "Choose direction" };
     public string DirectionAction => $"{DirectionLabel}. Switch to {(Direction == TradeDirection.Long ? "Short" : "Long")}.";
     public IRelayCommand ToggleRoleCommand { get; }
+    private string Summary => $"{Owner.ScenarioSymbol(InstrumentId)} · {Role}";
+    private string SummaryWithDirection => $"{Summary} · {Direction?.ToString() ?? "—"}";
+    public string SelectorLabel => $"{Owner.Scenarios.IndexOf(this) + 1}/{Owner.Scenarios.Count} · {SummaryWithDirection}";
+    public string SingleLabel => Owner.FieldsReadOnly ? SummaryWithDirection : Summary;
+    public string DetailsLabel => Fields.Any(f => !string.IsNullOrWhiteSpace(f.Text)) ? "Scenario details · added" : "Scenario details · optional";
+    public bool IsLong => Direction == TradeDirection.Long;
+    public bool IsShort => Direction == TradeDirection.Short;
+    public string InstrumentLabel => Owner.Contexts.FirstOrDefault(c => c.InstrumentId == InstrumentId)?.Label ?? "Unavailable instrument";
+    internal void NotifyInstrument()
+    {
+        OnPropertyChanged(nameof(InstrumentLabel));
+        OnPropertyChanged(nameof(SelectorLabel));
+        OnPropertyChanged(nameof(SingleLabel));
+        OnPropertyChanged(nameof(DetailsLabel));
+    }
+    public IRelayCommand LongCommand { get; }
+    public IRelayCommand ShortCommand { get; }
     public IRelayCommand ToggleDirectionCommand { get; }
     public IRelayCommand RemoveCommand { get; }
     public IRelayCommand MoveUpCommand { get; }
@@ -70,6 +89,7 @@ public sealed class ScenarioEditor : ObservableObject
     internal TradingPlanScenario Build() => new(Id, InstrumentId, Name.Text, Role, Direction, Condition.Text, Response.Text, Invalidation.Text);
     internal void NotifyAccess()
     {
+        LongCommand.NotifyCanExecuteChanged(); ShortCommand.NotifyCanExecuteChanged();
         ToggleRoleCommand.NotifyCanExecuteChanged(); ToggleDirectionCommand.NotifyCanExecuteChanged();
         MoveUpCommand.NotifyCanExecuteChanged(); MoveDownCommand.NotifyCanExecuteChanged(); RemoveCommand.NotifyCanExecuteChanged();
     }

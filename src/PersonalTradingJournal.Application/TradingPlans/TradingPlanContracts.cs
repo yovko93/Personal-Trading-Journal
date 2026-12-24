@@ -4,6 +4,11 @@ using PersonalTradingJournal.Domain.TradingPlans;
 
 namespace PersonalTradingJournal.Application.TradingPlans;
 
+public enum DraftStartMode { PreviousSettings, Blank, CopyPrevious }
+
+/// <summary>Explicit desktop create selection. A copy is bound to the exact previewed source.</summary>
+public sealed record DraftStart(DraftStartMode Mode, TradingPlanExpectedState? Source);
+
 public enum TradingPlanWriteOperation
 {
     CreateDraft = 1, SaveDraft = 2, MarkReady = 3, StartDraft = 4, CopyForward = 5,
@@ -61,7 +66,12 @@ public sealed record TradingPlanLoadedState
 }
 
 public sealed record TradingPlanHistorySummary(string AccountName, string Currency, bool AccountAvailable,
-    TradingPlanSession? Session, ImmutableArray<string> Instruments, DateTimeOffset SavedAtUtc);
+    TradingPlanSession? Session, ImmutableArray<string> Instruments, DateTimeOffset SavedAtUtc)
+{
+    public TradingPlanRiskLimits Limits { get; init; } = new();
+    public int RuleCount { get; init; }
+    public string? PlannedCurrency { get; init; }
+}
 
 public sealed record TradingPlanHistoryAccount(Guid? AccountId, string Name, string Currency, bool IsAvailable, bool IsActive);
 
@@ -72,7 +82,7 @@ public sealed record TradingPlanWriteCommand
     public TradingPlanWriteCommand(TradingPlanWriteOperation operation, TradingPlanKey key,
         TradingPlanContent content, TradingPlanExpectedState? expected = null,
         TradingPlanRevisionId? sourceRevision = null, TradingPlanChecklist? explicitConfirmations = null,
-        string? expectedAccountCurrency = null)
+        string? expectedAccountCurrency = null, DraftStart? start = null)
     {
         if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
         Key = key ?? throw new ArgumentNullException(nameof(key));
@@ -85,6 +95,10 @@ public sealed record TradingPlanWriteCommand
             "Choose an exact Ready revision only when starting or copying a Draft.", nameof(sourceRevision));
         if (operation == TradingPlanWriteOperation.StartDraft && sourceRevision!.PlanId != expected!.PlanId)
             throw new ArgumentException("Start Draft must refer to the same logical Plan.", nameof(sourceRevision));
+        if (start is not null && (operation != TradingPlanWriteOperation.CreateDraft || !Enum.IsDefined(start.Mode) ||
+            (start.Mode == DraftStartMode.Blank) != (start.Source is null)))
+            throw new ArgumentException("Only a new Draft may use a start option. Select a saved source for either copy mode.", nameof(start));
+        Start = start;
         Operation = operation;
         if (explicitConfirmations.HasValue)
         {
@@ -100,6 +114,7 @@ public sealed record TradingPlanWriteCommand
         Expected = expected;
         SourceRevision = sourceRevision;
     }
+    public DraftStart? Start { get; }
     public TradingPlanWriteOperation Operation { get; }
     public TradingPlanKey Key { get; }
     public TradingPlanContent Content { get; }

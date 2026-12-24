@@ -38,7 +38,7 @@
         </DataTemplate>
           </ResourceDictionary>
     </UserControl.Resources>
-    <local:PlanSectionExpander x:Name="SectionExpander" Margin="12" Header="Risk &amp; Rules" Tag="03" Style="{StaticResource PlanSectionExpander}" IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:RiskReadinessSection}, Mode=TwoWay}" AutomationProperties.Name="Risk and Rules">
+    <local:PlanSectionExpander x:Name="SectionExpander" Margin="12" Header="Risk &amp; Rules" Style="{StaticResource PlanSectionExpander}" IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:RiskReadinessSection}, Mode=TwoWay}" AutomationProperties.Name="Risk and Rules">
     <StackPanel>
         <TextBlock Text="{Binding StateLabel}" Style="{StaticResource Body}" Margin="0,6" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
         <TextBlock Text="{Binding Message}" Style="{StaticResource Body}" Margin="0,4" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
@@ -48,9 +48,26 @@
             <StackPanel x:Name="LimitsAndRules" Margin="0,0,14,0">
                 <Border Padding="0" CornerRadius="8" Background="Transparent">
                     <StackPanel>
-                        <TextBlock Text="Planned Limits" Style="{StaticResource Heading}" />
-                        <TextBlock Text="{Binding CurrencyLabel}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,4" ToolTip="{Binding CurrencyMessage}" AutomationProperties.HelpText="{Binding CurrencyMessage}" />
+                        <ItemsControl x:Name="LimitSummary" ItemsSource="{Binding LimitValues}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <StackPanel Margin="0,0,8,6">
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding Value}" Style="{StaticResource Body}" FontSize="17" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="No limits set">
+                            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                                <Style.Triggers><DataTrigger Binding="{Binding HasItems, ElementName=LimitSummary}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger></Style.Triggers>
+                            </Style></TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding CurrencyLabel}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjTextSecondaryBrush}" Margin="0,4" ToolTip="{Binding CurrencyMessage}" AutomationProperties.HelpText="{Binding CurrencyMessage}" />
                         <TextBlock Text="{Binding CurrencyMessage}" Style="{StaticResource Body}" Visibility="{Binding RequiresReferenceRefresh, Converter={StaticResource VisibleIf}}" />
+                        <Expander x:Name="LimitEditor" Header="Edit limits" Foreground="{DynamicResource PtjAccentBrush}" Visibility="{Binding IsEditingDraft, Converter={StaticResource VisibleIf}}" Margin="0,6,0,0">
+                         <StackPanel>
                         <UniformGrid x:Name="LimitsGrid" Columns="2">
                         <ContentControl Tag="Risk / Trade" Content="{Binding RiskPerTrade}" ContentTemplate="{StaticResource Field}" />
                         <ContentControl Tag="Daily Loss Limit" Content="{Binding DailyLossLimit}" ContentTemplate="{StaticResource Field}" />
@@ -58,11 +75,14 @@
                         <ContentControl Tag="Stop After Losses" Content="{Binding ConsecutiveLosses}" ContentTemplate="{StaticResource Field}" />
                         </UniformGrid>
                         <TextBlock Text="Optional limits · blank means unset" Style="{StaticResource Body}" ToolTip="Counts must be whole numbers. Maximum trades may be zero; a consecutive-loss stop must be at least one." />
+                         </StackPanel>
+                        </Expander>
                     </StackPanel>
                 </Border>
                 <Border Padding="0" CornerRadius="8" Background="Transparent" Margin="0,12,0,0">
                     <StackPanel>
-                        <Expander Header="{Binding LinkedRuleCount}" Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Linked Trading Rules"><StackPanel>
+                        <Expander x:Name="Rules" Header="{Binding LinkedRuleCount}" Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Linked Trading Rules"><StackPanel>
+                        <StackPanel Visibility="{Binding IsEditingDraft, Converter={StaticResource VisibleIf}}">
                         <Button Content="Load Rules" Command="{Binding LoadRulesCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" />
                         <Label Content="Rule to link or update" Target="{Binding ElementName=RuleSelector}" Padding="0,4,0,6" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                         <ComboBox x:Name="RuleSelector" ItemsSource="{Binding RuleChoices}" DisplayMemberPath="ChoiceLabel" SelectedItem="{Binding RuleCandidate}"
@@ -71,6 +91,7 @@
                         <Button Content="Link selected rule" Command="{Binding LinkRuleCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left"
                                 AutomationProperties.Name="Link selected rule" AutomationProperties.HelpText="Link the selected Rule definition to this Draft. Save rechecks its version; linking is not an assessment."
                                 ToolTip="Link the selected Rule definition; no compliance assessment or automatic check is performed." />
+                        </StackPanel>
                         <ItemsControl x:Name="LinkedRuleList" ItemsSource="{Binding LinkedRules}" HorizontalContentAlignment="Stretch">
                             <ItemsControl.ItemTemplate><DataTemplate>
                                 <Border BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="0,1,0,0" Padding="0,4">
@@ -102,7 +123,9 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-            <Button Grid.Row="1" Content="Check references" Command="{Binding CheckReferencesCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" />
+            <Button Grid.Row="1" x:Name="RefreshLinks" Content="Refresh references and save Draft" Command="{Binding RefreshReferencesCommand}"
+                    Visibility="{Binding RequiresReferenceRefresh, Converter={StaticResource VisibleIf}}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" HorizontalAlignment="Left"
+                    ToolTip="Review changed sources and amounts first. No currency conversion." />
         </Grid>
     </StackPanel>
     </local:PlanSectionExpander>

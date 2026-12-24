@@ -17,7 +17,7 @@ public sealed partial class SessionPreparationViewModel
     public bool IsDisposed => _disposed;
     private string _planCurrency = "";
     public bool IsGlobalScope => Key.Scope == TradingPlanScope.AllAccounts;
-    public string PlanCurrency { get => _planCurrency; set { if (CanEdit && SetProperty(ref _planCurrency, value)) { OnPropertyChanged(nameof(CurrencyError)); Changed(); } } }
+    public string PlanCurrency { get => _planCurrency; set { if (CanEdit && SetProperty(ref _planCurrency, value)) { OnPropertyChanged(nameof(CurrencyError)); OnPropertyChanged(nameof(HasCurrencyError)); Changed(); } } }
     public PreparationField RiskPerTrade { get; private set; } = null!;
     public PreparationField DailyLossLimit { get; private set; } = null!;
     public PreparationField MaximumTrades { get; private set; } = null!;
@@ -28,7 +28,7 @@ public sealed partial class SessionPreparationViewModel
     public bool CurrencyVerified => IsReadOnly || _currencyVerified;
     public string CurrencyLabel => !IsGlobalScope && !string.IsNullOrWhiteSpace(PlanCurrency) ? $"Planned currency: {PlanCurrency} · Account: {_currentAccount?.Currency ?? _currency ?? "unverified"}" : IsGlobalScope ? $"Trader-wide plan currency: {PlanCurrency} · not a per-Account budget" : _currency is null ? "Account currency unverified" :
         CurrencyVerified ? $"Account currency: {_currency}" : $"Last verified currency: {_currency} · recheck required";
-    public string CurrencyMessage => IsReadOnly ? "Saved currency and limits from this Ready revision." :
+    public string CurrencyMessage => IsReadOnly ? "Saved currency and limits for this plan." :
         IsGlobalScope ? "Optional trader-wide planned amounts in the explicit plan currency. Blank is unset; zero permits none. No FX conversion or per-Account multiplication." :
         !CurrencyVerified && _currentAccount is { } account ? $"Current Account currency: {account.Currency}. Review the amounts, then explicitly refresh references to accept this context. Values are not converted." :
         "Optional planned amounts in this exact Account's currency. Blank is unset; zero permits none. No broker enforcement or loss monitoring.";
@@ -60,7 +60,7 @@ public sealed partial class SessionPreparationViewModel
         }
     }
     public bool IsPreparationComplete => !IsReadOnly && ReadinessBlockers.Count == 0;
-    public string ReadinessSummary => IsReadOnly ? "Saved Ready revision · limits are read-only." :
+    public string ReadinessSummary => IsReadOnly ? "Ready · limits are read-only." :
         _writeConflict ? "Plan conflict — resolve the newer Draft. Entered preparation is retained." :
         HasValidationErrors ? "Malformed input — correct the highlighted fields. All entered text is retained." :
         _refreshRequired ? "References require review and an explicit refresh/relink." :
@@ -97,7 +97,7 @@ public sealed partial class SessionPreparationViewModel
 
     public async Task CheckReferencesAsync(CancellationToken ct = default)
     {
-        if (!CanEdit || _referenceReader is null) return;
+        if (IsReadOnly || !CanSelectContext || _referenceReader is null) return;
         if (!TryBuildContent(out var content))
         { Report("Correct malformed input before checking references. All input is retained.", PlanNoticeKind.Warning); ValidationAttempt++; OnPropertyChanged(nameof(ValidationAttempt)); return; }
         using var operation = Begin(ct);
@@ -153,7 +153,7 @@ public sealed partial class SessionPreparationViewModel
     {
         CheckReferencesCommand?.NotifyCanExecuteChanged(); NotifyRuleAccess();
         foreach (var check in Checklist) check.NotifyState();
-        foreach (string name in new[] { nameof(CurrencyLabel), nameof(CurrencyMessage), nameof(CurrencyVerified), nameof(CanConfirm), nameof(HasMonetaryLimits), nameof(Confirmed),
+        foreach (string name in new[] { nameof(CurrencyLabel), nameof(LimitValues), nameof(CurrencyMessage), nameof(CurrencyVerified), nameof(CanConfirm), nameof(HasMonetaryLimits), nameof(Confirmed),
             nameof(CompletedConfirmations), nameof(ConfirmationProgress), nameof(ConfirmationSummary), nameof(ReadinessBlockers), nameof(ReadinessSummary), nameof(IsPreparationComplete),
             nameof(HasVerifiedReferences), nameof(RequiresReferenceRefresh) }) OnPropertyChanged(name);
     }
