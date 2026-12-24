@@ -177,6 +177,7 @@ public sealed partial class DailyReviewViewTests
         {
             Flush(); root.UpdateLayout();
             var cancel = (Button)view.FindName("CancelLoading");
+            Assert.Same(cancel, Assert.Single(Descendants(view).OfType<Button>(), b => b.Command == f.Vm.CancelLoadCommand));
             Assert.Equal(Visibility.Visible, cancel.Visibility);
             Assert.True(cancel.IsEnabled && cancel.Focusable);
             cancel.Command!.Execute(null); Flush();

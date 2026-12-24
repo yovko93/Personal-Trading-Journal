@@ -112,7 +112,7 @@
                             Style="{StaticResource JournalCtaButton}" AutomationProperties.Name="Continue Journal" />
                     <Button x:Name="ReopenJournalReview" Content="_Edit entry" Command="{Binding ReopenReviewCommand}" Margin="0,4,8,4"
                             Visibility="{Binding ShowReopenReview, Converter={StaticResource BoolVisibility}}"
-                            Style="{StaticResource JournalButton}" ToolTip="Edit this completed Journal" />
+                            Style="{DynamicResource PtjEditButtonStyle}" FontSize="16" ToolTip="Edit this completed Journal" />
                     <Button x:Name="JournalMenu" Content="•••" ToolTip="More Journal actions" Style="{StaticResource JournalButton}" Margin="0,4,0,4"
                             Visibility="{Binding IsExisting, Converter={StaticResource BoolVisibility}}"
                             AutomationProperties.Name="More Journal actions" interactions:EntityActionMenu.OpensContextMenu="True">

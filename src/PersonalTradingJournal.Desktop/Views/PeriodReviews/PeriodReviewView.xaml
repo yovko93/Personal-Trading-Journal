@@ -413,7 +413,8 @@
      </StackPanel>
     </StackPanel>
     <StackPanel x:Name="HistorySection" Visibility="{Binding ShowHistory, Converter={StaticResource Visible}}">
-     <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Style="{StaticResource CancelAction}"/>
+     <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left"
+             Style="{DynamicResource PtjCancelButtonStyle}" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}"/>
      <TextBlock Text="{Binding HistoryHeading}" Style="{StaticResource Heading}"/>
      <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}"/>
      <TextBlock Text="{Binding Scope}" Style="{StaticResource Body}"/>
