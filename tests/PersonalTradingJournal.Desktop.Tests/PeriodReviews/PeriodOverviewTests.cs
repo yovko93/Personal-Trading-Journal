@@ -1,8 +1,12 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using PersonalTradingJournal.Application.DailyReview;
+using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 using PersonalTradingJournal.Desktop.Tests.DailyReview;
 using PersonalTradingJournal.Desktop.ViewModels.PeriodReviews;
+using PersonalTradingJournal.Domain.Rules;
 
 namespace PersonalTradingJournal.Desktop.Tests.PeriodReviews;
 
@@ -19,6 +23,40 @@ public sealed class PeriodOverviewTests
             if (Values.GetValueOrDefault(period, PeriodGoal.Empty).Revision != expectedRevision) throw new PeriodGoalConflictException();
             return Task.FromResult(Values[period] = new(text.Trim(), expectedRevision + 1));
         }
+    }
+
+    [Fact]
+    public async Task SkeletonCoversActivationAndRefreshAndClearsOnCancellationOrFailure()
+    {
+        var f = new PeriodFixture(goals: new Goals());
+        var vm = f.Vm;
+        var query = vm.Query!;
+        var pending = new TaskCompletionSource<PeriodComparisonEvidenceResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Reader.Handler = (_, _) => pending.Task;
+        var initial = vm.ActivateAsync();
+        Assert.True(vm.ShowLoadingSkeleton);
+        pending.SetResult(new(PeriodEvidenceStatus.Ready, PeriodFixture.Pair(query), null));
+        await initial;
+        Assert.False(vm.ShowLoadingSkeleton);
+        Assert.NotNull(vm.Current);
+
+        vm.GoalText = "Keep this draft";
+        pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = vm.RefreshCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowLoadingSkeleton);
+        Assert.True(vm.CancelLoadCommand.CanExecute(null));
+        vm.CancelLoadCommand.Execute(null);
+        Assert.False(vm.ShowLoadingSkeleton);
+        pending.SetResult(new(PeriodEvidenceStatus.Ready, PeriodFixture.Pair(query), null));
+        await refresh;
+        Assert.Null(vm.Current);
+        Assert.Equal(query, vm.Query);
+        Assert.Equal("Keep this draft", vm.GoalText);
+        f.Reader.Handler = (_, _) => throw new IOException();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.False(vm.ShowLoadingSkeleton);
+        Assert.NotNull(vm.CurrentError);
+        vm.Deactivate();
     }
 
     [Fact]
@@ -85,14 +123,58 @@ public sealed class PeriodOverviewTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         f.Store.Detail = (_, _) => { started.TrySetResult(); return pending.Task; };
         var first = vm.RefreshCommand.ExecuteAsync(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(vm.ShowLoadingSkeleton);
         vm.NextPeriodCommand.Execute(null); await vm.LoadTask;
         pending.SetResult(saved); await first;
+        Assert.False(vm.ShowLoadingSkeleton);
         Assert.True(vm.Insight?.ShowJournal);
         Assert.False(vm.Insight!.CanSwitch);
         Assert.Null(vm.Report);
         Assert.Empty(vm.History);
         Assert.Equal(0, f.Provider.Calls);
         vm.Deactivate();
+    }
+
+    [Fact]
+    public async Task LargeMonthRetainsJournalCoverageAndReportAndRejectsBrokenLocalSources()
+    {
+        var store = new ManualReviewWorkspaceTests.Store();
+        var f = new PeriodFixture(ReviewPeriodKind.Month, manual: store);
+        var q = f.Vm.Query!;
+        var sample = Example(q);
+        var rules = Enumerable.Range(1, 25).Select(n =>
+            TradingRuleRevision.Create(Guid.NewGuid(), new($"Rule {n}"), sample.Previous.Query.FromUtc)).ToArray();
+        var pair = sample with
+        {
+            Previous = sample.Previous with { ApplicableRules = rules },
+            Current = sample.Current with { ApplicableRules = rules, Journals = [.. sample.Current.Journals,
+                ReviewFixture.Journal(ReviewFixture.AccountId, "Trading", q.FirstDate)] }
+        };
+        var packet = Assert.IsType<PeriodCoachingPacket>(PeriodCoachingPacketBuilder.BuildForManualReview(pair).Packet);
+        var sources = JsonNode.Parse(packet.Json)!["content"]!["sources"]!.AsObject();
+        Assert.DoesNotContain("brotli-base64", packet.ProviderJson);
+        store.Draft = new(Guid.NewGuid(), 1, new(ManualReviewKind.Monthly, q.FirstDate, null, "All accounts"),
+            q.BeforeUtc.AddDays(1), packet.Json, packet.ProviderJson, "");
+        await f.Vm.ActivateAsync();
+        var manual = f.Vm.Manual!;
+        await manual.OpenCommand.ExecuteAsync(null);
+        Assert.Contains("1 completed · 1 draft", manual.JournalCoverage);
+        Assert.Contains("50 closed", manual.TradeCoverage);
+        manual.ResponseText = ManualReviewWorkspaceTests.Response(store.Draft);
+        await manual.ValidateCommand.ExecuteAsync(null);
+        Assert.Equal(packet.PacketId, Assert.IsType<PeriodReport>(manual.Preview).Response!.PacketId);
+        f.Vm.Deactivate();
+
+        void Reject(string key, JsonNode value)
+        {
+            var invalid = sources.DeepClone();
+            invalid[key] = value;
+            Assert.Throws<JsonException>(() => PeriodSnapshotSources.Read(JsonSerializer.SerializeToElement(invalid)));
+        }
+        Reject("length", PeriodSnapshotSources.MaximumExpandedBytes + 1);
+        Reject("sha256", "incorrect");
+        Reject("completedJournals", 0);
+        Reject("data", "AAAA");
     }
 
     [Fact]

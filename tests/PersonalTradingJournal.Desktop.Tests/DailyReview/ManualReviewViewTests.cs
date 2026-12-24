@@ -61,9 +61,22 @@ public sealed class ManualReviewViewTests
         Render(root, theme, width, dpi, kind, "response");
         var response = (TextBox)view.FindName("Response"); response.SetCurrentValue(TextBox.TextProperty, "bad JSON");
         response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource(); Assert.False(vm.TryLeave());
-        vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.Null(vm.Preview); Assert.Equal("bad JSON", response.Text);
+        Validate(); Layout(); Assert.Null(vm.Preview); Assert.Equal("bad JSON", response.Text);
         response.SetCurrentValue(TextBox.TextProperty, ManualReviewWorkspaceTests.Response(store.Draft!)); response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
-        vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.NotNull(vm.Preview); Assert.True(Button("Save Review").IsEnabled);
+        Validate(); Layout(); Assert.NotNull(vm.Preview); Assert.True(Button("Save Review").IsEnabled);
+
+        void Validate()
+        {
+            // Validation finishes on the UI dispatcher after reading the snapshot on a worker.
+            var task = vm.ValidateCommand.ExecuteAsync(null);
+            if (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                task.GetAwaiter().OnCompleted(() => frame.Continue = false);
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+        }
         Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PreviewStep")).Visibility);
         Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 5, vm.PreviewCards.Count);

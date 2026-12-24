@@ -4,11 +4,15 @@ Open **Analysis → Review** and select **Week** or **Month**, a date and an acc
 
 ## Reading the overview
 
+On first load and refresh, placeholders cover the report until the selected period is ready. You can change the selection or choose **Cancel loading**. Refresh keeps unsaved edits to your focus.
+
 Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct New York dates with a closure. Journal counts distinguish completed entries from drafts.
 
 **Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
 
 Select a count to open the exact original trade IDs in Trades. The list shows their current records. **Back to Review** returns to the selected period. **All mistakes** expands the list when there are more tags. **Details** lets you choose results, journal entries, trading plans, rule coverage or all recorded mistakes including activity.
+
+The **Trading plans** table shows the New York date, account, status and latest Ready version. Open an earlier version, entry timing or the previous period for more detail. **Rule coverage** separates compliant, confirmed violation, cannot evaluate and unassessed counts for each rule version and scope. Select **Show assessment sources** to see how many were manual or calculated. Both tables show up to ten rows per page.
 
 ## AI analysis in Review
 
@@ -27,6 +31,8 @@ The **AI analysis** panel shows the first supported observation from the saved r
 Week and Month each retain one working copy. Choose **Keep response draft** before leaving with unvalidated edits. **Resume** uses the original dates and account even after a restart or a change of selection. **More actions** lets you reload or discard pending work. Starting another analysis after saving asks you to replace only the local working copy. The saved report remains in history.
 
 Pending prompts and responses are stored unencrypted on this computer and excluded from backups and exports. Saved reports are included. A prompt can contain up to 300,000 UTF-8 bytes and a reply up to 65,536. ChatGPT may accept less.
+
+When preparing a manual analysis, Review compresses large local evidence lists without dropping trades or changing the examples shared in the prompt. Existing uncompressed reports still open. The local limits are 32 MiB for the expanded list and 8 MiB for the stored report evidence. The portion prepared for ChatGPT has a separate 256 KiB limit before instructions and response format. If a limit is reached, try a single account or a week instead of a month.
 
 From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses use only the current entry for each date and Account. Existing saved analyses keep their original evidence.
 

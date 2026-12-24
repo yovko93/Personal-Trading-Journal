@@ -80,7 +80,7 @@ public static class ManualReviewContract
                 selected.GetProperty("scope").GetProperty("accountId").Deserialize<Guid?>() != query.Scope.AccountId ||
                 selected.GetProperty("kind").GetString() != query.Kind.ToString()) return Invalid("Prepared period or Account scope does not match.");
             var packet2 = new PeriodCoachingPacket(query, id, draft.EvidenceJson, Encoding.UTF8.GetByteCount(draft.EvidenceJson),
-                root.GetProperty("content").GetProperty("sources").Deserialize<PeriodCoachingSource[]>(ReadOptions)!, periodVersion)
+                PeriodSnapshotSources.Read(root.GetProperty("content").GetProperty("sources"), token), periodVersion)
             {
                 ProviderJson = projection.GetRawText(),
                 SuppliedSources = projection.GetProperty("sources").Deserialize<PeriodCoachingSource[]>(ReadOptions)!,

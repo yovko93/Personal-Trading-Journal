@@ -1,0 +1,51 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <BooleanToVisibilityConverter x:Key="Visible"/>
+ <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+  <Setter Property="VerticalAlignment" Value="Center"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+  <Setter Property="Margin" Value="0,1,6,1"/>
+  <Setter Property="FontSize" Value="15"/>
+  <Style.Triggers>
+   <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+  </Style.Triggers>
+ </Style>
+ <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+ </Style>
+ <Style x:Key="NumberLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+  <Setter Property="TextAlignment" Value="Center"/>
+  <Setter Property="Margin" Value="1"/>
+ </Style>
+ <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+  <Setter Property="TextAlignment" Value="Center"/>
+  <Setter Property="FontSize" Value="17"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Margin" Value="1"/>
+  <Style.Triggers>
+   <Trigger Property="Text" Value="0"><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/></Trigger>
+  </Style.Triggers>
+ </Style>
+ <Style x:Key="TableRow" TargetType="Border">
+  <Setter Property="Padding" Value="8,7"/>
+  <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}"/>
+  <Setter Property="BorderThickness" Value="0,0,0,1"/>
+ </Style>
+ <Style x:Key="ColumnLabels" TargetType="Border" BasedOn="{StaticResource TableRow}">
+  <Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}"/>
+  <Setter Property="CornerRadius" Value="6,6,0,0"/>
+ </Style>
+ <Style x:Key="TableButton" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+  <Setter Property="MinHeight" Value="30"/>
+  <Setter Property="Padding" Value="8,3"/>
+ </Style>
+ <DataTemplate x:Key="TablePager">
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0"
+              Visibility="{Binding HasPages, Converter={StaticResource Visible}}">
+   <Button Command="{Binding PreviousCommand}" Content="Previous" Style="{StaticResource TableButton}"/>
+   <TextBlock Text="{Binding PageLabel}" Style="{StaticResource Cell}" Margin="12,0" AutomationProperties.LiveSetting="Polite"/>
+   <Button Command="{Binding NextCommand}" Content="Next" Style="{StaticResource TableButton}"/>
+  </StackPanel>
+ </DataTemplate>
+</ResourceDictionary>

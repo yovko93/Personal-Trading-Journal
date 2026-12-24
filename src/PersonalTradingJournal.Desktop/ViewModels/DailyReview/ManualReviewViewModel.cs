@@ -57,8 +57,17 @@ public sealed class ManualReviewViewModel : ObservableObject
         ValidateCommand = new AsyncRelayCommand(() => Run(async token =>
         {
             if (IsDirty) SetDraft(await _service.KeepResponseAsync(_draft!, ResponseText, token));
-            var result = _service.Validate(_draft!, token); Preview = null;
-            if (result.Valid) Preview = result.Daily is { } daily ? ReviewSnapshot.Read(daily) : PeriodReport.Read(result.Period!);
+            var draft = _draft!;
+            var result = await Task.Run(() => _service.Validate(draft, token), token);
+            token.ThrowIfCancellationRequested();
+            Preview = null;
+            if (result.Valid)
+            {
+                var preview = await Task.Run<object>(() => result.Daily is { } daily
+                    ? ReviewSnapshot.Read(daily) : PeriodReport.Read(result.Period!), token);
+                token.ThrowIfCancellationRequested();
+                Preview = preview;
+            }
             _stage = result.Valid ? Stage.Preview : Stage.Response;
             Message = result.Message;
         }), () => !IsBusy && _draft is { Saved: false } && !string.IsNullOrWhiteSpace(ResponseText));

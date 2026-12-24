@@ -122,6 +122,11 @@ public sealed class PeriodViewTests
                 view.DataContext = vm; Layout();
                 Assert.Equal(0, scroll.ScrollableWidth);
                 Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("Overview")).Visibility);
+                var skeleton = (ReviewSkeleton)view.FindName("LoadingSkeleton");
+                Assert.Equal(state == "loading" ? Visibility.Visible : Visibility.Collapsed, skeleton.Visibility);
+                Assert.Equal(state == "loading" ? Visibility.Collapsed : Visibility.Visible, ((StackPanel)view.FindName("ReviewBody")).Visibility);
+                Assert.False(skeleton.IsHitTestVisible);
+                if (state == "loading") Assert.True(skeleton.ActualHeight > 350);
                 Assert.DoesNotContain(Descendants(view).OfType<TextBlock>(), t => t.Text == "Your period, in perspective");
                 Assert.Equal(vm.IsLoading, Descendants(view).OfType<Button>().Any(b => b.Visibility == Visibility.Visible && Equals(b.Content, "Cancel loading")));
                 Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Generate AI Review") || Equals(b.Content, "Cancel generation"));

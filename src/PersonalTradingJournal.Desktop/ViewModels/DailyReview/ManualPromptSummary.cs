@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
+using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 
@@ -37,15 +38,9 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
                 int examples = sources.EnumerateArray().Count(s => IsSource(s, side, "Trade"));
                 return $"{Activity(closed, excluded)} · {Examples(examples)}";
             }
-            int total = 0, drafts = 0;
-            foreach (var source in content.GetProperty("sources").EnumerateArray())
-            {
-                if (!IsSource(source, "current", "Journal")) continue;
-                total++;
-                if (source.GetProperty("content").GetProperty("isDraft").GetBoolean()) drafts++;
-            }
+            var (completed, drafts) = PeriodSnapshotSources.CurrentJournals(content.GetProperty("sources"));
             int journalExamples = sources.EnumerateArray().Count(s => IsSource(s, "current", "Journal"));
-            string journals = total == 0 ? "No entries" : $"{total - drafts} completed · {drafts} draft{(drafts == 1 ? "" : "s")} · {Examples(journalExamples)}";
+            string journals = completed + drafts == 0 ? "No entries" : $"{completed} completed · {drafts} draft{(drafts == 1 ? "" : "s")} · {Examples(journalExamples)}";
             scope = $"{Dates(projection.GetProperty("currentPeriod"))} · New York · {request.AccountLabel}";
             return new(scope, TradeCounts("current"),
                 $"{Dates(projection.GetProperty("previousPeriod"))} · {TradeCounts("previous")}", journals);

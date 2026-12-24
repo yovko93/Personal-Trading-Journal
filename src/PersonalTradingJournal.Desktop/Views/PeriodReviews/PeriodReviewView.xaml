@@ -243,7 +243,6 @@
      </Style.Triggers></Style></Button.Style>
     </Button>
     <TextBlock Text="{Binding Message}" Style="{StaticResource Message}" AutomationProperties.Name="Review status"/>
-    <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Style="{StaticResource CancelAction}"/>
     <StackPanel x:Name="Overview" Visibility="{Binding ShowOverview, Converter={StaticResource Visible}}">
      <Grid IsEnabled="{Binding CanSelect}" Margin="0,0,0,4" SizeChanged="OnToolbarSizeChanged">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -269,9 +268,22 @@
       </WrapPanel>
       <StackPanel x:Name="AccountTools" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
        <ComboBox x:Name="PeriodAccount" Style="{DynamicResource PtjComboBoxStyle}" Width="176" MinHeight="42" MaxDropDownHeight="320" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Label" ToolTip="{Binding ScopeIdentity}" AutomationProperties.Name="Period account scope"/>
-       <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" Margin="10,0,0,0" MinHeight="42"/>
+       <Grid Margin="10,0,0,0">
+        <Button Content="Refresh" Command="{Binding RefreshCommand}" MinHeight="42">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRefreshButtonStyle}">
+          <Style.Triggers><DataTrigger Binding="{Binding ShowLoadingSkeleton}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+        <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" MinHeight="42" Padding="8,4"
+                Style="{StaticResource PtjCancelButtonStyle}" Visibility="{Binding ShowLoadingSkeleton, Converter={StaticResource Visible}}"/>
+       </Grid>
       </StackPanel>
      </Grid>
+     <local:ReviewSkeleton x:Name="LoadingSkeleton" Visibility="{Binding ShowLoadingSkeleton, Converter={StaticResource Visible}, FallbackValue=Collapsed}"/>
+     <StackPanel x:Name="ReviewBody">
+      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+       <DataTrigger Binding="{Binding ShowLoadingSkeleton}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers></Style></StackPanel.Style>
      <TextBlock Text="{Binding ScopePaging}" Style="{StaticResource Message}"/>
      <WrapPanel>
       <Button Content="Previous saved scopes" Command="{Binding PreviousScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,8,6"/>
@@ -382,14 +394,15 @@
          </DataTemplate></Setter.Value></Setter></DataTrigger>
          <DataTrigger Binding="{Binding Topic}" Value="2"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
           <StackPanel>
-           <TextBlock Text="Selected period" Style="{StaticResource Heading}"/>
-           <plans:ReviewPreparationView Preparation="{Binding Current.Preparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
-           <TextBlock Text="Previous period" Style="{StaticResource Heading}"/>
-           <plans:ReviewPreparationView Preparation="{Binding Current.PreviousPreparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
+           <local:PeriodPlanTableView Table="{Binding Current.Preparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
+           <Expander Header="{Binding Current.PreviousPreparation.PreviousLabel}" IsExpanded="False" Margin="0,10,0,0"
+                     Foreground="{DynamicResource PtjTextPrimaryBrush}" HorizontalContentAlignment="Stretch">
+            <local:PeriodPlanTableView Table="{Binding Current.PreviousPreparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
+           </Expander>
           </StackPanel>
          </DataTemplate></Setter.Value></Setter></DataTrigger>
          <DataTrigger Binding="{Binding Topic}" Value="3"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
-          <StackPanel><TextBlock Text="{Binding Current.RuleNotice}" Style="{StaticResource Body}"/><ItemsControl ItemsSource="{Binding Current.Rules}"/></StackPanel>
+          <local:PeriodRuleTableView DataContext="{Binding Current.RuleCoverage}"/>
          </DataTemplate></Setter.Value></Setter></DataTrigger>
          <DataTrigger Binding="{Binding Topic}" Value="4"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
           <StackPanel><TextBlock Text="{Binding EmptyMistakes}" Style="{StaticResource Message}"/><ItemsControl ItemsSource="{Binding Current.Mistakes}"/></StackPanel>
@@ -397,8 +410,10 @@
         </Style.Triggers></Style></ContentControl.Style>
        </ContentControl>
       </StackPanel>
+     </StackPanel>
     </StackPanel>
     <StackPanel x:Name="HistorySection" Visibility="{Binding ShowHistory, Converter={StaticResource Visible}}">
+     <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Style="{StaticResource CancelAction}"/>
      <TextBlock Text="{Binding HistoryHeading}" Style="{StaticResource Heading}"/>
      <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}"/>
      <TextBlock Text="{Binding Scope}" Style="{StaticResource Body}"/>

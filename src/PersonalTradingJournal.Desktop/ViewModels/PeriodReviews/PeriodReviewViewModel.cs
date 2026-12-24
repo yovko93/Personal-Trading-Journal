@@ -149,6 +149,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
     public string Scope => _account.Label + (_account.IsHistorical ? " · Current evidence may be unavailable; saved snapshots retain the original Account." : "");
     public string ScopeIdentity => _account.Id?.ToString() ?? "All accounts · aggregate review";
     public bool IsLoading => _loading || _detail is not null;
+    public bool ShowLoadingSkeleton => _loading && ShowOverview;
     public bool IsGenerating => _generating;
     public bool IsBusy => IsLoading || _generating || _deleting || _savingGoal;
     public bool CanSelect => !_deleting && !_savingGoal;
@@ -282,9 +283,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         {
             await Task.WhenAll(Evidence(), HistoryRead(), Scopes(), LoadGoalAsync(q, Valid, cts.Token));
             if (!Valid()) return;
-            _load = null; _loading = false;
             ShowInsight(null, "");
-            Notify();
             if (Valid()) await LoadInsightAsync(q, preferredId, version);
         }
         finally { if (version == _version) { _load = null; _loading = false; Notify(); } }

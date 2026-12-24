@@ -44,12 +44,14 @@ public sealed class ManualReviewService(IApplicationPaths paths, IDailyReviewEvi
         {
             var query = new PeriodReviewQuery(request.Kind == ManualReviewKind.Weekly ? ReviewPeriodKind.Week : ReviewPeriodKind.Month, request.Date, request.AccountId);
             var read = await periodReader.ReadComparisonAsync(query, token);
-            if (read.Evidence is not { } pair || pair.Current.Query != query) throw new ManualReviewException("TooLarge or unavailable complete period evidence.");
+            if (read.Evidence is not { } pair)
+                throw new ManualReviewException("The selected and previous periods exceed the local evidence limit. Choose a single account or a shorter period.");
+            if (pair.Current.Query != query) throw new ManualReviewException("The loaded evidence does not match your selection. Refresh Review and try again.");
             if (pair.Current.ClosedTrades.Count + pair.Current.ActivityContext.Count + pair.Current.Assessments.Count == 0 && pair.Current.Preparation?.Revisions.Count is not > 0 &&
                 !pair.Current.Journals.Any(j => new[] { j.Text, j.Answers.WentWell, j.Answers.NeedsImprovement, j.Answers.NextTradingDay }.Any(t => !string.IsNullOrWhiteSpace(t))))
                 throw new ManualReviewException("No usable evidence. No prompt was prepared.");
-            var built = PeriodCoachingPacketBuilder.Build(pair, token);
-            if (built.Packet is not { } packet) throw new ManualReviewException("TooLarge or invalid complete period evidence. Nothing was truncated or sent.");
+            var built = await Task.Run(() => PeriodCoachingPacketBuilder.BuildForManualReview(pair, token), token).ConfigureAwait(false);
+            if (built.Packet is not { } packet) throw new ManualReviewException(PeriodFailure(built));
             evidence = packet.Json; supplied = packet.ProviderJson; instructions = PeriodCoachingWireContract.Instructions; schema = PeriodCoachingWireContract.Schema().ToJsonString();
             request = request with { Date = query.FirstDate };
         }
@@ -62,6 +64,20 @@ public sealed class ManualReviewService(IApplicationPaths paths, IDailyReviewEvi
         var draft = new ManualReviewDraft(Guid.NewGuid(), 1, request, clock.GetUtcNow(), evidence, prompt, "");
         await Write(draft, token); return draft;
     }, token);
+
+    private static string PeriodFailure(PeriodCoachingPacketResult result) => result.Status switch
+    {
+        CoachingPacketBuildStatus.CalculationOverflow => "A calculation exceeded the supported numeric range. Check trade quantities and prices.",
+        CoachingPacketBuildStatus.TooLarge => (result.Limit switch
+        {
+            PeriodPacketLimit.ProviderProjection => "The ChatGPT evidence exceeds 256 KiB.",
+            PeriodPacketLimit.IndividualSource => "One trade, journal entry or other record exceeds 256 KiB.",
+            PeriodPacketLimit.SourceCount => "The selected and previous periods contain more than 10,000 sources.",
+            PeriodPacketLimit.Comparison => "The period comparison exceeds the number of supported groups or rule targets.",
+            _ => "The complete local snapshot exceeds its storage limit."
+        }) + " Choose a single account or a shorter period. Nothing was sent.",
+        _ => "The period evidence could not be verified. Refresh Review and check the selected dates and account."
+    };
 
     public Task<ManualReviewDraft> KeepResponseAsync(ManualReviewDraft expected, string response, CancellationToken token = default) => Locked(expected.Request.Kind, async () =>
     {
@@ -88,7 +104,7 @@ public sealed class ManualReviewService(IApplicationPaths paths, IDailyReviewEvi
         }
         else
         {
-            var snapshot = PeriodReviewSnapshot.FromManual(current, token);
+            var snapshot = await Task.Run(() => PeriodReviewSnapshot.FromManual(current, token), token);
             var existing = await periodHistory.GetAsync(current.Id, token);
             if (existing is null) await periodHistory.SaveAsync(snapshot, token);
             else if (existing.PacketId != snapshot.Review.PacketId || existing.ResponseJson != snapshot.Review.ResponseJson) throw new ManualReviewException("Saved identity conflict. Existing history was not changed.");
