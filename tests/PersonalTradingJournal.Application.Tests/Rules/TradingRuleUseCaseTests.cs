@@ -39,7 +39,10 @@ public sealed class TradingRuleUseCaseTests
         var useCase = new WriteTradingRuleUseCase(store, new Clock());
         Guid id = Guid.NewGuid();
         var created = await useCase.ExecuteAsync(new(id, 0, TradingRuleAuthoringAction.Create, Definition()));
-        var revised = await useCase.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, Definition()));
+        var unchanged = await useCase.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, Definition()));
+        Assert.Equal(TradingRuleWriteStatus.Unchanged, unchanged.Status);
+        Assert.Single(store.Revisions);
+        var revised = await useCase.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, new("Updated entry")));
         var archived = await useCase.ExecuteAsync(new(id, 2, TradingRuleAuthoringAction.Delete, null));
         Assert.Equal(new[] { 1, 2, 3 }, store.Revisions.Select(item => item.Revision));
         Assert.Equal(TradingRuleWriteStatus.Saved, archived.Status);
@@ -125,7 +128,7 @@ public sealed class TradingRuleUseCaseTests
             TradingRuleAssessmentTarget.ForTrade(Guid.NewGuid(), Guid.NewGuid())));
         Assert.Equal(TradingRuleWriteStatus.Saved, other.Status);
         await new WriteTradingRuleUseCase(store, new Clock()).ExecuteAsync(
-            new(id, 1, TradingRuleAuthoringAction.Revise, Definition()));
+            new(id, 1, TradingRuleAuthoringAction.Revise, new("Updated entry")));
         Assert.Equal(TradingRuleWriteStatus.Conflict,
             (await useCase.ExecuteAsync(AssessmentCommand(id, 1,
                 TradingRuleAssessmentTarget.ForTrade(Guid.NewGuid(), Account)))).Status);

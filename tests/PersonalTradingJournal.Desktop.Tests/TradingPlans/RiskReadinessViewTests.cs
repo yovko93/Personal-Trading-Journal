@@ -80,7 +80,9 @@ public sealed class RiskReadinessViewTests
                 rules.IsExpanded = true; Layout();
                 var list = (ItemsControl)section.FindName("LinkedRuleList");
                 Assert.Empty(Descendants(list).OfType<Expander>());
-                var unlink = Assert.Single(Descendants(list).OfType<Button>());
+                var open = Assert.Single(Descendants(list).OfType<Button>(), b => b.Name == "OpenLinkedRule");
+                Assert.Same(vm.LinkedRules[0].OpenCommand, open.Command);
+                var unlink = Assert.Single(Descendants(list).OfType<Button>(), b => Equals(b.Content, "×"));
                 Assert.Equal("Unlink rule: " + vm.LinkedRules[0].Name, AutomationProperties.GetName(unlink));
                 Assert.True(unlink.IsTabStop); Assert.True(unlink.IsEnabled);
                 var name = Descendants(list).OfType<TextBlock>().Single(t => t.Text == vm.LinkedRules[0].Name);
@@ -96,7 +98,7 @@ public sealed class RiskReadinessViewTests
                 Assert.All(Descendants(section).OfType<TextBox>(), t => Assert.True(t.IsReadOnly));
                 Assert.All(Descendants(section).OfType<CheckBox>(), b => Assert.False(b.IsEnabled));
                 Assert.False(ready.LinkRuleCommand.CanExecute(null)); Assert.False(ready.LinkedRules[0].RemoveCommand.CanExecute(null));
-                Assert.False(Assert.Single(Descendants(list).OfType<Button>()).IsEnabled);
+                Assert.False(Assert.Single(Descendants(list).OfType<Button>(), b => Equals(b.Content, "×")).IsEnabled);
                 Assert.Contains("USD", ready.CurrencyLabel); Render(scroll, theme, width, dpi, "ready");
             }
             using var focus = new RiskReadinessTests.Fixture(); var model = focus.Vm;

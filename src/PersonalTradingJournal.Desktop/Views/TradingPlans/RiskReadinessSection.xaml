@@ -65,8 +65,9 @@
                         <Expander Header="{Binding LinkedRuleCount}" Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Linked Trading Rules"><StackPanel>
                         <Button Content="Load Rules" Command="{Binding LoadRulesCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left" />
                         <Label Content="Rule to link or update" Target="{Binding ElementName=RuleSelector}" Padding="0,4,0,6" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-                        <ComboBox x:Name="RuleSelector" ItemsSource="{Binding RuleChoices}" DisplayMemberPath="Name" SelectedItem="{Binding RuleCandidate}"
+                        <ComboBox x:Name="RuleSelector" ItemsSource="{Binding RuleChoices}" DisplayMemberPath="ChoiceLabel" SelectedItem="{Binding RuleCandidate}"
                                   IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Existing global Rule to link" />
+                        <TextBlock Text="{Binding RuleCandidate.Statement}" Style="{StaticResource Body}" TextWrapping="Wrap" />
                         <Button Content="Link selected rule" Command="{Binding LinkRuleCommand}" Style="{StaticResource Action}" HorizontalAlignment="Left"
                                 AutomationProperties.Name="Link selected rule" AutomationProperties.HelpText="Link the selected Rule definition to this Draft. Save rechecks its version; linking is not an assessment."
                                 ToolTip="Link the selected Rule definition; no compliance assessment or automatic check is performed." />
@@ -77,6 +78,9 @@
                                         <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" FontWeight="SemiBold" Focusable="True"
                                                        ToolTip="{Binding ContextHelp}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding ContextHelp}" />
+                                            <Button x:Name="OpenLinkedRule" Content="Open rule" Command="{Binding OpenCommand}"
+                                                    Style="{StaticResource Action}" HorizontalAlignment="Left"
+                                                    AutomationProperties.Name="{Binding Name, StringFormat=Open current rule {0}}" />
                                             <TextBlock Text="{Binding Availability}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjWarningBrush}"
                                                        Visibility="{Binding HasAvailabilityWarning, Converter={StaticResource VisibleIf}}" />
                                         </StackPanel>

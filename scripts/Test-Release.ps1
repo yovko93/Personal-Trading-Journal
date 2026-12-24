@@ -50,15 +50,8 @@ try {
             # VSTest can leave Counters.notExecuted at zero for xUnit skips.
             # Count the explicit result rows, while checking aggregate consistency.
             $skipped = @($tests | Where-Object outcome -eq 'NotExecuted')
-            # Explicit one-test exception, authorized in docs/rules-view-quarantine.md.
-            # Keep the case visible in discovery/TRX; never filter it or forgive failures.
-            $quarantined = @($skipped | Where-Object {
-                $stage.Name -eq 'parallel' -and
-                [IO.Path]::GetFileNameWithoutExtension($storage) -eq 'personaltradingjournal.desktop.tests' -and
-                $_.testName -ceq 'PersonalTradingJournal.Desktop.Tests.Rules.RulesViewTests.CompiledThemesNarrowHighDpiBindingsValidationHistoryAndWindowClose'
-            })
-            if ([int]$counts.total -eq 0 -or [int]$counts.total -ne $tests.Count -or $quarantined.Count -gt 1 -or
-                $skipped.Count -ne $quarantined.Count -or [int]$counts.notExecuted -notin @(0, $skipped.Count) -or
+            if ([int]$counts.total -eq 0 -or [int]$counts.total -ne $tests.Count -or
+                $skipped.Count -ne 0 -or [int]$counts.notExecuted -ne 0 -or
                 [int]$counts.failed -ne 0 -or [int]$counts.executed -ne ([int]$counts.total - $skipped.Count)) { $exitCode = 1 }
             foreach ($test in $tests) {
                 $identity = "$($test.testId)|$($test.testName)"

@@ -37,9 +37,40 @@
     </StackPanel>
     <Border Style="{DynamicResource PtjCardStyle}" Margin="0,8">
      <StackPanel>
-      <TextBlock Text="{Binding SelectedRule.Name}" Style="{DynamicResource PtjSectionTitleTextStyle}"/>
+      <TextBlock Text="{Binding SelectedRule.Label}" ToolTip="{Binding SelectedRule.Id}" TextWrapping="Wrap" Style="{DynamicResource PtjSectionTitleTextStyle}"/>
       <TextBlock Text="{Binding SelectedRule.Version}" Style="{StaticResource Body}"/>
       <TextBlock Text="{Binding SelectedRule.CheckSummary}" Style="{StaticResource Body}"/>
+      <Button x:Name="EditCheck" Content="Check settings…" Command="{Binding EditCheckCommand}" HorizontalAlignment="Left"
+              Visibility="{Binding HasTarget, Converter={StaticResource VisibleIf}}" />
+      <StackPanel Visibility="{Binding IsEditingCheck, Converter={StaticResource VisibleIf}}">
+       <TextBlock Text="Global rule settings · A loss must exceed the limit to count as a violation. Only closed trades in the specified currency contribute." Style="{StaticResource Body}" />
+       <StackPanel IsEnabled="{Binding CanEditCheck}">
+        <Label Target="{Binding ElementName=Metric}" Content="Check" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+        <ComboBox x:Name="Metric" ItemsSource="{Binding Metrics}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                  SelectedValue="{Binding CheckMetric}" Style="{DynamicResource PtjComboBoxStyle}" />
+        <StackPanel Visibility="{Binding HasCheck, Converter={StaticResource VisibleIf}}">
+         <Label Target="{Binding ElementName=Basis}" Content="Profit basis" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+         <ComboBox x:Name="Basis" ItemsSource="{Binding Bases}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                   SelectedValue="{Binding CheckBasis}" Style="{DynamicResource PtjComboBoxStyle}" />
+         <WrapPanel>
+          <StackPanel Width="160" Margin="0,0,8,0">
+           <Label Target="{Binding ElementName=Limit}" Content="Maximum loss" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+           <TextBox x:Name="Limit" Text="{Binding CheckLimit, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource PtjTextBoxStyle}" />
+          </StackPanel>
+          <StackPanel Width="100">
+           <Label Target="{Binding ElementName=Currency}" Content="Currency" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+           <TextBox x:Name="Currency" Text="{Binding CheckCurrency, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource PtjTextBoxStyle}" />
+          </StackPanel>
+         </WrapPanel>
+         <TextBlock Text="Use a comma or a period for decimals. Enter thousands without separators, for example 1000." Style="{StaticResource Body}" />
+         <TextBlock x:Name="LimitPreview" Text="{Binding CheckLimitPreview}" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+       </StackPanel>
+       <WrapPanel>
+        <Button Content="Apply settings" Command="{Binding SaveCheckCommand}" Style="{DynamicResource PtjJournalSaveButtonStyle}" />
+        <Button Content="Cancel" Command="{Binding CancelCheckCommand}" Style="{DynamicResource PtjCancelButtonStyle}" />
+       </WrapPanel>
+      </StackPanel>
       <TextBlock Text="{Binding SelectedRule.Details.Revision.Definition.Criterion}" Style="{StaticResource Body}"/>
       <TextBlock Text="Required evidence" Style="{StaticResource Body}" FontWeight="SemiBold"/>
       <TextBlock Text="{Binding SelectedRule.Details.Revision.Definition.RequiredEvidence}" Style="{StaticResource Body}"/>

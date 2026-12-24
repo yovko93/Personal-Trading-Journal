@@ -18,6 +18,7 @@ public partial class RulesView : UserControl
     public RulesView()
     {
         InitializeComponent();
+        Loaded += (_, _) => RevealPlanRule();
         if (RulesDragDiagnostics.Enabled)
         {
             LayoutUpdated += (_, _) => DragDiagnostics?.Count(RuleDragCounter.ViewLayouts);
@@ -41,8 +42,27 @@ public partial class RulesView : UserControl
         if (e.OldValue is RulesViewModel old) PropertyChangedEventManager.RemoveHandler(old, OnStateChanged, "");
         if (e.NewValue is RulesViewModel current) PropertyChangedEventManager.AddHandler(current, OnStateChanged, "");
     }
+    private double _unfilteredOffset;
+    private bool _filtered;
+    private void RevealPlanRule()
+    {
+        if (IsLoaded && DataContext is RulesViewModel { FocusRuleId: Guid id })
+        {
+            UpdateLayout();
+            FocusRow(id);
+        }
+    }
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(RulesViewModel.FocusRuleId))
+            Dispatcher.BeginInvoke(RevealPlanRule);
+        if (e.PropertyName == nameof(RulesViewModel.SearchText) && sender is RulesViewModel model)
+        {
+            bool filtering = !string.IsNullOrWhiteSpace(model.SearchText);
+            if (!_filtered && filtering) _unfilteredOffset = RulesScroller.VerticalOffset;
+            RulesScroller.ScrollToVerticalOffset(filtering ? 0 : _unfilteredOffset);
+            _filtered = filtering;
+        }
         if (e.PropertyName == nameof(RulesViewModel.Rules)) DragDiagnostics?.Count(RuleDragCounter.ItemsSourceChanges);
         if (e.PropertyName is not (nameof(RulesViewModel.ValidationAttempt) or nameof(RulesViewModel.IsEditing) or nameof(RulesViewModel.IsTitleEditorOpen))) return;
         Dispatcher.BeginInvoke(() =>
@@ -63,7 +83,7 @@ public partial class RulesView : UserControl
             else if (vm.IsEditing)
             {
                 UpdateLayout();
-                var first = Descendants(this).OfType<TextBox>().FirstOrDefault(box => box.IsVisible);
+                var first = Descendants(this).OfType<TextBox>().FirstOrDefault(box => box.IsVisible && box.DataContext is RuleField);
                 // Reveal the row header and first field together, not the entire tall form.
                 if (vm.EditingRuleId is Guid id)
                 {
@@ -107,6 +127,12 @@ public partial class RulesView : UserControl
         RulesScroller.ScrollToVerticalOffset(RulesScroller.VerticalOffset - e.Delta);
         e.Handled = true;
     }
+}
+
+public sealed class CompactRuleConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is double width && width < 460;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 /// <summary>Only the captured editing identity hosts the shared form, never a row index.</summary>

@@ -637,8 +637,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ct.ThrowIfCancellationRequested(); NavigateCore(NavigationDestination.Rules, null);
         if (CurrentDestination != NavigationDestination.Rules) return false;
         await _rulesViewModel.LoadTask; ct.ThrowIfCancellationRequested();
-        var rule = _rulesViewModel.Rules.FirstOrDefault(r => r.Id == id);
-        return rule is not null && _rulesViewModel.TrySelect(rule);
+        if (_disposed || CurrentDestination != NavigationDestination.Rules) return false;
+        return _rulesViewModel.ShowPlanRule(id, () => NavigateCore(NavigationDestination.TradingPlan, null));
     }
 
     private async Task<bool> OpenReviewPreparationAsync(PersonalTradingJournal.Application.TradingPlans.ReviewPlanRevision revision)
@@ -720,6 +720,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentDestination == NavigationDestination.Calendar) _calendarViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Journal) _journalViewModel.Deactivate(resetOnNextActivation: true);
         if (CurrentDestination == NavigationDestination.DailyReview) _dailyReviewViewModel?.Deactivate(retainReview);
+        bool returningFromRules = CurrentDestination == NavigationDestination.Rules && _rulesViewModel?.CanReturnToPlan == true;
         if (CurrentDestination == NavigationDestination.Rules) _rulesViewModel?.Deactivate();
         if (CurrentDestination == NavigationDestination.Notebook) _notebook?.Deactivate();
         CurrentDestination = destination;
@@ -766,7 +767,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
 
         if (destination == NavigationDestination.TradingPlan && _tradingPlan is not null)
-            _ = _tradingPlan.ActivateAsync();
+            _ = returningFromRules ? _tradingPlan.ResumeFromRulesAsync() : _tradingPlan.ActivateAsync();
 
         if (destination == NavigationDestination.Rules && _rulesViewModel is not null)
             _ = _rulesViewModel.ActivateAsync();

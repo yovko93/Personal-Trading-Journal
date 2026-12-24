@@ -38,7 +38,7 @@ public partial class RulesView
     private void OnRowDown(object sender, MouseButtonEventArgs e)
     {
         _dragRow = null;
-        if (sender is not Border row || DataContext is not RulesViewModel { IsBusy: false } ||
+        if (sender is not Border row || DataContext is not RulesViewModel { CanReorder: true } ||
             !CanStartRowDrag(e.OriginalSource as DependencyObject, row)) return;
         _dragRow = row; _dragStart = e.GetPosition(this);
         row.Focus(); // Do not handle the event or capture the mouse; ordinary controls retain input.
@@ -48,7 +48,7 @@ public partial class RulesView
     {
         if (e.LeftButton != MouseButtonState.Pressed) { _dragRow = null; return; }
         if (!ReferenceEquals(sender, _dragRow) || _dragRow.DataContext is not RuleRow row ||
-            DataContext is not RulesViewModel { IsBusy: false }) return;
+            DataContext is not RulesViewModel { CanReorder: true }) return;
         Point now = e.GetPosition(this);
         if (Math.Abs(now.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(now.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
@@ -87,7 +87,7 @@ public partial class RulesView
         source = e.Data.GetData(RuleDragFormat) is Guid id ? id : Guid.Empty;
         Guid candidate = source;
         return _liftSource?.DataContext is RuleRow captured && captured.Id == candidate &&
-            DataContext is RulesViewModel { IsBusy: false } vm && vm.Rules.Any(r => r.Id == candidate);
+            DataContext is RulesViewModel { CanReorder: true } vm && vm.Rules.Any(r => r.Id == candidate);
     }
     private void OnRuleDragOver(object sender, DragEventArgs e)
     {

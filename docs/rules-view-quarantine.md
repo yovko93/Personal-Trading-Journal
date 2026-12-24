@@ -1,4 +1,10 @@
-# Temporary Rules-view acceptance quarantine
+# Rules-view acceptance quarantine history
+
+## Closed on 23 December 2026
+
+The compiled view test runs again. It uses a dedicated child process and the existing STA dispatcher harness with process-owned teardown. Its fixture now supplies saved titles and checks the current editor, validation, focus, themes and window-close behavior. The Release runner rejects every skip again. This change isolates native callbacks without claiming a root cause for the original CLR crash.
+
+The evidence below describes the earlier quarantine.
 
 ## Status — 5 November 2026
 

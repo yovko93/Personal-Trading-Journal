@@ -21,21 +21,23 @@
             <Setter Property="Margin" Value="0,12,0,6" />
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}"><Setter Property="Margin" Value="0,0,8,8" /></Style>
+        <local:CompactRuleConverter x:Key="CompactRule" />
         <local:RuleInlineEditorConverter x:Key="InlineEditor" />
         <DataTemplate x:Key="RuleEditorTemplate">
-            <StackPanel x:Name="Editor" IsEnabled="{Binding CanEdit}" Loaded="OnEditorLoaded">
-                <Border x:Name="ValidationSummary" Background="{DynamicResource PtjDangerSurfaceBrush}" BorderBrush="{DynamicResource PtjDangerBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12" Visibility="{Binding HasErrors, Converter={StaticResource VisibleIf}}">
-                    <TextBlock Text="Cannot save. Correct each highlighted field. Your entered text is retained." Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Assertive" />
-                </Border>
+            <StackPanel x:Name="Editor" MaxWidth="760" IsEnabled="{Binding CanEdit}" Loaded="OnEditorLoaded">
                 <ItemsControl x:Name="EditorFields" ItemsSource="{Binding Fields}">
                     <ItemsControl.ItemTemplate><DataTemplate>
                         <StackPanel MaxWidth="760" Margin="0,0,0,12">
-                            <Label Content="{Binding Label}" Target="{Binding ElementName=FieldText}" Foreground="{DynamicResource PtjAccentBrush}" FontSize="20" FontWeight="SemiBold" />
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Body}" VerticalAlignment="Center"/>
+                                <Label Content="{Binding Caption}" Target="{Binding ElementName=FieldText}" Foreground="{DynamicResource PtjAccentBrush}" FontSize="18" FontWeight="SemiBold" />
+                            </DockPanel>
                             <TextBox x:Name="FieldText" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MinWidth="0" MinHeight="44" FontSize="16" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                      validation:FormValidation.IsInvalid="{Binding IsInvalid}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Help}" AutomationProperties.ItemStatus="{Binding Error}" AutomationProperties.IsRequiredForForm="{Binding IsRequired}">
                                 <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource PtjTextBoxStyle}">
                                     <Setter Property="Height" Value="100" /><Setter Property="AcceptsReturn" Value="True" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRequired}" Value="True"><Setter Property="Height" Value="Auto"/><Setter Property="MaxHeight" Value="100"/></DataTrigger>
                                         <DataTrigger Binding="{Binding IsInvalid}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource PtjDangerBrush}" /><Setter Property="BorderThickness" Value="2" /></DataTrigger>
                                     </Style.Triggers>
                                 </Style></TextBox.Style>
@@ -62,7 +64,7 @@
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
-    <UserControl.InputBindings><KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" /></UserControl.InputBindings>
+    <UserControl.InputBindings><KeyBinding Key="S" Modifiers="Control" Command="{Binding ActiveSaveCommand}" /></UserControl.InputBindings>
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Border x:Name="FeedbackBox" MinHeight="74" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,12,12"
@@ -85,25 +87,23 @@
         <StackPanel Margin="0,0,12,12">
             <WrapPanel x:Name="RulePageActions" HorizontalAlignment="Right" FlowDirection="RightToLeft"
                        KeyboardNavigation.TabNavigation="Local">
-                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Refresh Rules" />
-                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="1" x:Name="ModifyTitle" Content="Modify title" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="8,0,0,0" AutomationProperties.Name="Modify Rules page titles" />
+                <Grid Margin="8,0,0,0">
+                    <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Refresh" Command="{Binding RefreshCommand}" FontSize="16" Margin="0" AutomationProperties.Name="Refresh Rules">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRefreshButtonStyle}">
+                            <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers>
+                        </Style></Button.Style>
+                    </Button>
+                    <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="2" Content="Cancel" Command="{Binding CancelOperationCommand}" Margin="0" AutomationProperties.Name="Cancel current Rules operation">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
+                            <Setter Property="Visibility" Value="Hidden"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                        </Style></Button.Style>
+                    </Button>
+                </Grid>
+                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="1" x:Name="ModifyTitle" Content="Page titles" Command="{Binding ModifyTitleCommand}" Style="{StaticResource PtjEditButtonStyle}" Margin="8,0,0,0" AutomationProperties.Name="Modify Rules page titles" />
                 <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="0" x:Name="CreateRule" Content="Create rule" Command="{Binding CreateCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" VerticalAlignment="Bottom" Margin="8,0,0,0" AutomationProperties.Name="Create Trading Rule" />
-                <!-- Keep the action slot stable while a drop is being persisted. Hidden idle
-                     content is not focusable/exposed, but cannot insert a new line mid-drop. -->
-                <Button FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="3" Content="Cancel operation" Command="{Binding CancelOperationCommand}" VerticalAlignment="Bottom" Margin="0" AutomationProperties.Name="Cancel Rule loading or saving">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-                        <Setter Property="Visibility" Value="Hidden" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-
-
-                </Button>
+                <Button Content="Back to Trading Plan" FlowDirection="LeftToRight" Margin="8,0,0,0" Command="{Binding ReturnToPlanCommand}"
+                        Visibility="{Binding CanReturnToPlan, Converter={StaticResource VisibleIf}}" />
             </WrapPanel>
             <ItemsControl x:Name="RuleTitles" ItemsSource="{Binding Titles}" AlternationCount="2147483647">
                 <ItemsControl.Style>
@@ -128,7 +128,7 @@
 
             <Border x:Name="TitleEditor" Padding="12" Margin="0,8,0,12" BorderThickness="1" BorderBrush="{DynamicResource PtjBorderBrush}" Background="{DynamicResource PtjSurfaceBrush}" Visibility="{Binding IsTitleEditorOpen, Converter={StaticResource VisibleIf}}">
                 <StackPanel IsEnabled="{Binding CanEdit}">
-                    <Label Content="Title name" Target="{Binding ElementName=TitleNameField}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                    <Label Content="{Binding TitleCaption}" Target="{Binding ElementName=TitleNameField}" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <TextBox x:Name="TitleNameField" Text="{Binding TitleName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" TextWrapping="Wrap" Style="{StaticResource PtjTextBoxStyle}" AutomationProperties.Name="Rules title name" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="Save title" Margin="0,0,8,8" Command="{Binding SaveTitleCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" />
@@ -143,9 +143,16 @@
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                 </StackPanel>
             </Border>
+            <TextBlock Text="No list loaded. Choose Refresh to retry." Style="{StaticResource Body}" Visibility="{Binding ShowRetry, Converter={StaticResource VisibleIf}}" />
+            <WrapPanel Margin="4,10,0,0" Visibility="{Binding HasRules, Converter={StaticResource VisibleIf}}" IsEnabled="{Binding CanSearch}">
+                <Label Target="{Binding ElementName=RuleSearch}" Content="_Search" VerticalAlignment="Center" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                <TextBox x:Name="RuleSearch" Width="155" Style="{StaticResource PtjTextBoxStyle}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search rule or criterion" />
+                <Button Content="Clear" Command="{Binding ClearSearchCommand}" Margin="6,0,8,0" />
+                <TextBlock Text="{Binding SearchSummary}" Style="{StaticResource Body}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </WrapPanel>
             <TextBlock Text="No rules yet. Create a trading principle to get started." Style="{StaticResource Body}" Visibility="{Binding ShowEmpty, Converter={StaticResource VisibleIf}}" />
             <ContentControl x:Name="CreateEditorHost" Content="{Binding NewRuleEditor}" Style="{StaticResource EditorHostStyle}" Margin="0,8,0,12" />
-            <ItemsControl x:Name="RuleRows" ItemsSource="{Binding Rules}" Margin="0,8,0,12">
+            <ItemsControl x:Name="RuleRows" ItemsSource="{Binding VisibleRules}" Margin="0,8,0,12">
                 <ItemsControl.ItemTemplate><DataTemplate>
                     <local:RuleReorderRow x:Name="RuleRowSurface" BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="4,0,4,10" Padding="12" Background="{DynamicResource PtjSurfaceBrush}"
                             Focusable="True" FocusVisualStyle="{StaticResource RuleRowFocusStyle}" KeyboardNavigation.IsTabStop="True"
@@ -163,7 +170,7 @@
                                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                         </ContextMenu></Border.ContextMenu>
                         <Grid x:Name="RuleRowLayout">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                             <Canvas x:Name="RuleGrip" Width="10" Height="20" Margin="0,6,10,0" IsHitTestVisible="False" Focusable="False">
@@ -180,11 +187,25 @@
                                            Focusable="False" IsHitTestVisible="False" AutomationProperties.Name="{Binding PositionDescription}" />
                             </Border>
                             </StackPanel>
-                            <ScrollViewer x:Name="RuleTextScroller" Grid.Column="1" Margin="0,0,16,0" MaxHeight="320"
+                            <ScrollViewer x:Name="RuleTextScroller" MaxHeight="320"
                                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly"
                                           Focusable="True" KeyboardNavigation.IsTabStop="True"
                                           AutomationProperties.Name="{Binding Name, StringFormat=Complete text for rule {0}}"
                                           AutomationProperties.HelpText="Read the complete Rule and Criterion. Use arrow keys or Page Up and Page Down to scroll long text.">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Setter Property="Grid.Column" Value="1"/>
+                                    <Setter Property="Margin" Value="0,0,16,0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource CompactRule}}" Value="True">
+                                            <Setter Property="Grid.Row" Value="1"/>
+                                            <Setter Property="Grid.Column" Value="0"/>
+                                            <Setter Property="Grid.ColumnSpan" Value="3"/>
+                                            <Setter Property="Margin" Value="0,8,0,0"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
                             <StackPanel>
                                 <TextBlock x:Name="RuleTitle" Text="{Binding Name}" Style="{StaticResource Heading}" FontSize="20" Margin="0,0,0,4" />
                                 <TextBlock x:Name="RuleCriterion" Text="{Binding Statement}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjTextSecondaryBrush}" LineHeight="22" ToolTip="{Binding Statement}" AutomationProperties.Name="{Binding Statement}" Visibility="{Binding HasStatement, Converter={StaticResource VisibleIf}}" />
@@ -196,7 +217,7 @@
                                 <Button Content="Edit" Padding="10,6" MinHeight="34" FontSize="14" Margin="0,0,6,0" Command="{Binding DataContext.EditRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat=Edit rule {0}}"  Style="{DynamicResource PtjEditButtonStyle}" />
                                 <Button Content="Delete" Style="{StaticResource PtjDangerButtonStyle}" Padding="10,6" MinHeight="34" FontSize="14" Margin="0" Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat=Delete rule {0}}" />
                             </StackPanel>
-                            <ContentControl x:Name="InlineEditorHost" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource EditorHostStyle}" Margin="0,12,0,0">
+                            <ContentControl x:Name="InlineEditorHost" Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource EditorHostStyle}" Margin="0,12,0,0">
                                 <ContentControl.Content>
                                     <MultiBinding Converter="{StaticResource InlineEditor}">
                                         <Binding Path="Id" />

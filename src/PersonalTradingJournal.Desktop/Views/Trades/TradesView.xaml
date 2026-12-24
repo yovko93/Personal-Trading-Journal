@@ -365,6 +365,9 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
+                        <Button x:Name="AssessTrade" Content="Assess trade rules…" Command="{Binding AssessTradeCommand}"
+                                Style="{DynamicResource PtjSecondaryButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                AutomationProperties.HelpText="Assess this saved trade in its account." />
 
                         <Separator Style="{StaticResource PtjSeparatorStyle}" />
 

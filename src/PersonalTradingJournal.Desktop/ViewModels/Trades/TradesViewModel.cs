@@ -297,7 +297,8 @@ public sealed partial class TradesViewModel : ObservableObject
         IImportedTradeDescriptionStore? importedDescriptionStore = null,
         ITradeInitialRiskStore? initialRiskStore = null,
         ITradingPlanStore? riskTradingPlanStore = null,
-        PersonalTradingJournal.Application.Common.Storage.IApplicationPaths? paths = null)
+        PersonalTradingJournal.Application.Common.Storage.IApplicationPaths? paths = null,
+        IRuleAssessmentDialog? ruleAssessments = null)
     {
         ArgumentNullException.ThrowIfNull(referenceDataReader);
         ArgumentNullException.ThrowIfNull(tradingSetupReader);
@@ -368,12 +369,19 @@ public sealed partial class TradesViewModel : ObservableObject
         RemoveMistakeCommand = new AsyncRelayCommand<TradeMistakeListItem>(
             RemoveMistakeAsync,
             CanRemoveMistake);
+        bool CanAssessTrade() => ruleAssessments is not null && SelectedTradeDetail is not null && CanCloseTradeDetail();
+        AssessTradeCommand = new RelayCommand(() =>
+        {
+            if (CanAssessTrade() && SelectedTradeDetail is { } detail)
+                ruleAssessments!.ShowTarget(PersonalTradingJournal.Domain.Rules.TradingRuleAssessmentTarget.ForTrade(detail.Id, detail.TradingAccountId));
+        }, CanAssessTrade);
         ShowTradeDetailCommand = new AsyncRelayCommand<TradeListItem>(
             ShowTradeDetailAsync,
             CanShowTradeDetail);
         CloseTradeDetailCommand = new RelayCommand(
             CloseTradeDetail,
             CanCloseTradeDetail);
+        CloseTradeDetailCommand.CanExecuteChanged += (_, _) => AssessTradeCommand.NotifyCanExecuteChanged();
         ShowCloseTradeCommand = new RelayCommand(
             ShowCloseTrade,
             CanShowCloseTrade);
@@ -681,6 +689,7 @@ public sealed partial class TradesViewModel : ObservableObject
             Guid? previousTradeId = _selectedTradeDetail?.Id;
             if (SetProperty(ref _selectedTradeDetail, value))
             {
+                AssessTradeCommand.NotifyCanExecuteChanged();
                 RelatedNotes?.Select(value?.Id, value is null ? null :
                     $"{value.InstrumentSymbol} · {value.TradingAccountName} · {TradingTimePolicy.ConvertUtcToTradingTime(value.OpenedAtUtc):yyyy-MM-dd HH:mm:ss} NY");
                 if (previousTradeId != value?.Id)
@@ -1909,6 +1918,7 @@ public sealed partial class TradesViewModel : ObservableObject
 
     public IAsyncRelayCommand<TradeListItem> ShowTradeDetailCommand { get; }
 
+    public IRelayCommand AssessTradeCommand { get; }
     public IRelayCommand CloseTradeDetailCommand { get; }
 
     public IRelayCommand ShowCloseTradeCommand { get; }

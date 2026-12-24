@@ -31,6 +31,9 @@ public sealed class WriteTradingRuleUseCase(ITradingRuleStore rules, TimeProvide
             (command.Action == TradingRuleAuthoringAction.Delete && !current!.IsActive) ||
             (command.Action == TradingRuleAuthoringAction.Reopen && current!.IsActive))
             return new(TradingRuleWriteStatus.InvalidState, null);
+        // Compare only after checking the expected revision. A stale edit still conflicts.
+        if (command.Action == TradingRuleAuthoringAction.Revise && current!.Definition == command.Definition)
+            return new(TradingRuleWriteStatus.Unchanged, current);
         DateTimeOffset now = _clock.GetUtcNow();
         TradingRuleRevision candidate = command.Action switch
         {

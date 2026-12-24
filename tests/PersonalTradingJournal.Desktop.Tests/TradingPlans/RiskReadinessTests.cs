@@ -128,6 +128,31 @@ public sealed class RiskReadinessTests
         Assert.Equal(0, f.Rules.Writes);
     }
     [Fact]
+    public async Task DuplicateLabelsAndLargeCatalogStillResolveExistingLinksByIdentity()
+    {
+        using var f = new Fixture(ruleCount: 2);
+        var second = f.Rules.Revisions[1];
+        var revised = second.Revise(1, new("Rule 000", "Different"), Fixture.Now);
+        f.Rules.Revisions[1] = revised;
+        f.Rules.History.Add(revised);
+        var vm = f.Vm;
+        await vm.LoadRulesAsync();
+        Assert.Equal(2, vm.RuleChoices.Select(c => c.ChoiceLabel).Distinct().Count());
+        vm.RuleCandidate = vm.RuleChoices.Single(r => r.Id == second.RuleId);
+        await vm.LinkRuleAsync();
+        f.Rules.ClaimedCount = 1001;
+        f.Rules.Revise(second.RuleId);
+        await vm.LoadRulesAsync();
+        var link = Assert.Single(vm.LinkedRules);
+        Assert.Equal(second.RuleId, link.Link.RuleId);
+        Assert.Contains("changed", link.Availability);
+        f.Rules.Archive(second.RuleId);
+        await vm.LoadRulesAsync();
+        Assert.Contains("deleted", link.Availability);
+        Assert.Contains("1000", vm.Message);
+    }
+
+    [Fact]
     public async Task CatalogCancellationChangesAndLimitsNeverPublishPartialChoices()
     {
         using var f = new Fixture(ruleCount: 105); var vm = f.Vm;
