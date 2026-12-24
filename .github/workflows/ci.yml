@@ -31,9 +31,9 @@ jobs:
         run: dotnet build PersonalTradingJournal.sln --configuration Release --no-restore
 
       - name: Test
-        # The complete local gate finished in 15m05s after duplicate child work
-        # was removed. Per-case and child-process watchdogs remain unchanged.
-        timeout-minutes: 20
+        # Both partitions share this budget. Hosted Desktop and Infrastructure
+        # suites were still progressing at 20 minutes. Keep per-test watchdogs.
+        timeout-minutes: 35
         run: ./scripts/Test-Release.ps1 -ResultsDirectory TestResults
 
       - name: Upload test results and native WPF diagnostics

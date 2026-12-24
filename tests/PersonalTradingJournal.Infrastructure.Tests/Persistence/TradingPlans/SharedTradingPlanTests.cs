@@ -140,6 +140,8 @@ public sealed class SharedTradingPlanTests
         Assert.Equal(TradingPlanWriteStatus.Success, withoutImages.Status);
         Assert.Empty(withoutImages.Plan!.WorkingDraft!.Content.Screenshots);
         Assert.Single((await f.Store.LoadReadyAsync(ready.Id))!.Content.Screenshots);
+        var copy = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, TradingPlanKey.AllAccounts(key.NewYorkDate.AddDays(1)), ready.Content, sourceRevision: ready.Id));
+        Assert.Equal(TradingPlanWriteStatus.Success, copy.Status); Assert.Empty(copy.Plan!.WorkingDraft!.Content.Screenshots);
         p = (await f.Store.WriteAsync(new(TradingPlanWriteOperation.StartDraft, key, ready.Content, new(p.Id, p.Version), ready.Id))).Plan!;
         p = await Save(f.Store, key, Shared(f), p);
         await storage.DeleteUnreferencedAsync(image.StorageKey);
@@ -151,8 +153,6 @@ public sealed class SharedTradingPlanTests
             await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => db.Database.ExecuteSqlRawAsync("DELETE FROM TradingPlanAssets"));
         }
         Assert.Empty(p.WorkingDraft!.Content.Screenshots);
-        var copy = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, TradingPlanKey.AllAccounts(key.NewYorkDate.AddDays(1)), ready.Content, sourceRevision: ready.Id));
-        Assert.Equal(TradingPlanWriteStatus.Success, copy.Status); Assert.Empty(copy.Plan!.WorkingDraft!.Content.Screenshots);
         var prefill = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, TradingPlanKey.AllAccounts(key.NewYorkDate.AddDays(3)), new()));
         Assert.Equal(TradingPlanWriteStatus.Success, prefill.Status); Assert.Empty(prefill.Plan!.WorkingDraft!.Content.Screenshots);
         Assert.Equal(TradingPlanWriteStatus.Success, (await f.Store.WriteAsync(TradingPlanPersistenceTests.Command(TradingPlanWriteOperation.Delete, p))).Status);

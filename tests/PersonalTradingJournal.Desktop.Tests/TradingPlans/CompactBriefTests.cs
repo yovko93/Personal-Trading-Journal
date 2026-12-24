@@ -197,6 +197,48 @@ public sealed class CompactBriefTests
     }
 
     [Fact]
+    public async Task CombinedReadyAcceptsEditedSharedCurrencyAndKeepsTheEnteredAmount()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var vm = f.Vm;
+        Assert.True(vm.IsGlobalScope);
+        vm.PlanCurrency = "USD";
+        await vm.CreateDraftAsync();
+        var editor = vm.Editor!;
+        editor.Session = TradingPlanSession.London;
+        editor.Focus.Text = "Focus";
+        editor.FirstInstrument = editor.AvailableInstruments.Single();
+        editor.StandAsideCommand.Execute(null);
+        editor.StandAside.Text = "Holiday";
+        editor.RiskPerTrade.Text = "100";
+        vm.PlanCurrency = "eur";
+        await vm.MarkReadyAsync();
+        Assert.True(editor.HasCurrencyError);
+        Assert.Equal(1, f.Store.Writes);
+        vm.PlanCurrency = "EUR";
+        await vm.MarkReadyAsync();
+        Assert.True(vm.Editor!.IsReadOnly, vm.Message);
+        var ready = (await f.Store.Inner.LoadAsync(editor.Key))!.LatestReadyRevision!;
+        Assert.Equal("EUR", ready.References.Account.Currency);
+        Assert.Equal("EUR", ready.Content.PlanCurrency);
+        Assert.Equal(100m, ready.Content.RiskLimits.RiskPerTrade);
+    }
+
+    [Fact]
+    public async Task CombinedReadyStillRejectsMonetaryLimitsInAnotherAccountCurrency()
+    {
+        await using var f = await Fixture.CreateAsync(true);
+        var vm = f.Vm;
+        Assert.False(vm.IsGlobalScope);
+        vm.PlanCurrency = "EUR";
+        vm.Editor!.DailyLossLimit.Text = "100";
+        await vm.MarkReadyAsync();
+        Assert.Equal(0, f.Store.Writes);
+        Assert.Contains("differs from this Account", vm.Message);
+        Assert.True(vm.Editor.IsDirty);
+    }
+
+    [Fact]
     public async Task ConfirmOnlyRemovesDraftScenariosAndCleanRetryDoesNotResave()
     {
         await using var f = await Fixture.CreateAsync(true);
@@ -214,6 +256,8 @@ public sealed class CompactBriefTests
         draft.ConfirmSwitchCommand.Execute(null);
         Assert.True(draft.IsStandAside);
         Assert.Empty(draft.Scenarios);
+        Assert.True(draft.ShowSavedMarketContext);
+        draft.SelectedInstrument!.Thesis.Text = "Keep for reference";
         draft.StandAside.Text = "Away";
         int writes = f.Store.Writes;
         f.Store.AfterWrite = result => { f.Store.Status = TradingPlanWriteStatus.Cancelled; return result; };
@@ -231,6 +275,13 @@ public sealed class CompactBriefTests
         Assert.True(vm.Editor!.IsReadOnly);
         Assert.Equal(2, vm.Editor.CurrentPlan.LatestReadyRevision!.Id.Revision);
         Assert.True(vm.Editor.IsStandAside);
+        Assert.True(vm.Editor.ShowSavedMarketContext);
+        Assert.Contains("Away", vm.Editor.ReadySummary);
+        Assert.DoesNotContain("bias", vm.Editor.ReadySummary);
+        Assert.DoesNotContain("Keep for reference", vm.Editor.ReadySummary);
+        var saved = (await f.Store.Inner.LoadAsync(vm.Editor.Key))!.LatestReadyRevision!.Content.Instruments.Single();
+        Assert.Equal(TradingPlanBias.Long, saved.Bias);
+        Assert.Equal("Keep for reference", saved.MarketThesis);
     }
 
     [Fact]

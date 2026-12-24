@@ -28,6 +28,7 @@ using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Desktop.Tests.Import;
 
+[Collection(ExclusiveWpfCollection.Name)]
 public sealed class TradovateBoundPreviewTests
 {
     // Synthetic reduction of the offset-bearing preview failure. One ordinary matched row
@@ -321,6 +322,7 @@ public sealed class TradovateBoundPreviewTests
     }
 
     [Fact]
+    [Trait(ExclusiveWpfCollection.Trait, ExclusiveWpfCollection.Value)]
     public async Task LiveBoundPreviewPublishesNewYorkPeriodsWithoutWritingOrConfirming()
     {
         const string host = "PTJ_TRADOVATE_BOUND_PREVIEW_HOST";
@@ -364,6 +366,7 @@ public sealed class TradovateBoundPreviewTests
                             new Instrument("MNQ", "Synthetic MNQ", AssetClass.Futures, "CME", "USD", .25m, .5m, now)));
                         foreach (string theme in new[] { "Light", "Dark" })
                         {
+                            using var timing = CalendarStaTest.Timing($"Tradovate bound preview {theme}, existing instrument={existing}");
                             app.Resources.MergedDictionaries.Clear();
                             foreach (string resource in new[] { $"Themes/{theme}Theme", "Typography", "Spacing", "Icons", "Controls" })
                                 app.Resources.MergedDictionaries.Add(new ResourceDictionary

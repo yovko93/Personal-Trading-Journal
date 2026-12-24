@@ -151,6 +151,30 @@ public sealed class SessionPreparationViewTests
                 var focused = Assert.IsType<TextBox>(System.Windows.Input.Keyboard.FocusedElement);
                 Assert.Equal("Previous Day High", AutomationProperties.GetName(focused));
                 Assert.True(FormValidation.GetIsInvalid(focused));
+                vm.Contexts[0].Levels[0].Text = "0";
+                vm.StandAsideCommand.Execute(null);
+                vm.ConfirmSwitchCommand.Execute(null);
+                window.UpdateLayout();
+                var saved = (Expander)nativeSection.FindName("SavedMarketContext");
+                Assert.True(saved.IsVisible);
+                Assert.False(saved.IsExpanded);
+                Assert.False(((ComboBox)nativeSection.FindName("BiasSelector")).IsVisible);
+                saved.IsExpanded = true;
+                window.UpdateLayout();
+                var savedBias = (ComboBox)nativeSection.FindName("SavedBias");
+                Assert.Equal(vm.SelectedInstrument!.Bias, savedBias.SelectedItem);
+                var thesis = Descendants(saved).OfType<TextBox>().Single(t => t.DataContext == vm.SelectedInstrument.Thesis);
+                thesis.SetCurrentValue(TextBox.TextProperty, "Saved context");
+                Assert.Equal("Saved context", vm.SelectedInstrument.Thesis.Text);
+                vm.SelectedInstrument = vm.Contexts[1];
+                Assert.False(saved.IsVisible);
+                vm.SelectedInstrument = vm.Contexts[0];
+                Assert.False(saved.IsExpanded);
+                vm.SelectedInstrument.Thesis.Text = new string('x', Domain.TradingPlans.TradingPlanContent.MaximumTextLength + 1);
+                vm.SaveAsync().GetAwaiter().GetResult();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(saved.IsExpanded);
+                Assert.Same(thesis, System.Windows.Input.Keyboard.FocusedElement);
             }
             finally { diagnostic?.Record("before-window-close"); window.Close(); diagnostic?.Dispose(); }
         }, shutdownDispatcher: false);

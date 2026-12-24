@@ -325,11 +325,17 @@ public sealed partial class TradingPlanWorkspaceViewModel
                 target, source.Content, copy ? null : new(owner.Id, owner.Version), source.Id, expectedAccountCurrency: currency), cancellation.Token), cancellation.Token);
             if (result.Status != TradingPlanWriteStatus.Success)
             {
+                if (copy && result.Status == TradingPlanWriteStatus.Conflict)
+                {
+                    ClearHistorical();
+                    ReportHistory("The source plan changed or was deleted. No draft was created. Search again to preview the current plan.", PlanNoticeKind.Warning);
+                    return;
+                }
                 _recoveryTarget = result.Status is TradingPlanWriteStatus.TargetAlreadyExists or TradingPlanWriteStatus.Conflict ? target : null;
                 ReportHistory(result.Status switch
                 {
                     TradingPlanWriteStatus.TargetAlreadyExists => "A Plan already exists for that Account and date. Nothing was overwritten. Open existing Plan or choose another date.",
-                    TradingPlanWriteStatus.Conflict => "The Plan changed or already has a working Draft. Search again or open the existing Plan. nothing was overwritten.",
+                    TradingPlanWriteStatus.Conflict => "The plan changed or already has a working draft. Search again or open the existing plan.",
                     TradingPlanWriteStatus.ReferenceChanged when copy && currency is not null => "The Account currency or another source changed again after review. No target Draft was created. Retry Copy Forward and review the latest context; input is retained.",
                     TradingPlanWriteStatus.ReferenceChanged when copy => "A source or Account currency changed. No target Draft was created. Review current sources, then retry Copy Forward with the latest context; input is retained.",
                     TradingPlanWriteStatus.ReferenceChanged => "A source or Account currency changed. Review current sources and explicitly refresh references in the existing Draft. Input is retained.",

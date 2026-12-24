@@ -104,9 +104,18 @@
       </WrapPanel>
      </StackPanel>
      <TextBlock Text="Select an instrument to start." Style="{StaticResource Body}" Visibility="{Binding HasNoContext, Converter={StaticResource VisibleIf}}" />
-     <StackPanel Visibility="{Binding ShowThesis, Converter={StaticResource VisibleIf}}" Margin="0,4,0,6">
+     <StackPanel Visibility="{Binding IsTrading, Converter={StaticResource VisibleIf}}" Margin="0,4,0,6">
       <ContentControl Content="{Binding SelectedInstrument.Thesis}" ContentTemplate="{StaticResource TextField}" Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}" />
      </StackPanel>
+     <Expander x:Name="SavedMarketContext" Header="Saved market context" Foreground="{DynamicResource PtjAccentBrush}"
+               Visibility="{Binding ShowSavedMarketContext, Converter={StaticResource VisibleIf}}" Margin="0,8,0,0">
+      <StackPanel Margin="0,6,0,0">
+       <Label Content="Bias" Target="{Binding ElementName=SavedBias}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2" />
+       <ComboBox x:Name="SavedBias" Width="132" HorizontalAlignment="Left" ItemsSource="{Binding Biases}"
+                 SelectedItem="{Binding SelectedInstrument.Bias}" IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Saved instrument bias" />
+       <ContentControl Content="{Binding SelectedInstrument.Thesis}" ContentTemplate="{StaticResource TextField}" Margin="0,4,0,6" />
+      </StackPanel>
+     </Expander>
     </StackPanel>
     <Expander x:Name="Extras" Header="{Binding ExtrasLabel}" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,8,0,0" AutomationProperties.Name="Key levels, news and screenshots">
      <StackPanel Margin="0,8,0,0">

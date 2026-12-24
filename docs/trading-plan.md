@@ -22,6 +22,10 @@ For **Opportunities**, enter **Today’s Focus**, select a session and instrumen
 
 For **Stand aside**, keep the session, instrument and focus, and enter a reason. If scenarios exist, **Cancel** keeps them. **Remove & switch** removes them from the working Draft only. A no-trade condition can also coexist with opportunities.
 
+**Saved market context** appears collapsed when the selected instrument has a bias or thesis. Expand it to review or edit the retained values in a Stand aside draft. The Ready summary omits them. Choose **Show full plan and screenshots** to see them in the read-only plan.
+
+For **All Accounts**, you can change the plan currency and the amounts together with **Save & Mark Ready**. No currency conversion occurs. For a specific account, monetary limits must match its currency.
+
 **Save Draft** accepts incomplete preparation with valid field values. Once the save succeeds, the fields lock and **Edit** replaces **Save Draft**. Reopening a saved Draft also starts in this mode. **Edit** unlocks it without writing anything. A failed save keeps the form editable.
 
 **Save & Mark Ready** checks readiness, saves the changed Draft and marks that saved version Ready. If the save fails, Ready stops. If the second step fails, the Draft is saved and any prior Ready revision is preserved. An unchanged saved Draft offers **Mark as Ready**. Expand the Ready summary to inspect details and screenshots. Choose **Edit** to start a new working Draft from the Ready plan. The More menu contains reload, reference checks, explicit refresh and deletion.
@@ -29,6 +33,8 @@ For **Stand aside**, keep the session, instrument and focus, and enter a reason.
 ### History
 
 History shows one saved plan for each New York date and account scope. **Open Plan** opens the current Draft or Ready plan. For a Ready plan, **Preview** displays a read-only view with **Start Draft** and **Copy Forward**. You can return to your unfinished Session Brief without losing typed changes.
+
+If someone starts a draft, publishes a newer Ready plan or deletes the source after you open Preview, **Copy Forward** leaves the target date untouched. Search again to review the current plan.
 
 The journal keeps earlier Ready snapshots internally so Daily Review and Initial Risk can identify the plan in effect at trade entry. A Daily Review link opens the cited snapshot in a separate read-only view. That view offers **Return to Review** and cannot start or copy a Draft.
 

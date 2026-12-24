@@ -46,7 +46,7 @@ public sealed partial class SessionPreparationViewModel
             if (IsReadOnly) return [];
             var blockers = new List<PlanReadinessBlocker>();
             if (CurrencyError.Length > 0) blockers.Add(new("Currency", CurrencyError));
-            if (HasMonetaryLimits && _currentAccount is { } current && !string.IsNullOrWhiteSpace(PlanCurrency) && PlanCurrency != current.Currency)
+            if (!IsGlobalScope && HasMonetaryLimits && _currentAccount is { } current && !string.IsNullOrWhiteSpace(PlanCurrency) && PlanCurrency != current.Currency)
                 blockers.Add(new("Currency", "The planned currency differs from this Account. Correct the currency and amounts explicitly; no conversion is performed."));
             if (IsBusy) blockers.Add(new("Operation", "Wait for the current operation to finish."));
             if (_writeConflict) blockers.Add(new("Conflict", "This Plan changed elsewhere. Keep your input and reload/resolve the newer Draft before continuing."));

@@ -62,6 +62,10 @@ public sealed class TradingPlanReadinessPersistenceTests
         await using var f = await Fixture.Create(); var ready = await f.Ready(await f.CreatePlan());
         var id = ready.LatestReadyRevision!.Id; var source = ready.LatestReadyRevision;
         await using (var db = f.Context()) await db.TradingAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.Currency, "EUR"));
+        var copyKey = new TradingPlanKey(f.Account.Id, f.Key.NewYorkDate.AddDays(1));
+        var copy = new TradingPlanWriteCommand(TradingPlanWriteOperation.CopyForward, copyKey, new(), sourceRevision: id);
+        Assert.Equal(TradingPlanWriteStatus.ReferenceChanged, (await f.Store.WriteAsync(copy)).Status);
+        Assert.Null(await f.Store.LoadAsync(copyKey));
         var start = new TradingPlanWriteCommand(TradingPlanWriteOperation.StartDraft, f.Key, source.Content, new(ready.Id, ready.Version), id);
         var accepted = await f.Store.WriteAsync(start);
         Assert.Equal("USD", accepted.Plan!.WorkingDraft!.Content.PlanCurrency);
@@ -73,8 +77,7 @@ public sealed class TradingPlanReadinessPersistenceTests
         Assert.Equal(draft.Version, (await f.Store.LoadAsync(f.Key))!.Version);
         Assert.Equal("USD", (await f.Store.LoadReadyAsync(id))!.References.Account.Currency);
         Assert.Equal(source.Content.RiskLimits, (await f.Store.LoadReadyAsync(id))!.Content.RiskLimits);
-        var copyKey = new TradingPlanKey(f.Account.Id, f.Key.NewYorkDate.AddDays(1));
-        Assert.Equal(TradingPlanWriteStatus.ReferenceChanged, (await f.Store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, copyKey, new(), sourceRevision: id))).Status);
+        Assert.Equal(TradingPlanWriteStatus.Conflict, (await f.Store.WriteAsync(copy)).Status);
         Assert.Null(await f.Store.LoadAsync(copyKey));
     }
     private sealed class BeforeCommit(CancellationTokenSource source, bool cancel) : SaveChangesInterceptor

@@ -44,10 +44,10 @@ public sealed class TradingPlanHistoryViewTests
             WpfStepDiagnostics.Write("History fixture created");
             using var seedTiming = CalendarStaTest.Timing("History seed and Ready writes");
             var first = await TradingPlanHistoryTests.Ready(f, "Frozen preparation, exactly as recorded");
-            await TradingPlanHistoryTests.Ready(f, "Later preparation"); await f.Vm.StartDraftAsync();
             var store = f.Store.Inner;
             await store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, new(first.Key.AccountId, new(2026, 10, 16)), first.Content, sourceRevision: first.Id));
             await store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, new(first.Key.AccountId, new(2026, 10, 15)), first.Content, sourceRevision: first.Id));
+            await TradingPlanHistoryTests.Ready(f, "Later preparation"); await f.Vm.StartDraftAsync();
             var other = (await store.LoadAsync(new(first.Key.AccountId, new(2026, 10, 15))))!;
             await store.WriteAsync(new(TradingPlanWriteOperation.SaveDraft, other.Key, first.Content, new(other.Id, other.Version)));
             other = (await store.LoadAsync(other.Key))!;

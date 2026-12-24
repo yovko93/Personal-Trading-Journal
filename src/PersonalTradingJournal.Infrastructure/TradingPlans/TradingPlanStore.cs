@@ -183,6 +183,14 @@ public sealed class TradingPlanStore(IDbContextFactory<JournalDbContext> factory
                 // Account snapshot, never today's Account label; the source itself is untouched.
                 if (op == TradingPlanWriteOperation.CopyForward)
                 {
+                    // A preserved snapshot can outlive its owner. Only a current Ready plan
+                    // may be copied. MarkReady advances the source draft version exactly once.
+                    if (source.Key.AccountId != command.Key.AccountId || source.Key == command.Key ||
+                        !await db.TradingPlans.AnyAsync(p => p.Id == source.Id.PlanId &&
+                            p.DeletedAtUtc == null && p.DraftJson == null &&
+                            p.LatestReadyRevision == source.Id.Revision && p.Version == source.SourceDraftVersion + 1,
+                            cancellationToken))
+                        return new(TradingPlanWriteStatus.Conflict);
                     content = source.Content.CopyForward();
                     if (content.PlanCurrency is null && (content.RiskLimits.RiskPerTrade.HasValue || content.RiskLimits.DailyLossLimit.HasValue))
                         content = content.WithPlanCurrency(derivedCurrency);

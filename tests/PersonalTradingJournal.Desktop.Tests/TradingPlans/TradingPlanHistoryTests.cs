@@ -159,6 +159,45 @@ public sealed class TradingPlanHistoryTests
         Assert.Equal(source.Content.Focus, restarted.HistoricalViewer!.Focus.Text);
     }
 
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("newer ready")]
+    [InlineData("deleted")]
+    public async Task CopyRechecksSourceAfterPreviewAndLeavesNoTargetOnConflict(string change)
+    {
+        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
+        var source = await Ready(f);
+        var vm = f.Vm;
+        Filters(vm);
+        await View(vm);
+        var original = vm.Editor!;
+        vm.CopyDate = "19 Oct 2026";
+        // Change the source after the workspace has submitted its copy command.
+        f.Store.BeforeWrite = async ct =>
+        {
+            var operation = change == "deleted" ? TradingPlanWriteOperation.Delete : TradingPlanWriteOperation.StartDraft;
+            var result = await f.Store.Inner.WriteAsync(new(operation, source.Key, source.Content,
+                original.Token, operation == TradingPlanWriteOperation.Delete ? null : source.Id), ct);
+            Assert.Equal(TradingPlanWriteStatus.Success, result.Status);
+            if (change == "newer ready")
+            {
+                var draft = result.Plan!;
+                var latest = await f.Store.Inner.WriteAsync(new(TradingPlanWriteOperation.MarkReady, draft.Key,
+                    draft.WorkingDraft!.Content, new(draft.Id, draft.Version)), ct);
+                Assert.Equal(TradingPlanWriteStatus.Success, latest.Status);
+                Assert.Equal(2, latest.Plan!.LatestReadyRevision!.Id.Revision);
+            }
+        };
+        await vm.TransferAsync(true);
+        Assert.Contains("source plan changed", vm.HistoryMessage);
+        Assert.False(vm.HasRecoveryTarget);
+        Assert.False(vm.HasHistoricalViewer);
+        Assert.Same(original, vm.Editor);
+        Assert.Equal("19 Oct 2026", vm.CopyDate);
+        Assert.Null(await f.Store.Inner.LoadAsync(new(source.Key.AccountId, new(2026, 10, 19))));
+        Assert.Equal(source.Id, (await f.Store.Inner.LoadReadyAsync(source.Id))!.Id);
+    }
+
     [Theory] [InlineData(TradingPlanWriteStatus.Cancelled)] [InlineData(TradingPlanWriteStatus.StorageFailure)]
     [InlineData(TradingPlanWriteStatus.ReferenceChanged)] [InlineData(TradingPlanWriteStatus.ReferenceUnavailable)]
     public async Task FailedTransferKeepsAllPendingInputAndExactSource(TradingPlanWriteStatus status)

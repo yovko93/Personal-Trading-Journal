@@ -32,12 +32,16 @@ public partial class SessionPreparationSection : UserControl
     {
         _focus.Invalidate();
         InstrumentPicker.IsChecked = false;
+        SavedMarketContext.IsExpanded = false;
         Extras.IsExpanded = e.NewValue is SessionPreparationViewModel { IsHosted: false } or SessionPreparationViewModel { IsReadOnly: true };
         if (e.OldValue is SessionPreparationViewModel old) PropertyChangedEventManager.RemoveHandler(old, OnStateChanged, "");
         if (e.NewValue is SessionPreparationViewModel current) PropertyChangedEventManager.AddHandler(current, OnStateChanged, "");
     }
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(SessionPreparationViewModel.IsStandAside) or nameof(SessionPreparationViewModel.SelectedInstrument)
+            or nameof(SessionPreparationViewModel.IsDraftLocked))
+            SavedMarketContext.IsExpanded = false;
         if (e.PropertyName == nameof(SessionPreparationViewModel.ShowInstrumentActions) && sender is SessionPreparationViewModel { ShowInstrumentActions: false })
             InstrumentPicker.IsChecked = false;
         if (e.PropertyName != nameof(SessionPreparationViewModel.ValidationAttempt) || sender is not SessionPreparationViewModel vm) return;
@@ -49,9 +53,10 @@ public partial class SessionPreparationSection : UserControl
         if (field == vm.News || vm.Contexts.Any(c => c.Levels.Contains(field))) Extras.IsExpanded = true;
         var invalid = vm.Contexts.FirstOrDefault(c => c.Fields.Contains(field!));
         if (invalid is not null) vm.SelectedInstrument = invalid;
+        if (vm.IsStandAside && field == invalid?.Thesis) SavedMarketContext.IsExpanded = true;
         // Wait for the selected context's bindings/layout and respect any newer user input.
         ExpandSection();
-        _focus.Request(() => Descendants(this).OfType<TextBox>().FirstOrDefault(t => ReferenceEquals(t.DataContext, field)));
+        _focus.Request(() => Descendants(this).OfType<TextBox>().FirstOrDefault(t => t.IsVisible && ReferenceEquals(t.DataContext, field)));
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

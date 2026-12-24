@@ -22,7 +22,8 @@ public sealed partial class SessionPreparationViewModel
     }
     public bool ShowIntentChoice => !IsReadOnly && !ConfirmStandAside;
     public bool IsTrading => !IsStandAside;
-    public bool ShowThesis => IsTrading || SelectedInstrument?.Thesis.IsInvalid == true;
+    public bool ShowSavedMarketContext => IsStandAside && SelectedInstrument is { } instrument &&
+        (instrument.Bias.HasValue || !string.IsNullOrWhiteSpace(instrument.Thesis.Text) || instrument.Thesis.IsInvalid);
     public bool ShowQuickDirection => IsTrading && HasNoScenarios && IsEditingDraft;
     public bool ShowAdditionalScenario => IsTrading && !HasNoScenarios && IsEditingDraft;
     public bool ShowIntentConflict => IsStandAside && !HasNoScenarios;
@@ -79,7 +80,7 @@ public sealed partial class SessionPreparationViewModel
     {
         foreach (var command in new[] { TradeCommand, StandAsideCommand, ConfirmSwitchCommand, AddLongCommand, AddShortCommand })
             command.NotifyCanExecuteChanged();
-        foreach (var name in new[] { nameof(IsTrading), nameof(ShowThesis), nameof(ShowQuickDirection),
+        foreach (var name in new[] { nameof(IsTrading), nameof(ShowSavedMarketContext), nameof(ShowQuickDirection),
             nameof(ShowAdditionalScenario), nameof(ShowIntentConflict), nameof(ShowFirstInstrument),
             nameof(ShowInstrumentActions), nameof(RemoveInstrumentLabel), nameof(ExtrasLabel), nameof(ScenarioTitle), nameof(ConditionsLabel) })
             OnPropertyChanged(name);
@@ -144,8 +145,8 @@ public sealed partial class SessionPreparationViewModel
             var lines = new List<string> { $"{Session?.ToString().Replace("NewYork", "New York")} · {(IsStandAside ? "Stand aside" : "Opportunities")}" };
             foreach (var i in Contexts)
             {
-                lines.Add(i.Label + (i.Bias is null ? "" : $" · {i.Bias} bias"));
-                if (!string.IsNullOrWhiteSpace(i.Thesis.Text)) lines.Add(i.Thesis.Text);
+                lines.Add(i.Label + (IsTrading && i.Bias is { } bias ? $" · {bias} bias" : ""));
+                if (IsTrading && !string.IsNullOrWhiteSpace(i.Thesis.Text)) lines.Add(i.Thesis.Text);
                 foreach (var scenario in Scenarios.Where(s => s.InstrumentId == i.InstrumentId))
                     lines.Add($"{scenario.Role} · {scenario.Direction}  {scenario.Name.Text}".TrimEnd());
             }
