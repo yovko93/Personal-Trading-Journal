@@ -17,8 +17,19 @@ public sealed partial class RuleAssessmentViewModel
     public IRelayCommand CancelCheckCommand { get; }
     public bool CanEditCheck => !IsBusy && !_unverified;
     public bool IsEditingCheck { get => _editingCheck; private set => SetProperty(ref _editingCheck, value); }
-    public string CheckLimit { get => _limit; set => SetProperty(ref _limit, value); }
-    public string CheckCurrency { get => _currency; set => SetProperty(ref _currency, value); }
+    public string CheckLimit
+    {
+        get => _limit;
+        set { if (SetProperty(ref _limit, value)) OnPropertyChanged(nameof(CheckLimitPreview)); }
+    }
+    public string CheckCurrency
+    {
+        get => _currency;
+        set { if (SetProperty(ref _currency, value)) OnPropertyChanged(nameof(CheckLimitPreview)); }
+    }
+    private string CurrencyCode => CheckCurrency.Trim().ToUpperInvariant();
+    public string CheckLimitPreview => string.IsNullOrWhiteSpace(CheckLimit) ? "" :
+        TryReadLimit(out _, out var preview) ? preview : "Enter a nonnegative amount without grouping.";
     public RuleProfitBasis CheckBasis { get => _basis; set => SetProperty(ref _basis, value); }
     public RuleCheckCapability? CheckMetric
     {
@@ -35,10 +46,31 @@ public sealed partial class RuleAssessmentViewModel
     public IReadOnlyList<RuleChoice<RuleProfitBasis>> Bases { get; } =
         [new(RuleProfitBasis.StrictNet, "Net (all costs required)"), new(RuleProfitBasis.Gross, "Gross")];
 
+    private bool TryReadLimit(out decimal amount, out string preview)
+    {
+        amount = 0;
+        preview = "";
+        var input = CheckLimit.Trim().Replace(',', '.');
+        if (input.Any(c => !char.IsAsciiDigit(c) && c != '.') ||
+            !decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount))
+            return false;
+
+        // Decimal.TryParse can silently round excess fractional digits. Require an exact limit.
+        var separator = input.IndexOf('.');
+        var formatted = amount.ToString("0.############################", CultureInfo.InvariantCulture);
+        var entered = separator < 0 ? input : input.TrimEnd('0').TrimEnd('.');
+        if (entered.TrimStart('0') != formatted.TrimStart('0')) return false;
+
+        preview = $"Maximum loss {formatted} {CurrencyCode}".TrimEnd();
+        if (separator is >= 1 and <= 3 && input.Length - separator == 4 && input[0] != '0')
+            preview += $"\nAmbiguous amount. The separator is decimal. If you meant {input.Remove(separator, 1)}, enter it without a separator.";
+        return true;
+    }
+
     private void EditCheck()
     {
         if (!CanRecord || _selected is null || _ruleWriter is null || !TryLeave()) return;
-        ResetDraft();
+        ResetDraft(keepEvidencePage: true);
         var check = _selected.Details.Revision.Definition.AutomaticCriterion;
         CheckMetric = check?.Capability;
         CheckBasis = check?.Basis ?? RuleProfitBasis.StrictNet;
@@ -55,21 +87,22 @@ public sealed partial class RuleAssessmentViewModel
         var original = _selected.Details.Revision;
         var definition = original.Definition;
         AutomaticRuleCriterion? check = null;
+        string summary = "Manual only";
         if (CheckMetric is { } metric)
         {
-            string currency = CheckCurrency.Trim().ToUpperInvariant();
-            if (!decimal.TryParse(CheckLimit.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-                    CultureInfo.InvariantCulture, out var amount) ||
+            string currency = CurrencyCode;
+            if (!TryReadLimit(out var amount, out var preview) ||
                 currency.Length != 3 || currency.Any(c => c is < 'A' or > 'Z'))
             {
                 Message = "Enter a nonnegative loss limit without grouping and a three-letter currency such as USD.";
                 return;
             }
             check = new(CheckBasis, amount, currency, capability: metric);
+            summary = $"{Metrics.Single(m => m.Value == metric).Label} · {Bases.Single(b => b.Value == CheckBasis).Label}\n{preview}";
         }
         var updated = new TradingRuleDefinition(definition.Name, definition.Criterion, definition.RequiredEvidence, check);
         if (definition != updated && !_dialogs.Confirm(new("Change global rule?",
-            $"{definition.Name}\nThis affects every account. Linked drafts may need updating. Saved plans and assessments retain their original definitions.", "Apply settings"))) return;
+            $"{_selected.Label} · revision {original.Revision}\n{summary}\nThis affects every account. Linked drafts may need updating. Saved plans and assessments retain their original definitions.", "Apply settings"))) return;
         _writing = true;
         Changed();
         try

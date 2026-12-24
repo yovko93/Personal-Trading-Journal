@@ -96,7 +96,14 @@ public sealed partial class RulesViewTests
             ((ComboBox)view.FindName("Metric")).SetCurrentValue(ComboBox.SelectedIndexProperty, 1);
             ((ComboBox)view.FindName("Basis")).SetCurrentValue(ComboBox.SelectedIndexProperty, 1);
             ((TextBox)view.FindName("Currency")).SetCurrentValue(TextBox.TextProperty, "usd");
+            ((TextBox)view.FindName("Limit")).SetCurrentValue(TextBox.TextProperty, "1,000");
+            Flush();
+            var preview = (TextBlock)view.FindName("LimitPreview");
+            Assert.Contains("Ambiguous", preview.Text);
+            Assert.Contains("Maximum loss 1 USD", preview.Text);
             ((TextBox)view.FindName("Limit")).SetCurrentValue(TextBox.TextProperty, "5,5");
+            Flush();
+            Assert.Equal("Maximum loss 5.5 USD", preview.Text);
             Await(vm.SaveCheckCommand.ExecuteAsync(null));
             Assert.Equal(new AutomaticRuleCriterion(RuleProfitBasis.Gross, 5.5m, "USD"),
                 vm.SelectedRule!.Details.Revision.Definition.AutomaticCriterion);

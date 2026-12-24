@@ -158,6 +158,13 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public Task ActivateAsync() => _disposed || _initialized && (_editor is not null || _contextLoaded)
         ? Task.CompletedTask : ContextTask = LoadAsync(refreshAccounts: true);
 
+    internal Task ResumeFromRulesAsync()
+    {
+        if (_disposed || _editor is null) return ActivateAsync();
+        // Keep the original editor and its unparsed input. Recheck links and update picker choices only.
+        return ContextTask = _editor.ResumeFromRulesAsync();
+    }
+
     public async Task<bool> SelectContextAsync(DateOnly date, PlanAccountOption? account)
     {
         if (!CanSelectContext || date == _date && account?.Id != _account?.Id && HasPendingDate) { RestoreSelectors(); return false; }

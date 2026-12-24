@@ -720,6 +720,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentDestination == NavigationDestination.Calendar) _calendarViewModel.Deactivate();
         if (CurrentDestination == NavigationDestination.Journal) _journalViewModel.Deactivate(resetOnNextActivation: true);
         if (CurrentDestination == NavigationDestination.DailyReview) _dailyReviewViewModel?.Deactivate(retainReview);
+        bool returningFromRules = CurrentDestination == NavigationDestination.Rules && _rulesViewModel?.CanReturnToPlan == true;
         if (CurrentDestination == NavigationDestination.Rules) _rulesViewModel?.Deactivate();
         if (CurrentDestination == NavigationDestination.Notebook) _notebook?.Deactivate();
         CurrentDestination = destination;
@@ -766,7 +767,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
 
         if (destination == NavigationDestination.TradingPlan && _tradingPlan is not null)
-            _ = _tradingPlan.ActivateAsync();
+            _ = returningFromRules ? _tradingPlan.ResumeFromRulesAsync() : _tradingPlan.ActivateAsync();
 
         if (destination == NavigationDestination.Rules && _rulesViewModel is not null)
             _ = _rulesViewModel.ActivateAsync();

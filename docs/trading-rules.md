@@ -6,13 +6,14 @@ Under **Planning → Rules**, search the rule name or the optional criterion. Ma
 
 Saving unchanged text, including changes to surrounding whitespace, keeps the same revision. Editing the definition creates a revision. Deleting a rule removes it from the active list. Ready plans and existing assessments keep their saved definitions. If a concurrent change prevents a save, copy any draft text you want to keep before refreshing. A cancelled write may have committed. Refresh to verify the result before retrying.
 
-In **Trading Plan**, use **Load Rules** to check existing links. The picker supports up to 1,000 active global rules. Existing links are checked by ID even above that limit. **Open rule** shows the current card. **Back to Trading Plan** returns to the draft. Reload the rules to check changes and explicitly update affected references.
+In **Trading Plan**, use **Load Rules** to check existing links. The picker supports up to 1,000 active global rules. Existing links are checked by ID even above that limit. **Open rule** shows the current card. **Back to Trading Plan** rechecks the links and flags changes or deletions while retaining your draft. Update affected references explicitly.
 
 ### Assessing a trade or day
 
 - Choose **Assess trade rules…** in Trade Details for a saved trade or **Assess day rules…** in Daily Review for the selected New York date and account scope. Check the target before saving.
 - For a manual assessment, choose the outcome, explain it and supply the requested evidence or reason. Use **Open exact target / correction** to correct an earlier assessment. Period Review summarizes recorded results.
-- Under **Check settings…**, choose **Manual only** or set a maximum loss per closed trade or New York day. Enter the currency and a nonnegative amount. Choose gross or net with all costs required. Settings belong to the rule across accounts. A change creates a revision and can affect linked drafts.
+- The selector and confirmation show a short rule ID to distinguish identical names across pages. Cancelling **Check settings…** or applying unchanged settings keeps the current evidence page available. If you confirm discarding a manual draft, its selections are cleared.
+- Under **Check settings…**, choose **Manual only** or set a maximum loss per closed trade or New York day. Choose gross or net with all costs required. Enter a three-letter currency and a nonnegative amount. Both `5,5` and `5.5` mean five and a half. Enter one thousand as `1000`. The app warns that `1,000` and `1.000` mean one. Verify the parsed amount before applying a change across accounts. A change creates a revision and can affect linked drafts.
 - **Run checks** evaluates applicable configured rules for the target. Free text is never interpreted as a formula. A loss equal to the limit is within it. Missing required costs or incompatible currencies cannot produce a pass. Repeating an unchanged check does not duplicate its result.
 
 The dated sections below record earlier releases. Use the instructions above for current navigation and controls.

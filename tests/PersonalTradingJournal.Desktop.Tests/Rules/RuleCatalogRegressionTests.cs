@@ -6,13 +6,132 @@ namespace PersonalTradingJournal.Desktop.Tests.Rules;
 
 public sealed class RuleCatalogRegressionTests
 {
+    private static RuleAssessmentViewModel AssessmentWithChecks(AssessmentFixture f) =>
+        new(f.Data, f.Data, f.Data.Rules, f.Data, new(f.Data.Rules, f.Data, TimeProvider.System),
+            f.Dialogs, new AutomaticRuleViewModelTests.Checks(), new(f.Data.Rules, TimeProvider.System));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LeavingCheckSettingsKeepsSourcesAndDiscardsOnlyConfirmedSelections(bool cancel)
+    {
+        var f = new AssessmentFixture();
+        var vm = AssessmentWithChecks(f);
+        await vm.OpenAsync(f.Data.Target);
+        var source = Assert.Single(vm.Evidence);
+        source.Selected = true;
+        vm.Explanation = "Discard this draft";
+        f.Dialogs.ConfirmationResult = false;
+        vm.EditCheckCommand.Execute(null);
+        Assert.False(vm.IsEditingCheck);
+        Assert.True(source.Selected);
+        f.Dialogs.ConfirmationResult = true;
+        vm.EditCheckCommand.Execute(null);
+        Assert.True(vm.IsEditingCheck);
+        if (cancel) vm.CancelCheckCommand.Execute(null);
+        else await vm.SaveCheckCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsEditingCheck);
+        Assert.Same(source, Assert.Single(vm.Evidence));
+        Assert.False(source.Selected);
+        Assert.Empty(vm.Explanation);
+        Assert.False(vm.HasUnsavedChanges);
+        source.Selected = true;
+        vm.Sufficient = true;
+        vm.Outcome = TradingRuleAssessmentOutcome.NoViolation;
+        vm.Explanation = "Checked the retained trade";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(TradingRuleAssessmentOutcome.NoViolation, Assert.Single(f.Data.Saved).Outcome);
+    }
+
+    [Theory]
+    [InlineData("1,000", "1", true)]
+    [InlineData("1.000", "1", true)]
+    [InlineData("5,5", "5.5", false)]
+    [InlineData("5.5", "5.5", false)]
+    [InlineData("1000", "1000", false)]
+    [InlineData("0.005", "0.005", false)]
+    public async Task LimitPreviewAndConfirmationMatchTheStoredAmount(string input, string parsed, bool ambiguous)
+    {
+        var f = new AssessmentFixture();
+        var vm = AssessmentWithChecks(f);
+        await vm.OpenAsync(f.Data.Target);
+        vm.EditCheckCommand.Execute(null);
+        vm.CheckMetric = RuleCheckCapability.ClosedDayLoss;
+        vm.CheckLimit = input;
+        vm.CheckCurrency = "usd";
+        Assert.Equal($"Maximum loss {parsed} USD", vm.CheckLimitPreview.Split('\n')[0]);
+        Assert.Equal(ambiguous, vm.CheckLimitPreview.Contains("Ambiguous", StringComparison.Ordinal));
+        if (ambiguous) Assert.Contains("1000", vm.CheckLimitPreview);
+        f.Dialogs.ConfirmationResult = false;
+        await vm.SaveCheckCommand.ExecuteAsync(null);
+        var confirmation = f.Dialogs.ConfirmationRequest!.Message;
+        Assert.Contains(vm.CheckLimitPreview, confirmation);
+        Assert.Contains("Loss per New York day", confirmation);
+        Assert.Contains("Net (all costs required)", confirmation);
+        Assert.Single(f.Data.Rules.Rows);
+        Assert.True(vm.IsEditingCheck);
+        f.Dialogs.ConfirmationResult = true;
+        await vm.SaveCheckCommand.ExecuteAsync(null);
+        Assert.Equal(decimal.Parse(parsed, System.Globalization.CultureInfo.InvariantCulture),
+            f.Data.Rules.Rows.Last().Definition.AutomaticCriterion!.MaximumLoss);
+    }
+
+    [Theory]
+    [InlineData("1,000.00")]
+    [InlineData("1.000,00")]
+    [InlineData("0.00000000000000000000000000001")]
+    public async Task InvalidOrRoundedLimitCannotReachConfirmation(string input)
+    {
+        var f = new AssessmentFixture();
+        var vm = AssessmentWithChecks(f);
+        await vm.OpenAsync(f.Data.Target);
+        vm.EditCheckCommand.Execute(null);
+        vm.CheckMetric = RuleCheckCapability.ClosedTradeLoss;
+        vm.CheckLimit = input;
+        vm.CheckCurrency = "USD";
+        await vm.SaveCheckCommand.ExecuteAsync(null);
+        Assert.Null(f.Dialogs.ConfirmationRequest);
+        Assert.True(vm.IsEditingCheck);
+        Assert.Single(f.Data.Rules.Rows);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(21)]
+    public async Task IdenticallyNamedRulesShowStableIdsAndUpdateOnlyTheChosenRule(int count)
+    {
+        var f = new AssessmentFixture();
+        for (int i = 1; i < count; i++) f.Data.Rules.Seed(1);
+        var vm = AssessmentWithChecks(f);
+        await vm.OpenAsync(f.Data.Target);
+        var first = vm.SelectedRule!;
+        if (count > 20) await vm.NextRulesCommand.ExecuteAsync(null);
+        else
+        {
+            Assert.True(vm.TrySelect(vm.Rules[1]));
+            await vm.LoadTask;
+        }
+        var second = vm.SelectedRule!;
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(first.Name, second.Name);
+        Assert.NotEqual(first.Label, second.Label);
+        Assert.Contains(second.Id.ToString("N")[..8], second.Label);
+        vm.EditCheckCommand.Execute(null);
+        vm.CheckMetric = RuleCheckCapability.ClosedTradeLoss;
+        vm.CheckLimit = "25";
+        vm.CheckCurrency = "USD";
+        await vm.SaveCheckCommand.ExecuteAsync(null);
+        Assert.Contains(second.Label, f.Dialogs.ConfirmationRequest!.Message);
+        Assert.Equal(second.Id, Assert.Single(f.Data.Rules.Rows, r => r.Revision == 2).RuleId);
+        Assert.Equal(second.Label, vm.SelectedRule!.Label);
+    }
+
     [Fact]
     public async Task CheckSettingsRejectInvalidInputsAndRespectConcurrentRevision()
     {
         var f = new AssessmentFixture();
-        var vm = new RuleAssessmentViewModel(f.Data, f.Data, f.Data.Rules, f.Data,
-            new(f.Data.Rules, f.Data, TimeProvider.System), f.Dialogs, new AutomaticRuleViewModelTests.Checks(),
-            new(f.Data.Rules, TimeProvider.System));
+        var vm = AssessmentWithChecks(f);
         await vm.OpenAsync(f.Data.Target);
         vm.EditCheckCommand.Execute(null);
         vm.CheckMetric = RuleCheckCapability.ClosedTradeLoss;

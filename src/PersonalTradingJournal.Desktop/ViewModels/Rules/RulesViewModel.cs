@@ -39,7 +39,8 @@ public sealed class RuleRow(TradingRuleDetails details, int displayNumber = 0) :
     }
     public Guid Id => Details.Revision.RuleId;
     private bool _duplicateName;
-    public string ChoiceLabel => _duplicateName ? $"{Name} · {Id.ToString("N")[..8]}" : Name;
+    private string ShortId => Id.ToString("N")[..8];
+    public string ChoiceLabel => _duplicateName ? $"{Name} · {ShortId}" : Name;
     internal void DistinguishName() => _duplicateName = true;
     public int RevisionNumber => Details.Revision.Revision;
     public string Name => Details.Revision.Definition.Name;
@@ -49,7 +50,8 @@ public sealed class RuleRow(TradingRuleDetails details, int displayNumber = 0) :
     public string State => Details.Revision.IsActive ? "Active" : "Archived";
     public string Scope => Details.Revision.Definition.IsGlobal ? "Global principle" : Details.Revision.Definition.AccountScope.AccountId is null ? "Legacy All accounts" :
         (Details.AccountNameAtRevision ?? "Account") + (Details.AccountAvailable ? "" : " (unavailable)");
-    public string Label => Name + (!Details.Revision.Definition.IsGlobal ? " · legacy, read-only" : !Details.Revision.IsActive ? " · deleted" : "");
+    // Assessments page through the catalog, so duplicates can be on a different page.
+    public string Label => $"{ShortId} · {Name}" + (!Details.Revision.Definition.IsGlobal ? " · legacy, read-only" : !Details.Revision.IsActive ? " · deleted" : "");
     public string Version => $"Revision {Details.Revision.Revision} · {State}";
     public bool HasAutomaticCondition => Details.Revision.IsActive && Details.Revision.Definition.AutomaticCriterion is not null;
     public string AutomaticCondition => Details.Revision.Definition.AutomaticCriterion is { } c

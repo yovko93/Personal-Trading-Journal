@@ -48,7 +48,10 @@ public sealed partial class SessionPreparationViewModel
     }
     public void ConfigureRules(ITradingRuleReader reader, ITradingRuleStore store)
     { ArgumentNullException.ThrowIfNull(reader); ArgumentNullException.ThrowIfNull(store); _rulesReader = reader; _rulesStore = store; NotifyRuleAccess(); }
-    public async Task LoadRulesAsync(CancellationToken ct = default)
+    public Task LoadRulesAsync(CancellationToken ct = default) => LoadRuleCatalogAsync(null, ct);
+    internal Task ResumeFromRulesAsync() => LoadRuleCatalogAsync(RuleCandidate, CancellationToken.None);
+
+    private async Task LoadRuleCatalogAsync(RuleRow? previousChoice, CancellationToken ct)
     {
         if (IsBusy || _disposed || _rulesReader is null || _rulesStore is null) return;
         using var operation = Begin(ct);
@@ -76,7 +79,8 @@ public sealed partial class SessionPreparationViewModel
             foreach (var group in choices.GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
                 foreach (var choice in group) choice.DistinguishName();
             RuleChoices = choices;
-            _ruleCandidate = null;
+            _ruleCandidate = previousChoice is null ? null : choices.FirstOrDefault(c =>
+                c.Id == previousChoice.Id && c.RevisionNumber == previousChoice.RevisionNumber);
             OnPropertyChanged(nameof(RuleCandidate));
         }
         catch (OperationCanceledException) { Report("Rule loading cancelled. Links and entered input are retained.", PlanNoticeKind.Info); }

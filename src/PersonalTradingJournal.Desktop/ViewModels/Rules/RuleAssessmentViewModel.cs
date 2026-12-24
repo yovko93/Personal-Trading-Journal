@@ -202,7 +202,22 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
         foreach (var row in Evidence) { if (row.Selected) _chosen[row.Option.Reference] = row.Option; else _chosen.Remove(row.Option.Reference); }
         OnPropertyChanged(nameof(SelectedSources));
     }
-    private void ResetDraft() { IsEditingCheck = false; Explanation = ""; Sufficient = false; ExplicitViolation = false; Outcome = TradingRuleAssessmentOutcome.CannotEvaluate; Gap = TradingRuleEvidenceSufficiency.Missing; _chosen.Clear(); Evidence = []; _unverified = false; Validation = ""; }
+    private void ResetDraft(bool keepEvidencePage = false)
+    {
+        IsEditingCheck = false;
+        Explanation = "";
+        Sufficient = ExplicitViolation = false;
+        Outcome = TradingRuleAssessmentOutcome.CannotEvaluate;
+        Gap = TradingRuleEvidenceSufficiency.Missing;
+        _chosen.Clear();
+        if (keepEvidencePage)
+        {
+            foreach (var row in Evidence) row.Selected = false;
+        }
+        else Evidence = [];
+        _unverified = false;
+        Validation = "";
+    }
     private void ResetHistory() { _historyPage = 1; _historyCursors.Clear(); _historyCursors.Add(null); History = []; _latest = null; }
     private async Task ChangeRules(int delta) { if (!TryLeave()) return; ResetDraft(); _rulePage += delta; _selected = null; ResetHistory(); await LoadAsync(); }
     private async Task ChangeHistory(int delta) { _historyPage += delta; await LoadAsync(); }
@@ -287,7 +302,7 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
             TradingRuleAssessmentSource.Manual, userViolation ? TradingRuleAssessmentBasis.UserEnteredViolation : TradingRuleAssessmentBasis.RecordedEvidence,
             Outcome == TradingRuleAssessmentOutcome.CannotEvaluate ? Gap : userViolation && !Sufficient ? TradingRuleEvidenceSufficiency.Missing : TradingRuleEvidenceSufficiency.Sufficient,
             Explanation, _chosen.Keys.ToArray());
-        if (!_dialogs.Confirm(new("Record manual assessment?", $"{rule.Definition.Name} · revision {rule.Revision}\n{rule.Definition.Criterion}\n{TargetLabel}\n{OutcomeLabel(Outcome)}. This appends a manual user assessment, not a calculated fact; existing history remains.", "Record assessment"))) return;
+        if (!_dialogs.Confirm(new("Record manual assessment?", $"{_selected.Label} · revision {rule.Revision}\n{rule.Definition.Criterion}\n{TargetLabel}\n{OutcomeLabel(Outcome)}. This appends a manual user assessment, not a calculated fact; existing history remains.", "Record assessment"))) return;
         _writing = true; Changed(); Message = "Recording assessment…";
         try
         {

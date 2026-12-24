@@ -197,15 +197,19 @@ public sealed class TradingPlanWorkspaceTests
         Assert.Empty(await f.Store.Inner.ReadyHistoryAsync(token.PlanId));
     }
 
-    [Fact]
-    public async Task RelatedRulesNavigationKeepsInvalidInputsAndCloseStillGuardsHiddenDraft()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(TradingRuleAuthoringAction.Revise)]
+    [InlineData(TradingRuleAuthoringAction.Delete)]
+    public async Task RelatedRulesNavigationKeepsInvalidInputsAndCloseStillGuardsHiddenDraft(TradingRuleAuthoringAction? change)
     {
         await using var f = await Fixture.CreateAsync(seed: true); var p = f.Db.Provider;
         var rulesStore = p.GetRequiredService<ITradingRuleStore>(); var reader = p.GetRequiredService<ITradingRuleReader>();
         var writer = new WriteTradingRuleUseCase(rulesStore, TimeProvider.System);
         var rule = (await writer.ExecuteAsync(new(Guid.NewGuid(), 0, TradingRuleAuthoringAction.Create,
             new PersonalTradingJournal.Domain.Rules.TradingRuleDefinition("Synthetic principle")))).Value!;
-        var rules = new PersonalTradingJournal.Desktop.ViewModels.Rules.RulesViewModel(reader, rulesStore, writer, new TestDoubles.FakeDialogService());
+        var rules = new PersonalTradingJournal.Desktop.ViewModels.Rules.RulesViewModel(reader, rulesStore, writer,
+            new TestDoubles.FakeDialogService { ConfirmationResult = true });
         using var shell = MainWindowViewModelTests.CreatePlanShell(f.Vm, rules: rules);
         shell.NavigateCommand.Execute(NavigationDestination.TradingPlan);
         var editor = f.Vm.Editor!; await editor.LoadRulesAsync(); editor.RuleCandidate = editor.RuleChoices.Single(r => r.Id == rule.RuleId);
@@ -217,10 +221,38 @@ public sealed class TradingPlanWorkspaceTests
         f.Interaction.Choice = PlanLeaveChoice.Cancel; Assert.False(await shell.PreparePlanCloseAsync());
         Assert.True(rules.CanReturnToPlan);
         Assert.Equal(rule.RuleId, rules.FocusRuleId);
+        var linked = Assert.Single(editor.LinkedRules);
+        Assert.False(linked.HasAvailabilityWarning);
+        var originalLink = linked.Link;
+        if (change == TradingRuleAuthoringAction.Delete)
+            await rules.DeleteCommand.ExecuteAsync(rules.SelectedRule);
+        if (change == TradingRuleAuthoringAction.Revise)
+        {
+            await rules.EditRowCommand.ExecuteAsync(rules.SelectedRule);
+            rules.Fields[0].Text = "Updated principle";
+            await rules.SaveCommand.ExecuteAsync(null);
+        }
         rules.ReturnToPlanCommand.Execute(null);
+        await f.Vm.ContextTask;
         Assert.Equal(NavigationDestination.TradingPlan, shell.CurrentDestination);
         Assert.Same(editor, f.Vm.Editor); Assert.Equal("retained invalid count", editor.MaximumTrades.Text);
         Assert.True(f.Vm.IsHistorySelected);
+        Assert.Same(linked, Assert.Single(editor.LinkedRules));
+        Assert.Equal(originalLink, linked.Link);
+        Assert.Equal("Synthetic principle", linked.Name);
+        Assert.Equal(change.HasValue, linked.HasAvailabilityWarning);
+        Assert.Equal(change != TradingRuleAuthoringAction.Delete, linked.OpenCommand.CanExecute(null));
+        Assert.Equal(0, f.Store.Writes);
+        if (change == TradingRuleAuthoringAction.Delete)
+        {
+            Assert.Contains("deleted", linked.Availability);
+            Assert.DoesNotContain(editor.RuleChoices, choice => choice.Id == rule.RuleId);
+        }
+        else if (change == TradingRuleAuthoringAction.Revise)
+        {
+            Assert.Contains("changed", linked.Availability);
+            Assert.Equal(2, editor.RuleChoices.Single(choice => choice.Id == rule.RuleId).RevisionNumber);
+        }
     }
 
     [Fact]
