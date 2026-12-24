@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Text.Json;
+using PersonalTradingJournal.Application.DailyReview.Coaching;
+
+namespace PersonalTradingJournal.Desktop.ViewModels.DailyReview;
+
+/// <summary>Read the frozen packet once. The live selectors and their newer data are unrelated to this prompt.</summary>
+internal sealed record ManualPromptSummary(string Scope, string Trades, string Comparison, string Journals)
+{
+    public static ManualPromptSummary Read(ManualReviewDraft draft)
+    {
+        var request = draft.Request;
+        bool daily = request.Kind == ManualReviewKind.Daily;
+        string date = request.Date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+        string scope = $"{date} · New York · {request.AccountLabel}";
+        if (daily) scope += $"\nIn this prompt · {ReviewJournalCounts.ForPrompt(draft.EvidenceJson)}";
+        try
+        {
+            using var packet = JsonDocument.Parse(draft.EvidenceJson);
+            var content = packet.RootElement.GetProperty("content");
+            if (daily)
+            {
+                var trades = content.GetProperty("recordedTradeFacts");
+                int closed = trades.EnumerateArray().Count(t => t.GetProperty("inclusion").GetString() == "ClosedOnDate");
+                return new(scope, $"{Activity(closed, trades.GetArrayLength() - closed)} · all recorded trades", "", "");
+            }
+
+            var projection = packet.RootElement.GetProperty("providerProjection");
+            var sources = projection.GetProperty("sources");
+            string TradeCounts(string side)
+            {
+                var population = sources.EnumerateArray().Single(s => s.GetProperty("id").GetString() == side + ":statistics")
+                    .GetProperty("content").GetProperty("population");
+                int closed = population.GetProperty("closed").GetInt32();
+                int excluded = population.GetProperty("openActivityExcluded").GetInt32() +
+                    population.GetProperty("unavailableLifecycleExcluded").GetInt32();
+                int examples = sources.EnumerateArray().Count(s => IsSource(s, side, "Trade"));
+                return $"{Activity(closed, excluded)} · {Examples(examples)}";
+            }
+            int total = 0, drafts = 0;
+            foreach (var source in content.GetProperty("sources").EnumerateArray())
+            {
+                if (!IsSource(source, "current", "Journal")) continue;
+                total++;
+                if (source.GetProperty("content").GetProperty("isDraft").GetBoolean()) drafts++;
+            }
+            int journalExamples = sources.EnumerateArray().Count(s => IsSource(s, "current", "Journal"));
+            string journals = total == 0 ? "No entries" : $"{total - drafts} completed · {drafts} draft{(drafts == 1 ? "" : "s")} · {Examples(journalExamples)}";
+            scope = $"{Dates(projection.GetProperty("currentPeriod"))} · New York · {request.AccountLabel}";
+            return new(scope, TradeCounts("current"),
+                $"{Dates(projection.GetProperty("previousPeriod"))} · {TradeCounts("previous")}", journals);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return new(scope, "Coverage unavailable. Check the exact prompt before copying.", "", "");
+        }
+    }
+
+    private static bool IsSource(JsonElement source, string side, string kind) =>
+        source.GetProperty("period").GetString() == side && source.GetProperty("kind").GetString() == kind;
+    private static string Dates(JsonElement period)
+    {
+        DateOnly Date(string key) => DateOnly.ParseExact(period.GetProperty(key).GetString() ?? "", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return FormattableString.Invariant($"{Date("firstDate"):dd MMM yyyy} – {Date("lastDate"):dd MMM yyyy}");
+    }
+    private static string Activity(int closed, int excluded) => $"{closed} closed" +
+        (excluded == 0 ? "" : $" · {excluded} other activity");
+    private static string Examples(int count) => $"{count} example{(count == 1 ? "" : "s")}";
+}

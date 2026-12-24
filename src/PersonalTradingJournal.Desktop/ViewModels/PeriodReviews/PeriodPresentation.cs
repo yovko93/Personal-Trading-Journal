@@ -34,8 +34,9 @@ public sealed record PeriodCard(string Heading, string Note, IReadOnlyList<Perio
 
 public sealed class PeriodCurrentPresentation
 {
-    public PeriodCurrentPresentation(PeriodReviewComparison comparison)
+    public PeriodCurrentPresentation(PeriodReviewComparison comparison, DateOnly? today = null)
     {
+        Overview = new PeriodOverview(comparison, today ?? DateOnly.MaxValue);
         var current = comparison.Current; var e = current.Evidence;
         Preparation = new(e.Preparation);
         PreviousPreparation = new(comparison.Previous.Evidence.Preparation);
@@ -70,6 +71,7 @@ public sealed class PeriodCurrentPresentation
     private static string Change(PeriodValueChange c, string currency = "") => c.Absolute is { } v ? $"{v:+0.##;-0.##;0} {currency}" : "Unavailable (coverage or population differs)";
     internal static IReadOnlyList<ReviewMetricRow> MetricsFor(IReadOnlyList<PeriodCurrencyStatistics> currencies) => currencies.SelectMany(c => c.Accounts.Select(a =>
         new ReviewMetricRow($"{ReviewDisplay.Account(a.Account)} · {c.Currency}", c.Currency, a.Statistics.Population, a.Statistics.Gross.Outcomes, a.Statistics.Net.Outcomes, a.Account.Id))).ToArray();
+    public PeriodOverview Overview { get; }
     public string Summary { get; }
     public ReviewPreparation Preparation { get; }
     public ReviewPreparation PreviousPreparation { get; }
@@ -88,7 +90,10 @@ public sealed class PeriodReport
 {
     internal static JsonSerializerOptions JsonOptions { get; } = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 64 };
+    public PeriodCoachingResponse? Response { get; init; }
     public required string Heading { get; init; }
+    public PeriodCard ActionPlan => Cards[^1];
+    public IEnumerable<PeriodCard> Findings => Cards.SkipLast(1);
     public required string Metadata { get; init; }
     public required IReadOnlyList<PeriodCard> Cards { get; init; }
     public required IReadOnlyList<ReviewMetricRow> Metrics { get; init; }
@@ -202,6 +207,7 @@ public sealed class PeriodReport
         var usage = saved.Metadata.Usage;
         return new()
         {
+            Response = response,
             Heading = $"{saved.Summary.FirstDate:dd MMM yyyy} – {saved.Summary.LastDate:dd MMM yyyy} · New York · {new PeriodHistoryRow(saved.Summary).Scope}",
             Metadata = $"{(saved.Metadata.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} {ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Metadata.Provider, saved.Metadata.Model)}\nTokens: input {usage?.InputTokens?.ToString() ?? "unknown"}, output {usage?.OutputTokens?.ToString() ?? "unknown"}, total {usage?.TotalTokens?.ToString() ?? "unknown"}. Monetary cost unknown.",
             Metrics = PeriodCurrentPresentation.MetricsFor(currencies),

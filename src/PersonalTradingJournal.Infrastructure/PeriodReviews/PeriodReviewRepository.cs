@@ -60,11 +60,18 @@ public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> f
         await db.Database.OpenConnectionAsync(cancellationToken);
         await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
         await using var enlisted = await db.Database.UseTransactionAsync(transaction, cancellationToken);
-        var groups = PeriodRows(db, query.Period).GroupBy(r => new { r.ScopeKind, r.AccountId });
-        int count = await groups.CountAsync(cancellationToken);
-        var items = await groups.OrderBy(g => g.Key.ScopeKind).ThenBy(g => g.Key.AccountId).Skip(query.Offset).Take(query.PageSize)
-            .Select(g => new SavedPeriodScope(new CoachingAnalysisScope(g.Key.AccountId),
-                g.OrderByDescending(r => r.GeneratedAtUtc).ThenBy(r => r.Id).Select(r => r.AccountDisplayName).FirstOrDefault())).ToArrayAsync(cancellationToken);
+        // A removed account can have a goal without any saved analysis. Keep its original scope accessible.
+        var reviews = PeriodRows(db, query.Period);
+        var goals = db.PeriodGoals.AsNoTracking().Where(g => g.Kind == (int)query.Period.Kind &&
+            g.FirstDate == query.Period.FirstDate && g.Text != string.Empty);
+        var scopes = reviews.Select(r => r.AccountId).Union(goals.Select(g => g.AccountId));
+        int count = await scopes.CountAsync(cancellationToken);
+        var items = await scopes.OrderBy(id => id).Skip(query.Offset).Take(query.PageSize)
+            .Select(id => new SavedPeriodScope(new CoachingAnalysisScope(id),
+                reviews.Where(r => r.AccountId == id).OrderByDescending(r => r.GeneratedAtUtc).ThenBy(r => r.Id)
+                    .Select(r => r.AccountDisplayName).FirstOrDefault() ??
+                goals.Where(g => g.AccountId == id).Select(g => g.AccountDisplayName).FirstOrDefault()))
+            .ToArrayAsync(cancellationToken);
         return new(Array.AsReadOnly(items), count, query.Page, query.PageSize);
     }
     public async Task<PeriodReviewDeleteStatus> DeleteAsync(Guid id, bool confirmed, CancellationToken cancellationToken = default)

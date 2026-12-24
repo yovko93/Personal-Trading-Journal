@@ -47,16 +47,25 @@ public sealed class ManualReviewViewTests
             Assert.Contains("In this prompt · 3 Journal entries · 1 Draft · 2 Completed", frozen.Text);
         else
             Assert.DoesNotContain("In this prompt", frozen.Text);
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PrepareStep")).Visibility);
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
+        Render(root, theme, width, dpi, kind, "prepare");
         var preview = Assert.Single(Descendants(view).OfType<Expander>(), e => Equals(e.Header, "Exact prompt preview"));
         preview.IsExpanded = true; Layout();
         Assert.Equal(vm.Prompt, Assert.Single(Descendants(view).OfType<TextBox>(), t => t.IsReadOnly).Text);
         clip.Fail = true; Button("Copy Prompt").Command!.Execute(null); Assert.Contains("Clipboard unavailable", vm.Message); clip.Fail = false;
         Button("Copy Prompt").Command!.Execute(null); Assert.Equal(vm.Prompt, clip.Text);
+        Button("Continue").Command!.Execute(null); Layout();
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("PrepareStep")).Visibility);
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("ResponseStep")).Visibility);
+        Render(root, theme, width, dpi, kind, "response");
         var response = (TextBox)view.FindName("Response"); response.SetCurrentValue(TextBox.TextProperty, "bad JSON");
         response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource(); Assert.False(vm.TryLeave());
         vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.Null(vm.Preview); Assert.Equal("bad JSON", response.Text);
         response.SetCurrentValue(TextBox.TextProperty, ManualReviewWorkspaceTests.Response(store.Draft!)); response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
         vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.NotNull(vm.Preview); Assert.True(Button("Save Review").IsEnabled);
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PreviewStep")).Visibility);
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 5, vm.PreviewCards.Count);
         foreach (var b in Descendants(view).OfType<Button>().Where(b => b.ActualWidth > 0 && b.Visibility == Visibility.Visible))
         { Assert.True(b.Focusable && b.IsTabStop); Assert.InRange(b.TranslatePoint(new(b.ActualWidth, 0), root).X, 0, width + 1); }

@@ -146,6 +146,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddTransient<PersonalTradingJournal.Application.PeriodReviews.IPeriodComparisonEvidenceReader,
             PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodReviewEvidenceReader>();
         services.AddTransient<ICoachingAnalysisRepository, CoachingAnalysisRepository>();
+        services.AddTransient<PersonalTradingJournal.Application.PeriodReviews.IPeriodGoalRepository,
+            PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodGoalRepository>();
         services.AddTransient<PersonalTradingJournal.Application.PeriodReviews.Coaching.IPeriodReviewRepository,
             PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodReviewRepository>();
         services.AddTransient<ITradeDetailReader, TradeDetailReader>();

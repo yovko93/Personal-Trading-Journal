@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalTradingJournal.Application.Accounts;
@@ -68,7 +69,9 @@ public sealed class DailyReviewViewModel : ObservableObject
         if (manualReviews is not null)
             Manual = new(manualReviews, ManualReviewKind.Daily,
                 () => SelectedDate is { } d && !SelectedAccount.IsHistorical ? new(ManualReviewKind.Daily, DateOnly.FromDateTime(d), SelectedAccount.Id, SelectedAccount.Label) : null,
-                dialogs, clipboard ?? new Views.DailyReview.WpfReviewClipboard(), () => StartLoadAsync(true));
+                dialogs, clipboard ?? new Views.DailyReview.WpfReviewClipboard(), OnManualSavedAsync);
+        ToggleDayDetailsCommand = new RelayCommand(() => ToggleSection(DaySection.Details));
+        ToggleReportsCommand = new RelayCommand(() => ToggleSection(DaySection.Reports));
         bool CanAssess() => ruleAssessments is not null && _active && !IsLoading && !_generating && !_deleting &&
             SelectedDate.HasValue && !SelectedAccount.IsHistorical && Current is not null;
         AssessDayCommand = new RelayCommand(() =>
@@ -160,7 +163,7 @@ public sealed class DailyReviewViewModel : ObservableObject
     public string HistoryLabel => $"Saved AI analysis history · {_historyPage?.TotalCount.ToString() ?? "—"} analyses · page {_page}";
     public string HistoryEmptyText => !IsLoading && HistoryError is null && _historyPage?.TotalCount == 0
         ? "No saved AI analyses for this date and analysis scope." : "";
-    public string HistoryScope => SelectedAccount.Id is null
+    public string HistoryScope => ReportAccount.Id is null
         ? "All accounts history contains aggregate analyses only. Select an account for its exact-account analyses."
         : "Exact-account analysis history. Original scope and names are retained in each snapshot.";
     public Task LoadTask { get; private set; } = Task.CompletedTask;
@@ -183,16 +186,79 @@ public sealed class DailyReviewViewModel : ObservableObject
 
     public ManualReviewViewModel? Manual { get; }
     public bool TryLeave() => Manual?.TryLeave() != false;
-    public async Task ActivateAsync()
+
+    // The Journal owns the date and live Account. A historical selection is deliberately
+    // local to saved reports and must never retarget rules or a new ChatGPT prompt.
+    private enum DaySection { None, Details, Reports }
+    private DaySection _section;
+    private ReviewAccount? _historicalReportAccount;
+    public bool IsJournalContext { get; private set; }
+    public bool ShowToolbar => !IsJournalContext;
+    public bool ShowDetails => !IsJournalContext || (_section == DaySection.Details && Snapshot is null);
+    public bool ShowReports => !IsJournalContext || (_section == DaySection.Reports && Snapshot is null);
+    public string DayDetailsLabel => ShowDetails ? "Close details" : "Day details  ›";
+    public string ReportsLabel => _historicalReportAccount is null
+        ? $"Saved reports ({_historyPage?.TotalCount.ToString() ?? "—"})" : "Saved reports · historical";
+    public bool HasReportPages => _historyPage is { HasNext: true } or { HasPrevious: true };
+    public IReadOnlyList<ReviewAccount> ReportAccounts { get; private set; } = [];
+    public bool CanChooseHistoricalReports => IsJournalContext && ReportAccounts.Count > 1;
+    public ReviewAccount ReportAccount
     {
+        get => _historicalReportAccount ?? SelectedAccount;
+        set
+        {
+            if (!IsJournalContext || value is null || value.Id == ReportAccount.Id ||
+                !ReportAccounts.Contains(value) || IsLoading) return;
+            _historicalReportAccount = value.Id == SelectedAccount.Id ? null : value;
+            _page = 1;
+            LoadTask = StartLoadAsync(true);
+        }
+    }
+    public IRelayCommand ToggleDayDetailsCommand { get; }
+    public IRelayCommand ToggleReportsCommand { get; }
+
+    private void ToggleSection(DaySection section)
+    {
+        _section = Snapshot is null && _section == section ? DaySection.None : section;
+        CloseAnalysis();
+    }
+
+    internal Task ActivateForJournalAsync(DateOnly date, ReviewAccount account)
+    {
+        _date = date.ToDateTime(TimeOnly.MinValue);
+        _account = account;
+        _historicalAccounts = [];
+        _scopePage = null;
+        _page = _historicalPage = 1;
+        _section = DaySection.None;
+        _historicalReportAccount = null;
+        ReportAccounts = [account];
+        return ActivateCoreAsync(inJournal: true);
+    }
+
+    public Task ActivateAsync() => ActivateCoreAsync(inJournal: false);
+
+    private async Task ActivateCoreAsync(bool inJournal)
+    {
+        IsJournalContext = inJournal;
+        if (!inJournal) _historicalReportAccount = null;
         _active = true;
         OnPropertyChanged(nameof(ProviderDisclosure));
         NeedsAiConfiguration = Manual is null && _credentials?.GetSource() is CoachingCredentialSource.None or CoachingCredentialSource.Unreadable;
         await (LoadTask = StartLoadAsync(false));
-        if (Manual is not null) await Manual.LoadAsync();
+        if (_active && Manual is not null) await Manual.LoadAsync();
     }
     public void Deactivate() => Deactivate(false);
-    public void Deactivate(bool retainForPreparation) { _active = false; CancelGeneration(); if (!retainForPreparation) CancelLoad(); }
+    public void Deactivate(bool retainForPreparation)
+    {
+        _active = false;
+        CancelGeneration();
+        if (!retainForPreparation)
+        {
+            if (Manual?.IsOpen == true && Manual.CloseCommand.CanExecute(null)) Manual.CloseCommand.Execute(null);
+            CancelLoad();
+        }
+    }
     public void ResumeFromPreparation() { _active = true; Notify(); }
     public void OnDataCommitted() { if (_active) LoadTask = StartLoadAsync(false); }
 
@@ -231,6 +297,7 @@ public sealed class DailyReviewViewModel : ObservableObject
         }
         long generation = _generation;
         Guid? account = SelectedAccount.Id;
+        Guid? historyAccount = ReportAccount.Id;
         int page = _page;
         using var cancellation = new CancellationTokenSource();
         _read = cancellation; _loading = true; Notify();
@@ -261,9 +328,9 @@ public sealed class DailyReviewViewModel : ObservableObject
                 {
                     var result = await Task.Run(async () =>
                     {
-                        var loaded = await _history.BrowseAsync(new(query.Date, new(account), page, 10), cancellation.Token);
+                        var loaded = await _history.BrowseAsync(new(query.Date, new(historyAccount), page, 10), cancellation.Token);
                         if (page > 1 && loaded.Items.Count == 0)
-                            loaded = await _history.BrowseAsync(new(query.Date, new(account), Math.Max(1, (loaded.TotalCount + 9) / 10), 10), cancellation.Token);
+                            loaded = await _history.BrowseAsync(new(query.Date, new(historyAccount), Math.Max(1, (loaded.TotalCount + 9) / 10), 10), cancellation.Token);
                         return loaded;
                     }, cancellation.Token);
                     if (!IsCurrent()) return;
@@ -440,21 +507,51 @@ public sealed class DailyReviewViewModel : ObservableObject
                 $"{_account.Label} · {_account.Id} (unavailable)", true));
         Accounts = options;
         _account = options.Single(a => a.Id == _account.Id);
+        if (IsJournalContext)
+        {
+            var reportScopes = new List<ReviewAccount> { _account };
+            reportScopes.AddRange(options.Where(a => a.IsHistorical && a.Id != _account.Id));
+            if (_historicalReportAccount is { } selected && !reportScopes.Contains(selected))
+                reportScopes.Add(selected);
+            ReportAccounts = reportScopes;
+        }
         AccountNotice = _account.IsHistorical
             ? $"{_account.Label}. Current evidence is queried only for this original ID; an empty current day does not remove its saved snapshots."
             : null;
     }
 
-    private async Task OpenAnalysisAsync(ReviewAnalysisRow? row)
+    private async Task OnManualSavedAsync()
     {
-        if (row is null || !Analyses.Contains(row) || !_active) return;
+        if (!_active || Manual?.PendingRequest is not { } request || Manual.SavedId is not { } id) return;
+        if (SelectedDate != request.Date.ToDateTime(TimeOnly.MinValue) || SelectedAccount.Id != request.AccountId)
+        {
+            DetailMessage = $"Report saved for {request.Date:dd MMM yyyy} · {request.AccountLabel}.";
+            Notify();
+            return;
+        }
+        _historicalReportAccount = null;
+        _section = DaySection.Reports;
+        _page = 1;
+        var refresh = LoadTask = StartLoadAsync(true);
+        await refresh;
+        if (_active && ReferenceEquals(refresh, LoadTask)) await OpenSnapshotAsync(id);
+    }
+
+    private Task OpenAnalysisAsync(ReviewAnalysisRow? row) =>
+        row is not null && Analyses.Contains(row) && _active ? OpenSnapshotAsync(row.Source.Id) : Task.CompletedTask;
+
+    private async Task OpenSnapshotAsync(Guid id)
+    {
         CloseAnalysis();
         long generation = _generation, detail = _detailGeneration;
         using var cancellation = new CancellationTokenSource();
         _detailRead = cancellation; DetailMessage = "Loading saved snapshot…"; Notify();
         try
         {
-            var saved = await Task.Run(() => _history.GetAsync(row.Source.Id, cancellation.Token), cancellation.Token);
+            var saved = await Task.Run(() => _history.GetAsync(id, cancellation.Token), cancellation.Token);
+            if (saved is not null && (saved.Summary.Id != id || saved.Summary.Scope.AccountId != ReportAccount.Id ||
+                saved.Summary.ReviewDate.ToDateTime(TimeOnly.MinValue) != SelectedDate))
+                throw new InvalidDataException("A saved report did not match the requested day or Account.");
             var snapshot = saved is null ? null : await Task.Run(() => ReviewSnapshot.Read(saved), cancellation.Token);
             if (generation != _generation || detail != _detailGeneration || !_active || cancellation.IsCancellationRequested) return;
             Snapshot = snapshot;

@@ -6,7 +6,71 @@ namespace PersonalTradingJournal.Desktop.Views.PeriodReviews;
 
 public partial class PeriodReviewView : UserControl
 {
-    public PeriodReviewView() => InitializeComponent();
+    private PeriodReviewViewModel? _workspace;
+    private bool _onOverview;
+
+    public PeriodReviewView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => Track(DataContext as PeriodReviewViewModel);
+        DataContextChanged += (_, e) => { if (IsLoaded) Track(e.NewValue as PeriodReviewViewModel); };
+        Unloaded += (_, _) => Track(null);
+        PeriodScroll.ScrollChanged += (_, e) =>
+        {
+            if (e.OriginalSource == PeriodScroll && _workspace is { IsLoading: false, HasCurrent: true } vm &&
+                _onOverview && e.ExtentHeightChange == 0 && e.VerticalChange != 0)
+                vm.ScrollOffset = e.VerticalOffset;
+        };
+    }
+
+    private void Track(PeriodReviewViewModel? workspace)
+    {
+        if (_workspace is not null)
+        {
+            _workspace.PropertyChanged -= OnPageChanged;
+            if (_workspace.Manual is { } manual) manual.PropertyChanged -= OnPageChanged;
+        }
+        _workspace = workspace;
+        if (workspace is null) return;
+        workspace.PropertyChanged += OnPageChanged;
+        if (workspace.Manual is { } next) next.PropertyChanged += OnPageChanged;
+        _onOverview = false;
+        OnPageChanged(null, new(null));
+    }
+
+    private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (_workspace is not { } vm) return;
+        var overview = vm.ShowOverview && vm.Manual?.IsOpen != true;
+        if (overview == _onOverview && !string.IsNullOrEmpty(args.PropertyName)) return;
+        if (overview != _onOverview || overview && !vm.IsLoading)
+        {
+            _onOverview = overview;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_workspace == vm && overview == _onOverview)
+                    PeriodScroll.ScrollToVerticalOffset(overview ? vm.ScrollOffset : 0);
+            }));
+        }
+    }
+
+    private void OnToolbarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 875;
+        Grid.SetRow(AccountTools, compact ? 1 : 0);
+        Grid.SetColumn(AccountTools, compact ? 0 : 1);
+        AccountTools.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+    }
+
+    private void OnHistoryMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
     private void OnDateError(object? sender, DatePickerDateValidationErrorEventArgs e)
     { e.ThrowException = false; if (DataContext is PeriodReviewViewModel vm) vm.SelectedDate = null; }
     private void OnCitationClick(object sender, RoutedEventArgs e)

@@ -1,5 +1,11 @@
 # Backup and restore
 
+## Weekly and monthly goals
+
+Migration `20261224175637_AddPeriodGoals` adds an empty table and preserves saved analyses. Complete v1 backups include each saved goal. A verified archive ending in `20261217154859_AddImportHistory` can still be restored and upgraded. Rolling back the new migration drops the goals table.
+
+Portable export **v27** adds the JSON collection `periodGoals`. Each row includes the review period kind (0 for a week, 1 for a month), the review's New York start date, account ID and saved name, goal text, row ID and revision. A null account ID means All accounts. A cleared goal has empty text and an updated revision. The CSV layouts are unchanged. Treat the exported text as private.
+
 ## Import history
 
 Migration `20261217154859_AddImportHistory` starts an empty local history. Existing ledger rows still prevent duplicate imports. Complete backups include the history and its Trade links. Restoring replaces the current dataset, including history, with the archived one. A supported older archive, including one ending in `20261216112525_RemoveJournalRevisions`, passes the existing schema checks and starts with empty history after upgrade. Rolling back the migration drops history only.

@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
              xmlns:journals="clr-namespace:PersonalTradingJournal.Desktop.Views.Journals"
+             xmlns:daily="clr-namespace:PersonalTradingJournal.Desktop.Views.DailyReview"
+             xmlns:vm="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Journals"
              FontSize="16" Background="{DynamicResource PtjBackgroundBrush}"
              Loaded="OnLoaded" Unloaded="OnUnloaded" PreviewKeyDown="OnPageKeyDown">
     <UserControl.Resources>
@@ -33,12 +35,10 @@
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <WrapPanel x:Name="ScopeControls">
                 <StackPanel Margin="0,0,16,12">
-                    <Label Content="_Date (New York)" Target="{Binding ElementName=JournalDate}" Padding="0,0,0,6"
-                           Foreground="{DynamicResource PtjTextPrimaryBrush}" />
                     <WrapPanel>
                         <Button x:Name="PreviousDay" Content="‹" Command="{Binding PreviousDayCommand}" Style="{StaticResource JournalButton}"
                                 Width="36" MinWidth="0" Padding="4" FontSize="22" Margin="0,0,6,0"
@@ -51,35 +51,58 @@
                         <Button x:Name="NextDay" Content="›" Command="{Binding NextDayCommand}" Style="{StaticResource JournalButton}"
                                 Width="36" MinWidth="0" Padding="4" FontSize="22" Margin="6,0,0,0"
                                 AutomationProperties.Name="Next day" ToolTip="Next day" />
+                        <TextBlock Text="New York" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" Margin="12,0,4,0" />
                         <Button x:Name="Today" Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource JournalButton}"
                                 Margin="8,0,0,0" ToolTip="Today in New York" />
                     </WrapPanel>
                 </StackPanel>
-                <StackPanel Width="280" Margin="0,0,0,12">
-                    <Label Content="_Account filter" Target="{Binding ElementName=JournalAccount}" Padding="0,0,0,6"
-                           Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+                <StackPanel Width="222" Margin="0,0,12,12">
                     <ComboBox x:Name="JournalAccount" Style="{DynamicResource JournalComboBox}"
                               ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay}"
-                              DisplayMemberPath="Name" IsEnabled="{Binding CanChangeScope}"
+                              DisplayMemberPath="Name" IsEnabled="{Binding CanChangeScope}" MinHeight="44" ToolTip="{Binding ScopeMessage}"
                               AutomationProperties.Name="Journal Account scope"
                               AutomationProperties.HelpText="Select a Journal when the form is closed. While editing, this filters History. All accounts opens the separate General journal." />
                 </StackPanel>
+                <Button x:Name="RefreshJournal" FontSize="16" Content="_Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,12"
+                        Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" MinHeight="44" AutomationProperties.Name="Refresh Journal and history"
+                        ToolTip="Refresh the Journal, expanded day review and history. Replacing unsaved edits requires confirmation." />
                 <Button x:Name="OpenSelectedAccount" Command="{Binding OpenSelectedAccountCommand}" Style="{StaticResource JournalButton}"
-                        Visibility="{Binding ShowSelectedAccountLink, Converter={StaticResource BoolVisibility}}" Margin="12,26,0,8"
+                        Visibility="{Binding ShowSelectedAccountLink, Converter={StaticResource BoolVisibility}}" Margin="0,0,8,12"
                         AutomationProperties.Name="{Binding SelectedAccountLink}">
                     <TextBlock Text="{Binding SelectedAccountLink}" MaxWidth="190" TextWrapping="Wrap" />
                 </Button>
             </WrapPanel>
-            <StackPanel Grid.Row="1" Margin="0,0,0,16">
+            <Border Grid.Row="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowCompactReview}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource PtjJournalReviewSurfaceBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource PtjJournalReviewBorderBrush}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="CornerRadius" Value="9" />
+                                <Setter Property="Padding" Value="20,12" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            <StackPanel>
                 <WrapPanel Margin="0,0,0,8">
+                    <TextBlock Text="Journal entry" Style="{StaticResource JournalHeading}" Margin="0,0,12,0" VerticalAlignment="Center"
+                               Visibility="{Binding ShowCompactReview, Converter={StaticResource BoolVisibility}}" />
                     <TextBlock x:Name="SelectedJournalDate" Text="{Binding SelectedDateHeading}" Style="{StaticResource JournalHeading}" Margin="0,0,16,0" VerticalAlignment="Center"
-                               AutomationProperties.Name="Selected New York journal date" />
+                               Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Selected New York journal date" />
                     <TextBlock x:Name="JournalTarget" Text="{Binding JournalTarget}" Style="{StaticResource JournalLabel}" Margin="0,0,12,0"
                                VerticalAlignment="Center" MaxWidth="280" Visibility="{Binding CanReadContent, Converter={StaticResource BoolVisibility}}" />
                     <Border CornerRadius="4" Background="{DynamicResource PtjSurfaceElevatedBrush}" Padding="10,2" VerticalAlignment="Center" Margin="0,0,16,0"
                             Visibility="{Binding CanReadContent, Converter={StaticResource BoolVisibility}}">
-                        <TextBlock x:Name="EntryState" Text="{Binding EntryStateLabel}" Style="{StaticResource JournalLabel}"
-                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="EntryState" Text="{Binding EntryStateLabel}" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource JournalLabel}">
+                                <Style.Triggers><DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" />
+                                </DataTrigger></Style.Triggers>
+                            </Style></TextBlock.Style>
+                        </TextBlock>
                     </Border>
                     <Button x:Name="AddJournal" Content="_Add Journal" Command="{Binding OpenEditorCommand}" Margin="0,4,8,4"
                             Visibility="{Binding ShowEmptyReview, Converter={StaticResource BoolVisibility}}"
@@ -87,10 +110,10 @@
                     <Button x:Name="ContinueJournal" Content="_Continue Journal" Command="{Binding OpenEditorCommand}" Margin="0,4,8,4"
                             Visibility="{Binding ShowContinueReview, Converter={StaticResource BoolVisibility}}"
                             Style="{StaticResource JournalCtaButton}" AutomationProperties.Name="Continue Journal" />
-                    <Button x:Name="ReopenJournalReview" Content="_Reopen review" Command="{Binding ReopenReviewCommand}" Margin="0,4,8,4"
+                    <Button x:Name="ReopenJournalReview" Content="_Edit entry" Command="{Binding ReopenReviewCommand}" Margin="0,4,8,4"
                             Visibility="{Binding ShowReopenReview, Converter={StaticResource BoolVisibility}}"
-                            Style="{StaticResource JournalCtaButton}" ToolTip="Edit this completed Journal" />
-                    <Button x:Name="JournalMenu" Content="More actions" Style="{StaticResource JournalButton}" Margin="0,4,0,4"
+                            Style="{StaticResource JournalButton}" ToolTip="Edit this completed Journal" />
+                    <Button x:Name="JournalMenu" Content="•••" ToolTip="More Journal actions" Style="{StaticResource JournalButton}" Margin="0,4,0,4"
                             Visibility="{Binding IsExisting, Converter={StaticResource BoolVisibility}}"
                             AutomationProperties.Name="More Journal actions" interactions:EntityActionMenu.OpensContextMenu="True">
                         <Button.ContextMenu>
@@ -106,14 +129,14 @@
                            Style="{DynamicResource JournalLabel}" AutomationProperties.LiveSetting="Polite" />
                 <journals:JournalRecoveryView x:Name="RecoveryHost" />
                 <Expander x:Name="ScopeHelp" Header="About Account scope" IsExpanded="False" Margin="0,6,0,0"
+                          Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}"
                           Foreground="{DynamicResource PtjTextPrimaryBrush}" AutomationProperties.Name="Help about exact Journal Account scope">
                     <TextBlock Text="{Binding ScopeMessage}" Style="{StaticResource JournalNote}" Margin="0,8,0,0" />
                 </Expander>
                 <ProgressBar Height="3" Margin="0,8,0,0" IsIndeterminate="True"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"
                              Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Journal operation in progress" />
-            </StackPanel>
-            <Border x:Name="CompactJournal" Grid.Row="2" Style="{DynamicResource PtjCardStyle}"
+            <Border x:Name="CompactJournal"
                     Background="{DynamicResource PtjJournalReviewSurfaceBrush}" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}"
                     Visibility="{Binding ShowCompactReview, Converter={StaticResource BoolVisibility}}">
                 <StackPanel>
@@ -123,6 +146,8 @@
                         <journals:JournalSavedFieldsView />
                     </StackPanel>
                 </StackPanel>
+            </Border>
+            </StackPanel>
             </Border>
             <Border x:Name="FreeformEditor" Grid.Row="2" Style="{DynamicResource PtjCardStyle}"
                     IsVisibleChanged="OnEditorVisibilityChanged"
@@ -185,16 +210,10 @@
             </Border>
             <TextBlock x:Name="JournalError" FontSize="16" Grid.Row="4" Text="{Binding ErrorMessage}" Margin="0,12,0,0"
                        Style="{StaticResource JournalErrorStyle}" AutomationProperties.LiveSetting="Assertive" />
-            <WrapPanel Grid.Row="5" Margin="0,12,0,0">
+            <WrapPanel Grid.Row="5">
                 <journals:JournalEditorActionsView x:Name="JournalEditorActions"
+                    Margin="0,12,0,0"
                     Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}" />
-                <Button x:Name="RefreshJournal" FontSize="16" Content="_Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,8" VerticalAlignment="Top"
-                        AutomationProperties.Name="Refresh journal and Review History"
-                        ToolTip="Refresh this Journal and History. Replacing unsaved edits requires confirmation.">
-                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRefreshButtonStyle}">
-                        <Style.Triggers><DataTrigger Binding="{Binding HasHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-                    </Style></Button.Style>
-                </Button>
                 <Button x:Name="CancelJournalOperation" Content="Cancel operation" Command="{Binding CancelOperationCommand}" Margin="0,0,0,8" VerticalAlignment="Top"
                         Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Cancel journal operation" >
                         <Button.Style>
@@ -205,7 +224,81 @@
                         </Button>
             </WrapPanel>
             <journals:JournalTradeContextView x:Name="DayTrades" Grid.Row="6" Margin="0,16,0,0" DataContext="{Binding TradeContext}" />
-            <Border x:Name="HistorySection" Grid.Row="7" Margin="0,16,0,0"
+            <Border x:Name="DayReviewSection" Grid.Row="7" Margin="0,12,0,0" Style="{DynamicResource PtjCardStyle}"
+                    Visibility="{Binding HasDayReview, Converter={StaticResource BoolVisibility}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Button x:Name="DayReviewToggle" Command="{Binding ToggleDayReviewCommand}" IsEnabled="{Binding CanReviewDay}"
+                                HorizontalContentAlignment="Stretch" AutomationProperties.Name="Day review" AutomationProperties.HelpText="{Binding DayScopeLabel}"
+                                AutomationProperties.ItemStatus="{Binding IsDayReviewExpanded, StringFormat=Expanded {0}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="HeaderBorder" BorderBrush="Transparent" BorderThickness="1" Background="Transparent" Padding="0,4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Path x:Name="Chevron" Data="M0,0 L7,7 0,14" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1.7"
+                                                  VerticalAlignment="Center" Margin="4,0,14,0" RenderTransformOrigin="0.5,0.5" />
+                                            <WrapPanel Grid.Column="1">
+                                                <TextBlock Text="Day review" Style="{StaticResource JournalLabel}" FontSize="18" Margin="0,0,14,0" />
+                                                <TextBlock Text="{Binding DayScopeLabel}" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" />
+                                            </WrapPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsDayReviewExpanded}" Value="True">
+                                            <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter>
+                                        </DataTrigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <Button Grid.Column="1" x:Name="DayDetails" Content="{Binding DayReview.DayDetailsLabel}"
+                                Command="{Binding DayReview.ToggleDayDetailsCommand}" AutomationProperties.Name="Day details"
+                                Foreground="{DynamicResource PtjAccentBrush}" Background="Transparent" BorderThickness="0" FontSize="15"
+                                Margin="6,0,0,0" IsEnabled="{Binding CanReviewDay}">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource JournalButton}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDayReviewExpanded}" Value="True" />
+                                            <Condition Binding="{Binding DayReview.Manual.IsOpen, FallbackValue=False}" Value="False" />
+                                            <Condition Binding="{Binding DayReview.Snapshot}" Value="{x:Null}" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style></Button.Style>
+                        </Button>
+                    </Grid>
+                    <StackPanel x:Name="DayReviewBody" Margin="28,8,0,0" IsEnabled="{Binding CanReviewDay}"
+                                Visibility="{Binding IsDayReviewExpanded, Converter={StaticResource BoolVisibility}}"
+                                IsVisibleChanged="OnDayReviewVisibilityChanged">
+                        <TextBlock Text="{Binding DayScopeNotice}" Style="{StaticResource JournalNote}" FontSize="14" />
+                        <TextBlock Text="Trading session changes the trades table only. Day review uses midnight to midnight in New York.">
+                            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource JournalNote}">
+                                <Setter Property="Visibility" Value="Collapsed" /><Setter Property="FontSize" Value="14" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding TradeContext.Period}" Value="{x:Static vm:JournalTradePeriod.TradingSession}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style></TextBlock.Style>
+                        </TextBlock>
+                        <ContentControl HorizontalContentAlignment="Stretch">
+                            <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDayReviewExpanded}" Value="True">
+                                    <Setter Property="Content" Value="{Binding DayReview}" />
+                                    <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><daily:DailyReviewView /></DataTemplate></Setter.Value></Setter>
+                                </DataTrigger>
+                            </Style.Triggers></Style></ContentControl.Style>
+                        </ContentControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border x:Name="HistorySection" Grid.Row="8" Margin="0,12,0,0" Style="{DynamicResource PtjCardStyle}"
                     Visibility="{Binding HasHistory, Converter={StaticResource BoolVisibility}}">
                 <journals:JournalHistoryView x:Name="ReviewHistory" DataContext="{Binding History}" />
             </Border>

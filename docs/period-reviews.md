@@ -1,6 +1,44 @@
-# Weekly and Monthly Review — M19.1–M19.7
+# Weekly and monthly review
+
+Open **Analysis → Review** and select **Week** or **Month**, a date and an account. Weeks run Monday through Sunday in New York. Each tab keeps its own selection. Daily evidence and saved day reports are in **Journal → Day review**.
+
+## Reading the overview
+
+Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct New York dates with a closure. Journal counts distinguish completed entries from drafts.
+
+**Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
+
+Select a count to open the exact original trade IDs in Trades. The list shows their current records. **Back to Review** returns to the selected period. **All mistakes** expands the list when there are more tags. **Details** lets you choose results, journal entries, trading plans, rule coverage or all recorded mistakes including activity.
+
+## AI analysis in Review
+
+Trades alone are enough to request an analysis. Journal entries, trading plans and previous analyses are optional. The app prepares a prompt on this computer. You decide whether to share it with ChatGPT. No API key is required.
+
+1. Select **New AI analysis…**. Check the original account and dates for the selected and previous period, then open **Exact prompt preview**. Totals include all closed trades by account and currency. Open activity is counted separately. The prompt includes details for up to two trade examples per period. It may also contain private journal, plan and rule data. Chart images and trade notes are excluded.
+2. Select **Copy Prompt**, paste it into ChatGPT, then select **Continue** in Review. Paste the single JSON reply into the response field or use **Paste ChatGPT Response**. The app accesses the clipboard only when you choose to copy or paste.
+3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. Select **Save Review** to store the report with its original evidence and return to Review.
+
+The **AI analysis** panel shows the first supported observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot, including the sources behind the response. **Saved reports** lists analyses for the selected dates and account. The prepared date records when the app captured the evidence. Later edits to trades or journals leave that snapshot unchanged.
+
+**From your journal** shows up to two answers from the most recent completed entry with a filled answer. Select its date and account to open the entry. When both sources are available, use the two buttons to switch between them.
+
+### Resume or start over
+
+Week and Month each retain one working copy. Choose **Keep response draft** before leaving with unvalidated edits. **Resume** uses the original dates and account even after a restart or a change of selection. **More actions** lets you reload or discard pending work. Starting another analysis after saving asks you to replace only the local working copy. The saved report remains in history.
+
+Pending prompts and responses are stored unencrypted on this computer and excluded from backups and exports. Saved reports are included. A prompt can contain up to 300,000 UTF-8 bytes and a reply up to 65,536. ChatGPT may accept less.
 
 From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses use only the current entry for each date and Account. Existing saved analyses keep their original evidence.
+
+## Personal goals
+
+Use **Save focus** to record an optional goal for the following week or month. Return to the reviewed period and account to edit it. All accounts has its own goal. The field accepts up to 500 characters. Clearing the text and saving clears only that goal.
+
+Goals are stored locally and kept separate from AI prompts, saved analyses and journal entries. Deleting a saved analysis leaves the goal intact. If another editor changed or cleared the goal, reload the selected period before saving again. See [backup and export behavior](backup-restore.md#weekly-and-monthly-goals).
+
+## Implementation history
+
+The entries below describe earlier releases and their verification. For current controls, follow [AI analysis in Review](#ai-analysis-in-review).
 
 ## Shared preparation — packet v4
 
@@ -73,7 +111,7 @@ GitHub returned **no run for exact HEAD**, and no open `develop` PR was found. C
 
 ## Manual ChatGPT workflow — 15 October 2026
 
-This supersedes visible direct Generate/API actions without rewriting saved v1/v2 reviews. **Prepare ChatGPT Prompt** reads one fresh selected/prior-period snapshot and freezes its exact New York boundaries and Account scope. `manual-review-prompt.v1` carries the existing strict response schema and compact `period-coaching.v2` projection. Complete aggregates cover all included Trades and preserve Account/currency, strict Net, missing data, Rule outcome/provenance and comparison boundaries. Bounded individual examples and omitted details remain explicitly identified. Only supplied sources may be cited; the full immutable local evidence is retained.
+The October release replaced visible Generate/API actions with manual preparation. **Prepare ChatGPT Prompt** captured a fresh selected/prior-period snapshot with fixed New York boundaries and account scope. At that time, `manual-review-prompt.v1` used the `period-coaching.v2` projection. Current prompts use [packet v4](#shared-preparation--packet-v4). Complete aggregates preserve account, currency, strict Net, missing data, rule outcome and comparison boundaries. Only supplied sources may be cited. The full local evidence is retained.
 
 **Copy Prompt** and **Paste ChatGPT Response** touch the clipboard only on explicit clicks. The prompt may contain sensitive Trade/Journal information; PTJ performs no upload and needs no API key. Inspect its exact preview and byte count first. A single JSON response or optional Markdown `json` fence is accepted. The original identity/version, five required sections, citation/basis rules, three-action maximum and response bounds still apply. Validation displays Strengths, Areas for Improvement, Mistakes, Progress and Action Plan cards without creating history. **Save Review** revalidates and atomically saves the frozen evidence/response. Provenance is **Pasted external AI response**; originating service/model, token usage, cost and truth of claims are unverified. The timestamp records local preparation, not claimed external generation.
 

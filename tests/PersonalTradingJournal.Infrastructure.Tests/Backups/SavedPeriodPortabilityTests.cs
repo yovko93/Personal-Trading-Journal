@@ -21,6 +21,8 @@ public sealed class SavedPeriodPortabilityTests
         var store = source.Services.GetRequiredService<IPeriodReviewRepository>(); var account = Guid.NewGuid();
         var week = await store.SaveAsync(PeriodReviewRepositoryTests.Snapshot(PeriodReviewRepositoryTests.Query(account)));
         var month = await store.SaveAsync(PeriodReviewRepositoryTests.Snapshot(PeriodReviewRepositoryTests.Query(null, ReviewPeriodKind.Month)));
+        var period = PeriodReviewRepositoryTests.Query(null, ReviewPeriodKind.Month);
+        var goal = await source.Services.GetRequiredService<IPeriodGoalRepository>().SaveAsync(period, "Цел за месеца", 0);
         Assert.True((await source.Service().CreateAsync(source.Output)).Succeeded);
         var preflight = await new RestorePreflightService().InspectAsync(source.Output, source.Root);
         Assert.True(preflight.Validated, preflight.ToString()); Assert.Equal(2, preflight.Summary!.PeriodAnalysisCount);
@@ -29,9 +31,15 @@ public sealed class SavedPeriodPortabilityTests
         Assert.True((await source.Services.GetRequiredService<IPortableExportService>().CreateAsync(export)).Succeeded);
         using (var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(export, "journal.json"))))
         {
-            var root = document.RootElement; Assert.Equal(26, root.GetProperty("version").GetInt32());
+            var root = document.RootElement; Assert.Equal(PortableExportContract.Version, root.GetProperty("version").GetInt32());
             Assert.False(root.GetProperty("restorableBackup").GetBoolean()); Assert.Equal("metadata-only", root.GetProperty("screenshotContent").GetString());
             var rows = root.GetProperty("tables").GetProperty("periodReviews"); Assert.Equal(2, rows.GetArrayLength());
+            var exportedGoal = Assert.Single(root.GetProperty("tables").GetProperty("periodGoals").EnumerateArray());
+            Assert.Equal(goal.Text, exportedGoal.GetProperty("text").GetString());
+            Assert.Equal(goal.Revision, exportedGoal.GetProperty("revision").GetInt64());
+            Assert.Equal((int)period.Kind, exportedGoal.GetProperty("kind").GetInt32());
+            Assert.Equal(period.FirstDate.ToString("yyyy-MM-dd"), exportedGoal.GetProperty("firstDateNewYork").GetString());
+            Assert.Equal(JsonValueKind.Null, exportedGoal.GetProperty("accountId").ValueKind);
             foreach (var r in rows.EnumerateArray())
             {
                 var expected = r.GetProperty("id").GetGuid() == week.Summary.Id ? week : month;
@@ -64,6 +72,7 @@ public sealed class SavedPeriodPortabilityTests
         Assert.True(recovery.Validated, recovery.ToString()); Assert.Equal(1, recovery.Summary!.PeriodAnalysisCount);
         await using var fresh = new ServiceCollection().AddPersistence(target.Paths).BuildServiceProvider();
         var restored = fresh.GetRequiredService<IPeriodReviewRepository>();
+        Assert.Equal(interrupted ? PeriodGoal.Empty : goal, await fresh.GetRequiredService<IPeriodGoalRepository>().GetAsync(period));
         if (interrupted)
         {
             Assert.Equal(original, await restored.GetAsync(original.Summary.Id)); Assert.Null(await restored.GetAsync(week.Summary.Id));

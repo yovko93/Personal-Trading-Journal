@@ -88,8 +88,8 @@ public interface IPeriodReviewRepository
     Task<SavedPeriodReview?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     /// <summary>All accounts matches aggregate reviews only, not exact-account reviews.</summary>
     Task<PeriodReviewHistoryPage> BrowseAsync(PeriodReviewHistoryQuery query, CancellationToken cancellationToken = default);
-    /// <summary>Bounded scope discovery, including deleted Accounts. Query must have All accounts scope;
-    /// labels come from the newest saved review, not the current Account catalog.</summary>
+    /// <summary>Discover saved reviews and non-empty goals, including deleted Accounts, from an All accounts query.
+    /// Use the newest saved review label when available, falling back to the goal's saved label.</summary>
     Task<SavedPeriodScopePage> BrowseScopesAsync(PeriodReviewHistoryQuery query, CancellationToken cancellationToken = default);
     /// <summary>Future UI must confirm this exact immutable ID. False is a write-free decline.</summary>
     Task<PeriodReviewDeleteStatus> DeleteAsync(Guid id, bool confirmed, CancellationToken cancellationToken = default);

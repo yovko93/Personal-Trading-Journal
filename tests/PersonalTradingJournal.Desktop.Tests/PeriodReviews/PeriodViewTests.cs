@@ -5,11 +5,13 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
+using PersonalTradingJournal.Desktop.Tests.DailyReview;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.PeriodReviews;
 using PersonalTradingJournal.Desktop.ViewModels.PeriodReviews;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
+using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 using System.Text.Json.Nodes;
 
 namespace PersonalTradingJournal.Desktop.Tests.PeriodReviews;
@@ -18,6 +20,59 @@ public sealed class PeriodViewTests
 {
     private static readonly Lazy<Task> Host = new(() => IsolatedTestProcess.RunSuiteAsync(typeof(PeriodViewTests),
         "period-review-layout", "PTJ_PERIOD_REVIEW_HOST", TimeSpan.FromMinutes(2), caseHangTimeout: TimeSpan.FromSeconds(30)));
+    [Theory]
+    [InlineData("Light", 964, 672, 120, ReviewPeriodKind.Month)]
+    [InlineData("Dark", 964, 672, 120, ReviewPeriodKind.Week)]
+    [InlineData("Dark", 684, 522, 144, ReviewPeriodKind.Month)]
+    [InlineData("Light", 684, 522, 144, ReviewPeriodKind.Week)]
+    public async Task OverviewIncludesFocusAndSavedAnalysis(string theme, int width, int height, int dpi, ReviewPeriodKind kind)
+    {
+        if (Environment.GetEnvironmentVariable("PTJ_PERIOD_REVIEW_HOST") != "1") { await Host.Value; return; }
+        var goals = new PeriodOverviewTests.Goals();
+        var f = new PeriodFixture(kind, new DateTimeOffset(2026, 12, 24, 15, 0, 0, TimeSpan.Zero), goals, new ManualReviewWorkspaceTests.Store());
+        var vm = f.Vm;
+        vm.SelectedDate = new(2026, 11, 19);
+        goals.Values[vm.Query!] = new("Record the reason for every stop adjustment.", 1);
+        var pair = PeriodOverviewTests.Example(vm.Query!, duplicateName: false);
+        f.Reader.Handler = (_, _) => Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready, pair, null));
+        var packet = PeriodCoachingPacketBuilder.Build(pair).Packet!;
+        var reply = PeriodFixture.ProviderFake.Json(packet)
+            .Replace("Synthetic interpretation. Verify against the recorded evidence; no adherence is inferred.",
+                kind == ReviewPeriodKind.Week ? "You marked an early entry on 3 of 12 closed trades."
+                : "Early entries fell from 25% of closed trades in October to 16% in November.")
+            .Replace("Review one entry", "Record the entry signal for your next five trades.");
+        var response = PeriodCoachingResponseValidator.Validate(reply, packet).Response;
+        f.Store.Items.Add(PeriodReviewSnapshot.Create(new(PeriodCoachingStatus.Success, response, packet,
+            new("Fake", "synthetic", "client"), ""), vm.Query!.BeforeUtc.AddHours(9)).Review);
+        await vm.ActivateAsync();
+        Assert.True(vm.Insight?.CanSwitch);
+        await CalendarStaTest.RunAsync(() =>
+        {
+            var app = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme);
+            var view = new PeriodReviewView { DataContext = vm };
+            var root = new Border { Child = view };
+            root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
+            void Layout() { root.Measure(new(width, height)); root.Arrange(new(0, 0, width, height)); root.UpdateLayout(); Flush(); }
+            Layout();
+            var scroll = (ScrollViewer)view.FindName("PeriodScroll");
+            var goal = (TextBox)view.FindName("GoalField");
+            Assert.Equal(0, scroll.ScrollableWidth);
+            Assert.Equal(vm.GoalText, goal.Text);
+            Assert.Equal(500, goal.MaxLength);
+            Assert.True(goal.IsEnabled && goal.Focusable && goal.IsTabStop);
+            Assert.Equal(vm.GoalHeading, AutomationProperties.GetName(goal));
+            Assert.Single(Descendants(view).OfType<ReviewInsightView>());
+            Render(root, theme, width, dpi, kind.ToString(), height);
+            if (width >= 960) Assert.Equal(0, scroll.ScrollableHeight);
+            vm.Insight!.JournalCommand.Execute(null);
+            Layout();
+            Assert.True(vm.Insight.ShowJournal);
+            Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text == "Wait for confirmation");
+            vm.Deactivate(); view.DataContext = null; root.Child = null;
+        }, shutdownDispatcher: false);
+    }
+
     [Theory] [InlineData("Light", 1100, 96)] [InlineData("Dark", 1100, 96)] [InlineData("Light", 480, 240)] [InlineData("Dark", 480, 240)]
     public async Task BoundReportCardsWrapScrollAndKeepActionsAccessible(string theme, int width, int dpi)
     {
@@ -66,27 +121,33 @@ public sealed class PeriodViewTests
             {
                 view.DataContext = vm; Layout();
                 Assert.Equal(0, scroll.ScrollableWidth);
-                Assert.Equal(state == "before" ? Visibility.Visible : Visibility.Collapsed, ((Border)view.FindName("BeforeReport")).Visibility);
+                Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("Overview")).Visibility);
+                Assert.DoesNotContain(Descendants(view).OfType<TextBlock>(), t => t.Text == "Your period, in perspective");
                 Assert.Equal(vm.IsLoading, Descendants(view).OfType<Button>().Any(b => b.Visibility == Visibility.Visible && Equals(b.Content, "Cancel loading")));
                 Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Generate AI Review") || Equals(b.Content, "Cancel generation"));
-                Assert.False(((Expander)view.FindName("HistorySection")).IsExpanded);
+                Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("HistorySection")).Visibility);
+                Assert.False(((Expander)view.FindName("Details")).IsExpanded);
                 if (state == "too-large") { Assert.Contains("6,800", vm.Message); Assert.Empty(vm.History); Assert.Null(vm.Report); }
                 Render(root, theme, width, dpi, state);
             }
             view.DataContext = f.Vm; Layout();
+            var findings = Descendants(view).OfType<Expander>().Single(e => Equals(e.Header, "Findings"));
+            Assert.False(findings.IsExpanded);
+            Render(root, theme, width, dpi, "action-plan");
+            findings.IsExpanded = true; Layout();
             Assert.Equal(0, scroll.ScrollableWidth); Assert.True(scroll.ScrollableHeight > 0);
             var texts = Descendants(view).OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (string title in new[] { "Strengths", "Areas for Improvement", "Mistakes Observed", "Progress", "Action Plan" }) Assert.Contains(title, texts);
             Assert.DoesNotContain(texts, s => s.Contains(f.Provider.Packet!.PacketId) || s.Contains("current:statistics") || s.Contains("Source details"));
             foreach (var button in Descendants(view).OfType<Button>().Where(b => b.IsVisible && b.Content is string))
             { Assert.True(button.Focusable && button.IsTabStop); Assert.InRange(button.TranslatePoint(new(button.ActualWidth, 0), view).X, 0, width); }
-            Assert.Equal("Prepare ChatGPT Prompt locally", AutomationProperties.GetName(Assert.Single(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"))));
+            Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
             Assert.Contains("New York", ((TextBlock)view.FindName("PeriodHeading")).Text);
             Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => b.Visibility == Visibility.Visible && Equals(b.Content, "Cancel generation"));
             Render(root, theme, width, dpi, "top");
             var cards = Descendants((ContentControl)view.FindName("SavedReport")).OfType<ReviewCardsPanel>().Single();
             Assert.Equal(3, f.Vm.Report!.Cards[0].Findings.Count); Assert.Equal(3, f.Vm.Report.Cards[1].Findings.Count);
-            Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("BeforeReport")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("Overview")).Visibility);
             var first = (FrameworkElement)VisualTreeHelper.GetChild(cards, 0); var second = (FrameworkElement)VisualTreeHelper.GetChild(cards, 1);
             if (width >= 840) Assert.Equal(first.TranslatePoint(new(), cards).Y, second.TranslatePoint(new(), cards).Y);
             else Assert.True(second.TranslatePoint(new(), cards).Y > first.TranslatePoint(new(), cards).Y);
@@ -94,8 +155,15 @@ public sealed class PeriodViewTests
             var citationExpander = Descendants(view).OfType<Expander>().First(e => Equals(e.Header, "Saved evidence citations")); citationExpander.IsExpanded = true; Layout();
             var citation = Descendants(citationExpander).OfType<Button>().First(b => b.DataContext is PeriodCitation);
             Assert.True(citation.IsEnabled); Assert.Contains("saved citation", AutomationProperties.GetName(citation)); citation.Command!.Execute(citation.CommandParameter); Layout(); Assert.NotNull(f.Vm.Citation);
-            foreach (var expander in Descendants(view).OfType<Expander>().Where(e => e.Header is string s && s.StartsWith("Current ")).ToArray()) expander.IsExpanded = true;
-            ((Expander)view.FindName("HistorySection")).IsExpanded = true;
+            f.Vm.BackCommand.Execute(null); Layout();
+            Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("Overview")).Visibility);
+            Assert.True(f.Vm.Insight?.ShowAnalysis);
+            Render(root, theme, width, dpi, "overview");
+            ((Expander)view.FindName("Details")).IsExpanded = true;
+            for (int topic = 0; topic < 5; topic++) { f.Vm.Topic = topic; Layout(); Assert.Equal(0, scroll.ScrollableWidth); }
+            f.Vm.HistoryCommand.Execute(null); Layout();
+            Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("HistorySection")).Visibility);
+            Assert.Contains(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Open saved review"));
             Layout(); Assert.Equal(0, scroll.ScrollableWidth); scroll.ScrollToEnd(); Layout(); Assert.InRange(scroll.VerticalOffset, scroll.ScrollableHeight - 1, scroll.ScrollableHeight + 1);
             Render(root, theme, width, dpi, "history");
             f.Vm.Deactivate(); before.Vm.Deactivate(); failed.Vm.Deactivate(); loading.Vm.Deactivate(); generating.Vm.Deactivate(); view.DataContext = null; root.Child = null;
@@ -113,9 +181,9 @@ public sealed class PeriodViewTests
     }
     internal static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var c in Descendants(child)) yield return c; } }
-    private static void Render(Border root, string theme, int width, int dpi, string section)
+    private static void Render(Border root, string theme, int width, int dpi, string section, int height = 760)
     {
-        var bitmap = new RenderTargetBitmap(width * dpi / 96, 760 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32); bitmap.Render(root);
+        var bitmap = new RenderTargetBitmap(width * dpi / 96, height * dpi / 96, dpi, dpi, PixelFormats.Pbgra32); bitmap.Render(root);
         Assert.Equal(width * dpi / 96, bitmap.PixelWidth);
         if (Environment.GetEnvironmentVariable("PTJ_PERIOD_RENDER_DIRECTORY") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));

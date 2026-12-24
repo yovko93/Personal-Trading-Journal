@@ -22,7 +22,10 @@ public sealed class ManualReviewViewModel : ObservableObject
     private readonly IReviewClipboard _clipboard;
     private readonly Func<Task> _saved;
     private ManualReviewDraft? _draft;
-    private string _promptJournals = "";
+    private ManualPromptSummary? _summary;
+    private enum Stage { Prepare, Response, Preview }
+    private Stage _stage;
+    private bool _isOpen;
     private string _response = "";
     private string? _message;
     private bool _busy, _loaded;
@@ -32,15 +35,14 @@ public sealed class ManualReviewViewModel : ObservableObject
         IDialogService dialogs, IReviewClipboard clipboard, Func<Task> saved)
     {
         _service = service; _kind = kind; _selection = selection; _dialogs = dialogs; _clipboard = clipboard; _saved = saved;
-        PrepareCommand = new AsyncRelayCommand(() => Run(async token =>
-        {
-            var selection = _selection();
-            if (selection is null) { Message = "Choose an available Account and a valid New York date."; return; }
-            SetDraft(await _service.PrepareAsync(selection, token)); Message = "Prompt prepared locally. Inspect it before copying. Nothing has been sent.";
-        }), () => !IsBusy && _loaded && _draft is null);
+        OpenCommand = new AsyncRelayCommand(() => Run(OpenAsync), () => !IsBusy && !IsOpen);
+        CloseCommand = new RelayCommand(() => TryLeave());
+        PrepareCommand = new AsyncRelayCommand(() => Run(PrepareAsync), () => !IsBusy && _loaded && _draft is null);
+        BackToPromptCommand = new RelayCommand(() => ChangeStage(Stage.Prepare), () => !IsBusy && HasPending);
+        ResponseCommand = new RelayCommand(() => ChangeStage(Stage.Response), () => CanEditResponse);
         CopyCommand = new RelayCommand(() =>
         {
-            try { _clipboard.Copy(_draft!.Prompt); Message = "Prompt copied on your request. You decide where to paste this sensitive information."; }
+            try { _clipboard.Copy(_draft!.Prompt); Message = "Prompt copied. Paste it into ChatGPT, then continue here."; }
             catch (Exception) { Message = "Clipboard unavailable. Prepared evidence is safe; select/copy the prompt manually or try Copy Prompt again."; }
         }, () => !IsBusy && _draft is not null);
         PasteCommand = new RelayCommand(() =>
@@ -50,52 +52,87 @@ public sealed class ManualReviewViewModel : ObservableObject
         }, () => !IsBusy && _draft is { Saved: false });
         KeepCommand = new AsyncRelayCommand(() => Run(async token =>
         {
-            SetDraft(await _service.KeepResponseAsync(_draft!, ResponseText, token)); Message = "Response draft retained locally. It is not a saved analysis.";
+            SetDraft(await _service.KeepResponseAsync(_draft!, ResponseText, token)); Message = "Response draft kept locally.";
         }), () => !IsBusy && _draft is { Saved: false } && IsDirty);
         ValidateCommand = new AsyncRelayCommand(() => Run(async token =>
         {
             if (IsDirty) SetDraft(await _service.KeepResponseAsync(_draft!, ResponseText, token));
             var result = _service.Validate(_draft!, token); Preview = null;
             if (result.Valid) Preview = result.Daily is { } daily ? ReviewSnapshot.Read(daily) : PeriodReport.Read(result.Period!);
+            _stage = result.Valid ? Stage.Preview : Stage.Response;
             Message = result.Message;
         }), () => !IsBusy && _draft is { Saved: false } && !string.IsNullOrWhiteSpace(ResponseText));
         SaveCommand = new AsyncRelayCommand(() => Run(async token =>
         {
+            if (_draft is not { Saved: false } || IsDirty || Preview is null) return;
             var preview = Preview;
             SetDraft(await _service.SaveAsync(_draft!, token));
             Preview = preview;
             Message = "Review saved. Pasted external AI response; originating service and claims are unverified.";
-            await _saved();
+            IsOpen = false;
+            try { await _saved(); }
+            catch (Exception)
+            {
+                IsOpen = true;
+                Message = "Review saved. Refresh the review history to see it.";
+            }
         }), () => !IsBusy && _draft is { Saved: false } && !IsDirty && Preview is not null);
         DiscardCommand = new AsyncRelayCommand(() => Run(async token =>
         {
             if (!_dialogs.Confirm(new("Discard pending review?", $"Discard the local prompt and response for {_draft!.ScopeLabel}? Saved analyses are not deleted.", "Discard pending work"))) return;
-            await _service.DiscardAsync(_draft!, token); SetDraft(null); Message = "Pending work discarded. Saved analyses are unchanged.";
+            await _service.DiscardAsync(_draft!, token); SetDraft(null); IsOpen = false;
+            Message = "Pending work discarded. Saved analyses are unchanged.";
         }), () => !IsBusy && _draft is not null);
         CancelCommand = new RelayCommand(() => _operation?.Cancel(), () => IsBusy && _operation?.IsCancellationRequested == false);
         ReloadCommand = new AsyncRelayCommand(() => Run(async token =>
         {
             if (IsDirty && !_dialogs.Confirm(new("Reload pending work?", "Replace the unsaved response in this editor with its last retained working copy? Keep or copy the text first if needed.", "Reload pending work"))) return;
-            SetDraft(await _service.LoadAsync(_kind, token)); _loaded = true;
-            Message = "Pending work reloaded with its frozen scope. Nothing was sent.";
+            await RestoreAsync(token);
         }), () => !IsBusy);
     }
     public string ResponseText
     {
         get => _response;
-        set { if (SetProperty(ref _response, value ?? "")) { Preview = null; Notify(); } }
+        set
+        {
+            if (!SetProperty(ref _response, value ?? "")) return;
+            Preview = null;
+            if (_stage == Stage.Preview) _stage = Stage.Response;
+            Message = null;
+            Notify();
+        }
     }
     public string? Message { get => _message; private set => SetProperty(ref _message, value); }
     public bool IsBusy => _busy;
     public bool HasPending => _draft is not null;
+    public ManualReviewRequest? PendingRequest => _draft?.Request;
+    public Guid? SavedId => _draft is { Saved: true } draft ? draft.Id : null;
+    public bool IsOpen
+    {
+        get => _isOpen;
+        private set { if (SetProperty(ref _isOpen, value)) OpenCommand.NotifyCanExecuteChanged(); }
+    }
+    public bool IsPreparing => _stage == Stage.Prepare;
+    public bool IsResponding => _stage == Stage.Response;
+    public bool IsPreviewing => _stage == Stage.Preview;
+    public bool CanPrepare => _loaded && !HasPending && !IsBusy;
+    public string EntryLabel => _draft is { Saved: false } draft
+        ? FormattableString.Invariant($"Resume · {draft.Request.Date:dd MMM yyyy} · {draft.Request.AccountLabel}")
+        : IsPeriod ? "New AI analysis…" : "ChatGPT…";
     public bool IsPeriod => _kind != ManualReviewKind.Daily;
     public bool CanEditResponse => !IsBusy && _draft is { Saved: false };
     public bool IsDirty => _draft is not null && ResponseText != _draft.ResponseText;
     public string Prompt => _draft?.Prompt ?? "";
-    public string PendingScope => _draft is null ? "" : $"Frozen {_draft.ScopeLabel} · prepared {_draft.PreparedAtUtc:u}. This does not follow the selectors above." + _promptJournals;
-    public string Size => _draft is null ? "" : $"Exact prompt: {System.Text.Encoding.UTF8.GetByteCount(Prompt):N0} UTF-8 bytes. PTJ limit 300,000 bytes; ChatGPT limits may be lower.";
-    public string Disclosure => "Prepare locally, copy only when ready, then paste the JSON response from ChatGPT. No API key or automatic upload. Prompts contain sensitive Trade and Journal information and saved Ready Trading Plan preparation. Period prompts also include recorded Rule coverage; individual examples are bounded and explicitly identified.";
-    public string Details => "Daily includes the complete daily evidence; weekly/monthly include complete aggregates and explicitly bounded source examples. Local snapshots retain all source facts. No chart images are copied. Pending prompts and responses are unencrypted local working files, retained across restart but excluded from portable backups/exports. Keep response draft before leaving. Saved reviews remain in normal backup/export history. PTJ verifies structure and citations, not the service used or the truth of an AI claim.";
+    public string PendingScope => _summary?.Scope ?? "";
+    public string TradeCoverage => _summary?.Trades ?? "";
+    public string ComparisonCoverage => _summary?.Comparison ?? "";
+    public string JournalCoverage => _summary?.Journals ?? "";
+    public string PreparedAt => _draft is null ? "" : "Prepared locally · " + ReviewDisplay.Time(_draft.PreparedAtUtc);
+    public string Size => _draft is null ? "" : $"{System.Text.Encoding.UTF8.GetByteCount(Prompt):N0} bytes";
+    public string Disclosure => "The prompt may include private trade, journal, plan and rule data. Inspect it before sharing. Nothing is sent automatically.";
+    public string Details => "Daily includes the full daily evidence. Periods include aggregates and selected examples only. No chart images are copied. " +
+        "The limit is 300,000 UTF-8 bytes. ChatGPT may accept less. Pending files are stored locally without encryption and excluded from backups and exports. " +
+        "Use Keep response draft before leaving. Saved analyses are included in backups and exports.";
     public object? Preview { get; private set; }
     public IReadOnlyList<ManualPreviewCard> PreviewCards => Preview switch
     {
@@ -104,6 +141,10 @@ public sealed class ManualReviewViewModel : ObservableObject
         _ => [],
     };
     public IAsyncRelayCommand PrepareCommand { get; }
+    public IAsyncRelayCommand OpenCommand { get; }
+    public IRelayCommand CloseCommand { get; }
+    public IRelayCommand BackToPromptCommand { get; }
+    public IRelayCommand ResponseCommand { get; }
     public IRelayCommand CopyCommand { get; }
     public IRelayCommand PasteCommand { get; }
     public IAsyncRelayCommand KeepCommand { get; }
@@ -113,22 +154,75 @@ public sealed class ManualReviewViewModel : ObservableObject
     public IRelayCommand CancelCommand { get; }
     public IAsyncRelayCommand ReloadCommand { get; }
 
-    public Task LoadAsync() => _loaded ? Task.CompletedTask : Run(async token =>
+    public Task LoadAsync() => _loaded ? Task.CompletedTask : Run(RestoreAsync);
+
+    private async Task RestoreAsync(CancellationToken token)
     {
         SetDraft(await _service.LoadAsync(_kind, token)); _loaded = true;
-        if (_draft is not null) Message = _draft.Saved ? "This pending review is already saved. Discard its working copy to prepare another." : "Pending review restored with its original frozen scope. No request was sent.";
-    });
+        _stage = _draft is { Saved: false } && ResponseText.Length != 0 ? Stage.Response : Stage.Prepare;
+        Message = _draft is null ? null : _draft.Saved ? "This review is already saved. Discard its working copy to prepare another." : "Restored with the original dates and account.";
+    }
+
+    private async Task OpenAsync(CancellationToken token)
+    {
+        if (!_loaded)
+        {
+            IsOpen = true;
+            await RestoreAsync(token);
+        }
+        if (_draft is { Saved: false })
+        {
+            IsOpen = true;
+            Message = "Resuming the original dates and account.";
+            return;
+        }
+        var selection = _selection();
+        if (_draft is { Saved: true } saved)
+        {
+            if (selection is null) { IsOpen = true; Message = "Choose an available account and date for a new analysis."; return; }
+            if (!_dialogs.Confirm(new("Start a new analysis?", $"Discard the local working copy for {saved.ScopeLabel}? The saved report stays in history.", "Start new analysis")))
+            { IsOpen = false; return; }
+            IsOpen = true;
+            await _service.DiscardAsync(saved, token);
+            SetDraft(null);
+        }
+        await PrepareAsync(selection, token);
+    }
+
+    private Task PrepareAsync(CancellationToken token) => PrepareAsync(_selection(), token);
+
+    private async Task PrepareAsync(ManualReviewRequest? selection, CancellationToken token)
+    {
+        if (!_loaded || HasPending) return;
+        IsOpen = true;
+        _stage = Stage.Prepare;
+        Message = null;
+        if (selection is null) { Message = "Choose an available account and a valid New York date."; return; }
+        SetDraft(await _service.PrepareAsync(selection, token));
+    }
+
+    private void ChangeStage(Stage stage)
+    {
+        _stage = stage;
+        Message = null;
+        Notify();
+    }
     public bool TryLeave()
     {
         if (IsBusy) { Message = "Wait for this local operation to finish, or cancel it, before leaving."; return false; }
-        if (IsDirty) { Message = "Unsaved response: choose Keep response draft or explicitly Discard pending work before leaving."; return false; }
+        if (IsDirty)
+        {
+            ChangeStage(Stage.Response);
+            Message = "Unsaved response. Choose Keep response draft or discard pending work in More actions.";
+            return false;
+        }
+        IsOpen = false;
         return true;
     }
     private void SetDraft(ManualReviewDraft? draft)
     {
-        if (draft?.EvidenceJson != _draft?.EvidenceJson)
-            _promptJournals = draft is { Request.Kind: ManualReviewKind.Daily }
-                ? $"\nIn this prompt · {ReviewJournalCounts.ForPrompt(draft.EvidenceJson)}" : "";
+        if (draft?.EvidenceJson != _draft?.EvidenceJson || draft?.Request != _draft?.Request)
+            _summary = draft is null ? null : ManualPromptSummary.Read(draft);
         _draft = draft; _response = draft?.ResponseText ?? ""; Preview = null; Notify();
     }
     private async Task Run(Func<CancellationToken, Task> work)
@@ -144,7 +238,7 @@ public sealed class ManualReviewViewModel : ObservableObject
     private void Notify()
     {
         OnPropertyChanged(string.Empty);
-        foreach (var command in new IRelayCommand[] { PrepareCommand, CopyCommand, PasteCommand, KeepCommand, ValidateCommand, SaveCommand, DiscardCommand, CancelCommand, ReloadCommand }) command?.NotifyCanExecuteChanged();
+        foreach (var command in new IRelayCommand[] { OpenCommand, BackToPromptCommand, ResponseCommand, PrepareCommand, CopyCommand, PasteCommand, KeepCommand, ValidateCommand, SaveCommand, DiscardCommand, CancelCommand, ReloadCommand }) command.NotifyCanExecuteChanged();
     }
 }
 public sealed record ManualPreviewCard(string Heading, string Text);

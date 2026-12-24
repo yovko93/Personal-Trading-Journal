@@ -12,9 +12,15 @@
   <Style x:Key="PeriodDateStyle" TargetType="DatePicker">
    <Setter Property="CalendarStyle" Value="{StaticResource RangeCalendar}" />
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DatePicker">
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
-     <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Date within New York period" />
-     <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="4,0,0,0" Padding="4" Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="Open period date calendar" ToolTip="Choose date (Alt+Down)" />
+    <Grid>
+     <DatePickerTextBox x:Name="PART_TextBox" Visibility="Collapsed"/>
+     <Button x:Name="PART_Button" Style="{StaticResource PtjButtonStyle}" Background="Transparent" BorderThickness="0" Padding="4,2" FontSize="15" MinHeight="34"
+             AutomationProperties.Name="{Binding Heading}" ToolTip="Choose date (Alt+Down)">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource PtjAccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <TextBlock Text="{Binding PeriodLabel}"/><TextBlock Text="⌄" Margin="8,0,0,0"/>
+      </StackPanel>
+     </Button>
      <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" />
     </Grid>
    </ControlTemplate></Setter.Value></Setter>
@@ -34,9 +40,112 @@
   <Style x:Key="CancelAction" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
    <Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><Trigger Property="IsEnabled" Value="True"><Setter Property="Visibility" Value="Visible" /></Trigger></Style.Triggers>
   </Style>
-  <Style x:Key="ToolbarAction" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
-   <Setter Property="Padding" Value="10,6" /><Setter Property="MinHeight" Value="32" /><Setter Property="MinWidth" Value="32" /><Setter Property="VerticalAlignment" Value="Bottom" />
+  <Style x:Key="Frame" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource PtjSurfaceBrush}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="Padding" Value="18,10"/><Setter Property="Margin" Value="0,0,0,12"/>
   </Style>
+  <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+   <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}"/>
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="4,2"/>
+  </Style>
+  <Style x:Key="Segment" TargetType="Button" BasedOn="{StaticResource Link}">
+   <Setter Property="Width" Value="78"/><Setter Property="MinHeight" Value="34"/>
+   <Setter Property="FontSize" Value="15"/><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+     <Setter Property="Background" Value="{DynamicResource PtjAccentBrush}"/>
+     <Setter Property="Foreground" Value="{DynamicResource PtjOnAccentBrush}"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+   <Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,3"/>
+  </Style>
+  <Style x:Key="Value" TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
+   <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Column" TargetType="Border">
+   <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}"/>
+   <Setter Property="BorderThickness" Value="1,0,0,0"/><Setter Property="Padding" Value="16,0,5,0"/>
+  </Style>
+  <DataTemplate DataType="{x:Type vm:ReviewNet}">
+   <StackPanel>
+    <TextBlock Text="{Binding Label}" Style="{StaticResource Label}"/>
+    <TextBlock Text="{Binding Value}">
+     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding IsPositive}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PtjSuccessBrush}"/></DataTrigger>
+       <DataTrigger Binding="{Binding IsNegative}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}"/></DataTrigger>
+       <DataTrigger Binding="{Binding Amount}" Value="{x:Null}"><Setter Property="FontSize" Value="16"/></DataTrigger>
+      </Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
+    <ContentControl Content="{Binding Missing}">
+     <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers>
+      <Trigger Property="Content" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+     </Style.Triggers></Style></ContentControl.Style>
+     <ContentControl.ContentTemplate><DataTemplate>
+     <Button Command="{Binding DataContext.OpenTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+          Style="{StaticResource Link}" HorizontalAlignment="Left" ToolTip="{Binding Help}" AutomationProperties.Name="{Binding Help}">
+       <TextBlock TextWrapping="Wrap" Text="{Binding Label, StringFormat={}{0}  ›}"/>
+     </Button>
+    </DataTemplate></ContentControl.ContentTemplate></ContentControl>
+   </StackPanel>
+  </DataTemplate>
+  <Style x:Key="CountLink" TargetType="Button" BasedOn="{StaticResource Link}">
+   <Setter Property="Command" Value="{Binding DataContext.OpenTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+   <Setter Property="CommandParameter" Value="{Binding}"/><Setter Property="ToolTip" Value="{Binding Help}"/>
+   <Setter Property="AutomationProperties.Name" Value="{Binding Help}"/>
+   <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock TextWrapping="Wrap" Text="{Binding Caption, StringFormat={}{0}  ›}"/></DataTemplate></Setter.Value></Setter>
+   <Setter Property="Content" Value="{Binding}"/>
+  </Style>
+  <Style x:Key="Bar" TargetType="ProgressBar">
+   <Setter Property="Height" Value="7"/><Setter Property="Maximum" Value="1"/><Setter Property="Value" Value="{Binding Share, Mode=OneWay}"/>
+   <Setter Property="AutomationProperties.Name" Value="{Binding Help}"/>
+   <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
+    <Grid x:Name="PART_Track">
+     <Border CornerRadius="4" Background="{DynamicResource PtjSurfaceElevatedBrush}"/>
+     <Border x:Name="PART_Indicator" CornerRadius="4" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/>
+    </Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <DataTemplate x:Key="MonthShare">
+   <StackPanel Margin="10,0,5,2">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Right" Text="{Binding Percentage}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+     <Button Style="{StaticResource CountLink}" HorizontalAlignment="Left"/>
+    </DockPanel>
+    <ProgressBar><ProgressBar.Style><Style TargetType="ProgressBar" BasedOn="{StaticResource Bar}">
+     <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="Previous">
+      <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+     </DataTrigger></Style.Triggers>
+    </Style></ProgressBar.Style></ProgressBar>
+   </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:ReviewMistake}">
+   <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PtjBorderBrush}" Padding="0,6" MinHeight="44">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
+     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"/>
+     <UniformGrid Grid.Column="1" Columns="2" Visibility="{Binding HasPrevious, Converter={StaticResource Visible}}">
+      <ContentControl Tag="Previous" Content="{Binding Previous}" ContentTemplate="{StaticResource MonthShare}"/>
+      <ContentControl Content="{Binding Current}" ContentTemplate="{StaticResource MonthShare}"/>
+     </UniformGrid>
+     <Grid Grid.Column="1" Visibility="{Binding CurrentOnly, Converter={StaticResource Visible}}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding Days}" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" DataContext="{Binding Current}" Foreground="{DynamicResource PtjReviewImproveAccentBrush}"/>
+      <Button Grid.Column="2" Style="{StaticResource CountLink}" DataContext="{Binding Current}" Margin="12,0,0,0"/>
+     </Grid>
+    </Grid>
+   </Border>
+  </DataTemplate>
   <Style x:Key="FindingSurface" TargetType="Border">
    <Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="16" /><Setter Property="Margin" Value="0,0,0,10" />
    <Setter Property="Background" Value="{DynamicResource PtjSurfaceElevatedBrush}" />
@@ -61,7 +170,9 @@
    <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}" FontWeight="SemiBold" /><TextBlock Text="{Binding Text}" Style="{StaticResource Body}" />
   </StackPanel></DataTemplate>
   <DataTemplate DataType="{x:Type daily:ReviewJournalRow}"><Border Style="{DynamicResource PtjCardStyle}" Margin="0,6">
-   <StackPanel><TextBlock Text="{Binding Heading}" Style="{StaticResource Heading}" /><ItemsControl ItemsSource="{Binding Fields}" /></StackPanel>
+   <StackPanel><TextBlock Text="{Binding Heading}" Style="{StaticResource Heading}" /><ItemsControl ItemsSource="{Binding Fields}" />
+    <Button Content="Open journal entry  ›" Style="{StaticResource Link}" HorizontalAlignment="Left"
+      Command="{Binding DataContext.OpenEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/></StackPanel>
   </Border></DataTemplate>
   <DataTemplate DataType="{x:Type vm:PeriodCitation}">
    <Button Command="{Binding DataContext.OpenCitationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
@@ -86,11 +197,14 @@
    </Border>
   </DataTemplate>
   <DataTemplate DataType="{x:Type vm:PeriodReport}"><StackPanel>
-   <TextBlock Text="AI coaching report" Style="{StaticResource Heading}" />
+   <TextBlock Text="Saved AI analysis" Style="{StaticResource Heading}" />
    <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}" FontSize="14" />
-   <ItemsControl ItemsSource="{Binding Cards}" Margin="0,12,0,0" AutomationProperties.Name="Saved coaching report cards">
+   <ContentControl Content="{Binding ActionPlan}" Margin="0,14,0,0"/>
+   <Expander Header="Findings">
+   <ItemsControl ItemsSource="{Binding Findings}" Margin="0,12,0,0" AutomationProperties.Name="Saved coaching report cards">
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:ReviewCardsPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    </ItemsControl>
+   </Expander>
    <Expander Header="Generation and saved snapshot details"><StackPanel><TextBlock Text="{Binding Metadata}" Style="{StaticResource Body}" /><TextBlock Text="{Binding Notice}" Style="{StaticResource Body}" /></StackPanel></Expander>
    <Expander Header="Saved calculated statistics and coverage" AutomationProperties.Name="Saved calculated statistics and coverage"><ItemsControl ItemsSource="{Binding Metrics}" /></Expander>
    <Expander Header="Saved Trading Plan preparation · full local snapshot"><StackPanel>
@@ -98,64 +212,206 @@
     <plans:ReviewPreparationView Preparation="{Binding Preparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
     <Expander Header="Saved previous-period preparation"><plans:ReviewPreparationView Preparation="{Binding PreviousPreparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" /></Expander>
    </StackPanel></Expander>
-   <Button Content="Close saved review" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Left"  Style="{DynamicResource PtjCloseButtonStyle}" />
   </StackPanel></DataTemplate>
   <DataTemplate DataType="{x:Type vm:PeriodHistoryRow}"><Border Style="{DynamicResource PtjCardStyle}" Margin="0,6"><StackPanel>
    <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}" FontWeight="SemiBold" /><TextBlock Text="{Binding Scope}" Style="{StaticResource Body}" />
    <WrapPanel><Button Content="Open saved review" Style="{DynamicResource PtjButtonStyle}" Margin="0,4,8,4"
       Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Heading, StringFormat=Open saved review: {0}}" />
-    <Button Content="Delete review" Style="{DynamicResource PtjDangerButtonStyle}" Margin="0,4"
-      Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Heading, StringFormat=Delete saved review: {0}}" />
+    <Button Content="•••" Style="{StaticResource PtjButtonStyle}" Margin="0,4" Click="OnHistoryMenu"
+      Tag="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding Heading, StringFormat=More actions for {0}}">
+     <Button.ContextMenu><ContextMenu>
+      <MenuItem Header="Delete review…" Command="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+        CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+     </ContextMenu></Button.ContextMenu>
+    </Button>
    </WrapPanel>
   </StackPanel></Border></DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
- <ScrollViewer x:Name="PeriodScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Padding="16" AutomationProperties.Name="Weekly or monthly review content">
+ <ScrollViewer x:Name="PeriodScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" AutomationProperties.Name="Review content">
   <StackPanel>
-   <WrapPanel IsEnabled="{Binding CanSelect}" Margin="0,0,0,12">
-    <StackPanel Width="170" Margin="0,0,10,8"><Label Content="Date in New York" Foreground="{DynamicResource PtjTextPrimaryBrush}" Target="{Binding ElementName=PeriodDate}" />
-     <DatePicker x:Name="PeriodDate" Style="{StaticResource PeriodDateStyle}" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateError" AutomationProperties.Name="Date within New York week or month" /></StackPanel>
-    <StackPanel Width="230" Margin="0,0,10,8"><Label Content="Account scope" Foreground="{DynamicResource PtjTextPrimaryBrush}" Target="{Binding ElementName=PeriodAccount}" />
-     <ComboBox x:Name="PeriodAccount" Style="{DynamicResource PtjComboBoxStyle}" MaxDropDownHeight="320" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Label" ToolTip="{Binding ScopeIdentity}" AutomationProperties.Name="Period Account scope" /></StackPanel>
-     <Button Content="‹" ToolTip="Previous period" AutomationProperties.Name="Previous period" Command="{Binding PreviousPeriodCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
-     <Button Content="›" ToolTip="Next period" AutomationProperties.Name="Next period" Command="{Binding NextPeriodCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
-     <Button Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource ToolbarAction}" Margin="0,2,6,8" />
-     <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}"
-             Padding="10,6" MinHeight="32" MinWidth="32" VerticalAlignment="Bottom" Margin="0,2,0,8" />
-   </WrapPanel>
-   <TextBlock Text="{Binding ScopePaging}" Style="{StaticResource Message}" />
-   <WrapPanel><Button Content="Previous saved scopes" Command="{Binding PreviousScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,8,6" />
-    <Button Content="More saved scopes" Command="{Binding NextScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,0,6" /></WrapPanel>
-   <Border Padding="4,0,4,8"><local:ReviewCardsPanel>
-    <StackPanel Margin="0,0,12,4">
-    <TextBlock x:Name="PeriodHeading" Text="{Binding Heading}" Style="{StaticResource Heading}" />
-    <TextBlock Text="{Binding Scope}" Style="{StaticResource Body}" />
-    <TextBlock Text="{Binding Current.Summary}" Style="{StaticResource Body}" FontWeight="SemiBold" />
-    </StackPanel><StackPanel>
-    <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" >
-    <Button.Style>
-        <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="True">
-                    <Setter Property="Visibility" Value="Visible" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-    </Button.Style>
+   <ContentControl Content="{Binding Manual}" Visibility="{Binding Manual.IsOpen, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+    <ContentControl.ContentTemplate><DataTemplate><manual:ManualReviewView/></DataTemplate></ContentControl.ContentTemplate>
+   </ContentControl>
+   <StackPanel>
+    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+     <DataTrigger Binding="{Binding Manual.IsOpen}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </Style.Triggers></Style></StackPanel.Style>
+    <Button Content="{Binding BackLabel}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Margin="0,0,0,10">
+     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Link}"><Style.Triggers>
+      <DataTrigger Binding="{Binding ShowOverview}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+     </Style.Triggers></Style></Button.Style>
     </Button>
-    <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" AutomationProperties.Name="Period evidence loading" />
-   </StackPanel></local:ReviewCardsPanel></Border>
-   <manual:ManualReviewView DataContext="{Binding Manual}" />
-   <TextBlock Text="{Binding Message}" Style="{StaticResource Message}" AutomationProperties.Name="Period review status" />
-   <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}" />
-   <TextBlock Text="{Binding ScopeError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}" />
-   <Border Padding="20" Margin="0,8" CornerRadius="10" Background="{DynamicResource PtjSurfaceElevatedBrush}" x:Name="BeforeReport" Visibility="{Binding ShowIntroduction, Converter={StaticResource Visible}}">
-    <StackPanel><TextBlock Text="Your period, in perspective" Style="{StaticResource Heading}" />
-     <TextBlock Text="Prepare a prompt locally, bring back a JSON response, then validate and save it—or open a saved review below. PTJ sends nothing." Style="{StaticResource Body}" MaxWidth="760" HorizontalAlignment="Left" />
+    <TextBlock Text="{Binding Message}" Style="{StaticResource Message}" AutomationProperties.Name="Review status"/>
+    <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Style="{StaticResource CancelAction}"/>
+    <StackPanel x:Name="Overview" Visibility="{Binding ShowOverview, Converter={StaticResource Visible}}">
+     <Grid IsEnabled="{Binding CanSelect}" Margin="0,0,0,4" SizeChanged="OnToolbarSizeChanged">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <WrapPanel>
+      <Border Style="{StaticResource Frame}" Padding="3" Margin="0,0,14,8">
+       <StackPanel Orientation="Horizontal">
+        <Button Content="Week" Command="{Binding WeekCommand}" Tag="{Binding IsWeek}" Style="{StaticResource Segment}"/>
+        <Button Content="Month" Command="{Binding MonthCommand}" Tag="{Binding IsMonth}" Style="{StaticResource Segment}"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Frame}" Margin="0,0,10,8" Padding="1">
+       <StackPanel Orientation="Horizontal">
+        <Button Content="‹" FontSize="21" Width="34" Style="{StaticResource Link}" AutomationProperties.Name="Previous period" Command="{Binding PreviousPeriodCommand}"/>
+        <DatePicker x:Name="PeriodDate" Width="207" Height="38" Style="{StaticResource PeriodDateStyle}" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateError" AutomationProperties.Name="{Binding Heading}"/>
+        <Button Content="›" FontSize="21" Width="34" Style="{StaticResource Link}" AutomationProperties.Name="Next period" Command="{Binding NextPeriodCommand}"/>
+       </StackPanel>
+      </Border>
+      <StackPanel Orientation="Horizontal" Margin="0,0,15,8">
+       <TextBlock x:Name="PeriodHeading" Text="New York" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <Button Content="Today" Style="{StaticResource Link}" Command="{Binding TodayCommand}"/>
+      </StackPanel>
+      </WrapPanel>
+      <StackPanel x:Name="AccountTools" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+       <ComboBox x:Name="PeriodAccount" Style="{DynamicResource PtjComboBoxStyle}" Width="176" MinHeight="42" MaxDropDownHeight="320" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Label" ToolTip="{Binding ScopeIdentity}" AutomationProperties.Name="Period account scope"/>
+       <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" Margin="10,0,0,0" MinHeight="42"/>
+      </StackPanel>
+     </Grid>
+     <TextBlock Text="{Binding ScopePaging}" Style="{StaticResource Message}"/>
+     <WrapPanel>
+      <Button Content="Previous saved scopes" Command="{Binding PreviousScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,8,6"/>
+      <Button Content="More saved scopes" Command="{Binding NextScopesCommand}" Style="{StaticResource CancelAction}" Margin="0,0,0,6"/>
+     </WrapPanel>
+     <TextBlock Text="{Binding ScopeError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
+     <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
+     <TextBlock Text="{Binding InsightError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}"/>
+     <Border Style="{StaticResource Frame}" Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}">
+      <Grid DataContext="{Binding Current.Overview}">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
+       <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
+        <ItemsControl ItemsSource="{Binding Net}"/>
+        <StackPanel Visibility="{Binding NoNet, Converter={StaticResource Visible}}">
+         <TextBlock Text="Net P&amp;L" Style="{StaticResource Label}"/>
+         <TextBlock Text="—" Style="{StaticResource Value}"/>
+        </StackPanel>
+       </StackPanel>
+       <Border Style="{StaticResource Column}" Grid.Column="1"><StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Closed trades" Style="{StaticResource Label}"/>
+        <Button Style="{StaticResource Link}" Padding="0" HorizontalAlignment="Left" FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+          Command="{Binding DataContext.OpenTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Closed}"
+          Content="{Binding Closed.Count}" AutomationProperties.Name="{Binding Closed.Help}" ToolTip="View closed trades"/>
+       </StackPanel></Border>
+       <Border Style="{StaticResource Column}" Grid.Column="2"><StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Trading days" Style="{StaticResource Label}"/><TextBlock Text="{Binding TradingDays}" Style="{StaticResource Value}"/>
+       </StackPanel></Border>
+       <Border Style="{StaticResource Column}" Grid.Column="3"><StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Journal entries" Style="{StaticResource Label}"/>
+        <TextBlock Text="{Binding JournalLabel}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" MinHeight="27" Margin="0,5,0,0"/>
+       </StackPanel></Border>
+      </Grid>
+     </Border>
+     <ContentControl Content="{Binding Insight}" Visibility="{Binding Insight.HasContent, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+      <ContentControl.ContentTemplate><DataTemplate><local:ReviewInsightView Margin="0,0,0,12"/></DataTemplate></ContentControl.ContentTemplate>
+     </ContentControl>
+     <Border Style="{StaticResource Frame}" Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}">
+      <StackPanel>
+       <DockPanel Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="{Binding MistakeLabel}" Command="{Binding ToggleMistakesCommand}"
+           Visibility="{Binding CanExpandMistakes, Converter={StaticResource Visible}}"/>
+        <TextBlock Text="{Binding MistakeTitle}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" MinHeight="28"/>
+       </DockPanel>
+       <TextBlock Text="{Binding Current.Overview.Status}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjTextSecondaryBrush}"/>
+       <TextBlock Text="{Binding EmptyMistakes}" Style="{StaticResource Message}"/>
+       <Grid Visibility="{Binding Current.Overview.Compare, Converter={StaticResource Visible}}" Margin="0,0,0,4">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="3.5*"/><ColumnDefinition Width="3.5*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Mistake" Style="{StaticResource Label}"/>
+        <TextBlock Text="{Binding Current.Overview.PreviousMonth}" Style="{StaticResource Label}" Grid.Column="1" Margin="10,0,0,0"/>
+        <TextBlock Text="{Binding Current.Overview.CurrentMonth}" Style="{StaticResource Label}" Grid.Column="2" Margin="10,0,0,0"/>
+       </Grid>
+       <ItemsControl ItemsSource="{Binding Mistakes}" AutomationProperties.Name="Recorded mistakes on closed trades"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Frame}" Background="{DynamicResource PtjJournalReviewSurfaceBrush}" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}"
+             Visibility="{Binding HasGoalStore, Converter={StaticResource Visible}}">
+      <StackPanel>
+       <WrapPanel Margin="0,0,0,6">
+        <TextBlock Text="&#xE7C1;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource PtjAccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBlock Text="{Binding GoalHeading}" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+        <TextBlock Text="{Binding GoalMessage}" Style="{StaticResource Message}" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="14"/>
+       </WrapPanel>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Save focus" Command="{Binding SaveGoalCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        <Button DockPanel.Dock="Right" Content="{Binding UndoLabel}" Command="{Binding UndoGoalCommand}" Style="{StaticResource Link}" Margin="8,0,0,0"
+          Visibility="{Binding ShowUndo, Converter={StaticResource Visible}}"/>
+        <TextBox x:Name="GoalField" Text="{Binding GoalText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}"
+          MaxLength="{Binding GoalMaxLength}" IsEnabled="{Binding CanEditGoal}" TextWrapping="Wrap" MinHeight="40" MaxLines="4"
+          VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding GoalHeading}" ToolTip="Personal focus for this account selection. Stored locally."/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <DockPanel>
+      <Expander x:Name="Details" Header="Details" IsExpanded="{Binding DetailsOpen}" DockPanel.Dock="Left" VerticalAlignment="Top"
+                Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}" Margin="0,4,10,0" AutomationProperties.Name="Review details"/>
+      <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button Command="{Binding HistoryCommand}" Style="{StaticResource PtjButtonStyle}" Margin="0,0,10,6" MinHeight="38" FontSize="15" AutomationProperties.Name="{Binding HistoryLabel}">
+       <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="{Binding HistoryLabel}"/></StackPanel>
+      </Button>
+      <Button Command="{Binding Manual.OpenCommand}" Visibility="{Binding HasManual, Converter={StaticResource Visible}}" IsEnabled="{Binding CanAnalyze}" Style="{StaticResource PtjButtonStyle}" Margin="0,0,0,6" MinHeight="38" FontSize="15"
+              AutomationProperties.Name="{Binding Manual.EntryLabel}">
+       <StackPanel Orientation="Horizontal">
+        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BD;" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+        <TextBlock Text="{Binding Manual.EntryLabel}" TextWrapping="Wrap" MaxWidth="255"/>
+       </StackPanel>
+      </Button>
+     </WrapPanel>
+     </DockPanel>
+      <StackPanel Visibility="{Binding DetailsOpen, Converter={StaticResource Visible}}" Margin="0,8,0,0">
+       <ComboBox Style="{StaticResource PtjComboBoxStyle}" HorizontalAlignment="Left" MinWidth="250" SelectedIndex="{Binding Topic}" AutomationProperties.Name="Details topic" Margin="0,0,0,8">
+        <ComboBoxItem Content="Results and comparison"/><ComboBoxItem Content="Journal"/><ComboBoxItem Content="Trading plans"/>
+        <ComboBoxItem Content="Rule coverage"/><ComboBoxItem Content="Recorded mistakes"/>
+       </ComboBox>
+       <ContentControl Content="{Binding}">
+        <ContentControl.Style><Style TargetType="ContentControl">
+        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><Grid/></DataTemplate></Setter.Value></Setter>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding Topic}" Value="0"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <StackPanel>
+           <TextBlock Text="{Binding Current.Coverage}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}"/>
+           <ItemsControl ItemsSource="{Binding Current.Metrics}"/>
+           <TextBlock Text="{Binding Current.Overview.Status}" Style="{StaticResource Message}"/>
+           <ItemsControl ItemsSource="{Binding Current.Comparison}" Visibility="{Binding Current.Overview.CanCompareResults, Converter={StaticResource Visible}}"/>
+          </StackPanel>
+         </DataTemplate></Setter.Value></Setter></DataTrigger>
+         <DataTrigger Binding="{Binding Topic}" Value="1"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <StackPanel><TextBlock Text="{Binding Current.JournalNotice}" Style="{StaticResource Body}"/><ItemsControl ItemsSource="{Binding Current.Journals}"/></StackPanel>
+         </DataTemplate></Setter.Value></Setter></DataTrigger>
+         <DataTrigger Binding="{Binding Topic}" Value="2"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <StackPanel>
+           <TextBlock Text="Selected period" Style="{StaticResource Heading}"/>
+           <plans:ReviewPreparationView Preparation="{Binding Current.Preparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
+           <TextBlock Text="Previous period" Style="{StaticResource Heading}"/>
+           <plans:ReviewPreparationView Preparation="{Binding Current.PreviousPreparation}" OpenCommand="{Binding OpenPreparationCommand}"/>
+          </StackPanel>
+         </DataTemplate></Setter.Value></Setter></DataTrigger>
+         <DataTrigger Binding="{Binding Topic}" Value="3"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <StackPanel><TextBlock Text="{Binding Current.RuleNotice}" Style="{StaticResource Body}"/><ItemsControl ItemsSource="{Binding Current.Rules}"/></StackPanel>
+         </DataTemplate></Setter.Value></Setter></DataTrigger>
+         <DataTrigger Binding="{Binding Topic}" Value="4"><Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+          <StackPanel><TextBlock Text="{Binding EmptyMistakes}" Style="{StaticResource Message}"/><ItemsControl ItemsSource="{Binding Current.Mistakes}"/></StackPanel>
+         </DataTemplate></Setter.Value></Setter></DataTrigger>
+        </Style.Triggers></Style></ContentControl.Style>
+       </ContentControl>
+      </StackPanel>
     </StackPanel>
-   </Border>
-   <ContentControl x:Name="SavedReport" Content="{Binding Report}" Margin="0,16" />
+    <StackPanel x:Name="HistorySection" Visibility="{Binding ShowHistory, Converter={StaticResource Visible}}">
+     <TextBlock Text="{Binding HistoryHeading}" Style="{StaticResource Heading}"/>
+     <TextBlock Text="{Binding Heading}" Style="{StaticResource Body}"/>
+     <TextBlock Text="{Binding Scope}" Style="{StaticResource Body}"/>
+     <TextBlock Text="{Binding EmptyHistory}" Style="{StaticResource Message}"/>
+     <TextBlock Text="{Binding HistoryError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
+     <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Saved period history"/>
+     <WrapPanel HorizontalAlignment="Right">
+      <Button Content="Previous reviews" Command="{Binding PreviousHistoryCommand}" Style="{StaticResource CancelAction}" Margin="0,4,8,4"/>
+      <Button Content="Next reviews" Command="{Binding NextHistoryCommand}" Style="{StaticResource CancelAction}" Margin="0,4"/>
+     </WrapPanel>
+    </StackPanel>
+    <StackPanel Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+     <ContentControl x:Name="SavedReport" Content="{Binding Report}"/>
    <ContentControl x:Name="CitationDetail" Content="{Binding Citation}" Focusable="True" AutomationProperties.Name="Saved citation detail"><ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers><Trigger Property="Content" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers></Style></ContentControl.Style><ContentControl.ContentTemplate><DataTemplate><Border Style="{DynamicResource PtjCardStyle}"><StackPanel>
     <TextBlock Text="{Binding Label}" Style="{StaticResource Heading}" /><TextBlock Text="{Binding Detail}" Style="{StaticResource Body}" MaxWidth="820" HorizontalAlignment="Left" />
     <Button Content="Open exact Ready revision" Style="{DynamicResource PtjButtonStyle}" HorizontalAlignment="Left" Visibility="{Binding HasPreparation, Converter={StaticResource Visible}}"
@@ -165,21 +421,8 @@
      <Button Content="Open current Journal" Style="{DynamicResource PtjButtonStyle}" Margin="0,4" Visibility="{Binding HasJournal, Converter={StaticResource Visible}}"
       Command="{Binding DataContext.OpenJournalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="Open exact Journal for saved citation" /></WrapPanel>
    </StackPanel></Border></DataTemplate></ContentControl.ContentTemplate></ContentControl>
-   <TextBlock Text="{Binding Current.Coverage}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}" />
-   <Expander Header="Current Trading Plan preparation · saved intention"><plans:ReviewPreparationView Preparation="{Binding Current.Preparation}" OpenCommand="{Binding OpenPreparationCommand}" /></Expander>
-   <Expander Header="Previous-period Trading Plan preparation"><plans:ReviewPreparationView Preparation="{Binding Current.PreviousPreparation}" OpenCommand="{Binding OpenPreparationCommand}" /></Expander>
-   <Expander Header="Current calculated statistics and data coverage"><ItemsControl ItemsSource="{Binding Current.Metrics}" /></Expander>
-   <Expander Header="Current Journal observations · user-written"><StackPanel><TextBlock Text="{Binding Current.JournalNotice}" Style="{StaticResource Body}" /><ItemsControl ItemsSource="{Binding Current.Journals}" /></StackPanel></Expander>
-   <Expander Header="Current comparisons with the previous period"><ItemsControl ItemsSource="{Binding Current.Comparison}" /></Expander>
-   <Expander Header="Current Rule coverage · not assessed is not compliant"><StackPanel><TextBlock Text="{Binding Current.RuleNotice}" Style="{StaticResource Body}" /><ItemsControl ItemsSource="{Binding Current.Rules}" /></StackPanel></Expander>
-   <Expander Header="Current recorded mistakes · observations, not causes"><ItemsControl ItemsSource="{Binding Current.Mistakes}" /></Expander>
-   <Expander x:Name="HistorySection" Header="{Binding HistoryHeading}" AutomationProperties.Name="Saved period review history"><StackPanel>
-   <TextBlock Text="{Binding HistoryScope}" Style="{StaticResource Body}" /><TextBlock Text="{Binding EmptyHistory}" Style="{StaticResource Message}" />
-   <TextBlock Text="{Binding HistoryError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}" />
-   <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Saved period history" />
-   <WrapPanel HorizontalAlignment="Right"><Button Content="Previous reviews" Command="{Binding PreviousHistoryCommand}" Style="{DynamicResource PtjButtonStyle}" Margin="0,4,8,4" />
-    <Button Content="Next reviews" Command="{Binding NextHistoryCommand}" Style="{DynamicResource PtjButtonStyle}" Margin="0,4" /></WrapPanel>
-   </StackPanel></Expander>
+    </StackPanel>
+   </StackPanel>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

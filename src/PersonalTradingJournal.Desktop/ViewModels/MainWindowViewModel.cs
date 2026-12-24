@@ -101,6 +101,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _calendarViewModel = calendarViewModel;
         _journalViewModel = journalViewModel;
         _dailyReviewViewModel = dailyReviewViewModel;
+        if (dailyReviewViewModel is not null) _journalViewModel.AttachDayReview(dailyReviewViewModel);
+        ReturnToReviewCommand = new AsyncRelayCommand(ReturnToReviewAsync);
         _accountsViewModel = accountsViewModel;
         _instrumentsViewModel = instrumentsViewModel;
         _importViewModel = importViewModel;
@@ -147,19 +149,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     CreateNavigationItem("Trading Setups", NavigationDestination.Setups, "PtjIconSetups"),
                     CreateNavigationItem("Mistakes", NavigationDestination.Mistakes, "PtjIconMistakes"),
                     CreateNavigationItem("Breakdown", NavigationDestination.Breakdown, "PtjIconBreakdown"),
+                    CreateNavigationItem("Review", NavigationDestination.WeeklyReview, "PtjIconDailyReview"),
                 ]),
             new NavigationSectionViewModel(
                 "PLANNING",
                 [
                     CreateNavigationItem("Trading Plan", NavigationDestination.TradingPlan, "PtjIconTradingPlan"),
                     CreateNavigationItem("Rules", NavigationDestination.Rules, "PtjIconRules"),
-                ]),
-            new NavigationSectionViewModel(
-                "REVIEW",
-                [
-                    CreateNavigationItem("Daily Review", NavigationDestination.DailyReview, "PtjIconDailyReview"),
-                    CreateNavigationItem("Weekly Review", NavigationDestination.WeeklyReview, "PtjIconWeeklyReview"),
-                    CreateNavigationItem("Monthly Review", NavigationDestination.MonthlyReview, "PtjIconMonthlyReview"),
                 ]),
         ];
         BottomNavigationItems =
@@ -203,12 +199,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tradesViewModel.ReturnToBreakdownAsync = ReturnToBreakdownAsync;
         if (_performance is not null) _performance.OpenTradesAsync = OpenPerformanceTradesAsync;
         _tradesViewModel.ReturnToPerformanceAsync = ReturnToPerformanceAsync;
+        _tradesViewModel.ReturnToReviewAsync = ReturnToReviewAsync;
         _calendarViewModel.TradeDataCommitted += OnCalendarTradeCommitted;
         _calendarViewModel.OpenJournalAsync = OpenCalendarJournalAsync;
         _journalViewModel.JournalDataCommitted += OnJournalDataCommitted;
         foreach (var period in _periodReviews?.All ?? [])
         {
             period.OpenTradeAsync = OpenReviewTradeAsync;
+            period.OpenTradesAsync = OpenReviewTradesAsync;
+            period.SwitchPeriod = weekly => Navigate(weekly ? NavigationDestination.WeeklyReview : NavigationDestination.MonthlyReview);
             period.OpenPreparationAsync = OpenReviewPreparationAsync;
             period.OpenJournalAsync = OpenPeriodJournalAsync;
             period.OpenSettings = () => Navigate(NavigationDestination.Settings);
@@ -252,8 +251,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NavigationDestination.TradingPlan => "Trading Plan",
         NavigationDestination.Rules => "Rules",
         NavigationDestination.DailyReview => "Daily Review",
-        NavigationDestination.WeeklyReview => "Weekly Review",
-        NavigationDestination.MonthlyReview => "Monthly Review",
+        NavigationDestination.WeeklyReview or NavigationDestination.MonthlyReview => "Review",
         NavigationDestination.Accounts => "Accounts",
         NavigationDestination.Instruments => "Instruments",
         NavigationDestination.Settings => "Settings",
@@ -340,9 +338,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_breakdownViewModel is not null) _breakdownViewModel.OpenTradesAsync = null;
         _breakdownViewModel?.Dispose();
         _tradesViewModel.ReturnToPerformanceAsync = null;
+        _tradesViewModel.ReturnToReviewAsync = null;
         _performance?.Dispose();
         foreach (var period in _periodReviews?.All ?? [])
-        { period.Deactivate(); period.OpenTradeAsync = null; period.OpenJournalAsync = null; period.OpenSettings = null; period.OpenPreparationAsync = null; }
+        { period.Deactivate(); period.OpenTradesAsync = null; period.SwitchPeriod = null; period.OpenTradeAsync = null; period.OpenJournalAsync = null; period.OpenSettings = null; period.OpenPreparationAsync = null; }
         _disposed = true;
         _themeService.ThemeChanged -= OnThemeChanged;
         _importViewModel.Dispose();
@@ -524,10 +523,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return CurrentDestination == NavigationDestination.Breakdown ? _breakdownViewModel?.LoadTask ?? Task.CompletedTask : Task.CompletedTask;
     }
 
+    private NavigationDestination? _reviewOrigin;
+    private bool _reviewCohort;
+    public bool CanReturnToReview => _reviewOrigin.HasValue && !_reviewCohort;
+    public IAsyncRelayCommand ReturnToReviewCommand { get; }
+
+    private Task ReturnToReviewAsync()
+    {
+        if (!_disposed && _reviewOrigin is { } origin) Navigate(origin);
+        return ActivePeriod?.LoadTask ?? Task.CompletedTask;
+    }
+
+    private async Task OpenReviewTradesAsync(ReviewTradeContext context)
+    {
+        if (_disposed || ActivePeriod is null) return;
+        Navigate(NavigationDestination.Trades, null, context, fromReview: true);
+        if (_planNavigation) await PlanNavigationTask;
+        if (CurrentDestination == NavigationDestination.Trades) await _tradeNavigationLoad;
+    }
+
     private async Task OpenReviewTradeAsync(Guid id)
     {
         if (_disposed) return;
-        Navigate(NavigationDestination.Trades);
+        Navigate(NavigationDestination.Trades, null, fromReview: ActivePeriod is not null);
+        if (_planNavigation) await PlanNavigationTask;
         await _tradeNavigationLoad;
         if (!_disposed && CurrentDestination == NavigationDestination.Trades)
             await _tradesViewModel.ShowTradeByIdAsync(id);
@@ -540,16 +559,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             journal.AccountName ?? "Unavailable account", journal.JournalId)) return;
         Navigate(NavigationDestination.Journal, journal.JournalId);
         if (!_disposed && CurrentDestination == NavigationDestination.Journal)
+        {
             await _journalViewModel.LoadTask;
+            if (!_disposed && CurrentDestination == NavigationDestination.Journal) _journalViewModel.RevealEntry();
+        }
     }
 
     private async Task OpenPeriodJournalAsync(PersonalTradingJournal.Application.DailyReview.DailyReviewJournalEvidence journal)
     {
-        if (ActivePeriod?.TryLeave() == false) return;
-        if (_disposed || !_journalViewModel.TryOpenScope(journal.TradingDate, journal.TradingAccountId,
-            journal.AccountName ?? "Unavailable account", journal.JournalId)) return;
-        // Carry identity through the editor's independent read, not only the citation precheck.
-        Navigate(NavigationDestination.Journal, journal.JournalId);
+        if (_disposed || ActivePeriod is null) return;
+        // Commit the exact Journal selection only after the Review leave guards succeed.
+        Navigate(NavigationDestination.Journal, journal.JournalId, fromReview: true, journalTarget: journal);
+        if (_planNavigation) await PlanNavigationTask;
         if (!_disposed && CurrentDestination == NavigationDestination.Journal)
             await _journalViewModel.LoadTask;
     }
@@ -598,14 +619,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
     internal void CancelPlanClose() { _tradingPlan?.ClearLeaveConsent(); _notebook?.ClearLeaveConsent(); }
 
-    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, BreakdownQuery? breakdownScope = null)
+    private void Navigate(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, BreakdownQuery? breakdownScope = null,
+        bool fromReview = false, PersonalTradingJournal.Application.DailyReview.DailyReviewJournalEvidence? journalTarget = null)
     {
         if (_planNavigation) return;
         if (CurrentDestination == NavigationDestination.Notebook && destination != CurrentDestination && _notebook?.NeedsClosePreparation == true)
         { PlanNavigationTask = NavigateWithNotebookGuardAsync(destination, expectedJournalId, analyticsScope, breakdownScope); return; }
         if (destination != NavigationDestination.TradingPlan && destination != CurrentDestination && _tradingPlan?.NeedsClosePreparation == true)
-        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope, breakdownScope); return; }
-        NavigateCore(destination, expectedJournalId, analyticsScope, breakdownScope: breakdownScope);
+        { PlanNavigationTask = NavigateWithPlanGuardAsync(destination, expectedJournalId, analyticsScope, breakdownScope, fromReview, journalTarget); return; }
+        NavigateCore(destination, expectedJournalId, analyticsScope, breakdownScope: breakdownScope, fromReview: fromReview, journalTarget: journalTarget);
     }
     private async Task NavigateWithNotebookGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? breakdownScope)
     {
@@ -618,13 +640,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally { CancelPlanClose(); _planNavigation = false; }
     }
-    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? breakdownScope)
+    private async Task NavigateWithPlanGuardAsync(NavigationDestination destination, Guid? journal, IAnalyticsTradeContext? scope, BreakdownQuery? breakdownScope,
+        bool fromReview, PersonalTradingJournal.Application.DailyReview.DailyReviewJournalEvidence? journalTarget)
     {
         _planNavigation = true;
         try
         {
             if (!await _tradingPlan!.PrepareLeaveAsync() || _disposed) return;
-            NavigateCore(destination, journal, scope, breakdownScope: breakdownScope);
+            NavigateCore(destination, journal, scope, breakdownScope: breakdownScope, fromReview: fromReview, journalTarget: journalTarget);
             if (CurrentDestination == destination) _tradingPlan.CompleteLeave();
             else _tradingPlan.ClearLeaveConsent();
         }
@@ -645,7 +668,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_disposed || _tradingPlan is null || _tradingPlan.IsBusy) return false;
         var origin = CurrentDestination;
-        if (origin != NavigationDestination.DailyReview && ActivePeriod is null) return false;
+        if (origin is not (NavigationDestination.DailyReview or NavigationDestination.Journal) && ActivePeriod is null) return false;
         NavigateCore(NavigationDestination.TradingPlan, null, retainReview: true);
         if (CurrentDestination != NavigationDestination.TradingPlan) return false;
         await _tradingPlan.ContextTask;
@@ -657,18 +680,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private Task OpenPlanDailyReviewAsync(PersonalTradingJournal.Domain.TradingPlans.TradingPlanKey key, string label)
+    private async Task OpenPlanDailyReviewAsync(PersonalTradingJournal.Domain.TradingPlans.TradingPlanKey key, string label)
     {
-        if (_disposed || _dailyReviewViewModel is null || CurrentDestination != NavigationDestination.TradingPlan) return Task.CompletedTask;
-        // Related navigation retains the same Plan editor. Existing Review draft and destination guards still run.
-        if (!_dailyReviewViewModel.TryLeave()) return Task.CompletedTask;
-        _dailyReviewViewModel.SelectedDate = key.NewYorkDate.ToDateTime(TimeOnly.MinValue);
-        _dailyReviewViewModel.SelectedAccount = new(key.AccountId, label);
-        NavigateCore(NavigationDestination.DailyReview, null);
-        return _dailyReviewViewModel.LoadTask;
+        if (_disposed || _dailyReviewViewModel is null || CurrentDestination != NavigationDestination.TradingPlan) return;
+        if (!_dailyReviewViewModel.TryLeave() || !_journalViewModel.TryOpenScope(key.NewYorkDate, key.AccountId, label)) return;
+        NavigateCore(NavigationDestination.Journal, null);
+        if (CurrentDestination == NavigationDestination.Journal) await _journalViewModel.ExpandDayReviewAsync();
     }
 
-    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? breakdownScope = null, TradingSetupDetails? setupTarget = null, TradingMistakeDetails? mistakeTarget = null)
+    private void NavigateCore(NavigationDestination destination, Guid? expectedJournalId, IAnalyticsTradeContext? analyticsScope = null, bool retainReview = false, Func<bool>? commitGuard = null, BreakdownQuery? breakdownScope = null, TradingSetupDetails? setupTarget = null, TradingMistakeDetails? mistakeTarget = null,
+        bool fromReview = false, PersonalTradingJournal.Application.DailyReview.DailyReviewJournalEvidence? journalTarget = null)
     {
         if (_disposed) return;
         if (destination == NavigationDestination.Notebook && destination == CurrentDestination) return;
@@ -703,6 +724,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (journalTarget is not null && !_journalViewModel.TryOpenScope(journalTarget.TradingDate,
+            journalTarget.TradingAccountId, journalTarget.AccountName ?? "Unavailable account", journalTarget.JournalId)) return;
         bool returningToBreakdown = destination == NavigationDestination.Breakdown && CurrentDestination == NavigationDestination.Trades && _tradesViewModel.HasBreakdownScope;
         if (analyticsScope is not null && !_tradesViewModel.SetAnalyticsScope(analyticsScope)) return;
         if (commitGuard?.Invoke() == false) return;
@@ -718,12 +741,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentDestination == NavigationDestination.Breakdown) _breakdownViewModel?.Deactivate();
         ActivePeriod?.Deactivate(retainReview);
         if (CurrentDestination == NavigationDestination.Calendar) _calendarViewModel.Deactivate();
-        if (CurrentDestination == NavigationDestination.Journal) _journalViewModel.Deactivate(resetOnNextActivation: true);
+        if (CurrentDestination == NavigationDestination.Journal) _journalViewModel.Deactivate(resetOnNextActivation: !retainReview, retainDayReview: retainReview);
         if (CurrentDestination == NavigationDestination.DailyReview) _dailyReviewViewModel?.Deactivate(retainReview);
         bool returningFromRules = CurrentDestination == NavigationDestination.Rules && _rulesViewModel?.CanReturnToPlan == true;
         if (CurrentDestination == NavigationDestination.Rules) _rulesViewModel?.Deactivate();
         if (CurrentDestination == NavigationDestination.Notebook) _notebook?.Deactivate();
+        _reviewOrigin = fromReview ? CurrentDestination : null;
+        _reviewCohort = analyticsScope is ReviewTradeContext;
         CurrentDestination = destination;
+        OnPropertyChanged(nameof(CanReturnToReview));
         NotifyNotebookReturn();
         if (destination == NavigationDestination.Trades) _tradesViewModel.RelatedNotes?.Refresh();
         if (destination == NavigationDestination.Setups) _tradingSetupsViewModel.RelatedNotes?.Refresh();
@@ -773,7 +799,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = _rulesViewModel.ActivateAsync();
 
         if (destination == NavigationDestination.Journal)
-            _ = _journalViewModel.ActivateAsync(loadTradeContext: true, expectedJournalId: expectedJournalId);
+            _ = _journalViewModel.ActivateAsync(loadTradeContext: true, expectedJournalId: expectedJournalId, resumeDayReview: retainReview);
 
         if (destination == NavigationDestination.DailyReview && _dailyReviewViewModel is not null)
             if (retainReview) _dailyReviewViewModel.ResumeFromPreparation(); else _ = _dailyReviewViewModel.ActivateAsync();
@@ -823,16 +849,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return new NavigationItemViewModel(title, destination, iconKey);
     }
 
+    private static NavigationDestination SidebarDestination(NavigationDestination destination) => destination switch
+    {
+        NavigationDestination.MonthlyReview => NavigationDestination.WeeklyReview,
+        NavigationDestination.DailyReview => NavigationDestination.Journal,
+        _ => destination
+    };
+
     private void ExpandContainingSection(NavigationDestination destination)
     {
-        NavigationSections.FirstOrDefault(section => section.Contains(destination))?.Expand();
+        NavigationSections.FirstOrDefault(section => section.Contains(SidebarDestination(destination)))?.Expand();
     }
 
     private void UpdateNavigationSelection(NavigationDestination destination)
     {
         foreach (NavigationItemViewModel item in AllNavigationItems)
         {
-            item.SetSelected(item.Destination == destination);
+            item.SetSelected(item.Destination == SidebarDestination(destination));
         }
     }
 

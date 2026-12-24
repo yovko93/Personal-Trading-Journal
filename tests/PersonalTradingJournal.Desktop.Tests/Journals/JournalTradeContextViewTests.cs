@@ -66,7 +66,8 @@ public sealed class JournalTradeContextViewTests
             Assert.Equal(Visibility.Visible, ((TextBlock)emptyView.FindName("ContextEmpty")).Visibility);
             Assert.True(((ComboBox)emptyView.FindName("TradePeriod")).IsEnabled);
             Assert.Empty(((ItemsControl)emptyView.FindName("ContextRows")).Items);
-            Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
+            Assert.Equal("No closed trades", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
+            Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).ToolTip!.ToString());
             foreach (var name in new[] { "ContextCount", "ContextStatus", "ContextSummaries", "ContextScroller", "TradeDetailsTable" })
                 Assert.Equal(Visibility.Collapsed, ((FrameworkElement)emptyView.FindName(name)).Visibility);
             var (errorView, _) = Layout(failed, "Dark", 480);
