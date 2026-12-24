@@ -13,12 +13,8 @@ public sealed record PlanHistoryRow(TradingPlanLoadedState State)
     public string Session => State.Summary?.Session is { } s ? s == TradingPlanSession.NewYork ? "New York" : s.ToString() : "Session not set";
     public string Instruments => State.Summary is { Instruments.Length: > 0 } s ? string.Join(", ", s.Instruments) : "No Instruments";
     public string Lifecycle => State.Status == TradingPlanStatus.Ready ? "Ready" : State.LatestReadyRevision > 0 ? "Draft after Ready" : "Draft";
-    public string Ready => State.LatestReadyRevision > 0 ? $"Latest Ready {State.LatestReadyRevision}" : "No Ready revisions";
+    public bool CanPreview => State.Status == TradingPlanStatus.Ready;
     public string Saved => State.Summary?.SavedAtUtc.ToString("dd MMM yyyy HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Time unavailable";
-}
-public sealed record PlanRevisionRow(TradingPlanReadyRevision Revision)
-{
-    public string Label => $"Ready {Revision.Id.Revision} · {Revision.ReadyAtUtc:dd MMM yyyy HH:mm:ss} UTC";
 }
 public sealed record PlanHistoryStatusOption(TradingPlanStatus? Status, string Label);
 
@@ -31,8 +27,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
     private TradingPlanStatus? _historyStatus;
     private TradingPlanHistoryQuery? _appliedHistory;
     private readonly List<DateOnly?> _historyCursors = [null];
-    private readonly List<int?> _revisionCursors = [null];
-    private int _historyPage, _revisionPage;
+    private int _historyPage;
     private long _historyEpoch;
     private CancellationTokenSource? _historyLoad;
     private Task? _historyWriteTask;
@@ -40,7 +35,9 @@ public sealed partial class TradingPlanWorkspaceViewModel
     private TradingPlanReadyRevision? _viewedRevision;
     private TradingPlanKey? _recoveryTarget;
     public bool IsHistorySelected => _isHistory;
-    public bool IsBriefSelected => !_isHistory;
+    public bool IsReviewSource => _viewedRevision is not null && _historyPlan is null;
+    public bool IsBriefSelected => !_isHistory && !IsReviewSource;
+    public bool ShowHistoryPage => _isHistory || IsReviewSource;
     public bool CanUseHistory => !_writing && !_historyTransition && !_guarding && Editor?.IsBusy != true && !_disposed;
     public bool IsHistoryLoading => _historyLoading;
     public string HistoryFrom { get => _historyFrom; set { if (CanUseHistory && SetProperty(ref _historyFrom, value)) NotifyHistory(); } }
@@ -71,14 +68,9 @@ public sealed partial class TradingPlanWorkspaceViewModel
     public bool HasOlderPlans { get; private set; }
     public bool HasNewerPlans => _historyPage > 0;
     public string HistoryPageLabel => $"Page {_historyPage + 1} · {HistoryRows.Count} Plans";
-    public PlanHistoryRow? SelectedHistoryRow { get; private set; }
-    public IReadOnlyList<PlanRevisionRow> RevisionRows { get; private set; } = [];
-    public bool HasOlderRevisions { get; private set; }
-    public bool HasNewerRevisions => _revisionPage > 0;
-    public bool HasSelectedHistory => SelectedHistoryRow is not null;
     public bool HasHistoricalViewer => HistoricalViewer is not null;
     public SessionPreparationViewModel? HistoricalViewer { get; private set; }
-    public string HistoricalLabel => _viewedRevision is { } r ? $"Ready revision {r.Id.Revision} · read-only · {Format(r.Key.NewYorkDate)} New York · {r.References.Account.Name} · {r.References.Account.Currency} · {r.Content.Session?.ToString().Replace("NewYork", "New York")} session · {r.ReadyAtUtc:dd MMM yyyy HH:mm:ss} UTC" : "";
+    public string HistoricalLabel => _viewedRevision is { } r ? $"Ready · read-only · {Format(r.Key.NewYorkDate)} New York · {r.References.Account.Name} · {r.References.Account.Currency} · {r.Content.Session?.ToString().Replace("NewYork", "New York")} session · {r.ReadyAtUtc:dd MMM yyyy HH:mm:ss} UTC" : "";
     public string CopyDate { get => _copyDate; set { if (CanUseHistory && SetProperty(ref _copyDate, value)) { _copyError = ""; NotifyHistory(); } } }
     public string CopyError => _copyError;
     public bool HasRecoveryTarget => _recoveryTarget is not null;
@@ -87,10 +79,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
     public IAsyncRelayCommand SearchHistoryCommand { get; private set; } = null!;
     public IAsyncRelayCommand OlderPlansCommand { get; private set; } = null!;
     public IAsyncRelayCommand NewerPlansCommand { get; private set; } = null!;
-    public IAsyncRelayCommand<PlanHistoryRow> ShowRevisionsCommand { get; private set; } = null!;
-    public IAsyncRelayCommand<PlanRevisionRow> ViewRevisionCommand { get; private set; } = null!;
-    public IAsyncRelayCommand OlderRevisionsCommand { get; private set; } = null!;
-    public IAsyncRelayCommand NewerRevisionsCommand { get; private set; } = null!;
+    public IAsyncRelayCommand<PlanHistoryRow> PreviewPlanCommand { get; private set; } = null!;
     public IAsyncRelayCommand<PlanHistoryRow> OpenPlanCommand { get; private set; } = null!;
     public IAsyncRelayCommand DeriveHistoricalCommand { get; private set; } = null!;
     public IAsyncRelayCommand CopyForwardCommand { get; private set; } = null!;
@@ -106,21 +95,24 @@ public sealed partial class TradingPlanWorkspaceViewModel
         SearchHistoryCommand = new AsyncRelayCommand(SearchHistoryAsync, () => CanUseHistory);
         OlderPlansCommand = new AsyncRelayCommand(() => PagePlansAsync(1), () => CanUseHistory && !_historyLoading && HasOlderPlans && !HasUnappliedHistory);
         NewerPlansCommand = new AsyncRelayCommand(() => PagePlansAsync(-1), () => CanUseHistory && !_historyLoading && HasNewerPlans && !HasUnappliedHistory);
-        ShowRevisionsCommand = new AsyncRelayCommand<PlanHistoryRow>(row => row is null ? Task.CompletedTask : ShowRevisionsAsync(row), row => CanUseHistory && row is not null);
-        ViewRevisionCommand = new AsyncRelayCommand<PlanRevisionRow>(row => row is null ? Task.CompletedTask : ViewRevisionAsync(row), row => CanUseHistory && row is not null);
-        OlderRevisionsCommand = new AsyncRelayCommand(() => PageRevisionsAsync(1), () => CanUseHistory && !_historyLoading && HasOlderRevisions);
-        NewerRevisionsCommand = new AsyncRelayCommand(() => PageRevisionsAsync(-1), () => CanUseHistory && !_historyLoading && HasNewerRevisions);
+        PreviewPlanCommand = new AsyncRelayCommand<PlanHistoryRow>(row => row is null ? Task.CompletedTask : PreviewPlanAsync(row),
+            row => CanUseHistory && row is { CanPreview: true });
         OpenPlanCommand = new AsyncRelayCommand<PlanHistoryRow>(row => row is null ? Task.CompletedTask : OpenHistoryPlanAsync(row.State.Key), row => CanUseHistory && row is not null);
-        DeriveHistoricalCommand = new AsyncRelayCommand(() => TransferAsync(false), () => CanUseHistory && !_historyLoading && HasHistoricalViewer);
-        CopyForwardCommand = new AsyncRelayCommand(() => TransferAsync(true), () => CanUseHistory && !_historyLoading && HasHistoricalViewer);
+        DeriveHistoricalCommand = new AsyncRelayCommand(() => TransferAsync(false), () => CanUseHistory && !_historyLoading && HasHistoricalViewer && !IsReviewSource);
+        CopyForwardCommand = new AsyncRelayCommand(() => TransferAsync(true), () => CanUseHistory && !_historyLoading && HasHistoricalViewer && !IsReviewSource);
         OpenRecoveryCommand = new AsyncRelayCommand(() => _recoveryTarget is { } key ? OpenHistoryPlanAsync(key) : Task.CompletedTask, () => CanUseHistory && HasRecoveryTarget);
     }
     public void SelectTab(bool history)
     {
+        if (IsReviewSource || (!history && HasHistoricalViewer))
+        {
+            ClearHistorical();
+            HistoryMessage = "";
+        }
         _isHistory = history;
         // Tab switches retain the same editor, including malformed raw fields and its optimistic token.
         if (_historyAccount is null) _historyAccount = _account;
-        OnPropertyChanged(nameof(IsHistorySelected)); OnPropertyChanged(nameof(IsBriefSelected)); NotifyHistory();
+        NotifyHistory();
     }
     private static bool ParseHistoryDate(string text, out DateOnly date) => DateOnly.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out date) ||
         DateOnly.TryParseExact(text, ["dd MMM yyyy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out date);
@@ -162,7 +154,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
             if (!owns()) return;
             _appliedHistory = query; _appliedAccountLabel = accountLabel;
             _historyCursors.Clear(); _historyCursors.Add(null); _historyPage = 0;
-            PublishPlans(rows); HistoryMessage = rows.Count == 0 ? "No saved Plans match these filters." : "Saved Plans loaded. Select Revisions to inspect immutable Ready content.";
+            PublishPlans(rows); HistoryMessage = rows.Count == 0 ? "No saved Plans match these filters." : "Saved plans loaded.";
         });
     }
     private Task PagePlansAsync(int direction)
@@ -182,49 +174,46 @@ public sealed partial class TradingPlanWorkspaceViewModel
     private void PublishPlans(IReadOnlyList<TradingPlanLoadedState> rows)
     {
         HistoryRows = rows.Take(HistoryPageSize).Select(x => new PlanHistoryRow(x)).ToArray(); HasOlderPlans = rows.Count > HistoryPageSize;
-        ClearHistorical(); SelectedHistoryRow = null; _historyPlan = null; RevisionRows = []; HasOlderRevisions = false; _revisionPage = 0;
+        ClearHistorical();
     }
-    public Task ShowRevisionsAsync(PlanHistoryRow row)
+
+    // One result per date and scope. Load only the current saved plan from that row.
+    public Task PreviewPlanAsync(PlanHistoryRow row)
     {
-        if (!CanUseHistory || !HistoryRows.Contains(row)) return Task.CompletedTask;
-        SelectedHistoryRow = row; _historyPlan = null; ClearHistorical(); RevisionRows = []; _revisionPage = 0; HasOlderRevisions = false;
-        _revisionCursors.Clear(); _revisionCursors.Add(null);
-        return ReadRevisionsAsync(row, 0, null);
-    }
-    private Task ReadRevisionsAsync(PlanHistoryRow row, int page, int? cursor) => HistoryReadAsync(async (ct, owns) =>
-    {
-        var plan = await Task.Run(() => _store.LoadAsync(row.State.Key, ct), ct);
-        if (plan is null || plan.Id != row.State.Token.PlanId) throw new InvalidDataException("Unavailable Plan.");
-        var revisions = await Task.Run(() => _store.ReadyHistoryAsync(plan.Id, cursor, HistoryPageSize + 1, ct), ct);
-        if (!owns() || SelectedHistoryRow != row) return;
-        _historyPlan = plan; ClearHistorical(); _revisionPage = page;
-        if (_revisionCursors.Count == page) _revisionCursors.Add(cursor);
-        RevisionRows = revisions.Take(HistoryPageSize).Select(r => new PlanRevisionRow(r)).ToArray(); HasOlderRevisions = revisions.Count > HistoryPageSize;
-        HistoryMessage = revisions.Count == 0 ? "This Plan has no Ready revisions. Open its saved Draft to continue." : "Choose an exact Ready revision. The Session Brief editor is unchanged.";
-    });
-    private Task PageRevisionsAsync(int direction)
-    {
-        if (!CanUseHistory || _historyLoading || SelectedHistoryRow is null || (direction > 0 ? !HasOlderRevisions : !HasNewerRevisions)) return Task.CompletedTask;
-        int page = _revisionPage + direction;
-        return ReadRevisionsAsync(SelectedHistoryRow, page, direction > 0 ? RevisionRows[^1].Revision.Id.Revision : _revisionCursors[page]);
-    }
-    public Task ViewRevisionAsync(PlanRevisionRow row)
-    {
-        if (!CanUseHistory || !RevisionRows.Contains(row) || _historyPlan is null) return Task.CompletedTask;
-        var plan = _historyPlan; ClearHistorical();
+        if (!CanUseHistory || !row.CanPreview || !HistoryRows.Contains(row)) return Task.CompletedTask;
+        ClearHistorical();
         return HistoryReadAsync(async (ct, owns) =>
         {
-            var revision = await Task.Run(() => _store.LoadReadyAsync(row.Revision.Id, ct), ct);
-            if (revision is null || revision.Id != row.Revision.Id || revision.Key != plan.Key) throw new InvalidDataException("Unavailable revision.");
-            if (!owns() || _historyPlan != plan) return;
-            _viewedRevision = revision; HistoricalViewer = CreateEditor(plan, revision);
-            await HistoricalViewer.LoadThumbnailsAsync(ct);
-            if (!owns() || _historyPlan != plan) return;
-            ReportHistory("Showing frozen Ready preparation. Start Draft uses this revision on its original date; Copy Forward uses it on another date. Neither uses unsaved editor input.", PlanNoticeKind.Info);
+            var plan = await Task.Run(() => _store.LoadAsync(row.State.Key, ct), ct);
+            if (!owns()) return;
+            if (plan is null || plan.Id != row.State.Token.PlanId || plan.Key != row.State.Key ||
+                plan.Version != row.State.Token.Version || plan.WorkingDraft is not null || plan.LatestReadyRevision is not { } ready)
+            {
+                ReportHistory("The plan changed. Search again to see the current plan.", PlanNoticeKind.Warning);
+                return;
+            }
+            var viewer = CreateEditor(plan, ready);
+            try
+            {
+                await viewer.LoadThumbnailsAsync(ct);
+                if (!owns()) return;
+                _historyPlan = plan;
+                _viewedRevision = ready;
+                HistoricalViewer = viewer;
+                HistoryMessage = "";
+            }
+            finally { if (HistoricalViewer != viewer) viewer.Dispose(); }
         });
     }
     private void ClearHistorical()
-    { HistoricalViewer?.Dispose(); HistoricalViewer = null; _viewedRevision = null; _recoveryTarget = null; _transferAttempted = false; }
+    {
+        HistoricalViewer?.Dispose();
+        HistoricalViewer = null;
+        _historyPlan = null;
+        _viewedRevision = null;
+        _recoveryTarget = null;
+        _transferAttempted = false;
+    }
     private Task HistoryReadAsync(Func<CancellationToken, Func<bool>, Task> read)
     {
         var task = HistoryReadCoreAsync(read); lock (_loadSync) _loads.Add(task); return TrackAsync(task);
@@ -235,7 +224,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
         long epoch = ++_historyEpoch; _historyLoading = true; ReportHistory("Loading saved preparation…", PlanNoticeKind.Info); Notify();
         bool Owns() => !_disposed && epoch == _historyEpoch && !cancellation.IsCancellationRequested;
         try { await read(cancellation.Token, Owns); cancellation.Token.ThrowIfCancellationRequested(); }
-        catch (OperationCanceledException) { if (epoch == _historyEpoch && !_disposed) ReportHistory("History loading cancelled. Existing editor input is retained; select Search or Revisions to retry.", PlanNoticeKind.Info); }
+        catch (OperationCanceledException) { if (epoch == _historyEpoch && !_disposed) ReportHistory("History loading cancelled. Existing editor input is retained; select Search to retry.", PlanNoticeKind.Info); }
         catch (Exception) { if (epoch == _historyEpoch && !_disposed) ReportHistory("Saved preparation could not be loaded. Retry the action; no Plan was changed.", PlanNoticeKind.Error); }
         finally { if (epoch == _historyEpoch) { _historyLoading = false; _historyLoad = null; Notify(); } }
     }
@@ -272,7 +261,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
         if (copy && (!ParseHistoryDate(CopyDate, out targetDate) || targetDate == source.Key.NewYorkDate))
         { _copyError = "Enter a valid, different New York target date. Copy Forward stays within the source Account."; NotifyHistory(); return; }
         _copyError = "";
-        _transferAttempted = true; ReportHistory("Resolving pending editor input before using the selected Ready revision…", PlanNoticeKind.Info);
+        _transferAttempted = true; ReportHistory("Resolving pending editor input before using the saved plan…", PlanNoticeKind.Info);
         _historyTransition = true; Notify();
         try
         {
@@ -302,7 +291,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
             return false;
         }
         _recoveryTarget = null;
-        HistoryMessage = copy ? "Copying the selected persisted Ready revision…" : "Starting Draft from the selected Ready revision…";
+        HistoryMessage = copy ? "Copying the saved plan…" : "Starting a draft from the saved plan…";
         try
         {
             var current = target.AccountId is { } accountId ? await Task.Run(() => _accounts.GetByIdAsync(accountId, cancellation.Token), cancellation.Token) : null;
@@ -322,7 +311,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
                     if (!_interaction.ConfirmCopyForwardCurrency(source.References.Account.Currency, current.Currency,
                         source.Content.PlanCurrency ?? source.References.Account.Currency))
                     {
-                        ReportHistory("Currency review cancelled. No target Draft was created; editor input and the selected Ready revision are retained.", PlanNoticeKind.Info);
+                        ReportHistory("Currency review cancelled. No target Draft was created; editor input and the selected plan are retained.", PlanNoticeKind.Info);
                         return;
                     }
                     currency = current.Currency; // Explicit consent, not merely a successful Account lookup.
@@ -336,15 +325,21 @@ public sealed partial class TradingPlanWorkspaceViewModel
                 target, source.Content, copy ? null : new(owner.Id, owner.Version), source.Id, expectedAccountCurrency: currency), cancellation.Token), cancellation.Token);
             if (result.Status != TradingPlanWriteStatus.Success)
             {
+                if (copy && result.Status == TradingPlanWriteStatus.Conflict)
+                {
+                    ClearHistorical();
+                    ReportHistory("The source plan changed or was deleted. No draft was created. Search again to preview the current plan.", PlanNoticeKind.Warning);
+                    return;
+                }
                 _recoveryTarget = result.Status is TradingPlanWriteStatus.TargetAlreadyExists or TradingPlanWriteStatus.Conflict ? target : null;
                 ReportHistory(result.Status switch
                 {
                     TradingPlanWriteStatus.TargetAlreadyExists => "A Plan already exists for that Account and date. Nothing was overwritten. Open existing Plan or choose another date.",
-                    TradingPlanWriteStatus.Conflict => "The Plan changed or already has a working Draft. Reload Revisions, or open the existing Plan; nothing was overwritten.",
+                    TradingPlanWriteStatus.Conflict => "The plan changed or already has a working draft. Search again or open the existing plan.",
                     TradingPlanWriteStatus.ReferenceChanged when copy && currency is not null => "The Account currency or another source changed again after review. No target Draft was created. Retry Copy Forward and review the latest context; input is retained.",
                     TradingPlanWriteStatus.ReferenceChanged when copy => "A source or Account currency changed. No target Draft was created. Review current sources, then retry Copy Forward with the latest context; input is retained.",
                     TradingPlanWriteStatus.ReferenceChanged => "A source or Account currency changed. Review current sources and explicitly refresh references in the existing Draft. Input is retained.",
-                    TradingPlanWriteStatus.ReferenceUnavailable => "A required Account, Instrument or Rule is inactive or unavailable. Reopen or review it before retrying; the historical revision remains readable.",
+                    TradingPlanWriteStatus.ReferenceUnavailable => "A required Account, Instrument or Rule is inactive or unavailable. Reopen or review it before retrying; the saved plan remains readable.",
                     TradingPlanWriteStatus.Cancelled => "Operation cancelled. No success was reported; editor input is retained.",
                     _ => "The Draft could not be saved and verified. Input is retained. Check the target before retrying."
                 }, PlanNotice.ForWrite(result.Status)); return;
@@ -361,7 +356,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
             _date = target.NewYorkDate; _dateText = Format(_date); ValidateDate();
             _account = Accounts.FirstOrDefault(a => a.Id == target.AccountId) ?? new(target.AccountId, source.References.Account.Name, source.References.Account.Currency, false, false);
             ReplaceEditor(candidate); _contextLoaded = true; ClearLeaveConsent(); RestoreSelectors(); SelectTab(false);
-            string success = copy ? "Copied Draft saved and verified. Daily context was reset; source Ready revision preserved." : "Draft saved and verified from the selected revision. Ready history is preserved.";
+            string success = copy ? "Copied Draft saved and verified. Daily context was reset. The original plan is unchanged." : "Draft saved and verified from the selected plan.";
             if (copy && monetary && current is not null && expected.PlanCurrency != current.Currency)
                 success += $" Saved amounts remain in {expected.PlanCurrency}; no FX conversion was performed. Review planned currency and monetary amounts before Ready (current Account: {current.Currency}).";
             Report(success, PlanNoticeKind.Success); ReportHistory(success, PlanNoticeKind.Success);
@@ -379,7 +374,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
             }
             catch (Exception) { Report("Draft committed and read back. Supporting lists could not refresh; reload before further editing. No automatic retry was made.", PlanNoticeKind.Error); ReportHistory(Message, Notice.Kind); }
         }
-        catch (OperationCanceledException) { ReportHistory("Operation cancelled. Input and the source revision are retained; no success reported.", PlanNoticeKind.Info); }
+        catch (OperationCanceledException) { ReportHistory("Operation cancelled. Input and the source plan are retained. no success reported.", PlanNoticeKind.Info); }
         catch (Exception) { ReportHistory("Operation could not be verified. Input is retained; check the target before retrying.", PlanNoticeKind.Error); _recoveryTarget = target; }
         finally { _write = null; }
     }
@@ -387,7 +382,7 @@ public sealed partial class TradingPlanWorkspaceViewModel
     {
         OnPropertyChanged(nameof(HistoryAccounts)); OnPropertyChanged(nameof(HasMoreHistoryAccounts)); OnPropertyChanged(nameof(SelectedHistoryStatus)); OnPropertyChanged(nameof(TransferNotice));
         DiscoverAccountsCommand?.NotifyCanExecuteChanged(); MoreAccountsCommand?.NotifyCanExecuteChanged();
-        foreach (var name in new[] { nameof(CanUseHistory), nameof(IsHistoryLoading), nameof(HistoryAccount), nameof(HistoryRows), nameof(HistoryError), nameof(HasUnappliedHistory), nameof(AppliedHistoryLabel), nameof(HasOlderPlans), nameof(HasNewerPlans), nameof(HistoryPageLabel), nameof(SelectedHistoryRow), nameof(HasSelectedHistory), nameof(RevisionRows), nameof(HasOlderRevisions), nameof(HasNewerRevisions), nameof(HistoricalViewer), nameof(HasHistoricalViewer), nameof(HistoricalLabel), nameof(CopyError), nameof(HasRecoveryTarget) }) OnPropertyChanged(name);
-        foreach (var c in new IRelayCommand?[] { SearchHistoryCommand, OlderPlansCommand, NewerPlansCommand, ShowRevisionsCommand, ViewRevisionCommand, OlderRevisionsCommand, NewerRevisionsCommand, OpenPlanCommand, DeriveHistoricalCommand, CopyForwardCommand, OpenRecoveryCommand }) c?.NotifyCanExecuteChanged();
+        foreach (var name in new[] { nameof(CanUseHistory), nameof(IsHistoryLoading), nameof(HistoryAccount), nameof(HistoryRows), nameof(HistoryError), nameof(HasUnappliedHistory), nameof(AppliedHistoryLabel), nameof(HasOlderPlans), nameof(HasNewerPlans), nameof(HistoryPageLabel), nameof(IsHistorySelected), nameof(IsBriefSelected), nameof(ShowHistoryPage), nameof(IsReviewSource), nameof(HistoricalViewer), nameof(HasHistoricalViewer), nameof(HistoricalLabel), nameof(CopyError), nameof(HasRecoveryTarget) }) OnPropertyChanged(name);
+        foreach (var c in new IRelayCommand?[] { SearchHistoryCommand, OlderPlansCommand, NewerPlansCommand, PreviewPlanCommand, OpenPlanCommand, DeriveHistoricalCommand, CopyForwardCommand, OpenRecoveryCommand }) c?.NotifyCanExecuteChanged();
     }
 }

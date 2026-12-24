@@ -170,6 +170,7 @@ public sealed class DailyTradingPrinciplesTests(ITestOutputHelper output)
         }
         public Task<PrincipleWriteResult> AddAsync(string text, long expectedVersion, CancellationToken cancellationToken = default)
         { Interlocked.Increment(ref Writes); throw new InvalidOperationException("Read-only activation must not write Principles."); }
+        public Task<PrincipleWriteResult> UpdateAsync(Guid id, string text, long expectedVersion, CancellationToken cancellationToken = default) => AddAsync(text, expectedVersion, cancellationToken);
         public Task<PrincipleWriteResult> RemoveAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default) => AddAsync("", expectedVersion, cancellationToken);
         public void Release() => _pending.TrySetResult(new DailyTradingPrinciples(0, []));
         public void Dispose() { Release(); _registration.Dispose(); }
@@ -184,16 +185,45 @@ public sealed class DailyTradingPrinciplesTests(ITestOutputHelper output)
         { Interlocked.Increment(ref Reads); return inner.GetByIdAsync(id, cancellationToken); }
     }
 
+    [Fact]
+    public async Task RepeatedSaveWhileEditingOnlyWritesOnceAndFailurePreservesInput()
+    {
+        var row = new DailyTradingPrinciple(Guid.NewGuid(), "Original", 1, DateTimeOffset.UnixEpoch);
+        var store = new ControlledStore { Data = new(1, [row]), Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var vm = new DailyTradingPrinciplesViewModel(store);
+        await vm.LoadAsync();
+        vm.EditCommand.Execute(vm.Rows.Single());
+        vm.EditText = "Updated";
+        var first = vm.UpdateCommand.ExecuteAsync(null);
+        try
+        {
+            await store.WriteEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(vm.UpdateCommand.CanExecute(null));
+            await vm.UpdateCommand.ExecuteAsync(null);
+            Assert.Equal(1, store.Writes);
+        }
+        finally
+        {
+            store.Pending.SetResult(new(PrincipleWriteStatus.StorageFailure));
+            await first;
+        }
+        Assert.Equal("Updated", vm.EditText);
+        Assert.Equal(row, vm.Rows.Single().Value);
+        Assert.True(vm.UpdateCommand.CanExecute(null));
+    }
+
     private sealed class ControlledStore : IDailyTradingPrincipleStore
     {
+        public DailyTradingPrinciples Data { get; init; } = new(0, []);
         public int Reads, Writes;
         public TaskCompletionSource WriteEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<PrincipleWriteResult>? Pending;
         public PrincipleWriteStatus Status;
         public Task<DailyTradingPrinciples> ReadAsync(CancellationToken cancellationToken = default)
-        { Interlocked.Increment(ref Reads); return Task.FromResult(new DailyTradingPrinciples(0, [])); }
+        { Interlocked.Increment(ref Reads); return Task.FromResult(Data); }
         public Task<PrincipleWriteResult> AddAsync(string text, long expectedVersion, CancellationToken cancellationToken = default)
         { Interlocked.Increment(ref Writes); WriteEntered.TrySetResult(); return Pending?.Task.WaitAsync(cancellationToken) ?? Task.FromResult(new PrincipleWriteResult(Status)); }
+        public Task<PrincipleWriteResult> UpdateAsync(Guid id, string text, long expectedVersion, CancellationToken cancellationToken = default) => AddAsync(text, expectedVersion, cancellationToken);
         public Task<PrincipleWriteResult> RemoveAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default) => AddAsync("", expectedVersion, cancellationToken);
     }
 }

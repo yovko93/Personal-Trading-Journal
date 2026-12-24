@@ -18,10 +18,10 @@ public sealed class TradingPlanHistoryTests
     }
     internal static void Filters(TradingPlanWorkspaceViewModel vm)
     { vm.SelectTab(true); vm.HistoryAccount = vm.Accounts.First(a => a.Id.HasValue); vm.HistoryFrom = "01 Oct 2026"; vm.HistoryTo = "31 Oct 2026"; }
-    internal static async Task View(TradingPlanWorkspaceViewModel vm, int revision)
+    internal static async Task View(TradingPlanWorkspaceViewModel vm)
     {
-        await vm.SearchHistoryAsync(); await vm.ShowRevisionsAsync(vm.HistoryRows.Single());
-        await vm.ViewRevisionAsync(vm.RevisionRows.Single(r => r.Revision.Id.Revision == revision));
+        await vm.SearchHistoryAsync();
+        await vm.PreviewPlanAsync(vm.HistoryRows.Single());
         Assert.True(vm.HasHistoricalViewer);
     }
 
@@ -90,46 +90,50 @@ public sealed class TradingPlanHistoryTests
     }
 
     [Fact]
-    public async Task HistoricalViewerIsExactFrozenReadOnlyAndDoesNotTouchPendingDraft()
+    public async Task HistoryPreviewShowsLatestSavedReadyAndDoesNotTouchPendingDraft()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
-        var first = await Ready(f, "First exact revision"); await Ready(f, "Second exact revision"); await f.Vm.StartDraftAsync();
+        await Ready(f, "First exact revision"); var latest = await Ready(f, "Second exact revision");
+        await f.Vm.SelectContextAsync(f.Vm.SelectedDate.AddDays(1), f.Vm.SelectedAccount);
+        await f.Vm.CreateDraftAsync();
         var editor = f.Vm.Editor!; editor.Focus.Text = "Pending third"; editor.RiskPerTrade.Text = "invalid";
         f.Source.Account.UpdateDetails("Renamed current Account", f.Source.Account.AccountType, null, null, "EUR", 1, DateTimeOffset.UtcNow);
         await f.Db.Provider.GetRequiredService<ITradingAccountStore>().UpdateAsync(f.Source.Account);
-        Filters(f.Vm); await View(f.Vm, 1); var viewer = f.Vm.HistoricalViewer!;
-        Assert.True(viewer.IsReadOnly); Assert.Equal(first.Content.Focus, viewer.Focus.Text);
-        Assert.Contains(first.References.Account.Name, f.Vm.HistoricalLabel); Assert.Contains("USD", f.Vm.HistoricalLabel);
+        Filters(f.Vm); f.Vm.HistoryStatus = TradingPlanStatus.Ready; await View(f.Vm); var viewer = f.Vm.HistoricalViewer!;
+        Assert.True(viewer.IsReadOnly); Assert.Equal(latest.Content.Focus, viewer.Focus.Text);
+        Assert.Contains(latest.References.Account.Name, f.Vm.HistoricalLabel); Assert.Contains("USD", f.Vm.HistoricalLabel);
         Assert.DoesNotContain("Renamed current", f.Vm.HistoricalLabel);
-        viewer.Focus.Text = "Cannot change"; Assert.Equal(first.Content.Focus, viewer.Focus.Text);
+        viewer.Focus.Text = "Cannot change"; Assert.Equal(latest.Content.Focus, viewer.Focus.Text);
         Assert.Equal(TradingPlanChecklist.None, viewer.Confirmed); Assert.Same(editor, f.Vm.Editor);
         Assert.Equal("invalid", editor.RiskPerTrade.Text);
-        var persisted = (await f.Store.Inner.LoadReadyAsync(first.Id))!;
-        Assert.Equal(first.Id, persisted.Id); Assert.Equal(first.ReadyAtUtc, persisted.ReadyAtUtc);
-        Assert.True(SessionPreparationViewModel.SameContent(first.Content, persisted.Content));
+        var persisted = (await f.Store.Inner.LoadReadyAsync(latest.Id))!;
+        Assert.Equal(latest.Id, persisted.Id); Assert.Equal(latest.ReadyAtUtc, persisted.ReadyAtUtc);
+        Assert.True(SessionPreparationViewModel.SameContent(latest.Content, persisted.Content));
     }
 
     [Fact]
-    public async Task StartHistoricalUsesExactRevisionThenConflictsInsteadOfReplacingDraft()
+    public async Task StartHistoricalUsesCurrentReadyAndCannotReplaceDraft()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
-        var first = await Ready(f, "First revision"); await Ready(f, "Second revision");
-        Filters(f.Vm); await View(f.Vm, 1); await f.Vm.TransferAsync(false);
+        await Ready(f, "First revision"); var latest = await Ready(f, "Second revision");
+        Filters(f.Vm); await View(f.Vm); await f.Vm.TransferAsync(false);
         Assert.False(f.Vm.IsHistorySelected); var draft = f.Vm.Editor!.CurrentPlan.WorkingDraft!;
-        Assert.Equal(first.Id, draft.DerivedFromRevision); Assert.Equal(first.Content.Focus, draft.Content.Focus);
+        Assert.Equal(latest.Id, draft.DerivedFromRevision); Assert.Equal(latest.Content.Focus, draft.Content.Focus);
         Assert.Equal(TradingPlanChecklist.None, draft.Content.Confirmed); Assert.Equal(2, f.Vm.Editor.CurrentPlan.LatestReadyRevision!.Id.Revision);
-        Filters(f.Vm); await View(f.Vm, 1); await f.Vm.TransferAsync(false);
-        Assert.True(f.Vm.HasRecoveryTarget); Assert.Contains("already has", f.Vm.HistoryMessage);
-        var token = f.Vm.Editor.Token; await f.Vm.OpenRecoveryCommand.ExecuteAsync(null);
-        Assert.False(f.Vm.IsHistorySelected); Assert.Equal(token, f.Vm.Editor.Token);
-        Assert.Equal(2, (await f.Store.Inner.ReadyHistoryAsync(first.Id.PlanId)).Count);
+        Filters(f.Vm); await f.Vm.SearchHistoryAsync();
+        var row = Assert.Single(f.Vm.HistoryRows);
+        Assert.False(row.CanPreview);
+        await f.Vm.PreviewPlanAsync(row);
+        Assert.False(f.Vm.HasHistoricalViewer);
+        Assert.False(f.Vm.DeriveHistoricalCommand.CanExecute(null));
+        Assert.Equal(2, (await f.Store.Inner.ReadyHistoryAsync(latest.Id.PlanId)).Count);
     }
 
     [Fact]
     public async Task ConflictRecoveryRereadsAnAlreadySelectedPlanWhenAnotherWriterStartedItsDraft()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); var ready = await Ready(f);
-        var vm = f.Vm; Filters(vm); await View(vm, 1); var oldEditor = vm.Editor!;
+        var vm = f.Vm; Filters(vm); await View(vm); var oldEditor = vm.Editor!;
         var changed = await f.Store.Inner.WriteAsync(new(TradingPlanWriteOperation.StartDraft, ready.Key, ready.Content, oldEditor.Token, ready.Id));
         Assert.Equal(TradingPlanWriteStatus.Success, changed.Status);
         await vm.TransferAsync(false); Assert.True(vm.HasRecoveryTarget); Assert.Same(oldEditor, vm.Editor);
@@ -142,7 +146,7 @@ public sealed class TradingPlanHistoryTests
     public async Task CopyResetsDailyContextKeepsSourceAndSurvivesNewServiceScope()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); var source = await Ready(f);
-        Filters(f.Vm); await View(f.Vm, 1); f.Vm.CopyDate = "18 Oct 2026"; await f.Vm.TransferAsync(true);
+        Filters(f.Vm); await View(f.Vm); f.Vm.CopyDate = "18 Oct 2026"; await f.Vm.TransferAsync(true);
         Assert.False(f.Vm.IsHistorySelected); var target = f.Vm.Editor!.CurrentPlan;
         Assert.NotEqual(source.Id.PlanId, target.Id); Assert.Null(target.LatestReadyRevision);
         Assert.True(SessionPreparationViewModel.SameContent(source.Content.CopyForward(), target.WorkingDraft!.Content));
@@ -151,8 +155,47 @@ public sealed class TradingPlanHistoryTests
         Assert.True(SessionPreparationViewModel.SameContent(target.WorkingDraft.Content, (await store.LoadAsync(target.Key))!.WorkingDraft!.Content));
         using var restarted = f.NewWorkspace(); await restarted.ActivateAsync(); Filters(restarted); await restarted.SearchHistoryAsync();
         Assert.Equal(2, restarted.HistoryRows.Count); Assert.Contains(restarted.HistoryRows, r => r.Lifecycle == "Draft"); Assert.Contains(restarted.HistoryRows, r => r.Lifecycle == "Ready");
-        await restarted.ShowRevisionsAsync(restarted.HistoryRows.Single(r => r.State.Key == source.Key)); await restarted.ViewRevisionAsync(restarted.RevisionRows.Single());
+        await restarted.PreviewPlanAsync(restarted.HistoryRows.Single(r => r.State.Key == source.Key));
         Assert.Equal(source.Content.Focus, restarted.HistoricalViewer!.Focus.Text);
+    }
+
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("newer ready")]
+    [InlineData("deleted")]
+    public async Task CopyRechecksSourceAfterPreviewAndLeavesNoTargetOnConflict(string change)
+    {
+        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
+        var source = await Ready(f);
+        var vm = f.Vm;
+        Filters(vm);
+        await View(vm);
+        var original = vm.Editor!;
+        vm.CopyDate = "19 Oct 2026";
+        // Change the source after the workspace has submitted its copy command.
+        f.Store.BeforeWrite = async ct =>
+        {
+            var operation = change == "deleted" ? TradingPlanWriteOperation.Delete : TradingPlanWriteOperation.StartDraft;
+            var result = await f.Store.Inner.WriteAsync(new(operation, source.Key, source.Content,
+                original.Token, operation == TradingPlanWriteOperation.Delete ? null : source.Id), ct);
+            Assert.Equal(TradingPlanWriteStatus.Success, result.Status);
+            if (change == "newer ready")
+            {
+                var draft = result.Plan!;
+                var latest = await f.Store.Inner.WriteAsync(new(TradingPlanWriteOperation.MarkReady, draft.Key,
+                    draft.WorkingDraft!.Content, new(draft.Id, draft.Version)), ct);
+                Assert.Equal(TradingPlanWriteStatus.Success, latest.Status);
+                Assert.Equal(2, latest.Plan!.LatestReadyRevision!.Id.Revision);
+            }
+        };
+        await vm.TransferAsync(true);
+        Assert.Contains("source plan changed", vm.HistoryMessage);
+        Assert.False(vm.HasRecoveryTarget);
+        Assert.False(vm.HasHistoricalViewer);
+        Assert.Same(original, vm.Editor);
+        Assert.Equal("19 Oct 2026", vm.CopyDate);
+        Assert.Null(await f.Store.Inner.LoadAsync(new(source.Key.AccountId, new(2026, 10, 19))));
+        Assert.Equal(source.Id, (await f.Store.Inner.LoadReadyAsync(source.Id))!.Id);
     }
 
     [Theory] [InlineData(TradingPlanWriteStatus.Cancelled)] [InlineData(TradingPlanWriteStatus.StorageFailure)]
@@ -160,7 +203,7 @@ public sealed class TradingPlanHistoryTests
     public async Task FailedTransferKeepsAllPendingInputAndExactSource(TradingPlanWriteStatus status)
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f);
-        Filters(f.Vm); await View(f.Vm, 1); await f.Vm.StartDraftAsync();
+        Filters(f.Vm); await View(f.Vm); await f.Vm.StartDraftAsync();
         var editor = f.Vm.Editor!; editor.MaximumTrades.Text = "retained invalid";
         f.Interaction.Choice = PlanLeaveChoice.Discard; f.Store.Status = status;
         f.Vm.CopyDate = "20 Oct 2026"; await f.Vm.TransferAsync(true);
@@ -174,7 +217,7 @@ public sealed class TradingPlanHistoryTests
     public async Task ConcurrentTargetAndDuplicateSubmissionNeverOverwriteOrRetarget()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); var source = await Ready(f);
-        Filters(f.Vm); await View(f.Vm, 1); f.Vm.CopyDate = "19 Oct 2026";
+        Filters(f.Vm); await View(f.Vm); f.Vm.CopyDate = "19 Oct 2026";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         f.Store.BeforeWrite = async ct => { entered.SetResult(); await release.Task.WaitAsync(ct); };
@@ -192,7 +235,7 @@ public sealed class TradingPlanHistoryTests
     [Fact]
     public async Task CancellationDrainsTransferAndNoTargetIsCreated()
     {
-        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f); Filters(f.Vm); await View(f.Vm, 1);
+        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f); Filters(f.Vm); await View(f.Vm);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         f.Store.BeforeWrite = async ct => { entered.SetResult(); await Task.Delay(Timeout.Infinite, ct); };
         f.Vm.CopyDate = "22 Oct 2026"; var copying = f.Vm.TransferAsync(true); await entered.Task;
@@ -202,7 +245,7 @@ public sealed class TradingPlanHistoryTests
     }
 
     [Fact]
-    public async Task LateHistoryAndRevisionReadsCannotReplaceNewerSelection()
+    public async Task LateHistoryAndPreviewReadsCannotReplaceNewerSelection()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f, "one"); await Ready(f, "two"); Filters(f.Vm);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -211,11 +254,12 @@ public sealed class TradingPlanHistoryTests
         var first = f.Vm.SearchHistoryAsync(); await entered.Task; f.Store.HistoryRead = null;
         f.Vm.HistoryTo = "01 Oct 2026"; await f.Vm.SearchHistoryAsync(); Assert.Empty(f.Vm.HistoryRows);
         release.SetResult(); await first; Assert.Empty(f.Vm.HistoryRows);
-        Filters(f.Vm); await f.Vm.SearchHistoryAsync(); await f.Vm.ShowRevisionsAsync(f.Vm.HistoryRows.Single());
+        Filters(f.Vm); await f.Vm.SearchHistoryAsync();
+        var row = f.Vm.HistoryRows.Single();
         entered = new(TaskCreationOptions.RunContinuationsAsynchronously); release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.Store.ReadyRead = async (id, _) => { entered.SetResult(); await release.Task; return await f.Store.Inner.LoadReadyAsync(id); };
-        var old = f.Vm.ViewRevisionAsync(f.Vm.RevisionRows.Single(r => r.Revision.Id.Revision == 1)); await entered.Task;
-        f.Store.ReadyRead = null; await f.Vm.ViewRevisionAsync(f.Vm.RevisionRows.Single(r => r.Revision.Id.Revision == 2));
+        f.Store.Read = async (key, _) => { entered.SetResult(); await release.Task; return await f.Store.Inner.LoadAsync(key); };
+        var old = f.Vm.PreviewPlanAsync(row); await entered.Task;
+        f.Store.Read = null; await f.Vm.PreviewPlanAsync(row);
         release.SetResult(); await old; Assert.Equal("two", f.Vm.HistoricalViewer!.Focus.Text);
     }
 
@@ -233,22 +277,46 @@ public sealed class TradingPlanHistoryTests
         Assert.False(historical.IsAvailable); Assert.Contains("USD", historical.Label); Assert.Equal(3, restarted.HistoryAccounts.Count);
         restarted.HistoryAccount = historical; await restarted.SearchHistoryAsync(); var row = Assert.Single(restarted.HistoryRows);
         Assert.Contains("unavailable", row.Account); Assert.Equal(source.References.Account.Name, row.State.Summary!.AccountName);
-        await restarted.ShowRevisionsAsync(row); await restarted.ViewRevisionAsync(restarted.RevisionRows.Single());
+        await restarted.PreviewPlanAsync(row);
         Assert.Equal(source.Content.Focus, restarted.HistoricalViewer!.Focus.Text);
         restarted.CopyDate = "18 Oct 2026"; await restarted.TransferAsync(true); Assert.Contains("unavailable", restarted.HistoryMessage);
         Assert.True(restarted.HasHistoricalViewer);
     }
 
     [Fact]
-    public async Task HistoryStatusAndRevisionPagingRetainOriginalBoundaries()
+    public async Task StaleSearchCannotReopenAnEarlierSavedPlan()
+    {
+        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
+        var original = await Ready(f, "Earlier");
+        Filters(f.Vm);
+        await View(f.Vm);
+        var row = Assert.Single(f.Vm.HistoryRows);
+        f.Vm.SelectTab(false);
+        Assert.False(f.Vm.HasHistoricalViewer);
+        await Ready(f, "Current");
+        f.Vm.SelectTab(true);
+        await f.Vm.PreviewPlanAsync(row);
+        Assert.False(f.Vm.HasHistoricalViewer);
+        Assert.Equal(PlanNoticeKind.Warning, f.Vm.HistoryNotice.Kind);
+        await View(f.Vm);
+        Assert.Equal("Current", f.Vm.HistoricalViewer!.Focus.Text);
+        Assert.Equal("Earlier", (await f.Store.Inner.LoadReadyAsync(original.Id))!.Content.Focus);
+    }
+
+    [Fact]
+    public async Task HistoryExposesOnlyCurrentPlanAfterTwentyOneReadyWrites()
     {
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
         for (int i = 1; i <= 21; i++) await Ready(f, $"revision {i}");
         Filters(f.Vm); f.Vm.HistoryStatus = TradingPlanStatus.Draft; await f.Vm.SearchHistoryAsync(); Assert.Empty(f.Vm.HistoryRows);
-        f.Vm.HistoryStatus = TradingPlanStatus.Ready; await f.Vm.SearchHistoryAsync(); await f.Vm.ShowRevisionsAsync(f.Vm.HistoryRows.Single());
-        Assert.Equal(20, f.Vm.RevisionRows.Count); Assert.True(f.Vm.HasOlderRevisions);
-        await f.Vm.OlderRevisionsCommand.ExecuteAsync(null); Assert.Equal(1, Assert.Single(f.Vm.RevisionRows).Revision.Id.Revision); Assert.False(f.Vm.HasOlderRevisions);
-        await f.Vm.NewerRevisionsCommand.ExecuteAsync(null); Assert.Equal(21, f.Vm.RevisionRows[0].Revision.Id.Revision);
+        f.Vm.HistoryStatus = TradingPlanStatus.Ready; await f.Vm.SearchHistoryAsync();
+        var saved = Assert.Single(f.Vm.HistoryRows);
+        Assert.True(saved.CanPreview);
+        await f.Vm.PreviewPlanAsync(saved);
+        Assert.Equal("revision 21", f.Vm.HistoricalViewer!.Focus.Text);
+        Assert.DoesNotContain("revision", f.Vm.HistoricalLabel, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("revision", f.Vm.HistoricalViewer.StateLabel, StringComparison.OrdinalIgnoreCase);
+        Assert.False(f.Vm.HasOlderPlans);
         await f.Vm.StartDraftAsync(); f.Vm.HistoryStatus = TradingPlanStatus.Draft; await f.Vm.SearchHistoryAsync();
         Assert.Equal("Draft after Ready", Assert.Single(f.Vm.HistoryRows).Lifecycle);
     }
@@ -256,7 +324,7 @@ public sealed class TradingPlanHistoryTests
     [Fact]
     public async Task BadCopyDateAndMissingVerifiedReadbackNeverReportSuccess()
     {
-        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f); Filters(f.Vm); await View(f.Vm, 1);
+        await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true); await Ready(f); Filters(f.Vm); await View(f.Vm);
         int count = f.Store.Writes; f.Vm.CopyDate = "broken"; await f.Vm.TransferAsync(true);
         Assert.Equal("broken", f.Vm.CopyDate); Assert.NotEmpty(f.Vm.CopyError); Assert.Equal(count, f.Store.Writes);
         var editor = f.Vm.Editor; f.Vm.CopyDate = "23 Oct 2026"; f.Store.AfterWrite = _ => new(TradingPlanWriteStatus.Success);

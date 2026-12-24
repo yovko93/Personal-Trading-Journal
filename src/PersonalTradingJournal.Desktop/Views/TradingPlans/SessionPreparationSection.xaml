@@ -1,5 +1,6 @@
 <UserControl x:Class="PersonalTradingJournal.Desktop.Views.TradingPlans.SessionPreparationSection"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:plan="clr-namespace:PersonalTradingJournal.Domain.TradingPlans;assembly=PersonalTradingJournal.Domain"
  xmlns:local="clr-namespace:PersonalTradingJournal.Desktop.Views.TradingPlans"
  xmlns:validation="clr-namespace:PersonalTradingJournal.Desktop.Validation"
  xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
@@ -27,59 +28,106 @@
    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
   </Grid></DataTemplate>
  </ResourceDictionary></UserControl.Resources>
- <StackPanel>
-  <Border x:Name="FocusBanner" Background="{DynamicResource PtjSurfaceElevatedBrush}" BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
-   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="155" /><ColumnDefinition /></Grid.ColumnDefinitions>
-    <TextBlock Text="◎  Today's Focus" Foreground="{DynamicResource PtjAccentBrush}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-    <StackPanel Grid.Column="1" DataContext="{Binding Focus}">
-     <TextBox Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
-     <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
-    </StackPanel>
-   </Grid>
-  </Border>
-  <Border Style="{StaticResource PtjCardStyle}" Padding="12">
-   <local:PlanSectionExpander x:Name="SectionExpander" Header="Session Preparation" Tag="01" Style="{StaticResource PlanSectionExpander}" IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:SessionPreparationSection}, Mode=TwoWay}" AutomationProperties.Name="Session Preparation">
+ <Border Style="{StaticResource PtjCardStyle}" Padding="14">
+  <local:PlanSectionExpander x:Name="SectionExpander" Header="Session plan" Style="{StaticResource PlanSectionExpander}"
+     IsExpanded="{Binding IsSectionExpanded, RelativeSource={RelativeSource AncestorType=local:SessionPreparationSection}, Mode=TwoWay}" AutomationProperties.Name="Session plan">
+   <local:PlanSectionExpander.HeaderActions>
+    <Border Visibility="{Binding ShowIntentChoice, Converter={StaticResource VisibleIf}}" Margin="0,0,0,4" Padding="3" CornerRadius="7"
+            Background="{DynamicResource PtjBackgroundBrush}" BorderBrush="{DynamicResource PtjBorderBrush}" BorderThickness="1">
+     <StackPanel x:Name="IntentChoices" Orientation="Horizontal">
+      <Button Content="Opportunities" Tag="{Binding IsTrading}" Command="{Binding TradeCommand}" Style="{StaticResource PlanIntentChoice}" MinWidth="104" />
+      <Button Content="Stand aside" Tag="{Binding IsStandAside}" Command="{Binding StandAsideCommand}" Style="{StaticResource PlanIntentChoice}" MinWidth="92" />
+     </StackPanel>
+    </Border>
+   </local:PlanSectionExpander.HeaderActions>
    <StackPanel>
     <TextBlock Text="{Binding StateLabel}" Style="{StaticResource Body}" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
     <ContentControl Content="{Binding Notice}" ContentTemplate="{StaticResource PlanInfoBox}" HorizontalContentAlignment="Stretch" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
-    <ComboBox x:Name="SessionSelector" Width="180" HorizontalAlignment="Left" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Session}" Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Session, optional in Draft" Visibility="{Binding ShowComponentContext, Converter={StaticResource VisibleIf}}" />
-    <Grid x:Name="ContextGrid">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
-     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-     <StackPanel x:Name="ContextFields" Margin="0,0,14,0">
-      <WrapPanel>
-       <StackPanel Width="180" Margin="0,0,8,4"><Label Content="Instrument" Target="{Binding ElementName=ContextSelector}" Padding="0,2" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-        <ComboBox x:Name="ContextSelector" ItemsSource="{Binding Contexts}" SelectedItem="{Binding SelectedInstrument}" DisplayMemberPath="Label" IsEnabled="{Binding CanSelectContext}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Selected Instrument" />
+    <StackPanel Visibility="{Binding ConfirmStandAside, Converter={StaticResource VisibleIf}}" Margin="0,0,0,10">
+     <TextBlock Text="Remove all scenarios from this draft and switch to Stand aside?" Style="{StaticResource Body}" Foreground="{DynamicResource PtjWarningBrush}" />
+     <WrapPanel>
+      <Button Content="Cancel" Command="{Binding CancelSwitchCommand}" Style="{StaticResource PtjCancelButtonStyle}" FontSize="13" MinHeight="32" Padding="10,4" Margin="0,2,6,2" />
+      <Button Content="Remove &amp; switch" Command="{Binding ConfirmSwitchCommand}" Style="{StaticResource PtjRemoveButtonStyle}" FontSize="13" MinHeight="32" Padding="8,4" Margin="4,2" />
+     </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="FocusBanner" DataContext="{Binding Focus}" Margin="0,0,0,8">
+     <Label Content="Today’s Focus" Target="{Binding ElementName=FocusInput}" FontWeight="SemiBold" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2,0,5" />
+     <TextBox x:Name="FocusInput" Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
+     <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
+    </StackPanel>
+    <StackPanel x:Name="ContextFields">
+     <WrapPanel>
+      <StackPanel Width="130" Margin="0,0,8,4">
+       <Label Content="Session" Target="{Binding ElementName=SessionSelector}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2" />
+       <ComboBox x:Name="SessionSelector" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Session}" Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Planned session">
+        <ComboBox.ItemTemplate><DataTemplate><TextBlock><TextBlock.Style><Style TargetType="TextBlock">
+         <Setter Property="Text" Value="{Binding}" />
+         <Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Static plan:TradingPlanSession.NewYork}"><Setter Property="Text" Value="New York" /></DataTrigger></Style.Triggers>
+        </Style></TextBlock.Style></TextBlock></DataTemplate></ComboBox.ItemTemplate>
+       </ComboBox>
+      </StackPanel>
+      <StackPanel Margin="0,0,8,4">
+       <Label Content="Instrument" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2" />
+       <StackPanel Orientation="Horizontal">
+       <ComboBox x:Name="FirstSelector" Width="174" ItemsSource="{Binding AvailableInstruments}" DisplayMemberPath="Symbol" SelectedItem="{Binding FirstInstrument}"
+                 Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" Visibility="{Binding ShowFirstInstrument, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Add first instrument" />
+       <ComboBox x:Name="ContextSelector" Width="174" ItemsSource="{Binding Contexts}" SelectedItem="{Binding SelectedInstrument}" DisplayMemberPath="Label"
+                 Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanSelectContext}" Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="Selected Instrument" />
+       <ToggleButton x:Name="InstrumentPicker" Content="•••" Style="{StaticResource PlanToolToggle}" Width="34" Height="32" Margin="4,0,0,0"
+                     Visibility="{Binding ShowInstrumentActions, Converter={StaticResource VisibleIf}}" IsEnabled="{Binding CanEdit}"
+                     ToolTip="Add or remove instruments" AutomationProperties.Name="Add or remove instruments" />
        </StackPanel>
-       <StackPanel Width="142" Margin="0,0,8,4"><Label Content="Bias" Target="{Binding ElementName=BiasSelector}" Padding="0,2" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
-        <ComboBox x:Name="BiasSelector" ItemsSource="{Binding Biases}" SelectedItem="{Binding SelectedInstrument.Bias}" IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Instrument bias, blank means not selected" />
-       </StackPanel>
-       <Expander x:Name="InstrumentPicker" Header="＋ Add Instrument" VerticalAlignment="Bottom" Margin="0,4,0,4" Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.Name="Add or remove Instrument">
-        <StackPanel Width="190" Margin="0,6,0,0">
-         <ComboBox x:Name="CatalogSelector" ItemsSource="{Binding AvailableInstruments}" SelectedItem="{Binding InstrumentToAdd}" DisplayMemberPath="Symbol" Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Instrument catalog for new context" />
-         <WrapPanel><Button Content="Add" Command="{Binding AddInstrumentCommand}" Style="{StaticResource PlanPrimary}" AutomationProperties.Name="Add Instrument" /><Button Content="Remove" Command="{Binding RemoveInstrumentCommand}" AutomationProperties.Name="Remove selected Instrument" >
-         <Button.Style>
-             <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
-                 <Setter Property="FontSize" Value="13" />
-                 <Setter Property="Padding" Value="8,4" />
-                 <Setter Property="MinHeight" Value="32" />
-                 <Setter Property="Margin" Value="4,2" />
-             </Style>
-         </Button.Style>
-         </Button></WrapPanel>
-        </StackPanel>
-       </Expander>
+      </StackPanel>
+      <StackPanel Width="132" Margin="0,0,8,4" Visibility="{Binding IsTrading, Converter={StaticResource VisibleIf}}">
+       <Label Content="Bias" Target="{Binding ElementName=BiasSelector}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2" />
+       <ComboBox x:Name="BiasSelector" ItemsSource="{Binding Biases}" SelectedItem="{Binding SelectedInstrument.Bias}" IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Instrument bias" />
+      </StackPanel>
+     </WrapPanel>
+     <StackPanel Visibility="{Binding ShowInstrumentActions, Converter={StaticResource VisibleIf}}">
+      <WrapPanel Margin="0,0,0,6" Visibility="{Binding IsChecked, ElementName=InstrumentPicker, Converter={StaticResource VisibleIf}}">
+       <Grid Width="180" Margin="0,2,6,2">
+        <ComboBox x:Name="CatalogSelector" ItemsSource="{Binding AvailableInstruments}" SelectedItem="{Binding InstrumentToAdd}"
+                  DisplayMemberPath="Symbol" Style="{StaticResource PlanSelect}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Instrument to add" />
+        <TextBlock Text="Choose instrument" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,28,0"
+                   Foreground="{DynamicResource PtjTextSecondaryBrush}">
+         <TextBlock.Style><Style TargetType="TextBlock">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=CatalogSelector}" Value="-1">
+           <Setter Property="Visibility" Value="Visible" />
+          </DataTrigger></Style.Triggers>
+         </Style></TextBlock.Style>
+        </TextBlock>
+       </Grid>
+       <Button Content="Add" Command="{Binding AddInstrumentCommand}" Style="{StaticResource PlanPrimary}" AutomationProperties.Name="Add Instrument" />
+       <Button Content="{Binding RemoveInstrumentLabel}" Command="{Binding RemoveInstrumentCommand}" Style="{StaticResource PlanRemove}"
+               AutomationProperties.Name="Remove selected Instrument" />
       </WrapPanel>
-      <TextBlock Text="Add an instrument to prepare its context and optional levels." Style="{StaticResource Body}" Visibility="{Binding HasNoContext, Converter={StaticResource VisibleIf}}" />
+     </StackPanel>
+     <TextBlock Text="Select an instrument to start." Style="{StaticResource Body}" Visibility="{Binding HasNoContext, Converter={StaticResource VisibleIf}}" />
+     <StackPanel Visibility="{Binding IsTrading, Converter={StaticResource VisibleIf}}" Margin="0,4,0,6">
       <ContentControl Content="{Binding SelectedInstrument.Thesis}" ContentTemplate="{StaticResource TextField}" Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}" />
      </StackPanel>
-     <StackPanel x:Name="LevelFields" Grid.Column="1" Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}">
+     <Expander x:Name="SavedMarketContext" Header="Saved market context" Foreground="{DynamicResource PtjAccentBrush}"
+               Visibility="{Binding ShowSavedMarketContext, Converter={StaticResource VisibleIf}}" Margin="0,8,0,0">
+      <StackPanel Margin="0,6,0,0">
+       <Label Content="Bias" Target="{Binding ElementName=SavedBias}" Foreground="{DynamicResource PtjTextPrimaryBrush}" Padding="0,2" />
+       <ComboBox x:Name="SavedBias" Width="132" HorizontalAlignment="Left" ItemsSource="{Binding Biases}"
+                 SelectedItem="{Binding SelectedInstrument.Bias}" IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Saved instrument bias" />
+       <ContentControl Content="{Binding SelectedInstrument.Thesis}" ContentTemplate="{StaticResource TextField}" Margin="0,4,0,6" />
+      </StackPanel>
+     </Expander>
+    </StackPanel>
+    <Expander x:Name="Extras" Header="{Binding ExtrasLabel}" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,8,0,0" AutomationProperties.Name="Key levels, news and screenshots">
+     <StackPanel Margin="0,8,0,0">
+     <StackPanel x:Name="LevelFields" Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}">
       <TextBlock Text="Key Levels" FontSize="14" FontWeight="SemiBold" TextAlignment="Center" Margin="0,0,0,4"
        Foreground="{DynamicResource PtjInformationBrush}" ToolTip="Manual prices. Blank means unknown. Prices are not rounded to tick size." />
-      <Grid>
+      <Grid x:Name="Prices">
        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+       </Grid.RowDefinitions>
        <ContentControl Tag="PDH" Content="{Binding SelectedInstrument.Levels[0]}" ContentTemplate="{StaticResource LevelField}" />
        <ContentControl Tag="PDL" Grid.Column="1" Content="{Binding SelectedInstrument.Levels[1]}" ContentTemplate="{StaticResource LevelField}" />
        <ContentControl Tag="Asia High" Grid.Row="1" Content="{Binding SelectedInstrument.Levels[2]}" ContentTemplate="{StaticResource LevelField}" />
@@ -88,11 +136,10 @@
        <ContentControl Tag="London Low" Grid.Row="2" Grid.Column="1" Content="{Binding SelectedInstrument.Levels[5]}" ContentTemplate="{StaticResource LevelField}" />
       </Grid>
      </StackPanel>
-    </Grid>
     <StackPanel Visibility="{Binding HasSelectedContext, Converter={StaticResource VisibleIf}}" Margin="0,8,0,0">
      <WrapPanel>
       <TextBlock Text="Screenshots · optional" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsEditingDraft, Converter={StaticResource VisibleIf}}">
        <ComboBox x:Name="ScreenshotTimeframe" Width="100" MinWidth="100" Margin="0,2,8,2" VerticalAlignment="Center" ItemsSource="{Binding AvailableTimeframes}" SelectedItem="{Binding SelectedTimeframe}" DisplayMemberPath="Label" IsEnabled="{Binding CanEdit}" Style="{StaticResource PlanSelect}" AutomationProperties.Name="Screenshot timeframe" />
        <Button Content="Upload Screenshot" Command="{Binding UploadScreenshotCommand}" Style="{StaticResource PlanPrimary}" VerticalAlignment="Center" AutomationProperties.Name="Upload screenshot for selected Instrument and timeframe" />
       </StackPanel>
@@ -103,7 +150,7 @@
        <Button Command="{Binding OpenCommand}" Style="{StaticResource PlanAction}" AutomationProperties.Name="{Binding Label, StringFormat=Open {0} screenshot}">
         <StackPanel><Image Source="{Binding Thumbnail}" Height="62" Stretch="Uniform" /><TextBlock Text="{Binding Label}" HorizontalAlignment="Center" /></StackPanel>
        </Button>
-       <Button Content="Remove" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Label, StringFormat=Remove {0} Draft screenshot}" >
+       <Button Content="Remove" Command="{Binding RemoveCommand}" Visibility="{Binding DataContext.IsEditingDraft, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource VisibleIf}}" AutomationProperties.Name="{Binding Label, StringFormat=Remove {0} Draft screenshot}" >
        <Button.Style>
            <Style TargetType="Button" BasedOn="{StaticResource PtjRemoveButtonStyle}">
                <Setter Property="FontSize" Value="13" />
@@ -123,8 +170,9 @@
       <TextBlock Text="{Binding Error}" Style="{StaticResource Body}" Foreground="{DynamicResource PtjDangerBrush}" Visibility="{Binding IsInvalid, Converter={StaticResource VisibleIf}}" />
      </StackPanel>
     </Grid>
+     </StackPanel>
+    </Expander>
    </StackPanel>
-   </local:PlanSectionExpander>
-  </Border>
- </StackPanel>
+  </local:PlanSectionExpander>
+ </Border>
 </UserControl>

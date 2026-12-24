@@ -22,6 +22,7 @@ public partial class RiskReadinessSection : UserControl
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         _focus.Invalidate();
+        LimitEditor.IsExpanded = e.NewValue is SessionPreparationViewModel { IsHosted: false };
         if (e.OldValue is SessionPreparationViewModel old) PropertyChangedEventManager.RemoveHandler(old, OnStateChanged, "");
         if (e.NewValue is SessionPreparationViewModel current) PropertyChangedEventManager.AddHandler(current, OnStateChanged, "");
     }
@@ -30,6 +31,7 @@ public partial class RiskReadinessSection : UserControl
         if (e.PropertyName != nameof(SessionPreparationViewModel.ValidationAttempt) || sender is not SessionPreparationViewModel vm ||
             vm.FirstInvalidField is not { } field || !vm.RiskFields.Contains(field)) return;
         ExpandSection();
+        LimitEditor.IsExpanded = true;
         _focus.Request(() => Descendants(this).OfType<TextBox>().FirstOrDefault(t => ReferenceEquals(t.DataContext, field)));
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

@@ -48,7 +48,9 @@ public sealed class CopyForwardCurrencyTests
     public async Task CancelCurrencyReviewRetainsPendingInputAndCreatesNothing()
     {
         await using var f = await MonetarySource();
-        await f.Vm.StartDraftAsync();
+        // Keep pending input on a different day. History only offers the current plan for each date.
+        await f.Vm.SelectContextAsync(f.Vm.SelectedDate.AddDays(1), f.Vm.SelectedAccount);
+        await f.Vm.CreateDraftAsync();
         var editor = f.Vm.Editor!;
         editor.RiskPerTrade.Text = "invalid retained amount";
         editor.Focus.Text = "Unsaved Unicode — запази";
@@ -144,7 +146,7 @@ public sealed class CopyForwardCurrencyTests
         await Currency(f, "EUR");
         f.Vm.SelectTab(true); f.Vm.HistoryAccount = f.Vm.Accounts.Single(a => a.Id is null);
         f.Vm.HistoryFrom = "01 Oct 2026"; f.Vm.HistoryTo = "31 Oct 2026";
-        await TradingPlanHistoryTests.View(f.Vm, 1); f.Vm.CopyDate = "20 Oct 2026";
+        await TradingPlanHistoryTests.View(f.Vm); f.Vm.CopyDate = "20 Oct 2026";
         await f.Vm.TransferAsync(true);
         Assert.Empty(f.Interaction.CurrencyPrompts);
         var target = (await f.Store.Inner.LoadAsync(new(null, new(2026, 10, 20))))!;
@@ -184,7 +186,9 @@ public sealed class CopyForwardCurrencyTests
     public async Task ModalReentrancyCannotSubmitAfterCancellationDisposalOrChangedEditor(string action)
     {
         await using var f = await MonetarySource();
-        await f.Vm.StartDraftAsync();
+        // Keep pending input on a different day. History only offers the current plan for each date.
+        await f.Vm.SelectContextAsync(f.Vm.SelectedDate.AddDays(1), f.Vm.SelectedAccount);
+        await f.Vm.CreateDraftAsync();
         await Currency(f, "EUR"); await SelectSource(f);
         Task? cancelling = null;
         f.Interaction.CurrencyReview = (_, _, _) =>
@@ -294,7 +298,8 @@ public sealed class CopyForwardCurrencyTests
     private static async Task SelectSource(TradingPlanWorkspaceTests.Fixture f)
     {
         TradingPlanHistoryTests.Filters(f.Vm);
-        await TradingPlanHistoryTests.View(f.Vm, 1);
+        f.Vm.HistoryStatus = TradingPlanStatus.Ready;
+        await TradingPlanHistoryTests.View(f.Vm);
         f.Vm.CopyDate = "20 Oct 2026";
     }
     private static async Task Currency(TradingPlanWorkspaceTests.Fixture f, string currency)

@@ -19,6 +19,7 @@ public sealed partial class SessionPreparationViewModel
     private RuleRow? _ruleCandidate;
     private Func<Guid, CancellationToken, Task<bool>>? _ruleNavigation;
     public ReadOnlyObservableCollection<PlanRuleItem> LinkedRules { get; private set; } = null!;
+    public bool HasRuleWarnings => _linkedRules.Any(r => r.HasAvailabilityWarning);
     public string LinkedRuleCount => $"{_linkedRules.Count} linked {(_linkedRules.Count == 1 ? "Rule" : "Rules")}";
     public IReadOnlyList<RuleRow> RuleChoices { get => _ruleChoices; private set => SetProperty(ref _ruleChoices, value); }
     public RuleRow? RuleCandidate
@@ -159,6 +160,7 @@ public sealed partial class SessionPreparationViewModel
         LoadRulesCommand?.NotifyCanExecuteChanged(); LinkRuleCommand?.NotifyCanExecuteChanged();
         foreach (var row in _linkedRules) row.NotifyAccess();
         OnPropertyChanged(nameof(LinkedRuleCount));
+        OnPropertyChanged(nameof(HasRuleWarnings));
     }
     private static string FormatRule(TradingRuleRevision r, string state)
     {

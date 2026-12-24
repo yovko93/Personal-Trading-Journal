@@ -22,6 +22,6 @@ public partial class TradingPlanHistoryView : UserControl
         if (DataContext is not TradingPlanWorkspaceViewModel vm || ReferenceEquals(_shown, vm.HistoricalViewer)) return;
         _shown = vm.HistoricalViewer;
         if (_shown is null) _focus.Invalidate();
-        else if (vm.IsHistorySelected) _focus.Request(() => HistoricalIdentity);
+        else if (vm.ShowHistoryPage) _focus.Request(() => HistoricalIdentity);
     }
 }

@@ -16,5 +16,6 @@ public interface IDailyTradingPrincipleStore
 {
     Task<DailyTradingPrinciples> ReadAsync(CancellationToken cancellationToken = default);
     Task<PrincipleWriteResult> AddAsync(string text, long expectedVersion, CancellationToken cancellationToken = default);
+    Task<PrincipleWriteResult> UpdateAsync(Guid id, string text, long expectedVersion, CancellationToken cancellationToken = default);
     Task<PrincipleWriteResult> RemoveAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default);
 }

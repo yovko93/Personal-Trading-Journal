@@ -10,6 +10,15 @@ namespace PersonalTradingJournal.Infrastructure.TradingPlans;
 public sealed class TradingPlanStore(IDbContextFactory<JournalDbContext> factory, TimeProvider? clock = null,
     PersonalTradingJournal.Application.Setups.IPlaybookImageStorage? images = null) : ITradingPlanStore
 {
+    // Legacy Drafts may not freeze currency. Never label their amounts with a
+    // different currency, either in the preview or when creating today's Draft.
+    private static string? VerifiedDraftCurrency(TradingAccountRecord? account, string? state)
+    {
+        if (account is null || state is null) return null;
+        var baseline = TradingPlanJson.Deserialize<Dictionary<string, string>>(state);
+        return baseline.GetValueOrDefault($"1:{account.Id:D}") == TradingPlanReferences.Fingerprint(account) ? account.Currency : null;
+    }
+
     public async Task<TradingPlan?> LoadAsync(TradingPlanKey key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -65,6 +74,11 @@ public sealed class TradingPlanStore(IDbContextFactory<JournalDbContext> factory
                 Summary = new(draft is null ? ready!.References.Account.Name : x.AccountId is null ? "All Accounts" : account?.Name ?? "Unavailable Account",
                     draft is null ? ready!.References.Account.Currency : x.AccountId is null ? content.PlanCurrency! : account?.Currency ?? "Unknown currency", x.AccountId is null || account is not null,
                     content.Session, [.. labels], draft?.UpdatedAtUtc ?? ready!.ReadyAtUtc)
+                {
+                    Limits = content.RiskLimits, RuleCount = content.Rules.Length,
+                    PlannedCurrency = content.PlanCurrency ?? (draft is null ? ready!.References.Account.Currency :
+                        VerifiedDraftCurrency(account, x.ReferenceStateJson))
+                }
             };
         }).ToArray();
     }
@@ -136,23 +150,23 @@ public sealed class TradingPlanStore(IDbContextFactory<JournalDbContext> factory
             DateOnly? prefilled = null;
             string? inheritedTokens = null;
             bool compareInheritedTokens = false;
-            if (command.Operation == TradingPlanWriteOperation.CreateDraft)
+            if (command.Operation == TradingPlanWriteOperation.CreateDraft && command.Start?.Mode != DraftStartMode.Blank)
             {
                 var previous = await db.TradingPlans.AsNoTracking().Where(p => p.DeletedAtUtc == null &&
                     p.AccountId == command.Key.AccountId && p.NewYorkDate < command.Key.NewYorkDate)
                     .OrderByDescending(p => p.NewYorkDate).FirstOrDefaultAsync(cancellationToken);
+                if (command.Start?.Source is { } preview &&
+                    (previous is null || previous.Id != preview.PlanId || previous.Version != preview.Version))
+                    return new(TradingPlanWriteStatus.Conflict);
                 if (previous is not null)
                 {
                     var source = await Read(db, previous, cancellationToken);
                     var saved = source.WorkingDraft?.Content ?? source.LatestReadyRevision!.Content;
                     var account = await db.TradingAccounts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == command.Key.AccountId, cancellationToken);
-                    // Legacy Drafts did not freeze currency. Only use today's label if its
-                    // saved Account fingerprint matches; otherwise retain unset for correction.
-                    var baseline = previous.ReferenceStateJson is null ? null :
-                        TradingPlanJson.Deserialize<Dictionary<string, string>>(previous.ReferenceStateJson);
                     var currency = saved.PlanCurrency ?? (source.WorkingDraft is null ? source.LatestReadyRevision!.References.Account.Currency :
-                        account is not null && baseline?.GetValueOrDefault($"1:{account.Id:D}") == TradingPlanReferences.Fingerprint(account) ? account.Currency : null);
-                    content = saved.PrefillPreviousDay(currency);
+                        VerifiedDraftCurrency(account, previous.ReferenceStateJson));
+                    content = command.Start?.Mode == DraftStartMode.PreviousSettings
+                        ? saved.PreviousSettings(currency) : saved.PrefillPreviousDay(currency);
                     prefilled = previous.NewYorkDate;
                     compareInheritedTokens = previous.ReferenceStateJson is not null;
                     inheritedTokens = previous.ReferenceStateJson ?? TradingPlanJson.Write(TradingPlanReferences.UnresolvedTokens(command.Key, content));
@@ -169,6 +183,14 @@ public sealed class TradingPlanStore(IDbContextFactory<JournalDbContext> factory
                 // Account snapshot, never today's Account label; the source itself is untouched.
                 if (op == TradingPlanWriteOperation.CopyForward)
                 {
+                    // A preserved snapshot can outlive its owner. Only a current Ready plan
+                    // may be copied. MarkReady advances the source draft version exactly once.
+                    if (source.Key.AccountId != command.Key.AccountId || source.Key == command.Key ||
+                        !await db.TradingPlans.AnyAsync(p => p.Id == source.Id.PlanId &&
+                            p.DeletedAtUtc == null && p.DraftJson == null &&
+                            p.LatestReadyRevision == source.Id.Revision && p.Version == source.SourceDraftVersion + 1,
+                            cancellationToken))
+                        return new(TradingPlanWriteStatus.Conflict);
                     content = source.Content.CopyForward();
                     if (content.PlanCurrency is null && (content.RiskLimits.RiskPerTrade.HasValue || content.RiskLimits.DailyLossLimit.HasValue))
                         content = content.WithPlanCurrency(derivedCurrency);

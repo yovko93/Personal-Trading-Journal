@@ -51,7 +51,8 @@ public sealed class TradingPlanWorkspaceTests
         editor.Contexts[0].Levels[0].Text = "123.125"; editor.Scenarios[0].Condition.Text = "Recorded confirmation";
         editor.RiskPerTrade.Text = "0"; editor.MaximumTrades.Text = "3";
         foreach (var item in editor.Checklist) item.IsChecked = true;
-        await vm.MarkReadyAsync(); Assert.Same(editor, vm.Editor); Assert.Equal(0, f.Store.Writes);
+        // The editor transition still requires persisted content. The new workspace action coordinates both steps.
+        await editor.MarkReadyAsync(); Assert.Same(editor, vm.Editor); Assert.Equal(0, f.Store.Writes);
         Assert.Contains("Save", editor.Message, StringComparison.OrdinalIgnoreCase);
         var instrument = editor.SelectedInstrument;
         Assert.True(await vm.SaveAsync()); Assert.Same(instrument, editor.SelectedInstrument);
@@ -163,7 +164,7 @@ public sealed class TradingPlanWorkspaceTests
     {
         await using var f = await Fixture.CreateAsync(seed: true); var vm = f.Vm; var editor = vm.Editor!;
         using var other = f.NewWorkspace(); await other.ActivateAsync(); await other.SelectContextAsync(vm.SelectedDate, other.Accounts.Single(a => a.Id == f.Source.Account.Id));
-        other.Editor!.News.Text = "other saved change"; Assert.True(await other.SaveAsync());
+        other.EditDraftCommand.Execute(null); other.Editor!.News.Text = "other saved change"; Assert.True(await other.SaveAsync());
         editor.Focus.Text = "my text"; Assert.False(await vm.SaveAsync()); Assert.Equal("my text", editor.Focus.Text);
         f.Interaction.Choice = PlanLeaveChoice.Cancel; await vm.ReloadAsync(); Assert.Same(editor, vm.Editor);
         f.Interaction.Choice = PlanLeaveChoice.Discard; await vm.ReloadAsync(); Assert.Equal("other saved change", vm.Editor!.News.Text);
@@ -195,6 +196,34 @@ public sealed class TradingPlanWorkspaceTests
         await f.Vm.MarkReadyAsync(); Assert.Same(editor, f.Vm.Editor); Assert.False(editor.IsReadOnly);
         Assert.Equal(token, editor.Token); Assert.Equal(TradingPlanChecklist.None, editor.Confirmed);
         Assert.Empty(await f.Store.Inner.ReadyHistoryAsync(token.PlanId));
+    }
+
+    [Fact]
+    public async Task ReopeningDraftWithChangedRuleWarnsEvenWhenRiskIsCollapsed()
+    {
+        await using var f = await Fixture.CreateAsync(seed: true);
+        var writer = new WriteTradingRuleUseCase(f.Db.Provider.GetRequiredService<ITradingRuleStore>(), TimeProvider.System);
+        var id = Guid.NewGuid();
+        await writer.ExecuteAsync(new(id, 0, TradingRuleAuthoringAction.Create,
+            new PersonalTradingJournal.Domain.Rules.TradingRuleDefinition("Original rule")));
+        var editor = f.Vm.Editor!;
+        await editor.LoadRulesAsync();
+        editor.RuleCandidate = editor.RuleChoices.Single(r => r.Id == id);
+        await editor.LinkRuleAsync();
+        Assert.True(await f.Vm.SaveAsync());
+        var token = editor.Token;
+        await writer.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise,
+            new PersonalTradingJournal.Domain.Rules.TradingRuleDefinition("Changed rule")));
+
+        f.Vm.RiskExpanded = false;
+        await f.Vm.ReloadCommand.ExecuteAsync(null);
+        Assert.NotSame(editor, f.Vm.Editor);
+        Assert.True(f.Vm.Editor!.HasRuleWarnings);
+        Assert.True(f.Vm.Editor.RequiresReferenceRefresh);
+        Assert.True(f.Vm.Notice.HasText);
+        Assert.True(f.Vm.Notice.Kind is PlanNoticeKind.Warning or PlanNoticeKind.Error);
+        Assert.Equal(token, f.Vm.Editor.Token);
+        Assert.Equal(1, f.Store.Writes);
     }
 
     [Theory]
@@ -241,6 +270,7 @@ public sealed class TradingPlanWorkspaceTests
         Assert.Equal(originalLink, linked.Link);
         Assert.Equal("Synthetic principle", linked.Name);
         Assert.Equal(change.HasValue, linked.HasAvailabilityWarning);
+        Assert.Equal(change.HasValue, editor.HasRuleWarnings);
         Assert.Equal(change != TradingRuleAuthoringAction.Delete, linked.OpenCommand.CanExecute(null));
         Assert.Equal(0, f.Store.Writes);
         if (change == TradingRuleAuthoringAction.Delete)
@@ -285,6 +315,7 @@ public sealed class TradingPlanWorkspaceTests
         vm.Editor!.Focus.Text = "committed text";
         f.Store.AfterWrite = result => { vm.Editor.CancelOperation(); return result; };
         Assert.True(await vm.SaveAsync()); Assert.False(vm.Editor.IsDirty); Assert.Equal("Draft saved and verified.", vm.Message);
+        vm.EditDraftCommand.Execute(null);
         vm.Editor.Focus.Text = "unverified text";
         f.Store.AfterWrite = _ => new(TradingPlanWriteStatus.Success); Assert.False(await vm.SaveAsync());
         Assert.True(vm.Editor.IsDirty); Assert.Contains("could not", vm.Message);
@@ -339,7 +370,12 @@ public sealed class TradingPlanWorkspaceTests
             f.Store = new(f.Db.Provider.GetRequiredService<ITradingPlanStore>());
             if (seed) Assert.Equal(TradingPlanWriteStatus.Success, (await f.Store.Inner.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, f.Source.Store.Plan.Key, f.Source.Content))).Status);
             f.Vm = f.NewWorkspace(); await f.Vm.ActivateAsync();
-            if (seed) await f.Vm.SelectContextAsync(f.Source.Store.Plan.Key.NewYorkDate, f.Vm.Accounts.Single(a => a.Id == f.Source.Account.Id));
+            if (seed)
+            {
+                await f.Vm.SelectContextAsync(f.Source.Store.Plan.Key.NewYorkDate, f.Vm.Accounts.Single(a => a.Id == f.Source.Account.Id));
+                Assert.True(f.Vm.EditDraftCommand.CanExecute(null));
+                f.Vm.EditDraftCommand.Execute(null);
+            }
             return f;
         }
         public TradingPlanWorkspaceViewModel NewWorkspace(PersonalTradingJournal.Desktop.Screenshots.ITradingPlanImages? images = null, IDailyTradingPrincipleStore? principles = null, ITradingAccountReader? accounts = null) => new(Store, accounts ?? Db.Provider.GetRequiredService<ITradingAccountReader>(),

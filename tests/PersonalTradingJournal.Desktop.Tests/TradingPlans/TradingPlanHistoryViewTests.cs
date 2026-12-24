@@ -44,10 +44,10 @@ public sealed class TradingPlanHistoryViewTests
             WpfStepDiagnostics.Write("History fixture created");
             using var seedTiming = CalendarStaTest.Timing("History seed and Ready writes");
             var first = await TradingPlanHistoryTests.Ready(f, "Frozen preparation, exactly as recorded");
-            await TradingPlanHistoryTests.Ready(f, "Later preparation"); await f.Vm.StartDraftAsync();
             var store = f.Store.Inner;
             await store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, new(first.Key.AccountId, new(2026, 10, 16)), first.Content, sourceRevision: first.Id));
             await store.WriteAsync(new(TradingPlanWriteOperation.CopyForward, new(first.Key.AccountId, new(2026, 10, 15)), first.Content, sourceRevision: first.Id));
+            await TradingPlanHistoryTests.Ready(f, "Later preparation"); await f.Vm.StartDraftAsync();
             var other = (await store.LoadAsync(new(first.Key.AccountId, new(2026, 10, 15))))!;
             await store.WriteAsync(new(TradingPlanWriteOperation.SaveDraft, other.Key, first.Content, new(other.Id, other.Version)));
             other = (await store.LoadAsync(other.Key))!;
@@ -65,7 +65,7 @@ public sealed class TradingPlanHistoryViewTests
                     WpfStepDiagnostics.Write($"History theme start {theme}");
                     app.Resources = CalendarViewLayoutTests.SharedThemeResources(theme); using var vm = f.NewWorkspace(); Pump(vm.ActivateAsync());
                     VerifyCurrencyConfirmation(theme, dpi);
-                    Pump(vm.SelectContextAsync(first.Key.NewYorkDate, vm.Accounts.First(a => a.Id.HasValue))); var editor = vm.Editor!;
+                    Pump(vm.SelectContextAsync(first.Key.NewYorkDate, vm.Accounts.First(a => a.Id.HasValue))); vm.EditDraftCommand.Execute(null); var editor = vm.Editor!;
                     editor.MaximumTrades.Text = "retained invalid count";
                     TradingPlanWorkspaceView page;
                     using (CalendarStaTest.Phase("History view construction"))
@@ -93,8 +93,9 @@ public sealed class TradingPlanHistoryViewTests
                     vm.HistoryFrom = "01 Oct 2026"; vm.HistoryTo = "01 Oct 2026"; Pump(vm.SearchHistoryAsync()); Layout(); Assert.Empty(vm.HistoryRows);
                     Render(page, theme, width, dpi, "empty");
                     vm.HistoryTo = "17 Oct 2026"; Pump(vm.SearchHistoryAsync());
-                    Pump(vm.ShowRevisionsAsync(vm.HistoryRows.Single(r => r.State.Key == first.Key)));
-                    Pump(vm.ViewRevisionAsync(vm.RevisionRows.Single(r => r.Revision.Id == first.Id))); Layout();
+                    Assert.DoesNotContain(Descendants(history).OfType<Button>(), b =>
+                        b.Content?.ToString()?.Contains("revision", StringComparison.OrdinalIgnoreCase) == true);
+                    Pump(vm.PreviewPlanAsync(vm.HistoryRows.Single(r => r.CanPreview))); Layout();
                     var readOnly = (SessionPreparationSection)history.FindName("HistoricalPreparation");
                     Assert.Same(vm.HistoricalViewer, readOnly.DataContext); Assert.True(vm.HistoricalViewer!.IsReadOnly);
                     Assert.All(Descendants(readOnly).OfType<TextBox>().Where(t => t.DataContext is PreparationField), b => Assert.True(b.IsReadOnly));

@@ -1,5 +1,11 @@
 # Windows WPF test diagnostics
 
+## Tradovate preview and Windows run time
+
+In [CI run 234](https://github.com/yovko93/Personal-Trading-Journal/actions/runs/51621201354/job/159557195586), the isolated Tradovate preview reached the 30-second inactivity threshold during the parallel stage. The child log records a hang dump and its supervisor confirms process cleanup. The same test completed locally in 14 seconds in isolation. The evidence does not establish a deadlock.
+
+Desktop and Infrastructure continued reporting test activity until the shared 20-minute step limit. The preview now runs in the exclusive WPF stage. Its child writes per-theme and instrument timing records to `calendar-timings.jsonl` when timing is enabled. Both stages share a 35-minute CI budget. The 30-second child inactivity limit, two-minute process deadline and three-minute outer hang detector remain in place.
+
 ## Setup card foreground ownership
 
 On 26 November 2026, the unchanged `MouseAndSpaceOpenOriginalAndReturnFocusWithoutRemovingExample` case passed under Infrastructure load on `develop` at `427e7602c74b22525842de2bac543a98db287f83`. The Release build had zero warnings and errors. Chrome was minimized on interactive Windows session 1. Explorer’s desktop (`Progman`, HWND `0x10180`, PID `8984`) owned foreground before launch. Four Infrastructure cases were executing at the focused pre-click sample. Infrastructure finished 1,630/1,630.

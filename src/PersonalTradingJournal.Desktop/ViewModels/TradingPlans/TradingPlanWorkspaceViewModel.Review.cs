@@ -16,12 +16,17 @@ public sealed partial class TradingPlanWorkspaceViewModel
         OpenDailyReviewCommand = new AsyncRelayCommand(async () =>
         {
             if (IsBusy || OpenDailyReview is null) return;
-            var key = IsHistorySelected ? _viewedRevision?.Key : Editor?.Key;
+            var key = ShowHistoryPage ? _viewedRevision?.Key : Editor?.Key;
             if (key is null) { Report("Open saved preparation or a Session Brief first.", PlanNoticeKind.Info); return; }
-            string label = IsHistorySelected ? _viewedRevision!.References.Account.Name : _account?.Name ?? "Original Account";
+            string label = ShowHistoryPage ? _viewedRevision!.References.Account.Name : _account?.Name ?? "Original Account";
             await OpenDailyReview(key, label);
         });
-        ReturnToReviewCommand = new RelayCommand(() => { if (!IsBusy) ReturnToReview?.Invoke(); });
+        ReturnToReviewCommand = new RelayCommand(() =>
+        {
+            if (IsBusy || ReturnToReview is not { } returnToReview) return;
+            if (IsReviewSource) SelectTab(false);
+            returnToReview();
+        });
     }
 
     public async Task<bool> OpenReviewRevisionAsync(ReviewPlanRevision reference)
@@ -35,13 +40,20 @@ public sealed partial class TradingPlanWorkspaceViewModel
             if (plan?.Id != reference.Id.PlanId || revision?.Id != reference.Id || revision.Key != reference.Key || revision.ReadyAtUtc != reference.ReadyAtUtc)
             { if (owns()) HistoryMessage = "The exact Ready source is unavailable. Its saved Review snapshot remains readable; no replacement Plan was opened."; return; }
             if (!owns()) return;
-            ClearHistorical(); _historyPlan = plan; SelectedHistoryRow = new(TradingPlanLoadedState.FromPlan(plan));
-            RevisionRows = [new(revision)]; _revisionPage = 0; HasOlderRevisions = false;
-            _revisionCursors.Clear(); _revisionCursors.Add(null);
-            _viewedRevision = revision; HistoricalViewer = CreateEditor(plan, revision); SelectTab(true);
-            await HistoricalViewer.LoadThumbnailsAsync(ct);
-            if (!owns()) return;
-            HistoryMessage = "Exact Ready revision from Review. Its actual timestamp determines entry-time eligibility; later preparation is retrospective. Session Brief input is retained.";
+            // The cited snapshot belongs to Review only. Do not expose it as a
+            // selectable or transferable History entry, even when a newer plan exists.
+            var viewer = CreateEditor(plan, revision);
+            try
+            {
+                await viewer.LoadThumbnailsAsync(ct);
+                if (!owns()) return;
+                ClearHistorical();
+                _isHistory = false;
+                _viewedRevision = revision;
+                HistoricalViewer = viewer;
+                HistoryMessage = "";
+            }
+            finally { if (HistoricalViewer != viewer) viewer.Dispose(); }
             opened = true;
         });
         return opened;

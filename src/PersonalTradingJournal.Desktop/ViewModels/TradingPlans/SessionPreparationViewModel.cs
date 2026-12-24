@@ -48,6 +48,7 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
         InitializeScenarios();
         InitializeImages();
         InitializeRiskReadiness();
+        InitializeBrief();
         _baseline = Fingerprint();
         AddInstrumentCommand = new RelayCommand(AddInstrument, () => CanEdit && InstrumentToAdd is { IsActive: true });
         RemoveInstrumentCommand = new RelayCommand(RemoveInstrument, () => CanEdit && SelectedInstrument is not null);
@@ -60,15 +61,16 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
     public TradingPlanExpectedState Token => new(_plan.Id, _plan.Version);
     public bool IsReadOnly => _historical is not null || _plan.WorkingDraft is null;
     public bool IsBusy => _busy;
-    public bool CanEdit => !IsReadOnly && !IsBusy && !_disposed;
+    public bool CanEdit => IsEditingDraft && CanSelectContext;
     public bool CanSelectContext => !IsBusy && !_disposed;
     public bool HasSelectedContext => SelectedInstrument is not null;
     public bool HasNoContext => !HasSelectedContext;
     public bool IsDirty => !IsReadOnly && Fingerprint() != _baseline;
     public bool HasValidationErrors => Fields.Any(f => f.IsInvalid) || CurrencyError.Length > 0;
+    public bool HasCurrencyError => CurrencyError.Length > 0;
     public string CurrencyError => (IsGlobalScope || !string.IsNullOrWhiteSpace(PlanCurrency)) && (string.IsNullOrWhiteSpace(PlanCurrency) || PlanCurrency.Length > 8 || PlanCurrency != PlanCurrency.Trim().ToUpperInvariant())
         ? "Enter an explicit plan currency using up to 8 uppercase characters." : "";
-    public string StateLabel => IsReadOnly ? $"Ready revision {(_historical ?? _plan.LatestReadyRevision)!.Id.Revision} · read-only" :
+    public string StateLabel => IsReadOnly ? "Ready · read-only" :
         IsDirty ? "Working Draft · unsaved changes" : "Working Draft · current saved content";
     public PreparationField Focus { get; }
     public PreparationField News { get; }
@@ -84,6 +86,7 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
             {
                 RemoveInstrumentCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(HasSelectedContext)); OnPropertyChanged(nameof(HasNoContext));
                 NotifyImages();
+                NotifyBrief();
             }
         }
     }
@@ -142,6 +145,11 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
     private async Task<TradingPlanWriteStatus> WriteAsync(TradingPlanWriteOperation operationKind, CancellationToken ct)
     {
         if (!CanEdit) return TradingPlanWriteStatus.Invalid;
+        if (ConfirmStandAside)
+        {
+            Report("Confirm or cancel the change to Stand aside first.", PlanNoticeKind.Warning);
+            return TradingPlanWriteStatus.Invalid;
+        }
         if (!TryBuildContent(out var content))
         {
             Report("Correct the highlighted input before saving. All entered text is retained.", PlanNoticeKind.Warning);
@@ -166,6 +174,7 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
                 committed = true;
                 foreach (var item in _screenshots) item.Pending = null;
                 AcceptSavedReadiness(result); _baseline = Fingerprint();
+                if (IsHosted) SetDraftLocked(true);
                 Report(operationKind == TradingPlanWriteOperation.RefreshReferences
                     ? "References refreshed and Draft saved. Review the updated reference context."
                     : "Draft saved and verified.", PlanNoticeKind.Success);
@@ -248,7 +257,10 @@ public sealed partial class SessionPreparationViewModel : ObservableObject, IDis
     private void Changed()
     {
         if (IsDirty && Message is "Draft saved and verified." or "References refreshed and Draft saved. Review the updated reference context.")
-            Report("Unsaved Draft changes. Save to verify and persist the current preparation.", PlanNoticeKind.Warning);
+        {
+            if (IsHosted) Report(""); // The workspace already shows the unsaved badge.
+            else Report("Unsaved Draft changes. Save to verify and persist the current preparation.", PlanNoticeKind.Warning);
+        }
         OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(HasValidationErrors)); OnPropertyChanged(nameof(Confirmed)); OnPropertyChanged(nameof(Token));
         OnPropertyChanged(nameof(StateLabel));
         NotifyScenarioAccess();

@@ -63,13 +63,63 @@ public sealed class DailyTradingPrincipleTests
     }
 
     [Fact]
-    public async Task FailedTokenWriteRollsBackAddedAndRemovedRows()
+    public async Task EditPreservesOrderIdentityAndCreationTimeAndRejectsStaleOrInvalidInput()
+    {
+        await using var f = await Fixture.Create();
+        var store = f.Get<IDailyTradingPrincipleStore>();
+        await store.AddAsync("first", 0);
+        var original = (await store.AddAsync("second", 1)).Snapshot!;
+        var row = original.Entries[0];
+        var id = row.Id;
+        Assert.Equal(PrincipleWriteStatus.Invalid, (await store.UpdateAsync(id, "   ", 2)).Status);
+        Assert.Equal(PrincipleWriteStatus.Invalid, (await store.UpdateAsync(id, new string('x', 501), 2)).Status);
+        Assert.Equal(PrincipleWriteStatus.Invalid, (await store.UpdateAsync(Guid.Empty, "test", 2)).Status);
+        Assert.Equal(PrincipleWriteStatus.Conflict, (await store.UpdateAsync(Guid.NewGuid(), "test", 2)).Status);
+        Assert.Equal(PrincipleWriteStatus.Cancelled, (await store.UpdateAsync(id, "cancel", 2, new(true))).Status);
+        Assert.Equal(2, (await store.UpdateAsync(id, row.Text, 2)).Snapshot!.Version);
+        string text = "  Следвай плана  ";
+        var edited = (await store.UpdateAsync(id, text, 2)).Snapshot!;
+        Assert.Equal(3, edited.Version);
+        Assert.Equal(row with { Text = text }, edited.Entries[0]);
+        Assert.Equal(original.Entries[1], edited.Entries[1]);
+        Assert.Equal(PrincipleWriteStatus.Conflict, (await store.UpdateAsync(id, "stale", 2)).Status);
+        await f.Restart();
+        var saved = await f.Get<IDailyTradingPrincipleStore>().ReadAsync();
+        Assert.Equal(edited.Version, saved.Version);
+        Assert.Equal(edited.Entries, saved.Entries);
+    }
+
+    [Fact]
+    public async Task FullListStillAllowsAnEditInPlace()
+    {
+        await using var f = await Fixture.Create();
+        const int count = DailyTradingPrincipleLimits.MaximumEntries;
+        await using (var db = f.Context())
+        {
+            for (int i = 1; i <= count; i++)
+                db.DailyTradingPrinciples.Add(new() { Id = Guid.NewGuid(), Text = $"Reminder {i}", Position = i, CreatedAtUtc = f.Now });
+            (await db.DailyTradingPrincipleState.SingleAsync()).Version = count;
+            await db.SaveChangesAsync();
+        }
+
+        var store = f.Get<IDailyTradingPrincipleStore>();
+        var last = (await store.ReadAsync()).Entries[^1];
+        Assert.Equal(PrincipleWriteStatus.Invalid, (await store.AddAsync("overflow", count)).Status);
+        var saved = (await store.UpdateAsync(last.Id, "Edited at capacity", count)).Snapshot!;
+        Assert.Equal(count, saved.Entries.Count);
+        Assert.Equal(last with { Text = "Edited at capacity" }, saved.Entries[^1]);
+        Assert.Equal(count + 1, saved.Version);
+    }
+
+    [Fact]
+    public async Task FailedTokenWriteRollsBackAddedEditedAndRemovedRows()
     {
         await using var f = await Fixture.Create(); var store = f.Get<IDailyTradingPrincipleStore>();
         var first = (await store.AddAsync("Retained", 0)).Snapshot!;
         await using (var db = f.Context())
             await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER PrincipleFail BEFORE UPDATE ON DailyTradingPrincipleState BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;");
         Assert.Equal(PrincipleWriteStatus.StorageFailure, (await store.AddAsync("Never published", 1)).Status);
+        Assert.Equal(PrincipleWriteStatus.StorageFailure, (await store.UpdateAsync(first.Entries[0].Id, "Never published", 1)).Status);
         Assert.Equal(PrincipleWriteStatus.StorageFailure, (await store.RemoveAsync(first.Entries[0].Id, 1)).Status);
         var after = await store.ReadAsync(); Assert.Equal(first.Version, after.Version); Assert.Equal(first.Entries, after.Entries);
     }
@@ -78,7 +128,8 @@ public sealed class DailyTradingPrincipleTests
     public async Task PlanDeletionPrefillAndPortabilityDoNotOwnGlobalReminders()
     {
         await using var f = await Fixture.Create(); var store = f.Get<IDailyTradingPrincipleStore>();
-        var expected = (await store.AddAsync("Не търгувай ако си уморен", 0)).Snapshot!;
+        var original = (await store.AddAsync("Първа версия", 0)).Snapshot!;
+        var expected = (await store.UpdateAsync(original.Entries.Single().Id, "Не търгувай ако си уморен", original.Version)).Snapshot!;
         var plan = await f.Ready(await f.CreatePlan());
         var copy = await f.Store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, new(f.Account.Id, f.Key.NewYorkDate.AddDays(4)), new()));
         Assert.Equal(TradingPlanWriteStatus.Success, copy.Status);
