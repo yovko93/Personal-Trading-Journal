@@ -23,6 +23,13 @@ public sealed class PeriodOverviewTests
             if (Values.GetValueOrDefault(period, PeriodGoal.Empty).Revision != expectedRevision) throw new PeriodGoalConflictException();
             return Task.FromResult(Values[period] = new(text.Trim(), expectedRevision + 1));
         }
+
+        public Task<PeriodGoal> ClearHistoricalAsync(PeriodReviewQuery period, long expectedRevision, CancellationToken cancellationToken = default)
+        {
+            if (period.Scope.AccountId is null || !Values.TryGetValue(period, out var current) || current.Text.Length == 0)
+                throw new PeriodGoalConflictException();
+            return SaveAsync(period, "", expectedRevision, cancellationToken);
+        }
     }
 
     [Fact]
@@ -158,8 +165,9 @@ public sealed class PeriodOverviewTests
         await f.Vm.ActivateAsync();
         var manual = f.Vm.Manual!;
         await manual.OpenCommand.ExecuteAsync(null);
-        Assert.Contains("1 completed · 1 draft", manual.JournalCoverage);
-        Assert.Contains("50 closed", manual.TradeCoverage);
+        Assert.Equal("Selected · 2 entries (1 draft)\nPrevious · 1 entry (0 drafts)", manual.JournalCoverage);
+        Assert.Equal("50 closed · 2 trade examples", manual.TradeCoverage);
+        Assert.Contains("40 closed · 2 trade examples", manual.ComparisonCoverage);
         manual.ResponseText = ManualReviewWorkspaceTests.Response(store.Draft);
         await manual.ValidateCommand.ExecuteAsync(null);
         Assert.Equal(packet.PacketId, Assert.IsType<PeriodReport>(manual.Preview).Response!.PacketId);

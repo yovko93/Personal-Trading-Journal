@@ -67,7 +67,7 @@ public sealed partial class PeriodReviewViewModel
             row is null || Current?.Journals.Contains(row) != true ? Task.CompletedTask :
                 OpenJournalCommand.ExecuteAsync(new PeriodCitation(row.Heading, "", Journal: row.Source)),
             row => row is not null && !IsBusy);
-        SaveGoalCommand = new AsyncRelayCommand(SaveGoalAsync, () => CanEditGoal && GoalDirty && !_goalConflict && !IsBusy);
+        SaveGoalCommand = new AsyncRelayCommand(SaveGoalAsync, CanSaveGoal);
         UndoGoalCommand = new AsyncRelayCommand(async () =>
         {
             if (_savingGoal) return;
@@ -160,6 +160,8 @@ public sealed partial class PeriodReviewViewModel
     public bool HasGoalStore => _goals is not null;
     public int GoalMaxLength => PeriodGoal.MaxLength;
     public bool CanEditGoal => _active && _goal is not null && !_account.IsHistorical && !_savingGoal && !_loading;
+    public bool IsGoalReadOnly => !CanEditGoal;
+    public string GoalActionLabel => _account.IsHistorical ? "Clear focus…" : "Save focus";
     public bool GoalDirty => _goal is not null && _goalText != _goal.Text;
     public bool ShowUndo => GoalDirty || _goalConflict;
     public string UndoLabel => _goalConflict ? "Reload" : "Undo";
@@ -198,23 +200,39 @@ public sealed partial class PeriodReviewViewModel
         catch (Exception) { if (valid()) GoalMessage = "Focus unavailable. Refresh to retry."; }
     }
 
+    private bool CanSaveGoal() => _active && !IsBusy && !_goalConflict && _goal is not null &&
+        (_account.IsHistorical
+            ? _account.Id.HasValue && !GoalDirty && _goal.Text.Length > 0
+            : CanEditGoal && GoalDirty);
+
     private async Task SaveGoalAsync()
     {
-        if (!CanEditGoal || !GoalDirty || _goalConflict || IsBusy || _goals is null || _goal is null || Query is not { } q) return;
-        _savingGoal = true; GoalMessage = "Saving…"; Notify();
+        if (!CanSaveGoal() || _goals is null || _goal is not { } goal || Query is not { } q) return;
+        bool historical = _account.IsHistorical;
+        if (historical && !_dialogs.Confirm(new("Clear historical focus?",
+            $"Clear the saved focus for {_account.Label} from the review for {PeriodLabel}? " +
+            "You cannot add a new focus after account deletion. Saved reports are unchanged.",
+            "Clear focus", isDestructive: true))) return;
+        if (!CanSaveGoal() || Query != q || _goal != goal || _account.IsHistorical != historical) return;
+        string text = _goalText;
+        _savingGoal = true; GoalMessage = historical ? "Clearing…" : "Saving…"; Notify();
         try
         {
-            var saved = await _goals.SaveAsync(q, _goalText, _goal.Revision);
+            var saved = await Task.Run(() => historical
+                ? _goals.ClearHistoricalAsync(q, goal.Revision)
+                : _goals.SaveAsync(q, text, goal.Revision));
             _goal = saved; _goalText = saved.Text;
-            GoalMessage = "Saved";
+            GoalMessage = historical ? "Focus cleared" : "Saved";
         }
         catch (PeriodGoalConflictException)
         {
             _goalConflict = true;
-            GoalMessage = "Focus changed elsewhere. Copy your edits before reloading.";
+            GoalMessage = historical ? "Focus or account changed. Reload before clearing." :
+                "Focus changed elsewhere. Copy your edits before reloading.";
         }
         catch (KeyNotFoundException) { GoalMessage = "Account unavailable. Copy your changes before leaving."; }
-        catch (Exception) { GoalMessage = "Save failed. Your changes are still here."; }
+        catch (Exception) { GoalMessage = historical ? "Could not clear the focus. Refresh to retry." :
+            "Save failed. Your changes are still here."; }
         finally { _savingGoal = false; Notify(); }
     }
 }

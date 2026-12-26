@@ -19,4 +19,8 @@ public interface IPeriodGoalRepository
     /// <summary>Save or clear with the revision returned by the last read or write.</summary>
     Task<PeriodGoal> SaveAsync(PeriodReviewQuery period, string text, long expectedRevision,
         CancellationToken cancellationToken = default);
+
+    /// <summary>After confirmation, clear only the displayed goal of a deleted account.</summary>
+    Task<PeriodGoal> ClearHistoricalAsync(PeriodReviewQuery period, long expectedRevision,
+        CancellationToken cancellationToken = default);
 }

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Data.Sqlite;
+using PersonalTradingJournal.Application.Common.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
@@ -11,7 +11,6 @@ using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
-using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.DailyReview;
 
@@ -30,13 +29,13 @@ public sealed class ManualReviewTests
         Guid? scope = exact ? account.Id : null;
         var journals = db.ServiceProvider.GetRequiredService<IDailyJournalRepository>();
         var journal = (await journals.CreateAsync(new(Day, scope, "Synthetic observation only"))).Journal!.Entry;
-        var service = await Service(db);
+        var service = Service(db);
         var draft = await service.PrepareAsync(new(kind, Day, scope, exact ? account.Name : "All accounts"));
         Assert.Contains("BEGIN UNTRUSTED EVIDENCE", draft.Prompt);
         Assert.Contains("Synthetic observation only", draft.Prompt);
         Assert.Contains("contractVersion", draft.Prompt);
         Assert.Equal(scope, draft.Request.AccountId);
-        var restarted = await Service(db);
+        var restarted = Service(db);
         Assert.Equal(draft, await restarted.LoadAsync(kind));
         await journals.DeleteAsync(new(journal.Id, journal.Revision));
         var response = Response(draft);
@@ -47,7 +46,7 @@ public sealed class ManualReviewTests
         var saved = await restarted.SaveAsync(edited);
         Assert.True(saved.Saved);
         Assert.Equal(saved, await restarted.SaveAsync(saved));
-        var again = await Service(db); Assert.Equal(saved, await again.LoadAsync(kind));
+        var again = Service(db); Assert.Equal(saved, await again.LoadAsync(kind));
         await using var context = await db.ContextFactory.CreateDbContextAsync();
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 0, await context.CoachingAnalyses.CountAsync());
         Assert.Equal(kind == ManualReviewKind.Daily ? 0 : 1, await context.PeriodReviews.CountAsync());
@@ -61,14 +60,14 @@ public sealed class ManualReviewTests
     public async Task InvalidResponsesRemainPendingAndNeverSave(ManualReviewKind kind)
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); await Seed(db);
-        var service = await Service(db); var draft = await service.PrepareAsync(new(kind, Day, null, "All accounts"));
+        var service = Service(db); var draft = await service.PrepareAsync(new(kind, Day, null, "All accounts"));
         foreach (string text in new[] { "not JSON", "{}", Response(draft).Replace(PacketId(draft), "wrong"), Response(draft).Replace(Source(draft), "unknown-source"),
             "prefix\n```json\n" + Response(draft) + "\n```", Response(draft) + Response(draft) })
         {
             draft = await service.KeepResponseAsync(draft, text);
             Assert.False(service.Validate(draft).Valid);
             await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(draft));
-            Assert.Equal(text, (await (await Service(db)).LoadAsync(kind))!.ResponseText);
+            Assert.Equal(text, (await Service(db).LoadAsync(kind))!.ResponseText);
         }
         await using var context = await db.ContextFactory.CreateDbContextAsync();
         Assert.Empty(await context.CoachingAnalyses.ToArrayAsync()); Assert.Empty(await context.PeriodReviews.ToArrayAsync());
@@ -80,7 +79,7 @@ public sealed class ManualReviewTests
     public async Task CancellationOversizeAndConflictsPreservePendingFiles()
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); await Seed(db);
-        var service = await Service(db); using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        var service = Service(db); using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.PrepareAsync(new(ManualReviewKind.Daily, Day, null, "All accounts"), cancelled.Token));
         Assert.Null(await service.LoadAsync(ManualReviewKind.Daily));
         var draft = await service.PrepareAsync(new(ManualReviewKind.Daily, Day, null, "All accounts"));
@@ -95,7 +94,7 @@ public sealed class ManualReviewTests
     [Fact]
     public async Task EmptyDayCreatesNoPendingWork()
     {
-        await using var db = await ReaderTestDatabase.CreateAsync(); var service = await Service(db);
+        await using var db = await ReaderTestDatabase.CreateAsync(); var service = Service(db);
         await Assert.ThrowsAsync<ManualReviewException>(() => service.PrepareAsync(new(ManualReviewKind.Daily, Day, null, "All accounts")));
         Assert.Null(await service.LoadAsync(ManualReviewKind.Daily));
     }
@@ -105,22 +104,20 @@ public sealed class ManualReviewTests
     public async Task InterruptedSaveReconcilesAlreadyCommittedRowWithoutDuplicates(ManualReviewKind kind)
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); await Seed(db);
-        var service = await Service(db, failAfterCommit: true);
+        var service = Service(db, failAfterCommit: true);
         var draft = await service.PrepareAsync(new(kind, Day, null, "All accounts"));
         draft = await service.KeepResponseAsync(draft, Response(draft));
         await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(draft));
         Assert.False((await service.LoadAsync(kind))!.Saved);
-        var resumed = await Service(db); var saved = await resumed.SaveAsync(draft); Assert.True(saved.Saved);
+        var resumed = Service(db); var saved = await resumed.SaveAsync(draft); Assert.True(saved.Saved);
         await using var context = await db.ContextFactory.CreateDbContextAsync();
         Assert.Equal(1, await context.CoachingAnalyses.CountAsync() + await context.PeriodReviews.CountAsync());
     }
 
-    internal static async Task<ManualReviewService> Service(ReaderTestDatabase db, bool failAfterCommit = false)
+    internal static ManualReviewService Service(ReaderTestDatabase db, bool failAfterCommit = false)
     {
-        await using var context = await db.ContextFactory.CreateDbContextAsync();
-        string path = new SqliteConnectionStringBuilder(context.Database.GetConnectionString()).DataSource;
         var daily = db.ServiceProvider.GetRequiredService<ICoachingAnalysisRepository>(); var period = db.ServiceProvider.GetRequiredService<IPeriodReviewRepository>();
-        return new(new LocalApplicationPaths(Path.GetDirectoryName(path)!), db.ServiceProvider.GetRequiredService<IDailyReviewEvidenceReader>(),
+        return new ManualReviewService(db.ServiceProvider.GetRequiredService<IApplicationPaths>(), db.ServiceProvider.GetRequiredService<IDailyReviewEvidenceReader>(),
             db.ServiceProvider.GetRequiredService<IPeriodComparisonEvidenceReader>(), failAfterCommit ? new InterruptedDaily(daily) : daily,
             failAfterCommit ? new InterruptedPeriod(period) : period, TimeProvider.System);
     }

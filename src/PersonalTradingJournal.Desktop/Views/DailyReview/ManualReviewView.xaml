@@ -125,8 +125,9 @@
         <TextBlock Text="{Binding ComparisonCoverage}" Style="{StaticResource Body}"/>
        </DockPanel>
        <DockPanel>
-        <TextBlock Text="Journal entries" Style="{StaticResource Caption}"/>
-        <TextBlock Text="{Binding JournalCoverage}" Style="{StaticResource Body}"/>
+        <TextBlock Text="Journal in prompt" Style="{StaticResource Caption}"/>
+        <TextBlock Text="{Binding JournalCoverage}" Style="{StaticResource Body}"
+                   AutomationProperties.Name="Journal entries included in the prompt" AutomationProperties.HelpText="{Binding JournalCoverage}"/>
        </DockPanel>
       </StackPanel>
       <Border Background="{DynamicResource PtjSurfaceElevatedBrush}" CornerRadius="6" Padding="12,10" Margin="0,12,0,0">

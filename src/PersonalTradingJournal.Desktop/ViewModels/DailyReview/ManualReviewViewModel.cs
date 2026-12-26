@@ -88,9 +88,14 @@ public sealed class ManualReviewViewModel : ObservableObject
         }), () => !IsBusy && _draft is { Saved: false } && !IsDirty && Preview is not null);
         DiscardCommand = new AsyncRelayCommand(() => Run(async token =>
         {
-            if (!_dialogs.Confirm(new("Discard pending review?", $"Discard the local prompt and response for {_draft!.ScopeLabel}? Saved analyses are not deleted.", "Discard pending work"))) return;
-            await _service.DiscardAsync(_draft!, token); SetDraft(null); IsOpen = false;
-            Message = "Pending work discarded. Saved analyses are unchanged.";
+            if (_draft is not { } draft) return;
+            if (!_dialogs.Confirm(new(draft.Saved ? "Clear local copy?" : "Discard pending review?",
+                $"Remove the local evidence, prompt and response for {draft.ScopeLabel}? Saved reports stay in history.",
+                draft.Saved ? "Clear local copy" : "Discard pending work", isDestructive: true))) return;
+            try { await _service.DiscardAsync(draft, token); }
+            catch { IsOpen = true; throw; } // Show the error and Reload action even when launched from the overview.
+            ResetEditor();
+            Message = draft.Saved ? "Local copy cleared. The report stays in history." : "Pending work discarded. Saved analyses are unchanged.";
         }), () => !IsBusy && _draft is not null);
         CancelCommand = new RelayCommand(() => _operation?.Cancel(), () => IsBusy && _operation?.IsCancellationRequested == false);
         ReloadCommand = new AsyncRelayCommand(() => Run(async token =>
@@ -116,6 +121,7 @@ public sealed class ManualReviewViewModel : ObservableObject
     public bool HasPending => _draft is not null;
     public ManualReviewRequest? PendingRequest => _draft?.Request;
     public Guid? SavedId => _draft is { Saved: true } draft ? draft.Id : null;
+    public bool HasSavedCopy => SavedId.HasValue;
     public bool IsOpen
     {
         get => _isOpen;
@@ -228,6 +234,21 @@ public sealed class ManualReviewViewModel : ObservableObject
         IsOpen = false;
         return true;
     }
+    internal void OnReportDeleted(Guid reportId)
+    {
+        if (SavedId != reportId) return;
+        _loaded = false; // Another window might already have prepared a different draft.
+        ResetEditor();
+    }
+
+    private void ResetEditor()
+    {
+        IsOpen = false;
+        Message = null;
+        _stage = Stage.Prepare;
+        SetDraft(null);
+    }
+
     private void SetDraft(ManualReviewDraft? draft)
     {
         if (draft?.EvidenceJson != _draft?.EvidenceJson || draft?.Request != _draft?.Request)

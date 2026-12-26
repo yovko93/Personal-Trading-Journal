@@ -4,7 +4,7 @@
 
 Migration `20261224175637_AddPeriodGoals` adds an empty table and preserves saved analyses. Complete v1 backups include each saved goal. A verified archive ending in `20261217154859_AddImportHistory` can still be restored and upgraded. Rolling back the new migration drops the goals table.
 
-Portable export **v27** adds the JSON collection `periodGoals`. Each row includes the review period kind (0 for a week, 1 for a month), the review's New York start date, account ID and saved name, goal text, row ID and revision. A null account ID means All accounts. A cleared goal has empty text and an updated revision. The CSV layouts are unchanged. Treat the exported text as private.
+Portable export **v27** adds the JSON collection `periodGoals`. Each row includes the review period kind (0 for a week, 1 for a month), the review's New York start date, account ID and saved name, goal text, row ID and revision. A null account ID means All accounts. A cleared goal has empty text and an updated revision. For a deleted account, confirming **Clear focus…** also removes the saved account name from that goal. The row retains its account ID and revision to prevent stale writes. Existing backups and exports are unchanged. The CSV layouts are unchanged. Treat the exported text as private.
 
 ## Import history
 

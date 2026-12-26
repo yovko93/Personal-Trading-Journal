@@ -204,10 +204,13 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         await Manual.LoadAsync();
         OnPropertyChanged(nameof(CanAnalyze));
     }
-    public bool TryLeave()
+    public bool TryLeave() => TryLeave(retainForPreparation: false);
+    internal bool TryLeave(bool retainForPreparation)
     {
         if (_deleting) { Message = "Wait for deletion to finish before leaving."; Notify(); return false; }
-        if (Manual?.TryLeave() == false || !CanChangeScope()) return false;
+        // A Ready revision is a temporary view of the same review. The shell still
+        // guards this focus if the user later leaves the plan without coming back.
+        if (Manual?.TryLeave() == false || !(retainForPreparation ? CanSelect : CanChangeScope())) return false;
         return !_generating || _dialogs.Confirm(new("Leave while generating?", "Leaving cancels this local request. An accepted provider request may still incur charges; a completed save remains in history.", "Cancel generation and leave"));
     }
     public void Deactivate() => Deactivate(false);
@@ -332,9 +335,17 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
     private async Task DeleteAsync(PeriodHistoryRow? row)
     {
         if (row is null || !_active || IsBusy || !History.Contains(row) || !_dialogs.Confirm(new("Delete saved period review?",
-            $"{row.Scope}\n{row.Heading}\nPermanently delete only this review and its evidence snapshot? Trades, Journals, Rules and other reviews are unchanged.", "Delete review", isDestructive: true))) return;
+            $"{row.Scope}\n{row.Heading}\nPermanently delete this review, its evidence snapshot and any matching local working copy? Other drafts, Trades, Journals, Rules and other reviews are unchanged.", "Delete review", isDestructive: true))) return;
         _deleting = true; Notify();
-        try { var result = await Task.Run(() => _history.DeleteAsync(row.Source.Id, true)); await (LoadTask = LoadAsync()); Message = result == PeriodReviewDeleteStatus.Deleted ? "Saved review deleted. Source data is unchanged." : "Review was already removed. History refreshed."; }
+        try
+        {
+            var result = await Task.Run(() => _history.DeleteAsync(row.Source.Id, true));
+            if (result is PeriodReviewDeleteStatus.Deleted or PeriodReviewDeleteStatus.NotFound)
+                Manual?.OnReportDeleted(row.Source.Id);
+            await (LoadTask = LoadAsync());
+            Message = result == PeriodReviewDeleteStatus.Deleted ? "Saved review deleted. Source data is unchanged." : "Review was already removed. History refreshed.";
+        }
+        catch (ManualReviewException ex) { Message = ex.Message; }
         catch (Exception) { Message = "Deletion was not confirmed. Refresh history before trying again."; }
         finally { _deleting = false; Notify(); }
     }

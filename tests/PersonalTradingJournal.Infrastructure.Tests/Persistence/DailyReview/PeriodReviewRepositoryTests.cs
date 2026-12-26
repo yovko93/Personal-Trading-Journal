@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
@@ -59,7 +60,7 @@ public sealed class PeriodReviewRepositoryTests
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); using var cts = new CancellationTokenSource();
         var interceptor = new AfterInsert(() => { if (cancel) cts.Cancel(); else throw new IOException("synthetic private failure"); });
-        var repository = new PeriodReviewRepository(await Factory.Create(db, interceptor)); var snapshot = Snapshot();
+        var repository = new PeriodReviewRepository(await Factory.Create(db, interceptor), db.ServiceProvider.GetRequiredService<IApplicationPaths>()); var snapshot = Snapshot();
         await Assert.ThrowsAnyAsync<Exception>(() => repository.SaveAsync(snapshot, cts.Token)); Assert.True(interceptor.Inserted);
         Assert.Null(await Store(db).GetAsync(snapshot.Review.Summary.Id)); Assert.Equal(0, (await Store(db).BrowseAsync(new(Query()))).TotalCount);
         Assert.Equal(snapshot.Review, await Store(db).SaveAsync(snapshot)); // Explicit save, no regeneration or automatic retry.
@@ -69,7 +70,7 @@ public sealed class PeriodReviewRepositoryTests
     public async Task CancellationAfterCommitFenceReturnsSavedAndDuplicateIdCannotOverwrite()
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); using var cts = new CancellationTokenSource();
-        var commit = new AtCommit(cts); var store = new PeriodReviewRepository(await Factory.Create(db, commit)); var snapshot = Snapshot();
+        var commit = new AtCommit(cts); var store = new PeriodReviewRepository(await Factory.Create(db, commit), db.ServiceProvider.GetRequiredService<IApplicationPaths>()); var snapshot = Snapshot();
         Assert.Equal(snapshot.Review, await store.SaveAsync(snapshot, cts.Token)); Assert.True(cts.IsCancellationRequested);
         Assert.Equal(snapshot.Review, await Store(db).GetAsync(snapshot.Review.Summary.Id));
         await Assert.ThrowsAsync<DbUpdateException>(() => Store(db).SaveAsync(snapshot));
@@ -103,7 +104,7 @@ public sealed class PeriodReviewRepositoryTests
     {
         await using var db = await ReaderTestDatabase.CreateAsync(); var account = Guid.NewGuid(); var exact = Snapshot(Query(account));
         await Store(db).SaveAsync(exact); await Store(db).SaveAsync(Snapshot(Query(account), Now.AddMinutes(-1), "Older label")); await Store(db).SaveAsync(Snapshot());
-        var reads = new Reads(); var readOnly = new PeriodReviewRepository(await Factory.Create(db, reads, true));
+        var reads = new Reads(); var readOnly = new PeriodReviewRepository(await Factory.Create(db, reads, true), db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         Assert.Equal(exact.Review, await readOnly.GetAsync(exact.Review.Summary.Id)); reads.Sql.Clear();
         Assert.Equal(2, (await readOnly.BrowseAsync(new(Query(account)))).TotalCount);
         var scopes = await readOnly.BrowseScopesAsync(new(Query(), 1, 1)); Assert.Equal(2, scopes.TotalCount); Assert.Null(Assert.Single(scopes.Items).Scope.AccountId);
@@ -127,7 +128,7 @@ public sealed class PeriodReviewRepositoryTests
             await Store(db).SaveAsync(Snapshot(discovery ? Query(Guid.NewGuid()) : Query(), Now.AddHours(1)));
             committed = true;
         };
-        var reader = new PeriodReviewRepository(await Factory.Create(db, reads, true));
+        var reader = new PeriodReviewRepository(await Factory.Create(db, reads, true), db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         if (discovery)
         {
             var page = await reader.BrowseScopesAsync(new(Query())); Assert.Equal(1, page.TotalCount);
@@ -148,7 +149,7 @@ public sealed class PeriodReviewRepositoryTests
         await using var db = await ReaderTestDatabase.CreateAsync(); var saved = await Store(db).SaveAsync(Snapshot());
         using var cts = new CancellationTokenSource();
         var hook = new AfterDelete(() => { if (cancel) cts.Cancel(); else throw new IOException("Synthetic failure"); });
-        var store = new PeriodReviewRepository(await Factory.Create(db, hook));
+        var store = new PeriodReviewRepository(await Factory.Create(db, hook), db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.DeleteAsync(saved.Summary.Id, true, cts.Token));
         else await Assert.ThrowsAsync<IOException>(() => store.DeleteAsync(saved.Summary.Id, true));
         Assert.True(hook.Deleted); Assert.Equal(saved, await Store(db).GetAsync(saved.Summary.Id));

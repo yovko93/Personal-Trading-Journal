@@ -16,8 +16,16 @@ public sealed class PeriodGoalRepository(IDbContextFactory<JournalDbContext> fac
             .SingleOrDefaultAsync(cancellationToken) ?? PeriodGoal.Empty;
     }
 
-    public async Task<PeriodGoal> SaveAsync(PeriodReviewQuery period, string text, long expectedRevision,
-        CancellationToken cancellationToken = default)
+    public Task<PeriodGoal> SaveAsync(PeriodReviewQuery period, string text, long expectedRevision,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(period, text, expectedRevision, clearHistorical: false, cancellationToken);
+
+    public Task<PeriodGoal> ClearHistoricalAsync(PeriodReviewQuery period, long expectedRevision,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(period, string.Empty, expectedRevision, clearHistorical: true, cancellationToken);
+
+    private async Task<PeriodGoal> WriteAsync(PeriodReviewQuery period, string text, long expectedRevision,
+        bool clearHistorical, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(period);
         ArgumentNullException.ThrowIfNull(text);
@@ -30,12 +38,19 @@ public sealed class PeriodGoalRepository(IDbContextFactory<JournalDbContext> fac
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         // Acquire the SQLite write lock before reading, including when both editors saw an empty goal.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var accountName = period.Scope.AccountId is Guid id
+        var accountId = period.Scope.AccountId;
+        var accountName = accountId is Guid id
             ? await db.TradingAccounts.Where(a => a.Id == id).Select(a => a.Name).SingleOrDefaultAsync(cancellationToken)
-                ?? throw new KeyNotFoundException("The selected trading account no longer exists.")
             : null;
+        bool removed = accountId.HasValue && accountName is null;
+        if (removed && !clearHistorical)
+            throw new KeyNotFoundException("The selected trading account no longer exists.");
         var row = await GoalRows(db, period).SingleOrDefaultAsync(cancellationToken);
         if ((row?.Revision ?? 0) != expectedRevision) throw new PeriodGoalConflictException();
+        // A failed account lookup in the UI can also mark a live account as historical.
+        // Verify absence and the displayed revision together under the SQLite write lock.
+        if (clearHistorical && (!removed || row is null || row.Text.Length == 0))
+            throw new PeriodGoalConflictException();
         if ((row?.Text ?? string.Empty) == text) return new(text, expectedRevision);
         if (row is null)
         {

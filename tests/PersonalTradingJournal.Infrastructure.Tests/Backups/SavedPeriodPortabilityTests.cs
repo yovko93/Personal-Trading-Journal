@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Backups;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.PeriodReviews.Coaching;
+using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Infrastructure.Backups;
 using PersonalTradingJournal.Infrastructure.Persistence;
 using PersonalTradingJournal.Infrastructure.Tests.Persistence;
@@ -14,6 +16,31 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Backups;
 
 public sealed class SavedPeriodPortabilityTests
 {
+    [Fact]
+    public async Task ClearingRemovedAccountFocusRemovesItsTextAndLabelFromNewExports()
+    {
+        await using var fixture = await Fixture.Create();
+        var account = new TradingAccount("Removed private name", TradingAccountType.Personal, null, null, "USD", 0, DateTimeOffset.UtcNow);
+        await fixture.Services.GetRequiredService<ITradingAccountStore>().AddAsync(account);
+        var goals = fixture.Services.GetRequiredService<IPeriodGoalRepository>();
+        var period = PeriodReviewRepositoryTests.Query(account.Id, ReviewPeriodKind.Month);
+        var saved = await goals.SaveAsync(period, "Private monthly goal", 0);
+        await fixture.Services.GetRequiredService<ITradingAccountDeletionStore>().DeleteAsync(account.Id);
+        var cleared = await goals.ClearHistoricalAsync(period, saved.Revision);
+
+        string path = Path.Combine(fixture.Root, "cleared-export");
+        Assert.True((await fixture.Services.GetRequiredService<IPortableExportService>().CreateAsync(path)).Succeeded);
+        string json = await File.ReadAllTextAsync(Path.Combine(path, PortableExportContract.DataFile));
+        Assert.DoesNotContain(saved.Text, json);
+        Assert.DoesNotContain(account.Name, json);
+        using var export = JsonDocument.Parse(json);
+        var row = Assert.Single(export.RootElement.GetProperty("tables").GetProperty("periodGoals").EnumerateArray());
+        Assert.Equal(account.Id, row.GetProperty("accountId").GetGuid());
+        Assert.Equal(cleared.Revision, row.GetProperty("revision").GetInt64());
+        Assert.Equal("", row.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("accountDisplayName").ValueKind);
+    }
+
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task PeriodBackupPreflightOfflineRestoreRecoveryAndExportPreserveExactSnapshots(bool interrupted)
     {

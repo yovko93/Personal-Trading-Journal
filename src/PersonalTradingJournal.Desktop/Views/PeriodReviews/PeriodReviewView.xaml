@@ -347,11 +347,11 @@
         <TextBlock Text="{Binding GoalMessage}" Style="{StaticResource Message}" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="14"/>
        </WrapPanel>
        <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Save focus" Command="{Binding SaveGoalCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        <Button DockPanel.Dock="Right" Content="{Binding GoalActionLabel}" Command="{Binding SaveGoalCommand}" Style="{StaticResource PtjJournalSaveButtonStyle}" Margin="10,0,0,0" VerticalAlignment="Center"/>
         <Button DockPanel.Dock="Right" Content="{Binding UndoLabel}" Command="{Binding UndoGoalCommand}" Style="{StaticResource Link}" Margin="8,0,0,0"
           Visibility="{Binding ShowUndo, Converter={StaticResource Visible}}"/>
         <TextBox x:Name="GoalField" Text="{Binding GoalText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PtjTextBoxStyle}"
-          MaxLength="{Binding GoalMaxLength}" IsEnabled="{Binding CanEditGoal}" TextWrapping="Wrap" MinHeight="40" MaxLines="4"
+          MaxLength="{Binding GoalMaxLength}" IsReadOnly="{Binding IsGoalReadOnly}" TextWrapping="Wrap" MinHeight="40" MaxLines="4"
           VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding GoalHeading}" ToolTip="Personal focus for this account selection. Stored locally."/>
        </DockPanel>
       </StackPanel>
@@ -370,6 +370,8 @@
         <TextBlock Text="{Binding Manual.EntryLabel}" TextWrapping="Wrap" MaxWidth="255"/>
        </StackPanel>
       </Button>
+      <Button Content="Clear local copy…" Command="{Binding Manual.DiscardCommand}" Style="{StaticResource PtjButtonStyle}"
+              Visibility="{Binding Manual.HasSavedCopy, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Margin="6,0,0,6"/>
      </WrapPanel>
      </DockPanel>
       <StackPanel Visibility="{Binding DetailsOpen, Converter={StaticResource Visible}}" Margin="0,8,0,0">

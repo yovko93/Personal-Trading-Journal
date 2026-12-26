@@ -570,19 +570,21 @@ public sealed class DailyReviewViewModel : ObservableObject
     {
         if (row is null || !Analyses.Contains(row) || !_active || _deleting) return;
         if (!_dialogs.Confirm(new("Delete saved AI analysis?",
-            $"Permanently delete analysis {row.Source.Id} for {row.Source.ReviewDate:dd MMM yyyy} New York?\n{row.Scope}\n{row.Heading}\nOnly this saved response and evidence snapshot are removed. Trades and Journals are unchanged.",
+            $"Permanently delete analysis {row.Source.Id} for {row.Source.ReviewDate:dd MMM yyyy} New York?\n{row.Scope}\n{row.Heading}\nThis removes the saved response, evidence snapshot and any matching local working copy. Other drafts, Trades and Journals are unchanged.",
             "Delete analysis", isDestructive: true))) return;
         long generation = _generation;
         _deleting = true; DeleteAnalysisCommand.NotifyCanExecuteChanged();
         try
         {
             bool removed = await Task.Run(() => _history.DeleteAsync(row.Source.Id));
+            Manual?.OnReportDeleted(row.Source.Id);
             if (generation != _generation || !_active) return;
             await (LoadTask = StartLoadAsync(true));
             // A selection change during refresh must not receive this operation's message.
             if (_active && _generation == generation + 1)
                 DetailMessage = removed ? "Saved analysis deleted. Source Trades and Journals are unchanged." : "Analysis was already removed. History refreshed.";
         }
+        catch (ManualReviewException ex) { if (generation == _generation && _active) DetailMessage = ex.Message; }
         catch (Exception) { if (generation == _generation && _active) DetailMessage = "Deletion failed. The analysis may still exist; refresh history before trying again."; }
         finally { _deleting = false; DeleteAnalysisCommand.NotifyCanExecuteChanged(); Notify(); }
     }

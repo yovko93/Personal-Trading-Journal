@@ -229,6 +229,8 @@
                                 <TextBlock Text="{Binding Manual.EntryLabel}" TextWrapping="Wrap" />
                             </DockPanel>
                         </Button>
+                        <Button Content="Clear local copy…" Style="{StaticResource DayAction}" Command="{Binding Manual.DiscardCommand}"
+                                Visibility="{Binding Manual.HasSavedCopy, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}" />
                     </WrapPanel>
                     <StackPanel Visibility="{Binding ShowDetails, Converter={StaticResource BoolVisibility}}">
                     <TextBlock x:Name="ScopeCounts" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" Text="{Binding Current.Counts}"

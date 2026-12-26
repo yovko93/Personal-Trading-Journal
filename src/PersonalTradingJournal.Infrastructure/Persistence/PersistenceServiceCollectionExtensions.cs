@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PersonalTradingJournal.Application.Backups;
 using PersonalTradingJournal.Infrastructure.Backups;
 using PersonalTradingJournal.Application.Accounts;
@@ -59,6 +60,7 @@ public static class PersistenceServiceCollectionExtensions
             ForeignKeys = true,
         }.ToString();
 
+        services.TryAddSingleton(applicationPaths);
         services.AddSingleton<JournalDataSession>(_ => new JournalDataSession(applicationPaths));
         services.AddDbContextFactory<JournalDbContext>((provider, options) =>
         {

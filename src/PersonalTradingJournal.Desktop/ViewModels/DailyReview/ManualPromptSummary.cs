@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
-using PersonalTradingJournal.Application.PeriodReviews.Coaching;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 
@@ -18,10 +17,9 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
         try
         {
             using var packet = JsonDocument.Parse(draft.EvidenceJson);
-            var content = packet.RootElement.GetProperty("content");
             if (daily)
             {
-                var trades = content.GetProperty("recordedTradeFacts");
+                var trades = packet.RootElement.GetProperty("content").GetProperty("recordedTradeFacts");
                 int closed = trades.EnumerateArray().Count(t => t.GetProperty("inclusion").GetString() == "ClosedOnDate");
                 return new(scope, $"{Activity(closed, trades.GetArrayLength() - closed)} · all recorded trades", "", "");
             }
@@ -36,14 +34,25 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
                 int excluded = population.GetProperty("openActivityExcluded").GetInt32() +
                     population.GetProperty("unavailableLifecycleExcluded").GetInt32();
                 int examples = sources.EnumerateArray().Count(s => IsSource(s, side, "Trade"));
-                return $"{Activity(closed, excluded)} · {Examples(examples)}";
+                return $"{Activity(closed, excluded)} · {examples} trade example{(examples == 1 ? "" : "s")}";
             }
-            var (completed, drafts) = PeriodSnapshotSources.CurrentJournals(content.GetProperty("sources"));
-            int journalExamples = sources.EnumerateArray().Count(s => IsSource(s, "current", "Journal"));
-            string journals = completed + drafts == 0 ? "No entries" : $"{completed} completed · {drafts} draft{(drafts == 1 ? "" : "s")} · {Examples(journalExamples)}";
+            // Only projected entries are copied. The local snapshot can contain additional entries and drafts.
+            string JournalCounts(string side)
+            {
+                int entries = 0, drafts = 0;
+                foreach (var source in sources.EnumerateArray())
+                {
+                    if (!IsSource(source, side, "Journal")) continue;
+                    entries++;
+                    if (source.GetProperty("content").GetProperty("isDraft").GetBoolean()) drafts++;
+                }
+                return entries == 0 ? "0 entries" :
+                    $"{entries} {(entries == 1 ? "entry" : "entries")} ({drafts} draft{(drafts == 1 ? "" : "s")})";
+            }
             scope = $"{Dates(projection.GetProperty("currentPeriod"))} · New York · {request.AccountLabel}";
             return new(scope, TradeCounts("current"),
-                $"{Dates(projection.GetProperty("previousPeriod"))} · {TradeCounts("previous")}", journals);
+                $"{Dates(projection.GetProperty("previousPeriod"))} · {TradeCounts("previous")}",
+                $"Selected · {JournalCounts("current")}\nPrevious · {JournalCounts("previous")}");
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
@@ -60,5 +69,4 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
     }
     private static string Activity(int closed, int excluded) => $"{closed} closed" +
         (excluded == 0 ? "" : $" · {excluded} other activity");
-    private static string Examples(int count) => $"{count} example{(count == 1 ? "" : "s")}";
 }

@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
+using PersonalTradingJournal.Application.Common.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
@@ -12,7 +12,6 @@ using PersonalTradingJournal.Application.TradingPlans;
 using PersonalTradingJournal.Domain.Rules;
 using PersonalTradingJournal.Domain.Trades;
 using PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
-using PersonalTradingJournal.Infrastructure.Storage;
 
 namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.DailyReview;
 
@@ -37,8 +36,7 @@ public sealed class LargeManualPeriodReviewTests
         var pair = new PeriodComparisonEvidence(new(PeriodComparisonEvidence.PreviousQuery(q), [], [], [], [], [], []),
             new(q, [], [], journals, [], [], []), consistency);
         await using var db = await ReaderTestDatabase.CreateAsync();
-        await using var context = await db.ContextFactory.CreateDbContextAsync();
-        var paths = new LocalApplicationPaths(Path.GetDirectoryName(context.Database.GetDbConnection().DataSource)!);
+        var paths = db.ServiceProvider.GetRequiredService<IApplicationPaths>();
         var service = new ManualReviewService(paths, db.ServiceProvider.GetRequiredService<IDailyReviewEvidenceReader>(),
             new FixedReader(pair), db.ServiceProvider.GetRequiredService<ICoachingAnalysisRepository>(),
             db.ServiceProvider.GetRequiredService<IPeriodReviewRepository>(), TimeProvider.System);
@@ -64,8 +62,7 @@ public sealed class LargeManualPeriodReviewTests
         Assert.Equal(PeriodPacketLimit.LocalSnapshot, direct.Limit);
 
         await using var db = await ReaderTestDatabase.CreateAsync();
-        await using var context = await db.ContextFactory.CreateDbContextAsync();
-        var paths = new LocalApplicationPaths(Path.GetDirectoryName(context.Database.GetDbConnection().DataSource)!);
+        var paths = db.ServiceProvider.GetRequiredService<IApplicationPaths>();
         var repository = db.ServiceProvider.GetRequiredService<IPeriodReviewRepository>();
         var reader = new FixedReader(evidence);
         var service = new ManualReviewService(paths, db.ServiceProvider.GetRequiredService<IDailyReviewEvidenceReader>(),
@@ -94,7 +91,7 @@ public sealed class LargeManualPeriodReviewTests
         }
 
         // The real reader after restart has no synthetic trades. Validation must use only the frozen packet.
-        var resumed = await ManualReviewTests.Service(db);
+        var resumed = ManualReviewTests.Service(db);
         Assert.Equal(draft, await resumed.LoadAsync(kind));
         var edited = await resumed.KeepResponseAsync(draft, ManualReviewTests.Response(draft));
         var validation = resumed.Validate(edited);
@@ -102,7 +99,7 @@ public sealed class LargeManualPeriodReviewTests
         Assert.Null(await repository.GetAsync(draft.Id));
         var saved = await resumed.SaveAsync(edited);
         Assert.True(saved.Saved);
-        Assert.Equal(saved, await (await ManualReviewTests.Service(db)).LoadAsync(kind));
+        Assert.Equal(saved, await ManualReviewTests.Service(db).LoadAsync(kind));
 
         var report = Assert.IsType<SavedPeriodReview>(await repository.GetAsync(draft.Id));
         Assert.Equal(ManualReviewContract.ProviderId, report.Summary.Provider);

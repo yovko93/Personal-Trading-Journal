@@ -12,6 +12,43 @@ namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 public sealed class ManualReviewWorkspaceTests
 {
     [Theory]
+    [InlineData(false, "Selected · 0 entries")]
+    [InlineData(true, "Selected · 2 entries (0 drafts)")]
+    public async Task BeforeCopyJournalCountsIncludePreviousDraftAndExcludeLocalOnlyEntries(bool withCurrentJournals, string selected)
+    {
+        var q = new PeriodReviewQuery(ReviewPeriodKind.Week, ReviewFixture.Day);
+        var pair = PeriodFixture.Pair(q);
+        var previousDraft = ReviewFixture.Journal(ReviewFixture.AccountId, "Previous", pair.Previous.Query.FirstDate)
+            with { Text = "Synthetic previous draft" };
+        // The projection orders source IDs and selects only two of the three current entries.
+        var current = ReviewFixture.Journal(null, "General", q.FirstDate);
+        var localDraft = ReviewFixture.Journal(ReviewFixture.AccountId, "Trading", q.FirstDate)
+            with { JournalId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), Text = "Synthetic local-only draft" };
+        pair = pair with
+        {
+            Previous = pair.Previous with { Journals = [previousDraft] },
+            Current = pair.Current with
+            {
+                Journals = withCurrentJournals ?
+                    [current with { JournalId = ReviewFixture.AccountId },
+                     current with { JournalId = ReviewFixture.OtherId, TradingDate = q.FirstDate.AddDays(1) }, localDraft] : []
+            }
+        };
+        var packet = Assert.IsType<PeriodCoachingPacket>(PeriodCoachingPacketBuilder.BuildForManualReview(pair).Packet);
+        var request = new ManualReviewRequest(ManualReviewKind.Weekly, q.FirstDate, null, "All accounts");
+        var store = new Store { Draft = new(Guid.NewGuid(), 1, request, ReviewFixture.Now, packet.Json, packet.ProviderJson, "") };
+        var clip = new Clip();
+        var vm = new ManualReviewViewModel(store, request.Kind, () => request, new FakeDialogService(), clip, () => Task.CompletedTask);
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.Equal(selected + "\nPrevious · 1 entry (1 draft)", vm.JournalCoverage);
+        Assert.Equal(0, clip.Reads + clip.Writes);
+        vm.CopyCommand.Execute(null);
+        Assert.Contains("Synthetic previous draft", clip.Text);
+        Assert.DoesNotContain("Synthetic local-only draft", clip.Text);
+        if (withCurrentJournals) Assert.Contains("Synthetic local-only draft", packet.Json);
+    }
+
+    [Theory]
     [InlineData(ManualReviewKind.Daily)]
     [InlineData(ManualReviewKind.Weekly)]
     [InlineData(ManualReviewKind.Monthly)]
@@ -37,12 +74,13 @@ public sealed class ManualReviewWorkspaceTests
         }
         else
         {
-            Assert.Equal("2 closed · 2 examples", vm.TradeCoverage);
-            Assert.Equal("2 completed · 1 draft · 2 examples", vm.JournalCoverage);
+            Assert.Equal("2 closed · 2 trade examples", vm.TradeCoverage);
+            Assert.StartsWith("Selected · 2 entries", vm.JournalCoverage);
+            Assert.EndsWith("Previous · 0 entries", vm.JournalCoverage);
             var q = new PeriodReviewQuery(kind == ManualReviewKind.Weekly ? ReviewPeriodKind.Week : ReviewPeriodKind.Month, request.Date);
             var previous = PeriodComparisonEvidence.PreviousQuery(q);
             Assert.Contains(FormattableString.Invariant($"{q.FirstDate:dd MMM yyyy} – {q.LastDate:dd MMM yyyy}"), scope);
-            Assert.Equal(FormattableString.Invariant($"{previous.FirstDate:dd MMM yyyy} – {previous.LastDate:dd MMM yyyy} · 0 closed · 0 examples"), vm.ComparisonCoverage);
+            Assert.Equal(FormattableString.Invariant($"{previous.FirstDate:dd MMM yyyy} – {previous.LastDate:dd MMM yyyy} · 0 closed · 0 trade examples"), vm.ComparisonCoverage);
         }
         vm.ResponseCommand.Execute(null);
         vm.ResponseText = Response(draft);

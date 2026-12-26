@@ -46,7 +46,13 @@ public sealed class ManualReviewViewTests
         if (kind == ManualReviewKind.Daily)
             Assert.Contains("In this prompt · 3 Journal entries · 1 Draft · 2 Completed", frozen.Text);
         else
+        {
             Assert.DoesNotContain("In this prompt", frozen.Text);
+            var journalNotice = Assert.Single(Descendants(view).OfType<TextBlock>(), t => t.Text == vm.JournalCoverage);
+            Assert.Equal(TextWrapping.Wrap, journalNotice.TextWrapping);
+            Assert.Equal(vm.JournalCoverage, AutomationProperties.GetHelpText(journalNotice));
+            Assert.Contains("Previous · 0 entries", journalNotice.Text);
+        }
         Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PrepareStep")).Visibility);
         Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Render(root, theme, width, dpi, kind, "prepare");

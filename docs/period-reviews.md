@@ -18,7 +18,7 @@ The **Trading plans** table shows the New York date, account, status and latest 
 
 Trades alone are enough to request an analysis. Journal entries, trading plans and previous analyses are optional. The app prepares a prompt on this computer. You decide whether to share it with ChatGPT. No API key is required.
 
-1. Select **New AI analysis…**. Check the original account and dates for the selected and previous period, then open **Exact prompt preview**. Totals include all closed trades by account and currency. Open activity is counted separately. The prompt includes details for up to two trade examples per period. It may also contain private journal, plan and rule data. Chart images and trade notes are excluded.
+1. Select **New AI analysis…**. Check the original account and dates for the selected and previous period, then open **Exact prompt preview**. Totals include all closed trades by account and currency. Open activity is counted separately. The prompt includes details for up to two trade examples per period. Check the journal counts for both periods, including drafts. These counts cover only the entries included in the prompt. It may also contain private journal, plan and rule data. Chart images and trade notes are excluded.
 2. Select **Copy Prompt**, paste it into ChatGPT, then select **Continue** in Review. Paste the single JSON reply into the response field or use **Paste ChatGPT Response**. The app accesses the clipboard only when you choose to copy or paste.
 3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. Select **Save Review** to store the report with its original evidence and return to Review.
 
@@ -30,6 +30,8 @@ The **AI analysis** panel shows the first supported observation from the saved r
 
 Week and Month each retain one working copy. Choose **Keep response draft** before leaving with unvalidated edits. **Resume** uses the original dates and account even after a restart or a change of selection. **More actions** lets you reload or discard pending work. Starting another analysis after saving asks you to replace only the local working copy. The saved report remains in history.
 
+After saving, choose **Clear local copy…** to remove the evidence, prompt and response from the working folder without starting a new analysis. Deleting the saved report also removes its matching working copy. Other drafts are preserved. If the file is in use, close the other editor and retry. If saving was interrupted, resume and finish saving or discard the pending work before deleting the report.
+
 Pending prompts and responses are stored unencrypted on this computer and excluded from backups and exports. Saved reports are included. A prompt can contain up to 300,000 UTF-8 bytes and a reply up to 65,536. ChatGPT may accept less.
 
 When preparing a manual analysis, Review compresses large local evidence lists without dropping trades or changing the examples shared in the prompt. Existing uncompressed reports still open. The local limits are 32 MiB for the expanded list and 8 MiB for the stored report evidence. The portion prepared for ChatGPT has a separate 256 KiB limit before instructions and response format. If a limit is reached, try a single account or a week instead of a month.
@@ -39,6 +41,10 @@ From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses
 ## Personal goals
 
 Use **Save focus** to record an optional goal for the following week or month. Return to the reviewed period and account to edit it. All accounts has its own goal. The field accepts up to 500 characters. Clearing the text and saving clears only that goal.
+
+Opening a Ready revision under **Details → Trading plans** keeps your unsaved focus. Return to Review to continue editing the same week or month. Leaving for another workspace or closing the window still asks before discarding changes.
+
+After deleting an account, select its original week or month and historical account to read its saved focus. Choose **Clear focus…** and confirm to remove it. Historical accounts cannot accept a new or edited focus.
 
 Goals are stored locally and kept separate from AI prompts, saved analyses and journal entries. Deleting a saved analysis leaves the goal intact. If another editor changed or cleared the goal, reload the selected period before saving again. See [backup and export behavior](backup-restore.md#weekly-and-monthly-goals).
 

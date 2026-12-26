@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
@@ -45,7 +44,7 @@ public sealed class PeriodGoalRepositoryTests
         await using var db = await ReaderTestDatabase.CreateAsync();
         await db.ServiceProvider.GetRequiredService<IDailyJournalRepository>().CreateAsync(new(Day, null, "Included observation"));
         var goal = await db.ServiceProvider.GetRequiredService<IPeriodGoalRepository>().SaveAsync(Week, "Private focus", 0);
-        var service = await ManualReviewTests.Service(db);
+        var service = ManualReviewTests.Service(db);
         var draft = await service.PrepareAsync(new(ManualReviewKind.Weekly, Day, null, "All accounts"));
         Assert.Contains("Included observation", draft.Prompt);
         Assert.DoesNotContain(goal.Text, draft.Prompt);
@@ -106,14 +105,44 @@ public sealed class PeriodGoalRepositoryTests
         var review = await reviews.SaveAsync(PeriodReviewRepositoryTests.Snapshot(exact, label: "Historical review"));
         Assert.Equal("Historical review", Assert.Single((await reviews.BrowseScopesAsync(new(Week))).Items).AccountDisplayName);
         await reviews.DeleteAsync(review.Summary.Id, true);
-        await using var context = await db.ContextFactory.CreateDbContextAsync();
-        await context.TradingAccounts.Where(a => a.Id == account.Id).ExecuteDeleteAsync();
+        await db.ServiceProvider.GetRequiredService<ITradingAccountDeletionStore>().DeleteAsync(account.Id);
         var scope = Assert.Single((await reviews.BrowseScopesAsync(new(Week))).Items);
         Assert.Equal(account.Id, scope.Scope.AccountId);
         Assert.Equal(account.Name, scope.AccountDisplayName);
         Assert.Equal(goal, await goals.GetAsync(exact));
         await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.SaveAsync(exact, "Changed", goal.Revision));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.SaveAsync(exact, "", goal.Revision));
+        var cleared = await goals.ClearHistoricalAsync(exact, goal.Revision);
+        Assert.Equal(new PeriodGoal("", goal.Revision + 1), cleared);
+        Assert.Equal(cleared, await goals.GetAsync(exact));
+        Assert.Empty((await reviews.BrowseScopesAsync(new(Week))).Items);
+        await Assert.ThrowsAsync<PeriodGoalConflictException>(() => goals.ClearHistoricalAsync(exact, cleared.Revision));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.SaveAsync(exact, "Recreate", cleared.Revision));
         Assert.Equal(PeriodGoal.Empty, await goals.GetAsync(Week));
+    }
+
+    [Fact]
+    public async Task HistoricalClearRequiresRemovedAccountExistingGoalAndCurrentRevision()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var goals = db.ServiceProvider.GetRequiredService<IPeriodGoalRepository>();
+        var account = await AddAccount(db);
+        var exact = new PeriodReviewQuery(ReviewPeriodKind.Week, Day, account.Id);
+        var missing = new PeriodReviewQuery(ReviewPeriodKind.Month, Day, account.Id);
+        var aggregate = await goals.SaveAsync(Week, "Shared", 0);
+        var first = await goals.SaveAsync(exact, "Earlier draft", 0);
+        await Assert.ThrowsAsync<PeriodGoalConflictException>(() => goals.ClearHistoricalAsync(Week, aggregate.Revision));
+        await Assert.ThrowsAsync<PeriodGoalConflictException>(() => goals.ClearHistoricalAsync(exact, first.Revision));
+
+        var current = await goals.SaveAsync(exact, "Latest draft", first.Revision);
+        await db.ServiceProvider.GetRequiredService<ITradingAccountDeletionStore>().DeleteAsync(account.Id);
+        await Assert.ThrowsAsync<PeriodGoalConflictException>(() => goals.ClearHistoricalAsync(missing, 0));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.SaveAsync(missing, "New", 0));
+        await Assert.ThrowsAsync<PeriodGoalConflictException>(() => goals.ClearHistoricalAsync(exact, first.Revision));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => goals.ClearHistoricalAsync(exact, current.Revision, new(true)));
+        Assert.Equal(PeriodGoal.Empty, await goals.GetAsync(missing));
+        Assert.Equal(current, await goals.GetAsync(exact));
+        Assert.Equal(aggregate, await goals.GetAsync(Week));
     }
 
     private static async Task<TradingAccount> AddAccount(ReaderTestDatabase db)
