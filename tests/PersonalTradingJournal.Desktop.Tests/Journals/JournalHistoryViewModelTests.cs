@@ -69,7 +69,7 @@ public sealed class JournalHistoryViewModelTests
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.Equal((row.Item.TradingDate, account), repository.Reads.Single());
         Assert.Same(rows, vm.Entries);
-        Assert.Equal("Page 2 · 20 reviews", vm.PageText);
+        Assert.Equal("Page 2 · 20 entries", vm.PageText);
         Assert.Equal(0, edits);
         Assert.Equal(3, vm.Previews.Count);
         Assert.Equal(new string('x', 240) + "…", vm.Previews[0].Text);
@@ -109,7 +109,7 @@ public sealed class JournalHistoryViewModelTests
         Assert.Contains("text 2", vm.Previews[0].Text);
         Assert.Same(list[1], vm.SelectedEntry);
         Assert.Same(list, vm.Entries);
-        Assert.Equal("Page 1 · 2 reviews", vm.PageText);
+        Assert.Equal("Page 1 · 2 entries", vm.PageText);
         vm.Deactivate();
     }
 
@@ -129,25 +129,25 @@ public sealed class JournalHistoryViewModelTests
         var row = rows.First(r => r.Item.AccountId == p21);
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.Same(vm, row.Review);
-        Assert.Equal("Close review", row.ActionLabel);
+        Assert.Equal("Close entry", row.ActionLabel);
         Assert.Same(row, vm.SelectedEntry);
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.False(row.IsExpanded);
-        Assert.Equal("Open review", row.ActionLabel);
+        Assert.Equal("Open entry", row.ActionLabel);
         Assert.Null(vm.SelectedEntry);
         await vm.OpenCommand.ExecuteAsync(row);
         await vm.OpenCommand.ExecuteAsync(rows.First(r => r.Item.AccountId == other));
         Assert.Null(row.Review);
-        Assert.Equal("Open review", row.ActionLabel);
+        Assert.Equal("Open entry", row.ActionLabel);
         Assert.Single(rows, r => r.Review is not null);
         await vm.OpenCommand.ExecuteAsync(vm.SelectedEntry);
         Assert.All(rows, r => Assert.Null(r.Review));
-        Assert.All(rows, r => Assert.Equal("Open review", r.ActionLabel));
+        Assert.All(rows, r => Assert.Equal("Open entry", r.ActionLabel));
         Assert.Same(rows, vm.Entries);
         Assert.Equal(ids, vm.Entries.Select(r => r.Item.Id));
         Assert.Equal(page, vm.PageText);
         Assert.Equal(count, vm.Heading);
-        Assert.Equal("Page 2 · 20 reviews", page);
+        Assert.Equal("Page 2 · 20 entries", page);
         Assert.Equal(0, editorNavigations);
         vm.Deactivate();
     }
@@ -179,7 +179,7 @@ public sealed class JournalHistoryViewModelTests
         await vm.SetScopeAsync(null);
         Assert.Null(vm.SelectedEntry);
         Assert.Contains("Page 1", vm.PageText);
-        Assert.Equal("Review History · 44 reviews", vm.Heading);
+        Assert.Equal("Journal history · 44 entries", vm.Heading);
         vm.Deactivate();
     }
 
@@ -253,8 +253,8 @@ public sealed class JournalHistoryViewModelTests
         delayed.SetResult(new([old], 1, 1, 20));
         await Wait(first);
         Assert.Equal(returnToAll ? 2 : 1, vm.Entries.Count);
-        Assert.Equal(returnToAll ? "Review History · 2 reviews" : "Review History · 1 review", vm.Heading);
-        Assert.Equal(returnToAll ? "Page 1 · 2 reviews" : "Page 1 · 1 review", vm.PageText);
+        Assert.Equal(returnToAll ? "Journal history · 2 entries" : "Journal history · 1 entry", vm.Heading);
+        Assert.Equal(returnToAll ? "Page 1 · 2 entries" : "Page 1 · 1 entry", vm.PageText);
         Assert.Equal(account, vm.Entries[^1].Item.AccountId);
         vm.Deactivate();
     }
@@ -266,7 +266,7 @@ public sealed class JournalHistoryViewModelTests
         Guid account = Guid.NewGuid();
         var vm = new JournalHistoryViewModel(reader, _ => true);
         await vm.ActivateAsync(account);
-        Assert.Contains("No saved reviews", vm.StatusText);
+        Assert.Contains("No saved entries", vm.StatusText);
         reader.Browse = (_, _, _) => throw new InvalidOperationException("injected");
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.Contains("Refresh to retry", vm.StatusText);
@@ -344,7 +344,7 @@ public sealed class JournalHistoryViewModelTests
         await history.OpenCommand.ExecuteAsync(row);
         Assert.False(history.HasSelectedEntry);
         Assert.False(history.CloseReviewCommand.CanExecute(null));
-        Assert.Equal("Page 2 · 11 reviews", history.PageText);
+        Assert.Equal("Page 2 · 11 entries", history.PageText);
         Assert.Same(row, Assert.Single(history.Entries));
         Assert.Equal(Day, DateOnly.FromDateTime(vm.SelectedDate!.Value)); // Viewing never changes the editor date.
         Assert.Null(vm.SelectedAccount.Id);
@@ -368,7 +368,7 @@ public sealed class JournalHistoryViewModelTests
         repository.Read = (_, _, _) => throw new InvalidOperationException("Synthetic read failure");
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.Contains("could not be loaded", vm.PreviewStatus);
-        Assert.True(row.IsExpanded); Assert.Equal("Close review", row.ActionLabel);
+        Assert.True(row.IsExpanded); Assert.Equal("Close entry", row.ActionLabel);
         await vm.OpenCommand.ExecuteAsync(row);
         Assert.False(row.IsExpanded); Assert.False(vm.HasSelectedEntry);
         repository.Read = null;
@@ -378,7 +378,7 @@ public sealed class JournalHistoryViewModelTests
         Assert.NotSame(row, refreshed);
         Assert.Same(refreshed, vm.SelectedEntry);
         Assert.Single(vm.Entries, r => r.IsExpanded);
-        Assert.Equal("Close review", refreshed.ActionLabel);
+        Assert.Equal("Close entry", refreshed.ActionLabel);
         await vm.OpenCommand.ExecuteAsync(row); // Disconnected old button cannot change selection.
         Assert.Same(refreshed, vm.SelectedEntry);
         await vm.OpenCommand.ExecuteAsync(refreshed);

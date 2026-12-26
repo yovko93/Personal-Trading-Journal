@@ -14,33 +14,42 @@
     </ResourceDictionary>
     </UserControl.Resources>
     <StackPanel>
-        <Grid Margin="0,0,0,8">
+        <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <ToggleButton x:Name="HistoryToggle" IsChecked="{Binding IsExpanded, ElementName=HistoryExpander, Mode=TwoWay}"
                           HorizontalContentAlignment="Left" Foreground="{DynamicResource PtjTextPrimaryBrush}" Background="Transparent"
-                          AutomationProperties.Name="Expand or collapse Review History">
+                          AutomationProperties.Name="Expand or collapse Journal history">
                 <ToggleButton.Template>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="HeaderBorder" BorderThickness="1" BorderBrush="Transparent" Padding="0,4" Background="Transparent">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Name="Chevron" Text="▸" Foreground="{TemplateBinding Foreground}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <Path x:Name="Chevron" Data="M0,0 L7,7 0,14" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1.7"
+                                      VerticalAlignment="Center" Margin="4,0,14,0" RenderTransformOrigin="0.5,0.5" />
                                 <TextBlock Grid.Column="1" Text="{Binding Heading}" Style="{StaticResource JournalHeading}" />
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Text" Value="▾" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </ToggleButton.Template>
             </ToggleButton>
             <Button x:Name="RefreshHistory" Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}"
-                    Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16" Margin="12,0,0,0" VerticalAlignment="Top"
-                    AutomationProperties.Name="Refresh journal and Review History" ToolTip="Refresh the selected Journal and History. Replacing unsaved edits requires confirmation." />
+                    FontSize="16" Margin="12,0,0,0" VerticalAlignment="Top"
+                    AutomationProperties.Name="Refresh Journal and history" ToolTip="Refresh the selected Journal and History. Replacing unsaved edits requires confirmation.">
+                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PtjWorkspaceRefreshButtonStyle}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DataContext.HasHistory, RelativeSource={RelativeSource AncestorType=journals:JournalView}}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style></Button.Style>
+            </Button>
         </Grid>
-        <Expander x:Name="HistoryExpander" Header="{Binding Heading}" IsExpanded="True"
-                  AutomationProperties.Name="Review History for the selected Account scope">
+        <Expander x:Name="HistoryExpander" Header="{Binding Heading}" IsExpanded="False"
+                  AutomationProperties.Name="Journal history for the selected Account scope">
             <Expander.Template>
                 <ControlTemplate TargetType="Expander">
                     <ContentPresenter x:Name="HistoryContent" ContentSource="Content" Visibility="Collapsed" />
@@ -63,7 +72,7 @@
                         <TextBlock Text="History account" Style="{StaticResource JournalCaption}" />
                         <ComboBox x:Name="HistoryAccount" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay}"
                                   DisplayMemberPath="Name" Style="{StaticResource JournalComboBox}" MinHeight="46"
-                                  AutomationProperties.Name="Account for Review History only" />
+                                  AutomationProperties.Name="Account for Journal history only" />
                     </StackPanel>
                     <StackPanel Width="146" Margin="0,0,10,6">
                         <TextBlock Text="Status" Style="{StaticResource JournalCaption}" />

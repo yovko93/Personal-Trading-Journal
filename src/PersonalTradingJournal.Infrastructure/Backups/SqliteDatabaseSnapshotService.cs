@@ -186,7 +186,7 @@ public sealed class SqliteDatabaseSnapshotService : IDatabaseSnapshotService
 
     internal static bool IsSupportedOlderSchema(ImmutableArray<string> applied, ImmutableArray<string> known) =>
         applied.Length > 0 && applied.Length < known.Length &&
-        applied[^1] is ("20261114204255_SimplifyTradeWorkspace" or "20261122212516_RetirePlaybook" or "20261123085402_AddSetupExamples" or "20261204134350_AddRuleTitles" or "20261211230514_AddTradeInitialRisk" or "20261216112525_RemoveJournalRevisions") &&
+        applied[^1] is ("20261114204255_SimplifyTradeWorkspace" or "20261122212516_RetirePlaybook" or "20261123085402_AddSetupExamples" or "20261204134350_AddRuleTitles" or "20261211230514_AddTradeInitialRisk" or "20261216112525_RemoveJournalRevisions" or "20261217154859_AddImportHistory") &&
         applied.SequenceEqual(known.Take(applied.Length));
 
     private static List<string> Schema(SqliteConnection connection, CancellationToken token)

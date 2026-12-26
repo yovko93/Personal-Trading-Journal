@@ -1,0 +1,60 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.PeriodReviews.PeriodRuleTableView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:PersonalTradingJournal.Desktop.Views.PeriodReviews">
+ <UserControl.Resources>
+  <ResourceDictionary Source="PeriodDetailResources.xaml"/>
+ </UserControl.Resources>
+ <StackPanel>
+  <TextBlock Text="{Binding Notice}" Style="{StaticResource Cell}"/>
+  <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Visible}}">
+   <CheckBox Content="Show assessment sources" IsChecked="{Binding ShowSources}" HorizontalAlignment="Left"
+             Foreground="{DynamicResource PtjTextPrimaryBrush}" FontSize="14" VerticalContentAlignment="Center" Margin="0,6,0,10"/>
+   <Border Style="{StaticResource ColumnLabels}">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+     <TextBlock Text="Rule" Style="{StaticResource Caption}"/>
+     <UniformGrid Columns="4" Grid.Column="1">
+      <TextBlock Text="Compliant" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Text="Confirmed violation" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Text="Cannot evaluate" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Text="Not assessed" Style="{StaticResource NumberLabel}"/>
+     </UniformGrid>
+    </Grid>
+   </Border>
+   <ItemsControl ItemsSource="{Binding Page}" AutomationProperties.Name="Rule coverage">
+    <ItemsControl.ItemTemplate>
+     <DataTemplate>
+      <Border Style="{StaticResource TableRow}" AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Text}">
+       <StackPanel>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+         <StackPanel>
+          <TextBlock Text="{Binding Name}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Scope}" Style="{StaticResource Caption}"/>
+          <TextBlock Text="{Binding Qualification}" Style="{StaticResource Caption}" FontWeight="SemiBold"/>
+         </StackPanel>
+         <UniformGrid Columns="4" Grid.Column="1">
+          <TextBlock Text="{Binding Source.Compliant}" Style="{StaticResource Number}"/>
+          <TextBlock Text="{Binding Source.ConfirmedViolation}">
+           <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
+             <Setter Property="Foreground" Value="{DynamicResource PtjDangerBrush}"/>
+            </Style>
+           </TextBlock.Style>
+          </TextBlock>
+          <TextBlock Text="{Binding Source.CannotEvaluate}" Style="{StaticResource Number}"/>
+          <TextBlock Text="{Binding Source.NotAssessed}" Style="{StaticResource Number}"/>
+         </UniformGrid>
+        </Grid>
+        <TextBlock Text="{Binding Warning}" Style="{StaticResource Caption}" Foreground="{DynamicResource PtjWarningBrush}"/>
+        <TextBlock Text="{Binding Sources}" Style="{StaticResource Caption}" Margin="0,4,0,0"
+                   Visibility="{Binding DataContext.ShowSources, RelativeSource={RelativeSource AncestorType=local:PeriodRuleTableView}, Converter={StaticResource Visible}}"/>
+       </StackPanel>
+      </Border>
+     </DataTemplate>
+    </ItemsControl.ItemTemplate>
+   </ItemsControl>
+   <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TablePager}"/>
+  </StackPanel>
+ </StackPanel>
+</UserControl>

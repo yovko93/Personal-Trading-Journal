@@ -1,8 +1,12 @@
 # Daily Journal
 
+## Day review
+
+Expand **Day review** below the closed trades to assess rules, open details, browse saved reports or prepare a [daily ChatGPT analysis](daily-review.md). The row follows the New York calendar day and the account shown on the entry or editing form. You can use it without writing a Journal entry. **Journal history** opens the saved entries for browsing and search. **Edit entry** opens a completed entry for editing.
+
 ## Journal 1.7
 
-Before preparing a [Daily Review](daily-review.md#journal-entries-in-daily-review), check **Draft** and **Completed** for the selected New York date and Account. Saved drafts count even when auto-save wrote them. Unsaved changes and temporary recovery copies stay out of the review. To include recovered text, save it in Journal or Calendar and refresh Daily Review.
+Before preparing a [day review](daily-review.md#journal-entries-in-daily-review), check **Draft** and **Completed** in **Day details** for the selected New York date and account. Saved drafts count even when auto-save wrote them. Unsaved changes and temporary recovery copies stay out of the review. To include recovered text, save it in Journal or Calendar before preparing a new prompt.
 
 **In this prompt** shows the counts at preparation time. For example, completing a draft in Calendar changes the current totals on refresh. The existing prompt still contains the draft, even after a restart. Check **Exact prompt preview** before copying it.
 
@@ -10,7 +14,7 @@ In Journal, opening read-only Trade Details moves keyboard focus to **Back to Jo
 
 ## Journal 1.6
 
-Choose a period under **Trade context** to update the table of closed Trades, the count and the totals for each currency. Both periods use New York time.
+Choose a period in the **Closed trades** row to update the table, count and totals for each currency. Both periods use New York time.
 
 | Period | Closes included for the selected date |
 | --- | --- |
@@ -23,11 +27,11 @@ The choice stays with the Journal page as you change dates or Accounts. It is no
 
 ### Trade Details
 
-Expand **Closed Trades** and choose **View**. Journal shows New York times to the second in the table, its tooltips and Trade Details. The opening, closing and execution times include the UTC offset so you can distinguish repeated hours when daylight saving time ends.
+Expand **Closed trades** and choose **View**. Journal shows New York times to the second in the table, its tooltips and Trade Details. The opening, closing and execution times include the UTC offset so you can distinguish repeated hours when daylight saving time ends.
 
 **Average entry** and **Average exit** show only the whole part of each price. For example, 108.99 appears as 108. Check **Executions** for the individual fill prices. Stored prices, timestamps, calculations and the Calendar view retain their original precision.
 
-Trade Details also shows costs, result, setup, mistakes and description. An **Estimated** result uses Gross when costs are unknown. **Back to Journal** or **Esc** returns to the expanded table with your text, selection and scroll position intact. Draft auto-save continues as configured. If the Trade changed or disappeared, return and choose **Refresh Trades**. Refreshing the list or changing scope cancels an outstanding detail read.
+Trade Details also shows costs, result, setup, mistakes and description. An **Estimated** result uses Gross when costs are unknown. **Back to Journal** or **Esc** returns to the expanded table with your text, selection and scroll position intact. Draft auto-save continues as configured. If the trade changed or disappeared, return and choose the refresh arrow beside the period. Refreshing the list or changing scope cancels an outstanding detail read.
 
 ## Journal 1.5
 
@@ -39,7 +43,7 @@ Trade Details also shows costs, result, setup, mistakes and description. An **Es
 | --- | --- |
 | No entry | **Add Journal** opens a blank form. |
 | Draft | **Continue Journal** opens the saved fields. |
-| Completed | **Reopen review** allows editing. The saved status stays Completed until you explicitly save a change. |
+| Completed | **Edit entry** allows editing. The saved status stays Completed until you explicitly save a change. |
 
 While editing, **Journal Account** determines the save destination. Changing the top filter updates History and leaves the form alone. If you save in B with A selected above, the page shows B and its Trades. Choose **Open A** beside the filter to return to A for the same date. **More actions → Delete Journal** always asks before deleting the saved entry in its original Account.
 
@@ -64,7 +68,7 @@ Journal and Calendar show the original date and Account where you can recover un
 ### Recover unsaved fields
 
 1. After an interruption, open the original date and Account in Journal or Calendar. For a new Calendar form, use **Add Journal** with the original Account filter. For an existing entry, open its saved card. A pending Account change stays with the original scope.
-2. Expand **Preview unsaved fields** to check the text and all three answers. For a Completed Journal, choose **Reopen review** first. **Restore fields** puts the values and the pending Account back in the form. Restoring alone writes nothing to the Journal database. Save explicitly or continue typing to resume normal draft auto-save.
+2. Expand **Preview unsaved fields** to check the text and all three answers. For a Completed Journal, choose **Edit entry** first. **Restore fields** puts the values and the pending Account back in the form. Restoring alone writes nothing to the Journal database. Save explicitly or continue typing to resume normal draft auto-save.
 3. If the original was changed, moved, deleted or replaced, or the destination is occupied, copy any needed text from the read-only preview. **Discard copy** asks for confirmation and removes only the temporary fields. Closing the preview without choosing keeps it available.
 
 While editing, both forms periodically replace one local recovery copy per original date and Account, even with auto-save off. The first capture starts after half a second. A crash before a write finishes can lose the latest keystrokes. Windows protects the file under the current user profile in `PersonalTradingJournal/JournalRecovery`. An error here leaves manual saving available. Saving, discarding changes, reverting to the saved fields or deleting the Journal normally clears the corresponding copy. See [Journal 1.4](#journal-14) if cleanup fails. Typing during an auto-save starts a new copy against the saved entry.
@@ -73,11 +77,11 @@ Temporary copies cannot be searched, analyzed or exported. [Complete backups and
 
 ## Journal 1.2
 
-**Find an entry.** Press **Ctrl+F** in Journal to expand Review History below the day's Trades and focus the search field. Search checks Journal text and all three answers before paging. It ignores case, including Cyrillic, and treats punctuation, `%` and `_` literally. Results show the first matching field, a short excerpt with the match highlighted and the last update in New York time. Without a search term, the excerpt comes from the first nonempty field.
+**Find an entry.** Press **Ctrl+F** in Journal to expand Journal history below Day review and focus the search field. Search checks Journal text and all three answers before paging. It ignores case, including Cyrillic, and treats punctuation, `%` and `_` literally. Results show the first matching field, a short excerpt with the match highlighted and the last update in New York time. Without a search term, the excerpt comes from the first nonempty field.
 
 * **History account** changes only the list and the 30-day check. **All accounts** includes entries from every Account and the separate general journal. Changing the top Account selector also sets the History account. Opening a result keeps the search, filter and page in place.
 * Set inclusive **From** and **Through** dates, **Status** and **Sort by**, then select **Search** or press Enter in the search field. Results are newest first by Journal date or last update. Page controls appear when there are more than ten results. **Clear filters** restores the default date order and keeps the History account.
-* **All drafts** clears text and dates and shows drafts for the History account, most recently updated first. **Open review** previews a row without leaving the editor. **Continue draft** opens the original draft for typing. **View Journal** opens a completed entry for reading. Choose **Reopen review** to edit it.
+* **All drafts** clears text and dates and shows drafts for the History account, most recently updated first. **Open entry** previews a row without leaving the editor. **Continue draft** opens the original draft for typing. **View Journal** opens a completed entry for reading. Choose **Edit entry** to edit it.
 * **Check last 30 days** lists trading dates without a completed review. Pick a date to select that day and see its Trades and matching entries. With **All accounts**, the top editor shows the separate general journal and the list includes every Account on that date. Opening a day creates no entry. **Keep editing** cancels a switch without discarding changes.
 
 In Calendar, the day dialog reports Draft and Completed counts for multiple Journals. The date grid and the 30-day Journal check retain their respective trading session and calendar day boundaries. Journal 1.2 adds no migration and keeps only the current entry.
@@ -94,7 +98,7 @@ In Calendar, the day dialog reports Draft and Completed counts for multiple Jour
 
 ### Finding entries and missed days
 
-Use the [Review History filters](#journal-12) to find journal entries by Account, date, text or status.
+Use the [Journal history filters](#journal-12) to find journal entries by Account, date, text or status.
 
 **Check last 30 days** uses the selected Account independently of the search filters. It covers the 30 full New York calendar dates through yesterday, even when Trade context displays Trading session. Only dates with closed Trades count. The streak counts consecutive such dates with a Completed entry, starting at the most recent. Missing dates include draft-only days. For All accounts, one Completed entry in any scope covers the date.
 
@@ -106,7 +110,7 @@ Journal and Calendar use the same editor actions. Closing the editor leaves Cale
 | --- | --- |
 | **Complete Journal** or **Ctrl+S** | Saves all four fields as Completed. Journal text must contain a letter or digit. Answers are optional. |
 | **Save draft & close** | Saves partial work, including answers without Journal text. Available when a new entry or draft has changes. |
-| **Reopen review** | Opens a saved Completed entry for editing without changing its state. **Save changes** or **Ctrl+S** keeps it Completed. **Return to draft** saves edits as Draft and closes the editor. |
+| **Edit entry** | Opens a saved Completed entry for editing without changing its state. **Save changes** or **Ctrl+S** keeps it Completed. **Return to draft** saves edits as Draft and closes the editor. |
 | **Discard changes** | Asks before restoring the loaded fields and Account. **Keep editing** preserves the form. Discard only reverts changes since the last successful save. |
 | **Close** | Closes an unchanged form without writing. Selecting an Account alone in a blank new form creates nothing. Journal returns to the original scope and Calendar closes its blank Add form to reveal the saved cards. |
 

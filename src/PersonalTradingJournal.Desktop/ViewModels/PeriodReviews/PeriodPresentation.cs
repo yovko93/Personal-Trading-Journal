@@ -34,11 +34,12 @@ public sealed record PeriodCard(string Heading, string Note, IReadOnlyList<Perio
 
 public sealed class PeriodCurrentPresentation
 {
-    public PeriodCurrentPresentation(PeriodReviewComparison comparison)
+    public PeriodCurrentPresentation(PeriodReviewComparison comparison, DateOnly? today = null)
     {
+        Overview = new PeriodOverview(comparison, today ?? DateOnly.MaxValue);
         var current = comparison.Current; var e = current.Evidence;
-        Preparation = new(e.Preparation);
-        PreviousPreparation = new(comparison.Previous.Evidence.Preparation);
+        Preparation = new(e);
+        PreviousPreparation = new(comparison.Previous.Evidence);
         Summary = (current.Population.Closed.Count == 0 ? "No closed trades" : $"{current.Population.Closed.Count} closed Trades") +
             $" · {current.ActiveDays.Count} active trading days · {e.Journals.Count} Journal entries";
         Coverage = ReviewDisplay.ActivityWarning(current.Population) + (current.Currencies.Count > 1 ? " Currencies are separate; no FX conversion or cross-currency total." : "");
@@ -46,20 +47,7 @@ public sealed class PeriodCurrentPresentation
         if (Metrics.Any(m => m.Coverage.Length > 0 && m.Net.Unavailable.Count > 0))
             Coverage += " Net is unavailable for some Account/currency groups because required costs or P&L data are incomplete. See calculated coverage; no partial total is shown.";
         Journals = e.Journals.Select(j => new ReviewJournalRow(j)).ToArray();
-        string RuleScope(PeriodRuleSummary r) => r.Scope.AccountId is not { } id ? "All accounts" : "Exact Account: " +
-            (e.ClosedTrades.Concat(e.ActivityContext).FirstOrDefault(t => t.Account.Id == id)?.Account.Name
-                ?? e.Journals.FirstOrDefault(j => j.TradingAccountId == id)?.AccountName
-                ?? r.Targets.Select(t => t.Latest?.AccountNameAtAssessment).FirstOrDefault(n => n is not null) ?? "Unavailable original Account");
-        Rules = comparison.CurrentPatterns.Rules.Select(r => new ReviewText(
-            $"{r.Rule.Definition.Name} · revision {r.Rule.Revision} · {(r.TargetKind == Domain.Rules.TradingRuleTargetKind.Trade ? "Trade targets" : "New York-day targets")} · {RuleScope(r)}",
-            $"Assessed as compliant: {r.Compliant} · Confirmed violation: {r.ConfirmedViolation} · Cannot evaluate: {r.CannotEvaluate} · Not assessed: {r.NotAssessed}\n" +
-            $"{r.TargetCount} exact revision/target pairs; {r.LatestManual} manual, {r.LatestAutomatic} calculated. " +
-            (r.Denominator == PeriodRuleDenominator.RecordedTargetsOnly ? "Historical/recorded targets only; no current compliance denominator. " : "Applicable opportunities, including manual-only rules. ") +
-            (r.VersionState == PeriodRuleVersionState.CurrentGlobal ? "Current global revision." : "Historical, superseded or unavailable revision; not a current global-rule result.") +
-            (r.UnavailableTargets + r.ChangedTargets + r.TargetsWithChangedOrUnavailableEvidence == 0 ? "" :
-                $" Unavailable targets: {r.UnavailableTargets}; changed targets: {r.ChangedTargets}; targets with changed/unavailable evidence: {r.TargetsWithChangedOrUnavailableEvidence}."))).ToArray();
-        RuleNotice = (Rules.Count == 0 ? "No applicable Rule coverage supplied. No compliance is inferred." : "Not assessed is absence of assessment; Cannot evaluate is not a pass. Trade and day targets are counted separately.") +
-            (e.UnattributedTradeAssessments.Count == 0 ? "" : $" {e.UnattributedTradeAssessments.Count} retained assessments cannot be assigned to this period and are excluded from coverage counts.");
+        RuleCoverage = new(comparison.CurrentPatterns);
         Comparison = comparison.Groups.Where(g => g.AccountId.HasValue).Select(g => new ReviewText(
             $"{current.Currencies.SelectMany(c => c.Accounts).FirstOrDefault(a => a.Account.Id == g.AccountId)?.Account.Name ?? comparison.Previous.Currencies.SelectMany(c => c.Accounts).FirstOrDefault(a => a.Account.Id == g.AccountId)?.Account.Name ?? "Unavailable Account"} · {g.Currency}",
             $"Versus the previous equivalent period · closed Trades change {Change(g.ClosedTrades)} · active days {Change(g.ActiveDays)}\nGross change {Change(g.Gross, g.Currency)} · Net change {Change(g.Net, g.Currency)}\n" +
@@ -70,17 +58,18 @@ public sealed class PeriodCurrentPresentation
     private static string Change(PeriodValueChange c, string currency = "") => c.Absolute is { } v ? $"{v:+0.##;-0.##;0} {currency}" : "Unavailable (coverage or population differs)";
     internal static IReadOnlyList<ReviewMetricRow> MetricsFor(IReadOnlyList<PeriodCurrencyStatistics> currencies) => currencies.SelectMany(c => c.Accounts.Select(a =>
         new ReviewMetricRow($"{ReviewDisplay.Account(a.Account)} · {c.Currency}", c.Currency, a.Statistics.Population, a.Statistics.Gross.Outcomes, a.Statistics.Net.Outcomes, a.Account.Id))).ToArray();
+    public PeriodOverview Overview { get; }
     public string Summary { get; }
-    public ReviewPreparation Preparation { get; }
-    public ReviewPreparation PreviousPreparation { get; }
+    public PeriodPlanTable Preparation { get; }
+    public PeriodPlanTable PreviousPreparation { get; }
     public string Coverage { get; }
     public IReadOnlyList<ReviewMetricRow> Metrics { get; }
     public IReadOnlyList<ReviewJournalRow> Journals { get; }
-    public IReadOnlyList<ReviewText> Rules { get; }
+    public PeriodRuleTable RuleCoverage { get; }
+    public IReadOnlyList<PeriodRuleRow> Rules => RuleCoverage.Rows;
     public IReadOnlyList<ReviewText> Comparison { get; }
     public IReadOnlyList<ReviewText> Mistakes { get; }
     public string JournalNotice => Journals.Count == 0 ? "No Journal entries supplied; this is different from an empty field." : "User-written observations, not calculated facts or proof of an outcome.";
-    public string RuleNotice { get; }
 }
 
 /// <summary>Version-specific historical presentation. Never consults or recalculates current data.</summary>
@@ -88,7 +77,10 @@ public sealed class PeriodReport
 {
     internal static JsonSerializerOptions JsonOptions { get; } = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 64 };
+    public PeriodCoachingResponse? Response { get; init; }
     public required string Heading { get; init; }
+    public PeriodCard ActionPlan => Cards[^1];
+    public IEnumerable<PeriodCard> Findings => Cards.SkipLast(1);
     public required string Metadata { get; init; }
     public required IReadOnlyList<PeriodCard> Cards { get; init; }
     public required IReadOnlyList<ReviewMetricRow> Metrics { get; init; }
@@ -98,8 +90,15 @@ public sealed class PeriodReport
     public static bool Matches(PeriodReviewSummary s, PeriodReviewQuery q) => s.Kind == q.Kind && s.FirstDate == q.FirstDate && s.LastDate == q.LastDate && s.Scope.AccountId == q.Scope.AccountId;
     public static PeriodReport Read(SavedPeriodReview saved)
     {
-        if (saved.EvidenceContractVersion is not ("period-coaching.v1" or "period-coaching.v2" or "period-coaching.v3" or "period-coaching.v4") || saved.ResponseContractVersion != saved.EvidenceContractVersion ||
-            Encoding.UTF8.GetByteCount(saved.EvidenceJson) > (saved.EvidenceContractVersion == "period-coaching.v1" ? PeriodCoachingContract.MaximumPacketBytes : PeriodCoachingContract.MaximumSnapshotBytes) || Encoding.UTF8.GetByteCount(saved.ResponseJson) > PeriodCoachingContract.MaximumResponseBytes)
+        int snapshotLimit = saved.EvidenceContractVersion switch
+        {
+            "period-coaching.v1" => PeriodCoachingContract.MaximumPacketBytes,
+            "period-coaching.v2" or "period-coaching.v3" => PeriodCoachingContract.MaximumSnapshotBytes,
+            PeriodCoachingContract.Version => PeriodSnapshotSources.MaximumStoredBytes,
+            _ => throw new InvalidDataException("Unsupported saved period contract.")
+        };
+        if (saved.ResponseContractVersion != saved.EvidenceContractVersion ||
+            Encoding.UTF8.GetByteCount(saved.EvidenceJson) > snapshotLimit || Encoding.UTF8.GetByteCount(saved.ResponseJson) > PeriodCoachingContract.MaximumResponseBytes)
             throw new InvalidDataException("Unsupported saved period contract.");
         using var doc = JsonDocument.Parse(saved.EvidenceJson, new() { MaxDepth = 64 });
         var root = doc.RootElement; var content = root.GetProperty("content"); var period = content.GetProperty("currentPeriod");
@@ -107,7 +106,7 @@ public sealed class PeriodReport
         if (S(root, "packetId") != saved.PacketId || S(root, "contractVersion") != saved.EvidenceContractVersion || response.PacketId != saved.PacketId || response.ContractVersion != saved.ResponseContractVersion ||
             S(period, "kind") != saved.Summary.Kind.ToString() || DateOnly.Parse(S(period, "firstDate")) != saved.Summary.FirstDate || DateOnly.Parse(S(period, "lastDate")) != saved.Summary.LastDate ||
             Id(period.GetProperty("scope"), "accountId") != saved.Summary.Scope.AccountId) throw new InvalidDataException("Saved identity mismatch.");
-        var sources = content.GetProperty("sources").Deserialize<PeriodCoachingSource[]>(JsonOptions) ?? throw new InvalidDataException();
+        var sources = PeriodSnapshotSources.Read(content.GetProperty("sources"));
         if (saved.EvidenceContractVersion != "period-coaching.v1" &&
             (S(root.GetProperty("providerProjection"), "packetId") != saved.PacketId ||
              S(root.GetProperty("providerProjection"), "contractVersion") != saved.EvidenceContractVersion))
@@ -202,6 +201,7 @@ public sealed class PeriodReport
         var usage = saved.Metadata.Usage;
         return new()
         {
+            Response = response,
             Heading = $"{saved.Summary.FirstDate:dd MMM yyyy} – {saved.Summary.LastDate:dd MMM yyyy} · New York · {new PeriodHistoryRow(saved.Summary).Scope}",
             Metadata = $"{(saved.Metadata.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} {ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Metadata.Provider, saved.Metadata.Model)}\nTokens: input {usage?.InputTokens?.ToString() ?? "unknown"}, output {usage?.OutputTokens?.ToString() ?? "unknown"}, total {usage?.TotalTokens?.ToString() ?? "unknown"}. Monetary cost unknown.",
             Metrics = PeriodCurrentPresentation.MetricsFor(currencies),

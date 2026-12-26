@@ -1,10 +1,25 @@
-# Daily Review with AI Coaching — M15
+# Day review in Journal
+
+Open **Journal**, choose the date and account, and expand **Day review** below the closed trades. The row is available even when the day has no trades or Journal entry. The separate [Review workspace](period-reviews.md) covers weeks and months.
+
+| Action | What opens |
+| --- | --- |
+| **Assess day rules…** | Assessments for the New York calendar day and account shown in the row. |
+| **Day details** | Calculated results, saved preparation and Journal observations. |
+| **Saved reports** | Local reports for this day and account. When there are reports for unavailable accounts, choose their original IDs here. This changes only the list of reports. |
+| **ChatGPT…** | A local prompt prepared from saved evidence. Check the date, account, coverage and exact text before copying it. Paste the response, validate it, review the cited sources and select **Save Review**. |
+
+**Resume** identifies a pending daily prompt by its original date and account. Keep or discard an unsaved response before closing the section or switching days. Saving opens the exact report if its scope still matches the Journal. Otherwise, open **Saved reports** for the original date and account. A report keeps the evidence used when it was prepared, even if a trade or entry later changes.
+
+**Day review** in Trading Plan opens this row for the plan's date and account. A preparation link opens the exact Ready revision. Return to the review to resume the selected report.
 
 ## Journal entries in Daily Review
 
-**All accounts** includes the **General journal** and each Account's own entry for the selected New York date. Selecting one Account includes only that Account's entry. The summary counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers.
+**All accounts** includes the **General journal** and each account's own entry for the selected New York date. Selecting one account includes only that account's entry. **Day details** counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers. During an edit the form account determines the day review scope. Changing the top filter while editing affects Journal history only.
 
-Preparing a daily prompt reads the saved data again. **In this prompt** uses the evidence saved with that prompt, so changing the date, Account or Journal cannot change its counts. Saved reviews also use their own snapshots. If an older or damaged prompt lacks readable status flags, check **Exact prompt preview**. Preparation is local and sends nothing automatically.
+**Trading session** applies to the closed trades table only. Day review always follows the [New York calendar day](daily-journal.md#journal-16).
+
+Preparing a daily prompt reads the saved data again. **In this prompt** uses the evidence saved with that prompt, so changing the date, Account or Journal cannot change its counts. Saved reviews also use their own snapshots. If an older or damaged prompt lacks readable status flags, check the exact prompt. Preparation is local and sends nothing automatically.
 
 ## Shared preparation — packet v4
 
@@ -129,6 +144,8 @@ Paste one JSON object, optionally wrapped in a single Markdown `json` fence, wit
 ### Durable pending work and safety
 
 One pending slot per Daily/Weekly/Monthly workspace is retained under `pending-review-prompts` in the selected app data root. Atomic file replacement, corruption hashes, an exclusive slot lease and expected pending revisions protect against partial or concurrent edits. Files are bounded at 16 MiB before deserialization. Changing the browsing scope does not replace the pending prompt. Explicit **Keep response draft** preserves pasted text, including invalid JSON, across restart; unsaved text blocks navigation/window closing until kept or discarded. Discard confirms the frozen scope and never deletes saved analyses. A corrupt working file fails closed, not silently replaced.
+
+After saving a report, select **Clear local copy…** to remove the unencrypted evidence, prompt and response from the working folder while keeping the report. Confirming deletion from report history also clears the matching saved copy. Other drafts remain available.
 
 The pending ID is also the saved analysis ID. Repeating Save or recovering after database commit cannot create a second review. A different response cannot overwrite the committed row. Local cancellation before commit saves nothing; if cancellation coincides with a completed commit, history remains authoritative. Save failures retain text/preview and permit explicit retry. Clipboard failures leave all prepared evidence intact.
 

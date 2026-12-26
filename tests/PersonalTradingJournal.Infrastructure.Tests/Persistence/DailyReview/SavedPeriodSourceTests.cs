@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.PeriodReviews;
@@ -42,7 +43,8 @@ public sealed partial class DailyReviewEvidenceReaderTests
         var (replacement, _) = await References(db, "Original exact scope"); Assert.NotEqual(account, replacement);
         var factory = new ObservedFactory(new DbContextOptionsBuilder<JournalDbContext>().UseSqlite(connection).Options);
         // Fresh repository/context lifetime; history has no dependency on provider selection, credentials or current sources.
-        var restarted = new PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodReviewRepository(factory);
+        var restarted = new PersonalTradingJournal.Infrastructure.PeriodReviews.PeriodReviewRepository(
+            factory, db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         Assert.Equal(saved, await restarted.GetAsync(saved.Summary.Id));
         Assert.Single((await restarted.BrowseAsync(new(q))).Items);
         Assert.Empty((await restarted.BrowseAsync(new(new(q.Kind, q.FirstDate, replacement)))).Items);

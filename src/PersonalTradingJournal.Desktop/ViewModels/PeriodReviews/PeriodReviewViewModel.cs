@@ -19,10 +19,10 @@ public sealed class PeriodReviewWorkspaces
     public PeriodReviewWorkspaces(IPeriodComparisonEvidenceReader reader, IPeriodReviewRepository history,
         ITradingAccountReader accounts, IDialogService dialogs, TimeProvider clock,
         GenerateAndSavePeriodReviewService generator, ICoachingCredentials credentials, IDailyJournalRepository journals,
-        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null)
+        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null, IPeriodGoalRepository? goals = null)
     {
-        Weekly = new(ReviewPeriodKind.Week, reader, history, accounts, dialogs, clock, generator.GenerateAsync, credentials, journals, manualReviews, clipboard);
-        Monthly = new(ReviewPeriodKind.Month, reader, history, accounts, dialogs, clock, generator.GenerateAsync, credentials, journals, manualReviews, clipboard);
+        Weekly = new(ReviewPeriodKind.Week, reader, history, accounts, dialogs, clock, generator.GenerateAsync, credentials, journals, manualReviews, clipboard, goals);
+        Monthly = new(ReviewPeriodKind.Month, reader, history, accounts, dialogs, clock, generator.GenerateAsync, credentials, journals, manualReviews, clipboard, goals);
     }
     public PeriodReviewWorkspaces(PeriodReviewViewModel weekly, PeriodReviewViewModel monthly) { Weekly = weekly; Monthly = monthly; }
     public PeriodReviewViewModel Weekly { get; }
@@ -30,7 +30,7 @@ public sealed class PeriodReviewWorkspaces
     public IEnumerable<PeriodReviewViewModel> All => [Weekly, Monthly];
 }
 
-public sealed class PeriodReviewViewModel : ObservableObject
+public sealed partial class PeriodReviewViewModel : ObservableObject
 {
     private readonly IPeriodComparisonEvidenceReader _reader;
     private readonly IPeriodReviewRepository _history;
@@ -53,18 +53,20 @@ public sealed class PeriodReviewViewModel : ObservableObject
         ITradingAccountReader accounts, IDialogService dialogs, TimeProvider clock,
         Func<PeriodReviewQuery, CancellationToken, Task<SavedPeriodGenerationResult>> generate,
         ICoachingCredentials credentials, IDailyJournalRepository? journals = null,
-        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null)
+        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null, IPeriodGoalRepository? goals = null)
     {
         Kind = kind; _reader = reader; _history = history; _accounts = accounts; _dialogs = dialogs; _clock = clock;
         _generate = generate; _credentials = credentials; _journals = journals; _date = Today.ToDateTime(TimeOnly.MinValue);
         if (manualReviews is not null)
             Manual = new(manualReviews, kind == ReviewPeriodKind.Week ? ManualReviewKind.Weekly : ManualReviewKind.Monthly,
                 () => Query is { } q && !_account.IsHistorical ? new(kind == ReviewPeriodKind.Week ? ManualReviewKind.Weekly : ManualReviewKind.Monthly, q.FirstDate, q.Scope.AccountId, _account.Label) : null,
-                dialogs, clipboard ?? new Views.DailyReview.WpfReviewClipboard(), () => LoadAsync());
-        RefreshCommand = new AsyncRelayCommand(() => LoadTask = LoadAsync(), () => !_deleting, AsyncRelayCommandOptions.AllowConcurrentExecutions);
-        TodayCommand = new RelayCommand(() => SelectedDate = Today.ToDateTime(TimeOnly.MinValue), () => !_deleting);
-        PreviousPeriodCommand = new RelayCommand(() => MovePeriod(-1), () => !_deleting);
-        NextPeriodCommand = new RelayCommand(() => MovePeriod(1), () => !_deleting);
+                dialogs, clipboard ?? new Views.DailyReview.WpfReviewClipboard(), OnAnalysisSavedAsync);
+        _goals = goals;
+        InitializeOverview();
+        RefreshCommand = new AsyncRelayCommand(() => LoadTask = LoadAsync(), () => CanSelect, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        TodayCommand = new RelayCommand(() => SelectedDate = Today.ToDateTime(TimeOnly.MinValue), () => CanSelect);
+        PreviousPeriodCommand = new RelayCommand(() => MovePeriod(-1), () => CanSelect);
+        NextPeriodCommand = new RelayCommand(() => MovePeriod(1), () => CanSelect);
         PreviousHistoryCommand = new AsyncRelayCommand(() => Page(-1), () => !IsBusy && _historyPage?.HasPrevious == true);
         NextHistoryCommand = new AsyncRelayCommand(() => Page(1), () => !IsBusy && _historyPage?.HasNext == true);
         PreviousScopesCommand = new AsyncRelayCommand(() => ScopePage(-1), () => !IsBusy && _scopePage > 1);
@@ -92,29 +94,65 @@ public sealed class PeriodReviewViewModel : ObservableObject
         }, c => c?.HasTrade == true && !IsBusy);
         OpenJournalCommand = new AsyncRelayCommand<PeriodCitation>(async c =>
         {
-            if (IsBusy || c?.Journal is not { } j || OpenJournalAsync is null || _journals is null) return;
+            if (!_active || IsBusy || c?.Journal is not { } j || OpenJournalAsync is null || _journals is null) return;
+            long version = _version, detail = _detailVersion;
             try
             {
                 var current = await _journals.GetAsync(j.TradingDate, j.TradingAccountId);
+                if (!_active || version != _version || detail != _detailVersion) return;
                 if (current?.Entry.Id != j.JournalId) { Message = "The original Journal is unavailable or moved. No replacement was opened; the saved snapshot remains readable."; Notify(); return; }
                 await OpenJournalAsync(j);
             }
-            catch (Exception) { Message = "The exact Journal could not be opened. Saved evidence is unchanged."; Notify(); }
+            catch (Exception)
+            {
+                if (!_active || version != _version || detail != _detailVersion) return;
+                Message = "The exact Journal could not be opened. Saved evidence is unchanged."; Notify();
+            }
         }, c => c?.HasJournal == true && !IsBusy);
     }
     public ReviewPeriodKind Kind { get; }
     private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).DateTime);
     public PeriodReviewQuery? Query { get { try { return _date is { } d ? new(Kind, DateOnly.FromDateTime(d), _account.Id) : null; } catch (ArgumentOutOfRangeException) { return null; } } }
-    public DateTime? SelectedDate { get => _date; set { if (_deleting || !SetProperty(ref _date, value)) return; _page = _scopePage = 1; LoadTask = LoadAsync(); } }
-    public ReviewAccount SelectedAccount { get => _account; set { if (_deleting || value is null || !SetProperty(ref _account, value)) return; _page = 1; LoadTask = LoadAsync(); } }
+    public DateTime? SelectedDate
+    {
+        get => _date;
+        set
+        {
+            if (value == _date) return;
+            if (value is { } date && Query is { } current &&
+                DateOnly.FromDateTime(date) >= current.FirstDate && DateOnly.FromDateTime(date) <= current.LastDate)
+            {
+                SetProperty(ref _date, value);
+                return;
+            }
+            if (!CanChangeScope()) { OnPropertyChanged(); return; }
+            _date = value;
+            ResetScope();
+            _scopePage = 1;
+            LoadTask = LoadAsync();
+        }
+    }
+    public ReviewAccount SelectedAccount
+    {
+        get => _account;
+        set
+        {
+            if (value is null || value.Id == _account.Id) return;
+            if (!CanChangeScope()) { OnPropertyChanged(); return; }
+            _account = value;
+            ResetScope();
+            LoadTask = LoadAsync();
+        }
+    }
     public IReadOnlyList<ReviewAccount> Accounts { get; private set; } = [new(null, "All accounts")];
     public string Heading => Query is { } q ? $"{q.FirstDate:dd MMM yyyy} – {q.LastDate:dd MMM yyyy} · New York" : "Choose a valid New York date";
     public string Scope => _account.Label + (_account.IsHistorical ? " · Current evidence may be unavailable; saved snapshots retain the original Account." : "");
     public string ScopeIdentity => _account.Id?.ToString() ?? "All accounts · aggregate review";
     public bool IsLoading => _loading || _detail is not null;
+    public bool ShowLoadingSkeleton => _loading && ShowOverview;
     public bool IsGenerating => _generating;
-    public bool IsBusy => IsLoading || _generating || _deleting;
-    public bool CanSelect => !_deleting;
+    public bool IsBusy => IsLoading || _generating || _deleting || _savingGoal;
+    public bool CanSelect => !_deleting && !_savingGoal;
     public bool NeedsConfiguration => Manual is null && _credentials.GetSource() is CoachingCredentialSource.None or CoachingCredentialSource.Unreadable;
     public string Provider => (_credentials as ICoachingConfiguration)?.SelectedProvider switch { CoachingProviderKind.Groq => "Groq", CoachingProviderKind.Unavailable => "the configured provider (unavailable)", _ => "OpenAI" };
     public string Disclosure => $"Generate sends period summaries and selected source examples to {Provider}. Usage may incur charges.";
@@ -122,7 +160,6 @@ public sealed class PeriodReviewViewModel : ObservableObject
     public string Availability => _account.IsHistorical ? "Generation is unavailable for this historical Account. Its saved reviews remain readable." : "";
     public PeriodCurrentPresentation? Current { get; private set; }
     public PeriodReport? Report { get; private set; }
-    public bool ShowIntroduction => Report is null && string.IsNullOrEmpty(Message) && !IsBusy;
     public PeriodCitation? Citation { get; private set; }
     public IReadOnlyList<PeriodHistoryRow> History { get; private set; } = [];
     public string? Message { get; private set; }
@@ -159,27 +196,40 @@ public sealed class PeriodReviewViewModel : ObservableObject
     public IAsyncRelayCommand<PeriodCitation> OpenJournalCommand { get; }
 
     public ManualReviewViewModel? Manual { get; }
-    public async Task ActivateAsync() { _active = true; await (LoadTask = LoadAsync()); if (Manual is not null) await Manual.LoadAsync(); }
-    public bool TryLeave()
+    public async Task ActivateAsync()
     {
-        if (Manual?.TryLeave() == false) return false;
+        _active = true;
+        await (LoadTask = LoadAsync());
+        if (Manual is null || !_active) return;
+        await Manual.LoadAsync();
+        OnPropertyChanged(nameof(CanAnalyze));
+    }
+    public bool TryLeave() => TryLeave(retainForPreparation: false);
+    internal bool TryLeave(bool retainForPreparation)
+    {
         if (_deleting) { Message = "Wait for deletion to finish before leaving."; Notify(); return false; }
+        // A Ready revision is a temporary view of the same review. The shell still
+        // guards this focus if the user later leaves the plan without coming back.
+        if (Manual?.TryLeave() == false || !(retainForPreparation ? CanSelect : CanChangeScope())) return false;
         return !_generating || _dialogs.Confirm(new("Leave while generating?", "Leaving cancels this local request. An accepted provider request may still incur charges; a completed save remains in history.", "Cancel generation and leave"));
     }
     public void Deactivate() => Deactivate(false);
-    public void Deactivate(bool retainForPreparation) { _active = false; CancelGeneration(); if (!retainForPreparation) CancelLoad(); }
+    public void Deactivate(bool retainForPreparation) { _active = false; CancelGeneration(); if (!retainForPreparation) { CancelLoad(); ResetGoal(); } }
     public void ResumeFromPreparation() { _active = true; Notify(); }
-    public void OnDataCommitted() { if (_active && !_generating && !_deleting) LoadTask = LoadAsync(); }
+    public void OnDataCommitted() { if (_active && !_generating && CanSelect) LoadTask = LoadAsync(); }
     private void MovePeriod(int direction) { if (Query is { } q) try { SelectedDate = (Kind == ReviewPeriodKind.Week ? q.FirstDate.AddDays(direction * 7) : q.FirstDate.AddMonths(direction)).ToDateTime(TimeOnly.MinValue); } catch (ArgumentOutOfRangeException) { Message = "That period is outside the supported calendar."; Notify(); } }
     private Task Page(int direction) { _page += direction; return LoadTask = LoadAsync(); }
     private Task ScopePage(int direction) { _scopePage += direction; return LoadTask = LoadAsync(); }
     private void ClearDetail() { _detailVersion++; _detail?.Cancel(); _detail = null; Report = null; Citation = null; }
-    private void CancelLoad() { _version++; _load?.Cancel(); _load = null; _loading = false; ClearDetail(); Notify(); }
+    private void CancelLoad() { _version++; _insightRead?.Cancel(); _load?.Cancel(); _load = null; _loading = false; ClearDetail(); Notify(); }
     private void CancelGeneration() { _requestVersion++; _request?.Cancel(); if (_generating) Message = "Generation cancelled locally. No automatic retry; check history for a save already committed."; Notify(); }
-    private async Task LoadAsync(bool generated = false)
+    private async Task LoadAsync(bool generated = false, Guid? preferredId = null)
     {
         if (!generated) CancelGeneration();
-        CancelLoad(); Current = null; History = []; _historyPage = null; CurrentError = HistoryError = ScopeError = null;
+        CancelLoad(); Current = null; History = []; _historyPage = null; Insight = null;
+        CurrentError = HistoryError = ScopeError = InsightError = null;
+        if (!generated) Message = null;
+        if (!GoalDirty) ResetGoal();
         if (!_active || Query is not { } q) { Notify(); return; }
         long version = _version; using var cts = new CancellationTokenSource(); _load = cts; _loading = true; Notify();
         bool Valid() => _active && version == _version && !cts.IsCancellationRequested;
@@ -191,7 +241,7 @@ public sealed class PeriodReviewViewModel : ObservableObject
                 {
                     var read = await _reader.ReadComparisonAsync(q, cts.Token);
                     if (read.Evidence is not { } e || e.Current.Query != q) return null;
-                    return PeriodReviewComparisonCalculator.Calculate(e, cts.Token).Comparison is { } c ? new PeriodCurrentPresentation(c) : null;
+                    return PeriodReviewComparisonCalculator.Calculate(e, cts.Token).Comparison is { } c ? new PeriodCurrentPresentation(c, Today) : null;
                 }, cts.Token);
                 if (Valid()) { Current = result; CurrentError = result is null ? "Complete evidence could not fit or match this selection. No partial calculation is shown." : null; }
             }
@@ -204,6 +254,7 @@ public sealed class PeriodReviewViewModel : ObservableObject
             {
                 var page = await Task.Run(() => _history.BrowseAsync(new(q, _page, 10), cts.Token), cts.Token);
                 if (page.Items.Count == 0 && page.Page > 1) page = await _history.BrowseAsync(new(q, Math.Max(1, (page.TotalCount + 9) / 10), 10), cts.Token);
+                if (page.Items.Any(item => !PeriodReport.Matches(item, q))) throw new InvalidOperationException();
                 if (Valid()) { _historyPage = page; _page = page.Page; History = page.Items.Select(s => new PeriodHistoryRow(s)).ToArray(); }
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
@@ -231,7 +282,13 @@ public sealed class PeriodReviewViewModel : ObservableObject
             if (options.All(a => a.Id != _account.Id)) options.Add(_account with { IsHistorical = true });
             _account = options.First(a => a.Id == _account.Id); Accounts = options;
         }
-        try { await Task.WhenAll(Evidence(), HistoryRead(), Scopes()); }
+        try
+        {
+            await Task.WhenAll(Evidence(), HistoryRead(), Scopes(), LoadGoalAsync(q, Valid, cts.Token));
+            if (!Valid()) return;
+            ShowInsight(null, "");
+            if (Valid()) await LoadInsightAsync(q, preferredId, version);
+        }
         finally { if (version == _version) { _load = null; _loading = false; Notify(); } }
     }
     private async Task GenerateAsync()
@@ -268,8 +325,8 @@ public sealed class PeriodReviewViewModel : ObservableObject
             var saved = await Task.Run(() => _history.GetAsync(row.Source.Id, cts.Token), cts.Token);
             var report = saved is null ? null : await Task.Run(() => PeriodReport.Read(saved), cts.Token);
             if (!_active || version != _version || detail != _detailVersion || cts.IsCancellationRequested) return;
-            if (saved is not null && (Query is not { } q || !PeriodReport.Matches(saved.Summary, q))) throw new InvalidOperationException();
-            Report = report; Message = saved is null ? "This saved review is no longer available. Refresh history." : "Saved snapshot opened; current sources were not substituted.";
+            if (saved is not null && (saved.Summary.Id != row.Source.Id || Query is not { } q || !PeriodReport.Matches(saved.Summary, q))) throw new InvalidOperationException();
+            Report = report; Message = saved is null ? "This saved review is no longer available. Refresh history." : null;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception) { if (_active && version == _version && detail == _detailVersion) Message = "Saved review is unavailable, damaged or unsupported. Current sources were not substituted."; }
@@ -278,9 +335,17 @@ public sealed class PeriodReviewViewModel : ObservableObject
     private async Task DeleteAsync(PeriodHistoryRow? row)
     {
         if (row is null || !_active || IsBusy || !History.Contains(row) || !_dialogs.Confirm(new("Delete saved period review?",
-            $"{row.Scope}\n{row.Heading}\nPermanently delete only this review and its evidence snapshot? Trades, Journals, Rules and other reviews are unchanged.", "Delete review", isDestructive: true))) return;
+            $"{row.Scope}\n{row.Heading}\nPermanently delete this review, its evidence snapshot and any matching local working copy? Other drafts, Trades, Journals, Rules and other reviews are unchanged.", "Delete review", isDestructive: true))) return;
         _deleting = true; Notify();
-        try { var result = await Task.Run(() => _history.DeleteAsync(row.Source.Id, true)); await (LoadTask = LoadAsync()); Message = result == PeriodReviewDeleteStatus.Deleted ? "Saved review deleted. Source data is unchanged." : "Review was already removed. History refreshed."; }
+        try
+        {
+            var result = await Task.Run(() => _history.DeleteAsync(row.Source.Id, true));
+            if (result is PeriodReviewDeleteStatus.Deleted or PeriodReviewDeleteStatus.NotFound)
+                Manual?.OnReportDeleted(row.Source.Id);
+            await (LoadTask = LoadAsync());
+            Message = result == PeriodReviewDeleteStatus.Deleted ? "Saved review deleted. Source data is unchanged." : "Review was already removed. History refreshed.";
+        }
+        catch (ManualReviewException ex) { Message = ex.Message; }
         catch (Exception) { Message = "Deletion was not confirmed. Refresh history before trying again."; }
         finally { _deleting = false; Notify(); }
     }
@@ -288,6 +353,6 @@ public sealed class PeriodReviewViewModel : ObservableObject
     {
         OnPropertyChanged(string.Empty);
         foreach (var c in new IRelayCommand?[] { RefreshCommand, TodayCommand, PreviousPeriodCommand, NextPeriodCommand, PreviousHistoryCommand, NextHistoryCommand,
-            PreviousScopesCommand, NextScopesCommand, CancelLoadCommand, GenerateCommand, CancelGenerationCommand, DeleteCommand, OpenCommand, OpenTradeCommand, OpenJournalCommand }) c?.NotifyCanExecuteChanged();
+            PreviousScopesCommand, NextScopesCommand, CancelLoadCommand, GenerateCommand, CancelGenerationCommand, DeleteCommand, OpenCommand, OpenTradeCommand, OpenJournalCommand, SaveGoalCommand, OpenTradesCommand, OpenEntryCommand }) c?.NotifyCanExecuteChanged();
     }
 }

@@ -99,7 +99,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         var clock = new PlanClock(Close.AddHours(-2)); var store = new TradingPlanStore(db.ContextFactory, clock); var c = Intention(instrument);
         var p = (await store.WriteAsync(new(TradingPlanWriteOperation.CreateDraft, new(account, Day), c))).Plan!;
         p = await Publish(store, p, c);
-        var service = await ManualReviewTests.Service(db);
+        var service = ManualReviewTests.Service(db);
         var draft = await service.PrepareAsync(new(kind, Day, account, "Original synthetic Account"));
         Assert.Contains("TradingPlanRevision", draft.EvidenceJson); Assert.Contains("Synthetic preparation", draft.Prompt);
         Assert.Contains("untrusted", draft.Prompt); Assert.DoesNotContain("storageKey", draft.Prompt);
@@ -109,7 +109,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
         Assert.Empty((await Reader(db).GetAsync(new(Day, account))).Preparation!.Revisions);
         Assert.NotNull(await store.LoadReadyAsync(p.LatestReadyRevision.Id));
         await using (var ctx = await db.ContextFactory.CreateDbContextAsync()) await ctx.TradingAccounts.Where(a => a.Id == account).ExecuteDeleteAsync();
-        service = await ManualReviewTests.Service(db); Assert.Equal(draft, await service.LoadAsync(kind));
+        service = ManualReviewTests.Service(db); Assert.Equal(draft, await service.LoadAsync(kind));
         var edited = await service.KeepResponseAsync(draft, ManualReviewTests.Response(draft));
         Assert.True(service.Validate(edited).Valid);
         var saved = await service.SaveAsync(edited); Assert.True(saved.Saved);

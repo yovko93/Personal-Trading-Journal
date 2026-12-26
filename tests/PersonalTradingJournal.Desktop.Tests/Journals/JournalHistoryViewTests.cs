@@ -102,7 +102,7 @@ public sealed class JournalHistoryViewTests
                 var buttons = Descendants(view).OfType<Button>().Where(b => b.Name == "OpenReview").ToArray();
                 Assert.Equal(3, buttons.Length);
                 Assert.All(buttons, b => { Assert.True(b.Focusable); Assert.True(b.IsEnabled); Assert.InRange(b.TranslatePoint(new Point(b.ActualWidth, 0), root).X, 0, width); Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(b))); });
-                var open = buttons.First(b => b.Content.ToString() == "Open review");
+                var open = buttons.First(b => b.Content.ToString() == "Open entry");
                 var editor = (Button)Review(view).FindName("OpenInEditor");
                 Assert.Same(vm.OpenInEditorCommand, editor.Command);
                 Assert.Equal("Continue draft", editor.Content);
@@ -155,23 +155,23 @@ public sealed class JournalHistoryViewTests
         var history = (Border)page.FindName("HistorySection");
         var historyView = (JournalHistoryView)page.FindName("ReviewHistory");
         Assert.True(Grid.GetRow((JournalTradeContextView)page.FindName("DayTrades")) < Grid.GetRow(history));
-        Assert.Equal(Visibility.Collapsed, ((Button)page.FindName("RefreshJournal")).Visibility);
+        var refresh = (Button)page.FindName("RefreshJournal");
+        Assert.Equal(Visibility.Visible, refresh.Visibility);
+        Assert.Same(vm.RefreshCommand, refresh.Command);
         var expander = (Expander)historyView.FindName("HistoryExpander");
-        expander.IsExpanded = false;
+        Assert.False(expander.IsExpanded);
         historyView.FocusSearch();
         Flush(); root.UpdateLayout();
         Assert.True(expander.IsExpanded);
-        var refresh = (Button)historyView.FindName("RefreshHistory");
-        Assert.Equal(Visibility.Visible, refresh.Visibility);
-        Assert.Same(vm.History!.RefreshCommand, refresh.Command);
-        Assert.Equal("Refresh journal and Review History", AutomationProperties.GetName(refresh));
+        Assert.Equal(Visibility.Collapsed, ((Button)historyView.FindName("RefreshHistory")).Visibility);
+        Assert.Equal("Refresh Journal and history", AutomationProperties.GetName(refresh));
         Assert.DoesNotContain(Descendants(page).OfType<Button>(), b => b.Content?.ToString()?.Contains("Reload") == true);
         Assert.True(editor.TranslatePoint(new Point(0, editor.ActualHeight), page).Y <= history.TranslatePoint(new Point(), page).Y);
         Assert.True(answers.TranslatePoint(new Point(0, answers.ActualHeight), page).Y <= history.TranslatePoint(new Point(), page).Y);
         var reviewView = Review(historyView);
         Assert.Null(reviewView.FindName("CloseRevisionView"));
         Assert.Null(reviewView.FindName("CloseOpenedReview"));
-        var closeReview = Assert.Single(Descendants(historyView).OfType<Button>(), b => Equals(b.Content, "Close review"));
+        var closeReview = Assert.Single(Descendants(historyView).OfType<Button>(), b => Equals(b.Content, "Close entry"));
         JournalExpansionAssertions.State(closeReview, true);
         var openedReview = (StackPanel)reviewView.FindName("OpenedReview");
         Assert.Equal(Visibility.Visible, openedReview.Visibility);
@@ -191,7 +191,7 @@ public sealed class JournalHistoryViewTests
         JournalExpansionAssertions.Click(closeReview);
         Flush(); root.UpdateLayout();
         JournalExpansionAssertions.State(closeReview, false);
-        Assert.Equal("Open review", closeReview.Content);
+        Assert.Equal("Open entry", closeReview.Content);
         Assert.Same(closeReview, FocusManager.GetFocusedElement(page));
         Assert.Empty(Descendants(historyView).OfType<JournalReviewView>()); // The inline view is removed, not left as a footer.
         Assert.True(scroller.ExtentHeight < openExtent);
@@ -210,7 +210,7 @@ public sealed class JournalHistoryViewTests
     private static void CheckHistoryTable(JournalHistoryView view, Border root, JournalHistoryViewModel vm, int width)
     {
         Assert.Equal(width < 720, view.IsCompact);
-        Assert.Equal("Review History · 3 reviews", vm.Heading);
+        Assert.Equal("Journal history · 3 entries", vm.Heading);
         var refresh = (Button)view.FindName("RefreshHistory");
         Assert.Same(vm.RefreshCommand, refresh.Command);
         Assert.True(refresh.IsEnabled && refresh.Focusable);
@@ -300,6 +300,7 @@ public sealed class JournalHistoryViewTests
     private static void CheckPagedTable(JournalHistoryViewModel vm, ResourceDictionary resources, string theme, int width, int dpi)
     {
         var view = new JournalHistoryView { DataContext = vm };
+        ((Expander)view.FindName("HistoryExpander")).IsExpanded = true;
         var scroller = new ScrollViewer { Content = view, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var root = new Border { Resources = resources, Child = scroller };
         root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
@@ -307,7 +308,7 @@ public sealed class JournalHistoryViewTests
         int page = int.Parse(vm.PageText.Split(' ')[1]);
         var entries = (ItemsControl)view.FindName("HistoryEntries");
         Assert.Equal(page < 3 ? 10 : 1, entries.Items.Count);
-        Assert.Equal("Review History · 21 reviews", vm.Heading);
+        Assert.Equal("Journal history · 21 entries", vm.Heading);
         Assert.Equal(page > 1, ((Button)view.FindName("PreviousReviews")).IsEnabled);
         Assert.Equal(page < 3, ((Button)view.FindName("NextReviews")).IsEnabled);
         var buttons = Descendants(entries).OfType<Button>().ToArray();

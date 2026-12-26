@@ -20,10 +20,24 @@
         </ItemsControl.Style>
         <ItemsControl.ItemTemplate>
             <DataTemplate>
-                <StackPanel>
-                    <TextBlock Text="{Binding Label}" Style="{DynamicResource JournalLabel}" />
-                    <TextBlock Text="{Binding Text}" Style="{DynamicResource JournalNote}" TextWrapping="Wrap" />
-                </StackPanel>
+                <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" MaxWidth="220" />
+                        <ColumnDefinition Width="3*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="FieldLabel" Text="{Binding CompactLabel}" Style="{DynamicResource JournalLabel}"
+                               Margin="0,0,12,0" Foreground="{DynamicResource PtjAccentBrush}" />
+                    <TextBlock x:Name="FieldText" Grid.Column="1" Text="{Binding Text}" Style="{DynamicResource JournalNote}" Margin="0"
+                               TextWrapping="Wrap" AutomationProperties.HelpText="{Binding Label}" />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding CompactLabel}" Value="">
+                        <Setter TargetName="FieldLabel" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="FieldText" Property="Grid.Column" Value="0" />
+                        <Setter TargetName="FieldText" Property="Grid.ColumnSpan" Value="2" />
+                        <Setter TargetName="FieldText" Property="Margin" Value="0,0,0,8" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
             </DataTemplate>
         </ItemsControl.ItemTemplate>
     </ItemsControl>

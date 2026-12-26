@@ -7,11 +7,66 @@ using System.Windows.Threading;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.DailyReview;
+using PersonalTradingJournal.Desktop.Tests.Journals;
+using PersonalTradingJournal.Desktop.ViewModels.Journals;
+using PersonalTradingJournal.Desktop.Views.Journals;
 
 namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 
 public sealed partial class DailyReviewViewTests
 {
+    [Fact]
+    public async Task JournalOffersOneContextualDayWorkspaceWithIndependentActionsAndNoSecondSelectors()
+    {
+        if (Environment.GetEnvironmentVariable("PTJ_DAILY_REVIEW_TEST_HOST") != "1") { await Host.Value; return; }
+        var store = new ManualReviewWorkspaceTests.Store();
+        var fixture = new ReviewFixture(manual: store);
+        var history = new JournalHistoryTestReader();
+        history.Add(ReviewFixture.Day, ReviewFixture.AccountId, draft: false);
+        var journal = new JournalViewModel(new HistoryRepositoryProbe(history), fixture.Accounts, fixture.Dialogs,
+            new(new FakeTradingCalendarDayReader(), fixture.Accounts), historyReader: history);
+        journal.AttachDayReview(fixture.Vm);
+        Assert.True(journal.TryOpenScope(ReviewFixture.Day, ReviewFixture.AccountId, "P 21"));
+        await journal.ActivateAsync();
+        await journal.ExpandDayReviewAsync();
+        await CalendarStaTest.RunAsync(() =>
+        {
+            var app = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            foreach (var (theme, width, dpi) in new[] { ("Light", 960, 96), ("Dark", 960, 96), ("Light", 480, 240), ("Dark", 480, 240) })
+            {
+                var resources = CalendarViewLayoutTests.SharedThemeResources(theme);
+                app.Resources = resources;
+                var view = new JournalView { DataContext = journal };
+                var root = new Border { Resources = resources, Child = view };
+                root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
+                root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
+                var day = Assert.Single(Descendants(view).OfType<DailyReviewView>());
+                Assert.Same(fixture.Vm, day.DataContext);
+                Assert.Equal(Visibility.Collapsed, ((WrapPanel)day.FindName("ScopeToolbar")).Visibility);
+                Assert.Equal(ScrollBarVisibility.Disabled, ((ScrollViewer)day.FindName("ReviewScroll")).VerticalScrollBarVisibility);
+                Assert.Equal(Visibility.Collapsed, ((ManualReviewView)day.FindName("DayManual")).Visibility);
+                Assert.Equal("_Edit entry", ((Button)view.FindName("ReopenJournalReview")).Content);
+                Assert.Same(fixture.Vm.ToggleDayDetailsCommand, ((Button)view.FindName("DayDetails")).Command);
+                Assert.Equal(Visibility.Visible, ((Button)view.FindName("DayDetails")).Visibility);
+                Assert.Same(fixture.Vm.Manual!.OpenCommand, ((Button)day.FindName("DayChatGPT")).Command);
+                Assert.Same(fixture.Vm.ToggleReportsCommand, ((Button)day.FindName("DayReports")).Command);
+                Assert.Same(fixture.Vm.AssessDayCommand, ((Button)day.FindName("AssessDay")).Command);
+                foreach (string name in new[] { "AssessDay", "DayReports", "DayChatGPT" })
+                {
+                    var action = (Button)day.FindName(name);
+                    Assert.True(action.ActualWidth > 0 && action.Focusable);
+                    Assert.InRange(action.TranslatePoint(new Point(action.ActualWidth, 0), view).X, 1, width + 1);
+                }
+                Assert.Equal(0, ((ScrollViewer)view.FindName("JournalScroller")).ScrollableWidth);
+                Render(root, theme, width, dpi, "journal-day");
+                root.Child = null;
+                view.DataContext = null;
+            }
+        }, shutdownDispatcher: false);
+        Assert.Equal(0, store.Prepares);
+        journal.Deactivate();
+    }
+
     [Fact]
     public async Task SimplifiedEvidenceKeepsSummariesAndDirectSavedCitationActionsWithoutTechnicalControls()
     {
@@ -40,7 +95,7 @@ public sealed partial class DailyReviewViewTests
                 root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
                 root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
                 var scroll = (ScrollViewer)view.FindName("ReviewScroll");
-                Assert.Single(Descendants(view).OfType<Expander>(), e => Equals(e.Header, "Privacy and local draft storage"));
+                Assert.Equal(Visibility.Collapsed, ((ManualReviewView)view.FindName("DayManual")).Visibility);
                 Assert.DoesNotContain(Descendants(view).OfType<TextBox>(), t => t.IsReadOnly && t.IsVisible && t.Text.Length > 0);
                 Assert.DoesNotContain(Descendants(view).OfType<ItemsControl>(),
                     i => i.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path?.Path == "Trades");
@@ -122,6 +177,7 @@ public sealed partial class DailyReviewViewTests
         {
             Flush(); root.UpdateLayout();
             var cancel = (Button)view.FindName("CancelLoading");
+            Assert.Same(cancel, Assert.Single(Descendants(view).OfType<Button>(), b => b.Command == f.Vm.CancelLoadCommand));
             Assert.Equal(Visibility.Visible, cancel.Visibility);
             Assert.True(cancel.IsEnabled && cancel.Focusable);
             cancel.Command!.Execute(null); Flush();
@@ -159,7 +215,8 @@ public sealed partial class DailyReviewViewTests
         using var settings = Settings.CoachingProviderSelectionTests.Settings(config);
         var f = new ReviewFixture();
         var review = new PersonalTradingJournal.Desktop.ViewModels.DailyReview.DailyReviewViewModel(
-            f.Reader, f.History, f.Accounts, f.Dialogs, TimeProvider.System, credentials: config);
+            f.Reader, f.History, f.Accounts, f.Dialogs, TimeProvider.System, credentials: config,
+            manualReviews: new ManualReviewWorkspaceTests.Store(), clipboard: new ManualReviewWorkspaceTests.Clip());
         await review.ActivateAsync();
         await CalendarStaTest.RunAsync(() =>
         {
@@ -192,7 +249,7 @@ public sealed partial class DailyReviewViewTests
                 var workspace = new DailyReviewView { DataContext = review }; root.Child = workspace;
                 root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
                 Assert.DoesNotContain(Descendants(workspace).OfType<Button>(), b => Equals(b.Content, "Generate AI Review"));
-                Assert.Single(Descendants(workspace).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
+                Assert.Same(review.Manual!.OpenCommand, ((Button)workspace.FindName("DayChatGPT")).Command);
                 Assert.Equal(0, ((ScrollViewer)workspace.FindName("ReviewScroll")).ScrollableWidth);
                 Render(root, theme, width, dpi, "groq-disclosure"); root.Child = null;
             }
@@ -241,7 +298,8 @@ public sealed partial class DailyReviewViewTests
         using var vm = Settings.CoachingCredentialsTests.Settings(secret.Store);
         var f = new ReviewFixture();
         var review = new PersonalTradingJournal.Desktop.ViewModels.DailyReview.DailyReviewViewModel(
-            f.Reader, f.History, f.Accounts, f.Dialogs, TimeProvider.System, credentials: secret.Store);
+            f.Reader, f.History, f.Accounts, f.Dialogs, TimeProvider.System, credentials: secret.Store,
+            manualReviews: new ManualReviewWorkspaceTests.Store(), clipboard: new ManualReviewWorkspaceTests.Clip());
         await review.ActivateAsync();
         int navigated = 0;
         review.OpenAiSettings = () => navigated++;
@@ -276,7 +334,7 @@ public sealed partial class DailyReviewViewTests
                 root.Child = reviewView;
                 root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
                 Assert.DoesNotContain(Descendants(reviewView).OfType<Button>(), b => Equals(b.Content, "Configure AI in Settings"));
-                Assert.Single(Descendants(reviewView).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
+                Assert.Same(review.Manual!.OpenCommand, ((Button)reviewView.FindName("DayChatGPT")).Command);
                 root.Child = null;
             }
             review.Deactivate();
@@ -289,7 +347,7 @@ public sealed partial class DailyReviewViewTests
     public async Task CompiledWorkspaceSupportsBothThemesNarrowHighDpiAndReachableSavedEvidenceWithoutGeneration()
     {
         if (Environment.GetEnvironmentVariable("PTJ_DAILY_REVIEW_TEST_HOST") != "1") { await Host.Value; return; }
-        var f = new ReviewFixture();
+        var f = new ReviewFixture(manual: new ManualReviewWorkspaceTests.Store());
         var historicalId = Guid.Parse("33333333-3333-3333-3333-333333333333");
         f.History.ScopeHandler = (q, _) => Task.FromResult(new PersonalTradingJournal.Application.DailyReview.Coaching.HistoricalCoachingAccountPage(
             [new(historicalId, "P 21 saved name")], 26, q.Page, q.PageSize));
@@ -330,7 +388,9 @@ public sealed partial class DailyReviewViewTests
                 Assert.Contains(buttons, b => Equals(b.Content, "Next historical Accounts") && b.IsEnabled);
                 Assert.DoesNotContain(buttons, b => Equals(b.Content, "Generate AI Review"));
                 Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("CancelLoading")).Visibility);
-                Assert.Single(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
+                var launcher = (Button)view.FindName("DayChatGPT");
+                Assert.Same(f.Vm.Manual!.OpenCommand, launcher.Command);
+                Assert.Equal("ChatGPT…", AutomationProperties.GetName(launcher));
                 Assert.DoesNotContain(Descendants(view).OfType<TextBlock>(), t => t.Text == "Daily Review");
                 Assert.Contains("08 Oct 2026", ((TextBlock)view.FindName("SelectedScopeHeading")).Text);
                 Assert.Contains("All accounts", ((TextBlock)view.FindName("SelectedScopeHeading")).Text);
@@ -348,7 +408,7 @@ public sealed partial class DailyReviewViewTests
                 var toolbar = (WrapPanel)view.FindName("ScopeToolbar");
                 var summary = (Border)view.FindName("ScopeSummary");
                 Assert.True(toolbar.TranslatePoint(new Point(0, toolbar.ActualHeight), view).Y <= summary.TranslatePoint(new Point(), view).Y);
-                Assert.True(Assert.Single(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt")).TranslatePoint(new Point(), view).Y < 760);
+                Assert.True(launcher.IsEnabled && launcher.TranslatePoint(new Point(), view).Y < 760);
                 Assert.DoesNotContain(Descendants(view).OfType<Expander>(), e => e.Header?.ToString()?.Contains("Source details") == true);
                 Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text.Contains("General journal · Completed"));
                 Assert.All(buttons, b =>

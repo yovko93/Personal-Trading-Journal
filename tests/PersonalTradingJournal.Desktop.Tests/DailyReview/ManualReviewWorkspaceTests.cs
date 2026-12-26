@@ -11,6 +11,111 @@ namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 
 public sealed class ManualReviewWorkspaceTests
 {
+    [Theory]
+    [InlineData(false, "Selected · 0 entries")]
+    [InlineData(true, "Selected · 2 entries (0 drafts)")]
+    public async Task BeforeCopyJournalCountsIncludePreviousDraftAndExcludeLocalOnlyEntries(bool withCurrentJournals, string selected)
+    {
+        var q = new PeriodReviewQuery(ReviewPeriodKind.Week, ReviewFixture.Day);
+        var pair = PeriodFixture.Pair(q);
+        var previousDraft = ReviewFixture.Journal(ReviewFixture.AccountId, "Previous", pair.Previous.Query.FirstDate)
+            with { Text = "Synthetic previous draft" };
+        // The projection orders source IDs and selects only two of the three current entries.
+        var current = ReviewFixture.Journal(null, "General", q.FirstDate);
+        var localDraft = ReviewFixture.Journal(ReviewFixture.AccountId, "Trading", q.FirstDate)
+            with { JournalId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), Text = "Synthetic local-only draft" };
+        pair = pair with
+        {
+            Previous = pair.Previous with { Journals = [previousDraft] },
+            Current = pair.Current with
+            {
+                Journals = withCurrentJournals ?
+                    [current with { JournalId = ReviewFixture.AccountId },
+                     current with { JournalId = ReviewFixture.OtherId, TradingDate = q.FirstDate.AddDays(1) }, localDraft] : []
+            }
+        };
+        var packet = Assert.IsType<PeriodCoachingPacket>(PeriodCoachingPacketBuilder.BuildForManualReview(pair).Packet);
+        var request = new ManualReviewRequest(ManualReviewKind.Weekly, q.FirstDate, null, "All accounts");
+        var store = new Store { Draft = new(Guid.NewGuid(), 1, request, ReviewFixture.Now, packet.Json, packet.ProviderJson, "") };
+        var clip = new Clip();
+        var vm = new ManualReviewViewModel(store, request.Kind, () => request, new FakeDialogService(), clip, () => Task.CompletedTask);
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.Equal(selected + "\nPrevious · 1 entry (1 draft)", vm.JournalCoverage);
+        Assert.Equal(0, clip.Reads + clip.Writes);
+        vm.CopyCommand.Execute(null);
+        Assert.Contains("Synthetic previous draft", clip.Text);
+        Assert.DoesNotContain("Synthetic local-only draft", clip.Text);
+        if (withCurrentJournals) Assert.Contains("Synthetic local-only draft", packet.Json);
+    }
+
+    [Theory]
+    [InlineData(ManualReviewKind.Daily)]
+    [InlineData(ManualReviewKind.Weekly)]
+    [InlineData(ManualReviewKind.Monthly)]
+    public async Task StepperPreservesScopeAndOnlyReplacesASavedWorkingCopyAfterConfirmation(ManualReviewKind kind)
+    {
+        var store = new Store();
+        var clip = new Clip();
+        var dialogs = new FakeDialogService();
+        var request = new ManualReviewRequest(kind, ReviewFixture.Day, null, "All accounts");
+        var vm = new ManualReviewViewModel(store, kind, () => request, dialogs, clip, () => Task.CompletedTask);
+        await vm.LoadAsync();
+        Assert.False(vm.IsOpen);
+        Assert.Equal(kind == ManualReviewKind.Daily ? "ChatGPT…" : "New AI analysis…", vm.EntryLabel);
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.True(vm.IsOpen && vm.IsPreparing);
+        Assert.Equal(1, store.Prepares);
+        var draft = Assert.IsType<ManualReviewDraft>(store.Draft);
+        var scope = vm.PendingScope;
+        if (kind == ManualReviewKind.Daily)
+        {
+            Assert.Contains("2 closed", vm.TradeCoverage);
+            Assert.Empty(vm.ComparisonCoverage);
+        }
+        else
+        {
+            Assert.Equal("2 closed · 2 trade examples", vm.TradeCoverage);
+            Assert.StartsWith("Selected · 2 entries", vm.JournalCoverage);
+            Assert.EndsWith("Previous · 0 entries", vm.JournalCoverage);
+            var q = new PeriodReviewQuery(kind == ManualReviewKind.Weekly ? ReviewPeriodKind.Week : ReviewPeriodKind.Month, request.Date);
+            var previous = PeriodComparisonEvidence.PreviousQuery(q);
+            Assert.Contains(FormattableString.Invariant($"{q.FirstDate:dd MMM yyyy} – {q.LastDate:dd MMM yyyy}"), scope);
+            Assert.Equal(FormattableString.Invariant($"{previous.FirstDate:dd MMM yyyy} – {previous.LastDate:dd MMM yyyy} · 0 closed · 0 trade examples"), vm.ComparisonCoverage);
+        }
+        vm.ResponseCommand.Execute(null);
+        vm.ResponseText = Response(draft);
+        vm.BackToPromptCommand.Execute(null);
+        vm.CloseCommand.Execute(null);
+        Assert.True(vm.IsOpen && vm.IsResponding && vm.IsDirty);
+        await vm.KeepCommand.ExecuteAsync(null);
+        vm.CloseCommand.Execute(null);
+        Assert.False(vm.IsOpen);
+        request = request with { Date = request.Date.AddMonths(1), AccountId = ReviewFixture.OtherId, AccountLabel = "Other" };
+        Assert.Contains("Resume", vm.EntryLabel);
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.True(vm.IsResponding);
+        Assert.Equal(scope, vm.PendingScope);
+        Assert.Equal(draft.Request, vm.PendingRequest);
+        Assert.Equal(1, store.Prepares);
+        await vm.ValidateCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewing);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.IsOpen);
+        Assert.Equal(draft.Id, vm.SavedId);
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.False(vm.IsOpen);
+        Assert.Equal(draft.Id, vm.SavedId);
+        Assert.Equal(1, store.Prepares);
+        dialogs.ConfirmationResult = true;
+        await vm.OpenCommand.ExecuteAsync(null);
+        Assert.True(vm.IsOpen && vm.IsPreparing);
+        Assert.Contains("Other", vm.PendingScope);
+        Assert.Null(vm.SavedId);
+        Assert.Equal(2, store.Prepares);
+        Assert.Equal(1, store.Saves);
+        Assert.Equal(0, clip.Reads + clip.Writes);
+    }
+
     [Theory] [InlineData(ManualReviewKind.Daily)] [InlineData(ManualReviewKind.Weekly)] [InlineData(ManualReviewKind.Monthly)]
     public async Task ExplicitCopyValidationDraftGuardAndDuplicateSave(ManualReviewKind kind)
     {

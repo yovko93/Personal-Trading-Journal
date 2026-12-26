@@ -230,8 +230,13 @@ public sealed partial class MainWindowViewModelTests
                 var scroll = (ScrollViewer)view.FindName("ReviewScroll");
                 scroll.ScrollToHome(); Layout(width, dpi);
                 Assert.Equal(0, scroll.ScrollableWidth);
-                var generate = Assert.Single(ReviewDescendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
-                Assert.InRange(generate.TranslatePoint(new(generate.ActualWidth, 0), view).X, 0, view.ActualWidth);
+                // This legacy transport fixture has no manual service. Only a configured
+                // Journal host exposes ChatGPT, and preparation stays closed until clicked.
+                Assert.Equal(Visibility.Collapsed, ((Button)view.FindName("DayChatGPT")).Visibility);
+                Assert.Equal(Visibility.Collapsed, ((ManualReviewView)view.FindName("DayManual")).Visibility);
+                var assess = (Button)view.FindName("AssessDay");
+                Assert.Same(vm.AssessDayCommand, assess.Command);
+                Assert.InRange(assess.TranslatePoint(new(assess.ActualWidth, 0), view).X, 0, view.ActualWidth);
                 Render("top");
                 scroll.ScrollToEnd(); Layout(width, dpi);
                 Assert.InRange(scroll.VerticalOffset, scroll.ScrollableHeight - 1, scroll.ScrollableHeight + 1);

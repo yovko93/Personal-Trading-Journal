@@ -250,7 +250,8 @@
   </ScrollViewer>
   <StackPanel Grid.Row="3">
    <WrapPanel>
-    <Button Content="Daily Review →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+    <Button Content="Day review →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}"
+            ToolTip="Open Day review in Journal for this date and account." />
     <Button Content="Return to Review" Command="{Binding ReturnToReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding CanReturnToReview, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
     <TextBlock Text="{Binding Editor.PreservedReadyLabel}" Style="{StaticResource Body}" VerticalAlignment="Center" />
    </WrapPanel>

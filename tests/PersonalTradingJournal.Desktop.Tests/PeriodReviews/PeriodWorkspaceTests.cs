@@ -71,8 +71,9 @@ public sealed class PeriodWorkspaceTests
     {
         var f = new PeriodFixture(); var saved = PeriodFixture.Saved(f.Vm.Query!); f.Store.Items.Add(saved);
         var started = new TaskCompletionSource(); var pending = new TaskCompletionSource<SavedPeriodReview?>();
+        await f.Vm.ActivateAsync();
         f.Store.Detail = (_, _) => { started.TrySetResult(); return pending.Task; };
-        await f.Vm.ActivateAsync(); var open = f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var open = f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(f.Vm.CancelLoadCommand.CanExecute(null)); f.Vm.CancelLoadCommand.Execute(null);
         f.Vm.SelectedDate = new(2027, 1, 1); await f.Vm.LoadTask; pending.SetResult(saved); await open;
         Assert.Null(f.Vm.Report); Assert.False(f.Vm.IsLoading); Assert.Empty(f.Vm.History); f.Vm.Deactivate();
@@ -179,10 +180,12 @@ public sealed class PeriodWorkspaceTests
 
 internal sealed class PeriodFixture
 {
-    internal PeriodFixture(ReviewPeriodKind kind = ReviewPeriodKind.Week, DateTimeOffset? now = null)
+    internal PeriodFixture(ReviewPeriodKind kind = ReviewPeriodKind.Week, DateTimeOffset? now = null,
+        IPeriodGoalRepository? goals = null, IManualReviewService? manual = null)
     {
         var service = new GenerateAndSavePeriodReviewService(new(Reader, Provider, new(), TimeProvider.System), Store, TimeProvider.System);
-        Vm = new(kind, Reader, Store, Accounts, Dialogs, new Clock(now ?? ReviewFixture.Now), service.GenerateAsync, Credentials);
+        Vm = new(kind, Reader, Store, Accounts, Dialogs, new Clock(now ?? ReviewFixture.Now), service.GenerateAsync, Credentials,
+            manualReviews: manual, clipboard: new ManualReviewWorkspaceTests.Clip(), goals: goals);
     }
     internal PeriodReviewViewModel Vm { get; }
     internal ReaderFake Reader { get; } = new();

@@ -41,14 +41,14 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(18, Enum.GetValues<NavigationDestination>().Length);
 
     [Fact]
-    public void NavigationCatalogCoversEveryDestinationExactlyOnce()
+    public void NavigationCatalogUsesOneEntryForReviewAndKeepsInternalRoutesOffTheSidebar()
     {
         ViewModelFixture fixture = CreateFixture();
 
         Assert.Equal(
-            Enum.GetValues<NavigationDestination>(),
-            fixture.Main.AllNavigationItems.Select(item => item.Destination));
-        Assert.Equal(18, fixture.Main.AllNavigationItems.Count);
+            Enum.GetValues<NavigationDestination>().Except([NavigationDestination.DailyReview, NavigationDestination.MonthlyReview]).Order(),
+            fixture.Main.AllNavigationItems.Select(item => item.Destination).Order());
+        Assert.Equal(16, fixture.Main.AllNavigationItems.Count);
         Assert.Equal(
             fixture.Main.AllNavigationItems.Count,
             fixture.Main.AllNavigationItems.Select(item => item.Destination).Distinct().Count());
@@ -66,7 +66,7 @@ public sealed partial class MainWindowViewModelTests
         Assert.Equal(
             [NavigationDestination.Dashboard, NavigationDestination.Notebook],
             fixture.Main.TopNavigationItems.Select(item => item.Destination));
-        Assert.Equal(["TRADING", "ANALYSIS", "PLANNING", "REVIEW"],
+        Assert.Equal(["TRADING", "ANALYSIS", "PLANNING"],
             fixture.Main.NavigationSections.Select(section => section.Title));
         Assert.Equal(
             [
@@ -82,6 +82,7 @@ public sealed partial class MainWindowViewModelTests
                 NavigationDestination.Setups,
                 NavigationDestination.Mistakes,
                 NavigationDestination.Breakdown,
+                NavigationDestination.WeeklyReview,
             ],
             fixture.Main.NavigationSections[1].Items.Select(item => item.Destination));
         Assert.Equal(
@@ -90,13 +91,6 @@ public sealed partial class MainWindowViewModelTests
                 NavigationDestination.Rules,
             ],
             fixture.Main.NavigationSections[2].Items.Select(item => item.Destination));
-        Assert.Equal(
-            [
-                NavigationDestination.DailyReview,
-                NavigationDestination.WeeklyReview,
-                NavigationDestination.MonthlyReview,
-            ],
-            fixture.Main.NavigationSections[3].Items.Select(item => item.Destination));
         Assert.Equal(
             [NavigationDestination.Accounts, NavigationDestination.Instruments, NavigationDestination.Settings],
             fixture.Main.BottomNavigationItems.Select(item => item.Destination));
@@ -152,7 +146,12 @@ public sealed partial class MainWindowViewModelTests
 
         Assert.Equal(destination, fixture.Main.CurrentDestination);
         Assert.Equal(
-            destination,
+            destination switch
+            {
+                NavigationDestination.MonthlyReview => NavigationDestination.WeeklyReview,
+                NavigationDestination.DailyReview => NavigationDestination.Journal,
+                _ => destination
+            },
             Assert.Single(fixture.Main.AllNavigationItems, item => item.IsSelected).Destination);
     }
 

@@ -26,6 +26,12 @@ public partial class JournalView : UserControl
 
     private void OnJournalChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        if (e.OldValue is JournalViewModel previousJournal)
+            WeakEventManager<JournalViewModel, EventArgs>.RemoveHandler(
+                previousJournal, nameof(previousJournal.EntryRequested), OnEditorRequested);
+        if (e.NewValue is JournalViewModel journal)
+            WeakEventManager<JournalViewModel, EventArgs>.AddHandler(
+                journal, nameof(journal.EntryRequested), OnEditorRequested);
         if (e.OldValue is JournalViewModel { History: { } previous })
             WeakEventManager<JournalHistoryViewModel, EventArgs>.RemoveHandler(
                 previous, nameof(previous.EditorRequested), OnEditorRequested);
@@ -87,6 +93,12 @@ public partial class JournalView : UserControl
 
     private void OnPageKeyDown(object sender, KeyEventArgs e)
     {
+        if (DayReviewBody.IsKeyboardFocusWithin && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            // A response pasted into Day review must not complete the Journal above it.
+            e.Handled = true;
+            return;
+        }
         if (DataContext is JournalViewModel { TradeContext.IsDetailOpen: true } journal)
         {
             if (e.Key == Key.Escape)
@@ -113,6 +125,17 @@ public partial class JournalView : UserControl
     private void OnDateChanged(object? sender, SelectionChangedEventArgs e) => ScheduleDateValidation();
     private void OnLoaded(object sender, RoutedEventArgs e) => ScheduleDateValidation();
     private void OnUnloaded(object sender, RoutedEventArgs e) { _dateValidation?.Abort(); _dateValidation = null; }
+
+    private void OnDayReviewVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not true) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (DayReviewBody.IsVisible)
+                DayReviewSection.BringIntoView(new Rect(0, 0, DayReviewSection.ActualWidth,
+                    Math.Min(DayReviewSection.ActualHeight, 280)));
+        }, DispatcherPriority.Loaded);
+    }
 
     private void OnEditorVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

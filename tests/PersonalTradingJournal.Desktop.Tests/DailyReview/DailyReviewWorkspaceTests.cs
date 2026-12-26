@@ -390,9 +390,11 @@ internal sealed class ReviewFixture
     internal static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     internal static readonly Guid OtherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     internal static readonly DateTimeOffset Now = new(2026, 10, 8, 15, 0, 0, TimeSpan.Zero);
-    internal ReviewFixture(DateTimeOffset? now = null, ICoachingProvider? provider = null, TimeProvider? generationClock = null) =>
+    internal ReviewFixture(DateTimeOffset? now = null, ICoachingProvider? provider = null, TimeProvider? generationClock = null,
+        IManualReviewService? manual = null) =>
         Vm = new(Reader, History, Accounts, Dialogs, new Clock(now ?? Now), provider is null ? null :
-            new GenerateAndSaveCoachingService(new(provider, new(), generationClock ?? TimeProvider.System), History, new Clock(now ?? Now)));
+            new GenerateAndSaveCoachingService(new(provider, new(), generationClock ?? TimeProvider.System), History, new Clock(now ?? Now)),
+            manualReviews: manual, clipboard: new ManualReviewWorkspaceTests.Clip());
     internal EvidenceReaderFake Reader { get; } = new();
     internal HistoryFake History { get; } = new();
     internal AccountsFake Accounts { get; } = new();

@@ -4,7 +4,7 @@
              xmlns:manual="clr-namespace:PersonalTradingJournal.Desktop.Views.DailyReview"
              xmlns:vm="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.DailyReview"
              xmlns:plans="clr-namespace:PersonalTradingJournal.Desktop.Views.TradingPlans"
-             Background="{DynamicResource PtjBackgroundBrush}" Foreground="{DynamicResource PtjTextPrimaryBrush}" FontSize="16">
+             Foreground="{DynamicResource PtjTextPrimaryBrush}" FontSize="16">
     <UserControl.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
@@ -22,13 +22,22 @@
             <Setter Property="Margin" Value="0,3" />
             <Setter Property="LineHeight" Value="24" />
         </Style>
+        <Style x:Key="DayAction" TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,4,12,4" />
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style x:Key="DayIcon" TargetType="Path">
+            <Setter Property="Stroke" Value="{DynamicResource PtjAccentBrush}" />
+            <Setter Property="StrokeThickness" Value="1.7" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Margin" Value="0,0,9,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style x:Key="Prose" TargetType="TextBlock" BasedOn="{StaticResource ReviewBody}">
             <Setter Property="MaxWidth" Value="780" />
             <Setter Property="HorizontalAlignment" Value="Left" />
-        </Style>
-        <Style x:Key="CancellableAction" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers><Trigger Property="IsEnabled" Value="True"><Setter Property="Visibility" Value="Visible" /></Trigger></Style.Triggers>
         </Style>
         <Style x:Key="ReviewDateStyle" TargetType="DatePicker">
             <Setter Property="CalendarStyle" Value="{StaticResource RangeCalendar}" />
@@ -126,11 +135,30 @@
         </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
-    <ScrollViewer x:Name="ReviewScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                  AutomationProperties.Name="Daily Review workspace" PanningMode="VerticalOnly">
+    <ScrollViewer x:Name="ReviewScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Day review">
+        <ScrollViewer.Style>
+            <Style TargetType="ScrollViewer">
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="PanningMode" Value="VerticalOnly" />
+                <Setter Property="Padding" Value="16" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsJournalContext}" Value="True">
+                        <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+                        <Setter Property="PanningMode" Value="None" />
+                        <Setter Property="Padding" Value="0" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ScrollViewer.Style>
         <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource PtjScrollBarStyle}" /></ScrollViewer.Resources>
-        <StackPanel Margin="16">
-            <WrapPanel x:Name="ScopeToolbar" Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Continue">
+        <StackPanel>
+            <manual:ManualReviewView x:Name="DayManual" DataContext="{Binding Manual}" Visibility="{Binding IsOpen, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}" />
+            <StackPanel>
+            <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+                <DataTrigger Binding="{Binding Manual.IsOpen}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+            </Style.Triggers></Style></StackPanel.Style>
+            <WrapPanel x:Name="ScopeToolbar" Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Continue"
+                       Visibility="{Binding ShowToolbar, Converter={StaticResource BoolVisibility}}">
                 <StackPanel Margin="0,0,12,8"><Label Foreground="{DynamicResource PtjTextPrimaryBrush}" Content="Date (New York)" Target="{Binding ElementName=ReviewDate}" />
                     <DatePicker x:Name="ReviewDate" Width="175" Style="{StaticResource ReviewDateStyle}" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateValidationError" AutomationProperties.Name="Review date in New York" /></StackPanel>
                 <StackPanel Margin="0,0,12,8"><Label Foreground="{DynamicResource PtjTextPrimaryBrush}" Content="Account" Target="{Binding ElementName=ReviewAccount}" />
@@ -140,49 +168,101 @@
                     <Button Style="{DynamicResource PtjButtonStyle}" Content="Today" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
                     <Button Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
                 </WrapPanel>
-                <Button x:Name="CancelLoading" Content="Cancel loading" Command="{Binding CancelLoadCommand}" VerticalAlignment="Bottom" Margin="0,0,0,8" >
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource PtjCancelButtonStyle}">
-                        <Setter Property="Visibility" Value="Collapsed" />
+            </WrapPanel>
+            <WrapPanel>
+                <TextBlock Text="{Binding LoadingText}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="CancelLoading" Content="Cancel loading" Command="{Binding CancelLoadCommand}" Margin="12,0,0,8"
+                        Style="{DynamicResource PtjCancelButtonStyle}" Visibility="{Binding IsLoading, Converter={StaticResource BoolVisibility}}" />
+            </WrapPanel>
+            <Border x:Name="ScopeSummary">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource PtjCardStyle}">
+                        <Setter Property="Margin" Value="0,0,0,12" />
                         <Style.Triggers>
-                            <Trigger Property="IsEnabled" Value="True">
+                            <DataTrigger Binding="{Binding IsJournalContext}" Value="True">
+                                <Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" /><Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsJournalContext}" Value="True" />
+                                    <Condition Binding="{Binding Snapshot}" Value="{x:Null}" />
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible" />
-                            </Trigger>
+                            </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Button.Style>
-                </Button>
-            </WrapPanel>
-            <TextBlock Text="{Binding LoadingText}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
-            <Border x:Name="ScopeSummary" Style="{DynamicResource PtjCardStyle}" Margin="0,0,0,12">
+                </Border.Style>
                 <StackPanel>
-                    <TextBlock x:Name="SelectedScopeHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" Text="{Binding ScopeHeading}" />
-                    <Button x:Name="AssessDay" Content="Assess day rules…" Command="{Binding AssessDayCommand}"
-                            Style="{DynamicResource PtjSecondaryButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8"
-                            AutomationProperties.HelpText="Assess saved data for the selected New York date and account scope." />
+                    <TextBlock x:Name="SelectedScopeHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" Text="{Binding ScopeHeading}"
+                               Visibility="{Binding ShowToolbar, Converter={StaticResource BoolVisibility}}" />
+                    <WrapPanel>
+                        <Button x:Name="AssessDay" Command="{Binding AssessDayCommand}" Style="{StaticResource DayAction}"
+                                AutomationProperties.Name="Assess day rules" AutomationProperties.HelpText="Assess saved data for the selected New York date and account scope.">
+                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource DayIcon}" Data="{DynamicResource PtjIconRules}" />
+                                <TextBlock Text="Assess day rules…" /></StackPanel>
+                        </Button>
+                        <Button x:Name="DayReports" Command="{Binding ToggleReportsCommand}" Style="{StaticResource DayAction}"
+                                AutomationProperties.Name="{Binding ReportsLabel}" Visibility="{Binding IsJournalContext, Converter={StaticResource BoolVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource DayIcon}" Data="M3,10 A9,9 0 1 1 5,18 M3,4 L3,10 9,10 M12,6 L12,12 16,15" />
+                                <TextBlock Text="{Binding ReportsLabel}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="DayChatGPT" Command="{Binding Manual.OpenCommand}" AutomationProperties.Name="{Binding Manual.EntryLabel}">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DayAction}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Manual}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding IsLoading}" Value="True"><Setter Property="IsEnabled" Value="False" /></DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding SelectedAccount.IsHistorical}" Value="True" />
+                                            <Condition Binding="{Binding Manual.HasPending}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style></Button.Style>
+                            <DockPanel>
+                                <Path Style="{StaticResource DayIcon}" Data="M6,3 L18,3 Q21,3 21,6 L21,15 Q21,18 18,18 L12,18 7,22 7,18 6,18 Q3,18 3,15 L3,6 Q3,3 6,3 M7,8 L17,8 M7,13 L14,13" />
+                                <TextBlock Text="{Binding Manual.EntryLabel}" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </Button>
+                        <Button Content="Clear local copy…" Style="{StaticResource DayAction}" Command="{Binding Manual.DiscardCommand}"
+                                Visibility="{Binding Manual.HasSavedCopy, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}" />
+                    </WrapPanel>
+                    <StackPanel Visibility="{Binding ShowDetails, Converter={StaticResource BoolVisibility}}">
                     <TextBlock x:Name="ScopeCounts" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" Text="{Binding Current.Counts}"
                                AutomationProperties.LiveSetting="Polite" />
                     <TextBlock x:Name="JournalDraftNotice" Style="{StaticResource Message}" Text="{Binding Current.DraftNotice}" />
                     <TextBlock x:Name="ScopeCoverage" Style="{StaticResource Message}" Text="{Binding Current.CoverageSummary}" />
-                    <manual:ManualReviewView DataContext="{Binding Manual}" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
             <TextBlock Text="{Binding AccountNotice}" Style="{StaticResource Message}" />
-            <TextBlock Text="{Binding HistoricalAccountsLabel}" Style="{StaticResource Message}" />
             <TextBlock Text="{Binding ScopeError}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding HistoryError}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Visibility="{Binding ShowDetails, Converter={StaticResource BoolVisibility}}">
+            <TextBlock Text="Day details" Style="{StaticResource Heading}" />
+            <ContentControl Content="{Binding Current}" HorizontalContentAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding ShowReports, Converter={StaticResource BoolVisibility}}">
+            <TextBlock Text="{Binding HistoryLabel}" Style="{StaticResource Heading}" />
+            <TextBlock Text="{Binding HistoricalAccountsLabel}" Style="{StaticResource Message}" />
+            <StackPanel Visibility="{Binding CanChooseHistoricalReports, Converter={StaticResource BoolVisibility}}">
+                <TextBlock Text="Report account · includes unavailable accounts" Style="{StaticResource Message}" />
+                <ComboBox x:Name="DayReportAccount" ItemsSource="{Binding ReportAccounts}" DisplayMemberPath="Label"
+                          SelectedItem="{Binding ReportAccount, Mode=TwoWay}" ToolTip="{Binding ReportAccount.Label}"
+                          AutomationProperties.Name="Day report account including historical accounts" MaxDropDownHeight="320" />
+                <TextBlock Text="{Binding ReportAccount.Label}" Style="{StaticResource Message}" TextWrapping="Wrap" />
+            </StackPanel>
             <WrapPanel Visibility="{Binding ShowHistoricalAccountPaging, Converter={StaticResource BoolVisibility}}">
                 <Button Content="Previous historical Accounts" Style="{DynamicResource PtjButtonStyle}" Command="{Binding PreviousHistoricalAccountsCommand}" Margin="0,0,8,8" />
                 <Button Content="Next historical Accounts" Style="{DynamicResource PtjButtonStyle}" Command="{Binding NextHistoricalAccountsCommand}" Margin="0,0,8,8" />
             </WrapPanel>
-            <TextBlock Text="Current daily evidence · calculated facts" Style="{StaticResource Heading}" />
-            <TextBlock Style="{StaticResource Prose}" Text="Fully closed Trades use their New York closure date. Net totals require known commissions and fees for every included Trade; estimates are not substituted." />
-            <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
-            <ContentControl Content="{Binding Current}" HorizontalContentAlignment="Stretch" />
-            <Separator Margin="0,20" />
-            <TextBlock Text="{Binding HistoryLabel}" Style="{StaticResource Heading}" />
             <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding HistoryScope}" />
-            <TextBlock Style="{StaticResource ReviewBody}" Text="History browsing is local and never invokes an AI provider. Token usage is shown when opening a saved analysis." />
-            <TextBlock Text="{Binding HistoryError}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
             <TextBlock Text="{Binding HistoryEmptyText}" Style="{StaticResource Message}" />
             <ItemsControl x:Name="AnalysisHistory" ItemsSource="{Binding Analyses}"><ItemsControl.ItemTemplate><DataTemplate>
                 <Border Style="{DynamicResource PtjCardStyle}" Margin="0,6"><StackPanel>
@@ -196,15 +276,16 @@
                     </WrapPanel>
                 </StackPanel></Border>
             </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-            <WrapPanel HorizontalAlignment="Right" Margin="0,8">
+            <WrapPanel HorizontalAlignment="Right" Margin="0,8" Visibility="{Binding HasReportPages, Converter={StaticResource BoolVisibility}}">
                 <Button Style="{DynamicResource PtjButtonStyle}" Content="Previous" Command="{Binding PreviousCommand}" Margin="0,0,8,0" />
                 <Button Style="{DynamicResource PtjButtonStyle}" Content="Next" Command="{Binding NextCommand}" />
             </WrapPanel>
+            </StackPanel>
             <TextBlock Text="{Binding DetailMessage}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
             <ContentControl x:Name="SavedSnapshot" Content="{Binding Snapshot}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate>
                     <Border Style="{DynamicResource PtjCardStyle}"><StackPanel>
-                        <TextBlock Text="Generated analysis · AI interpretation" Style="{StaticResource Heading}" />
+                        <TextBlock Text="Saved day report" Style="{StaticResource Heading}" />
                         <TextBlock Text="Saved snapshot · NOT current records" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" />
                         <Button Content="Close saved analysis" HorizontalAlignment="Left" Margin="0,6"
                                 Command="{Binding DataContext.CloseAnalysisCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"  Style="{DynamicResource PtjCloseButtonStyle}" />
@@ -219,6 +300,7 @@
                     <Trigger Property="Content" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
                 </Style.Triggers></Style></ContentControl.Style>
             </ContentControl>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

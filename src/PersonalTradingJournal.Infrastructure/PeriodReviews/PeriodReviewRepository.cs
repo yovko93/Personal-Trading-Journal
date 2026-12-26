@@ -1,15 +1,17 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.PeriodReviews.Coaching;
+using PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
 using PersonalTradingJournal.Infrastructure.Persistence;
 using PersonalTradingJournal.Infrastructure.Persistence.Records;
 
 namespace PersonalTradingJournal.Infrastructure.PeriodReviews;
 
-public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> factory) : IPeriodReviewRepository
+public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> factory, IApplicationPaths paths) : IPeriodReviewRepository
 {
     public async Task<SavedPeriodReview> SaveAsync(PeriodReviewSnapshot snapshot, CancellationToken cancellationToken = default)
     {
@@ -60,11 +62,18 @@ public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> f
         await db.Database.OpenConnectionAsync(cancellationToken);
         await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
         await using var enlisted = await db.Database.UseTransactionAsync(transaction, cancellationToken);
-        var groups = PeriodRows(db, query.Period).GroupBy(r => new { r.ScopeKind, r.AccountId });
-        int count = await groups.CountAsync(cancellationToken);
-        var items = await groups.OrderBy(g => g.Key.ScopeKind).ThenBy(g => g.Key.AccountId).Skip(query.Offset).Take(query.PageSize)
-            .Select(g => new SavedPeriodScope(new CoachingAnalysisScope(g.Key.AccountId),
-                g.OrderByDescending(r => r.GeneratedAtUtc).ThenBy(r => r.Id).Select(r => r.AccountDisplayName).FirstOrDefault())).ToArrayAsync(cancellationToken);
+        // A removed account can have a goal without any saved analysis. Keep its original scope accessible.
+        var reviews = PeriodRows(db, query.Period);
+        var goals = db.PeriodGoals.AsNoTracking().Where(g => g.Kind == (int)query.Period.Kind &&
+            g.FirstDate == query.Period.FirstDate && g.Text != string.Empty);
+        var scopes = reviews.Select(r => r.AccountId).Union(goals.Select(g => g.AccountId));
+        int count = await scopes.CountAsync(cancellationToken);
+        var items = await scopes.OrderBy(id => id).Skip(query.Offset).Take(query.PageSize)
+            .Select(id => new SavedPeriodScope(new CoachingAnalysisScope(id),
+                reviews.Where(r => r.AccountId == id).OrderByDescending(r => r.GeneratedAtUtc).ThenBy(r => r.Id)
+                    .Select(r => r.AccountDisplayName).FirstOrDefault() ??
+                goals.Where(g => g.AccountId == id).Select(g => g.AccountDisplayName).FirstOrDefault()))
+            .ToArrayAsync(cancellationToken);
         return new(Array.AsReadOnly(items), count, query.Page, query.PageSize);
     }
     public async Task<PeriodReviewDeleteStatus> DeleteAsync(Guid id, bool confirmed, CancellationToken cancellationToken = default)
@@ -73,8 +82,17 @@ public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> f
         if (!confirmed) return PeriodReviewDeleteStatus.NotConfirmed;
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        int changed = await db.PeriodReviews.Where(r => r.Id == id).ExecuteDeleteAsync(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested(); await transaction.CommitAsync(CancellationToken.None);
+        var row = db.PeriodReviews.Where(r => r.Id == id);
+        var manualKind = await row.Where(r => r.Provider == ManualReviewContract.ProviderId)
+            .Select(r => (ReviewPeriodKind?)r.Kind).SingleOrDefaultAsync(cancellationToken);
+        int changed = await row.ExecuteDeleteAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (changed == 1 && manualKind is { } period)
+        {
+            var kind = period == ReviewPeriodKind.Week ? ManualReviewKind.Weekly : ManualReviewKind.Monthly;
+            await new ManualReviewFiles(paths).RemoveSavedCopyAsync(kind, id, cancellationToken);
+        }
+        await transaction.CommitAsync(CancellationToken.None);
         return changed == 1 ? PeriodReviewDeleteStatus.Deleted : PeriodReviewDeleteStatus.NotFound;
     }
     private static IQueryable<PeriodReviewRecord> PeriodRows(JournalDbContext db, PeriodReviewQuery q) => db.PeriodReviews.AsNoTracking()
