@@ -65,6 +65,38 @@ public sealed class PeriodViewTests
             Assert.Single(Descendants(view).OfType<ReviewInsightView>());
             Render(root, theme, width, dpi, kind.ToString(), height);
             if (width >= 960) Assert.Equal(0, scroll.ScrollableHeight);
+            var tile = (Button)view.FindName("ClosedTradesTile");
+            Assert.Same(vm.OpenTradesCommand, tile.Command);
+            Assert.Same(vm.Current!.Overview.Closed, tile.CommandParameter);
+            Assert.True(tile.IsEnabled && tile.IsTabStop);
+            Assert.Contains("Closed trades", AutomationProperties.GetName(tile));
+            Assert.Equal(((Grid)tile.Parent).ActualHeight, tile.ActualHeight);
+            Assert.Contains(Descendants(tile).OfType<TextBlock>(), t => t.Text == "Closed trades");
+            foreach (var corner in new[] { new Point(5, 5), new Point(tile.ActualWidth - 5, tile.ActualHeight - 5) })
+            {
+                // The detached render host has no native input source. Hit-test the actual tile geometry.
+                var hit = VisualTreeHelper.HitTest(view, tile.TranslatePoint(corner, view))?.VisualHit;
+                Assert.True(hit == tile || hit is not null && tile.IsAncestorOf(hit));
+            }
+            var hover = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+            var normal = tile.Background;
+            tile.SetValue(hover, true); Layout();
+            Assert.NotSame(normal, tile.Background);
+            Assert.Same(app.Resources["PtjOverflowHoverBrush"], tile.Background);
+            Render(root, theme, width, dpi, kind + "-trades-hover", height);
+            tile.SetValue(hover, false); Layout();
+            Assert.Same(normal, tile.Background);
+            var clicked = false;
+            vm.OpenTradesAsync = context =>
+            {
+                clicked = true;
+                Assert.Equal(vm.Current.Overview.Closed.Ids, context.Cohort.TradeIds);
+                return Task.CompletedTask;
+            };
+            WaitForUi(vm.OpenTradesCommand.ExecuteAsync(tile.CommandParameter));
+            Assert.True(clicked);
+            Assert.Null(vm.Message);
             vm.Insight!.JournalCommand.Execute(null);
             Layout();
             Assert.True(vm.Insight.ShowJournal);
@@ -188,6 +220,29 @@ public sealed class PeriodViewTests
             Assert.Contains(Descendants(view).OfType<Button>(), b => b.Command == f.Vm.OpenCommand && AutomationProperties.GetName(b).Contains(f.Vm.History.Single().Period));
             Layout(); Assert.Equal(0, scroll.ScrollableWidth); scroll.ScrollToEnd(); Layout(); Assert.InRange(scroll.VerticalOffset, scroll.ScrollableHeight - 1, scroll.ScrollableHeight + 1);
             Render(root, theme, width, dpi, "history");
+            var more = Descendants(view).OfType<Button>().Single(b => b.DataContext is PeriodHistoryRow && b.ContextMenu is not null);
+            var menu = more.ContextMenu!;
+            Assert.Same(app.Resources["PtjOverflowButtonStyle"], more.Style);
+            Assert.Same(app.Resources["PtjEntityActionMenuStyle"], menu.Style);
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            try
+            {
+                Assert.True(menu.IsOpen);
+                Assert.Same(more, menu.PlacementTarget);
+                menu.ApplyTemplate();
+                menu.Measure(new(width, 760));
+                menu.Arrange(new Rect(menu.DesiredSize));
+                Assert.True(menu.DesiredSize.Width <= width);
+                var delete = Assert.Single(menu.Items.OfType<MenuItem>());
+                Assert.Same(app.Resources["PtjDeleteMenuItemStyle"], delete.Style);
+                Assert.Same(f.Vm.DeleteCommand, delete.Command);
+                Assert.Same(f.Vm.History.Single(), delete.CommandParameter);
+                Assert.True(menu.IsOpen);
+                more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(menu.IsOpen);
+                Assert.Equal(0, f.Store.Deletes);
+            }
+            finally { menu.IsOpen = false; }
             view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
             WaitForUi(f.Vm.AllReportsCommand.ExecuteAsync(null));
             Layout();

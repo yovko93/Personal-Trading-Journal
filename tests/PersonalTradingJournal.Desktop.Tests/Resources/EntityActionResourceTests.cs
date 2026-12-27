@@ -194,9 +194,9 @@ public sealed class EntityActionResourceTests
                     Assert.Equal("True", (string?)button.Attributes().Single(a => a.Name.LocalName == "EntityActionMenu.OpensContextMenu").Value);
             }
         }
-        Assert.Equal(new[] { "AccountsView.xaml", "InstrumentsView.xaml", "NotebookWorkspaceView.xaml", "TradesView.xaml", "TradingMistakesView.xaml", "TradingSetupsView.xaml" }, counts.Keys.Order());
-        Assert.All(counts.Values, count => Assert.Equal(2, count));
-        Assert.Equal(12, Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories)
+        Assert.Equal(new[] { "AccountsView.xaml", "InstrumentsView.xaml", "NotebookWorkspaceView.xaml", "PeriodReviewView.xaml", "TradesView.xaml", "TradingMistakesView.xaml", "TradingSetupsView.xaml" }, counts.Keys.Order());
+        Assert.All(counts, entry => Assert.Equal(entry.Key == "PeriodReviewView.xaml" ? 1 : 2, entry.Value));
+        Assert.Equal(counts.Values.Sum(), Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories)
             .SelectMany(file => XDocument.Load(file).Descendants(wpf + "Button"))
             .Count(button => (string?)button.Attribute("Style") == "{StaticResource PtjOverflowButtonStyle}"));
     }

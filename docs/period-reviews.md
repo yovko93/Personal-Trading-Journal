@@ -6,7 +6,7 @@ Open **Analysis → Review** and select **Week** or **Month**, a date and an acc
 
 On first load and refresh, placeholders cover the report until the selected period is ready. You can change the selection or choose **Cancel loading**. Refresh keeps unsaved edits to your focus.
 
-Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct New York dates with a closure. Journal counts distinguish completed entries from drafts.
+Select anywhere on **Closed trades** to open the trades for that period and account. Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct New York dates with a closure. Journal counts distinguish completed entries from drafts.
 
 **Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
 
@@ -27,6 +27,8 @@ The preview and saved report show up to two highlights each for strengths, areas
 ### Find a saved report
 
 Open **Saved reports → All reports** to browse weekly and monthly reports across dates and accounts. Select a row by its review dates and account. Reports are ordered by when the app prepared the analysis, newest first. **This selection** shows only the original period and account selected in Review. **All accounts** in the account picker refers to aggregate reports. When a selection has no reports, **Saved reports** opens the full list automatically.
+
+In a saved report, **Trading plans** summarizes coverage by account and date. **Show all dates** includes dates without a plan. Expand **Saved plan details** for the original text or **Plan timing at trade entry** for counts by account.
 
 **Back to Review** keeps your selected dates, account and unsaved focus. The **AI analysis** panel shows an observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot. Later changes to trades and journals leave it intact.
 

@@ -106,8 +106,8 @@ public sealed class PeriodReport
     public required string Metadata { get; init; }
     public required IReadOnlyList<PeriodCard> Cards { get; init; }
     public required IReadOnlyList<ReviewMetricRow> Metrics { get; init; }
-    public ReviewPreparation Preparation { get; init; } = new(null);
-    public ReviewPreparation PreviousPreparation { get; init; } = new(null);
+    public required PeriodPlanTable Preparation { get; init; }
+    public required PeriodPlanTable PreviousPreparation { get; init; }
     public string Notice => "Saved AI interpretation and saved evidence · not current records. Citations identify supplied evidence, not proof that a claim is true.";
     public static bool Matches(PeriodReviewSummary s, PeriodReviewQuery q) => s.Kind == q.Kind && s.FirstDate == q.FirstDate && s.LastDate == q.LastDate && s.Scope.AccountId == q.Scope.AccountId;
     public static PeriodReport Read(SavedPeriodReview saved)
@@ -138,15 +138,21 @@ public sealed class PeriodReport
             ? root.GetProperty("providerProjection").GetProperty("sources").Deserialize<PeriodCoachingSource[]>(JsonOptions)!
             : sources;
         var map = supplied.ToDictionary(s => s.Id, StringComparer.Ordinal);
-        ReviewPreparation PreparationFor(string side)
+        PeriodPlanTable PreparationFor(string side)
         {
             var captured = sources.SingleOrDefault(s => s.Id == side + ":preparation");
-            if (captured is null || !captured.Content.GetProperty("captured").GetBoolean()) return new(null);
+            if (captured is null || !captured.Content.GetProperty("captured").GetBoolean())
+                return PeriodPlanTable.FromSaved(null, []);
             var dates = content.GetProperty(side + "Period");
-            return new(new(DateOnly.Parse(S(dates, "firstDate")), DateOnly.Parse(S(dates, "lastDate")), saved.Summary.Scope.AccountId,
+            var plan = new ReviewPlanEvidence(DateOnly.Parse(S(dates, "firstDate")), DateOnly.Parse(S(dates, "lastDate")), saved.Summary.Scope.AccountId,
                 captured.Content.GetProperty("days").Deserialize<ReviewPlanDay[]>(JsonOptions)!,
                 sources.Where(s => s.Period == side && s.Kind == PeriodCoachingSourceKind.TradingPlanRevision).Select(s => s.Content.Deserialize<ReviewPlanRevision>(JsonOptions)!).ToArray(),
-                captured.Content.GetProperty("trades").Deserialize<ReviewPlanTradeComparison[]>(JsonOptions)!));
+                captured.Content.GetProperty("trades").Deserialize<ReviewPlanTradeComparison[]>(JsonOptions)!);
+            // A shared plan can cover trades from several accounts. Use their labels from this snapshot only.
+            var accounts = sources.Where(s => s.Period == side && s.Kind == PeriodCoachingSourceKind.Trade)
+                .Select(s => s.Content.GetProperty("account"))
+                .Select(a => (Id(a, "id"), a.TryGetProperty("name", out var name) ? name.GetString() : null)).Distinct();
+            return PeriodPlanTable.FromSaved(plan, accounts);
         }
         PeriodCitation Cite(string id)
         {

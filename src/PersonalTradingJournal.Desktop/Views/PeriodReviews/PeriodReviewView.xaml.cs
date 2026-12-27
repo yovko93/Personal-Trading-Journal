@@ -65,15 +65,6 @@ public partial class PeriodReviewView : UserControl
         AccountTools.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     }
 
-    private void OnHistoryMenu(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { ContextMenu: { } menu } button)
-        {
-            menu.PlacementTarget = button;
-            menu.IsOpen = true;
-        }
-    }
-
     private void OnDateError(object? sender, DatePickerDateValidationErrorEventArgs e)
     { e.ThrowException = false; if (DataContext is PeriodReviewViewModel vm) vm.SelectedDate = null; }
     private void OnCitationClick(object sender, RoutedEventArgs e)

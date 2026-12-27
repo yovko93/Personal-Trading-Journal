@@ -4,7 +4,7 @@
  xmlns:vm="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.PeriodReviews"
  xmlns:daily="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.DailyReview"
  xmlns:local="clr-namespace:PersonalTradingJournal.Desktop.Views.PeriodReviews"
- xmlns:plans="clr-namespace:PersonalTradingJournal.Desktop.Views.TradingPlans"
+ xmlns:interactions="clr-namespace:PersonalTradingJournal.Desktop.Interactions"
  Background="{DynamicResource PtjBackgroundBrush}" Foreground="{DynamicResource PtjTextPrimaryBrush}" FontSize="16">
  <UserControl.Resources>
   <ResourceDictionary>
@@ -75,6 +75,21 @@
   <Style x:Key="Column" TargetType="Border">
    <Setter Property="BorderBrush" Value="{DynamicResource PtjBorderBrush}"/>
    <Setter Property="BorderThickness" Value="1,0,0,0"/><Setter Property="Padding" Value="16,0,5,0"/>
+   <Setter Property="Margin" Value="0,10"/>
+  </Style>
+  <Style x:Key="TradeTile" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+   <Setter Property="Template" Value="{StaticResource PtjSemanticButtonTemplate}"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+   <Setter Property="Padding" Value="17,10,5,10"/>
+   <Setter Property="FontWeight" Value="Normal"/>
+   <Style.Triggers>
+    <Trigger Property="IsEnabled" Value="True"><Setter Property="Cursor" Value="Hand"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PtjOverflowHoverBrush}"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource PtjOverflowPressedBrush}"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="Transparent"/></Trigger>
+   </Style.Triggers>
   </Style>
   <DataTemplate DataType="{x:Type vm:ReviewNet}">
    <StackPanel>
@@ -183,18 +198,27 @@
    <Expander Header="About this report"><StackPanel><TextBlock Text="{Binding Metadata}" Style="{StaticResource Body}" /><TextBlock Text="{Binding Notice}" Style="{StaticResource Body}" /></StackPanel></Expander>
    <Expander Header="Statistics &amp; coverage" AutomationProperties.Name="Saved calculated statistics and coverage"><ItemsControl ItemsSource="{Binding Metrics}" /></Expander>
    <Expander Header="Trading plans"><StackPanel>
-    <TextBlock Text="This snapshot includes all saved plans. The prompt used totals and selected Ready examples." Style="{StaticResource Body}" />
-    <plans:ReviewPreparationView Preparation="{Binding Preparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-    <Expander Header="Previous period"><plans:ReviewPreparationView Preparation="{Binding PreviousPreparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" /></Expander>
+    <local:PeriodPlanTableView Table="{Binding Preparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=local:PeriodReviewView}}"/>
+    <Expander Header="Previous period"><local:PeriodPlanTableView Table="{Binding PreviousPreparation}" OpenCommand="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=local:PeriodReviewView}}"/></Expander>
    </StackPanel></Expander>
   </StackPanel></DataTemplate>
   <DataTemplate DataType="{x:Type vm:PeriodHistoryRow}"><Border Style="{StaticResource Frame}" Margin="0,5"><DockPanel>
-   <Button Content="•••" DockPanel.Dock="Right" Style="{StaticResource PtjButtonStyle}" Margin="8,4,0,4" Click="OnHistoryMenu" VerticalAlignment="Center"
-      Tag="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding Period, StringFormat=More actions for {0}}">
-     <Button.ContextMenu><ContextMenu>
-      <MenuItem Header="Delete review…" Command="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-        CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+   <Button DockPanel.Dock="Right" Style="{StaticResource PtjOverflowButtonStyle}" Margin="8,4,0,4" VerticalAlignment="Center"
+           Tag="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+           AutomationProperties.Name="{Binding Period, StringFormat=More actions for {0}}"
+           interactions:EntityActionMenu.OpensContextMenu="True">
+     <Button.ContextMenu><ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}"
+                                     DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+      <MenuItem Header="Delete review…" Command="{Binding Tag}" CommandParameter="{Binding DataContext}" Style="{StaticResource PtjDeleteMenuItemStyle}">
+       <MenuItem.Icon>
+        <Viewbox><Path Data="{StaticResource PtjIconDelete}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                       StrokeLineJoin="Round" StrokeThickness="1.8"/></Viewbox>
+       </MenuItem.Icon>
+      </MenuItem>
      </ContextMenu></Button.ContextMenu>
+     <Viewbox Width="18" Height="18">
+      <Path Data="{StaticResource PtjIconMore}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Stretch="Uniform"/>
+     </Viewbox>
     </Button>
    <Button Style="{StaticResource Link}" HorizontalContentAlignment="Stretch" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
            CommandParameter="{Binding}" AutomationProperties.Name="{Binding OpenLabel}">
@@ -271,22 +295,25 @@
      <TextBlock Text="{Binding ScopeError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
      <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
      <TextBlock Text="{Binding InsightError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}"/>
-     <Border Style="{StaticResource Frame}" Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}">
+     <Border Style="{StaticResource Frame}" Padding="18,0" Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}">
       <Grid DataContext="{Binding Current.Overview}">
        <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
-       <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
+       <StackPanel VerticalAlignment="Center" Margin="0,10,6,10">
         <ItemsControl ItemsSource="{Binding Net}"/>
         <StackPanel Visibility="{Binding NoNet, Converter={StaticResource Visible}}">
          <TextBlock Text="Net P&amp;L" Style="{StaticResource Label}"/>
          <TextBlock Text="—" Style="{StaticResource Value}"/>
         </StackPanel>
        </StackPanel>
-       <Border Style="{StaticResource Column}" Grid.Column="1"><StackPanel VerticalAlignment="Center">
-        <TextBlock Text="Closed trades" Style="{StaticResource Label}"/>
-        <Button Style="{StaticResource Link}" Padding="0" HorizontalAlignment="Left" FontSize="24" Foreground="{DynamicResource PtjTextPrimaryBrush}"
-          Command="{Binding DataContext.OpenTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Closed}"
-          Content="{Binding Closed.Count}" AutomationProperties.Name="{Binding Closed.Help}" ToolTip="View closed trades"/>
-       </StackPanel></Border>
+       <Button x:Name="ClosedTradesTile" Grid.Column="1" Style="{StaticResource TradeTile}"
+               Command="{Binding DataContext.OpenTradesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Closed}"
+               AutomationProperties.Name="{Binding Closed.Help}" ToolTip="View closed trades">
+        <StackPanel>
+         <TextBlock Text="Closed trades" Style="{StaticResource Label}"/>
+         <TextBlock Text="{Binding Closed.Count}" Style="{StaticResource Value}"/>
+        </StackPanel>
+       </Button>
+       <Border Style="{StaticResource Column}" Grid.Column="1" IsHitTestVisible="False"/>
        <Border Style="{StaticResource Column}" Grid.Column="2"><StackPanel VerticalAlignment="Center">
         <TextBlock Text="Trading days" Style="{StaticResource Label}"/><TextBlock Text="{Binding TradingDays}" Style="{StaticResource Value}"/>
        </StackPanel></Border>

@@ -22,7 +22,12 @@
   </ResourceDictionary>
  </UserControl.Resources>
  <StackPanel DataContext="{Binding Table, ElementName=Root}">
-  <TextBlock Text="{Binding Summary}" Style="{StaticResource Cell}" Margin="0,6,0,10"/>
+  <WrapPanel Margin="0,6,0,10">
+   <TextBlock Text="{Binding Summary}" Style="{StaticResource Cell}"/>
+   <Button Content="{Binding DatesLabel}" Command="{Binding ToggleDatesCommand}" Style="{StaticResource TableButton}"
+           Foreground="{DynamicResource PtjAccentBrush}" Background="Transparent" BorderThickness="0" Padding="6,2"
+           Visibility="{Binding CanToggleDates, Converter={StaticResource Visible}}"/>
+  </WrapPanel>
   <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Visible}}">
    <Border Style="{StaticResource ColumnLabels}">
     <Grid>
@@ -41,6 +46,7 @@
      <DataTemplate>
       <Border Style="{StaticResource TableRow}">
        <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="1.1*" MinWidth="90"/><ColumnDefinition Width="1.4*"/>
          <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*" MinWidth="103"/>
@@ -59,6 +65,21 @@
           <ItemsControl ItemsSource="{Binding Earlier}" ItemTemplate="{StaticResource RevisionLink}"/>
          </Expander>
         </StackPanel>
+        <Expander Grid.Row="1" Grid.ColumnSpan="4" Header="Saved plan details" Margin="0,4,0,0" FontSize="14"
+                  Foreground="{DynamicResource PtjTextSecondaryBrush}" Visibility="{Binding HasSavedDetails, Converter={StaticResource Visible}}">
+         <ItemsControl ItemsSource="{Binding Revisions}">
+          <ItemsControl.ItemTemplate>
+           <DataTemplate>
+            <StackPanel Margin="0,6">
+             <TextBlock Text="{Binding Heading}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+             <TextBlock Text="{Binding Timing}" Style="{StaticResource Caption}"/>
+             <TextBlock Text="{Binding Focus}" Style="{StaticResource Cell}"/>
+             <TextBlock Text="{Binding Detail}" Style="{StaticResource Cell}"/>
+            </StackPanel>
+           </DataTemplate>
+          </ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </Expander>
        </Grid>
       </Border>
      </DataTemplate>
