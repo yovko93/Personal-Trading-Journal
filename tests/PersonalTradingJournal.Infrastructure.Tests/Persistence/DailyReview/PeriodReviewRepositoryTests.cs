@@ -33,6 +33,25 @@ public sealed class PeriodReviewRepositoryTests
             packet, new("Fake", "synthetic", "client", "req_synthetic", "resp_synthetic", new(12, 2, 8, 20)), "not saved"), time ?? Now);
     private static IPeriodReviewRepository Store(ReaderTestDatabase db) => db.ServiceProvider.GetRequiredService<IPeriodReviewRepository>();
 
+    [Fact]
+    public async Task ArchiveIncludesEveryWeekMonthAndAccountWithoutChangingSelectedHistory()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var repository = Store(db);
+        var selected = Query();
+        var original = await repository.SaveAsync(Snapshot(selected, Now));
+        var previous = await repository.SaveAsync(Snapshot(PeriodComparisonEvidence.PreviousQuery(selected), Now.AddMinutes(1)));
+        var account = await repository.SaveAsync(Snapshot(Query(Guid.NewGuid(), ReviewPeriodKind.Month), Now.AddMinutes(2)));
+        var first = await repository.BrowseAsync(new(selected, 1, 2) { AllReports = true });
+        Assert.Equal(3, first.TotalCount);
+        Assert.True(first.HasNext);
+        Assert.Equal(new[] { account.Summary.Id, previous.Summary.Id }, first.Items.Select(s => s.Id));
+        var second = await repository.BrowseAsync(new(selected, 2, 2) { AllReports = true });
+        Assert.Equal(original.Summary.Id, Assert.Single(second.Items).Id);
+        Assert.Equal(original.Summary.Id, Assert.Single((await repository.BrowseAsync(new(selected))).Items).Id);
+        await Assert.ThrowsAsync<ArgumentException>(() => repository.BrowseScopesAsync(new(selected) { AllReports = true }));
+    }
+
     [Theory] [InlineData(20)] [InlineData(21)] [InlineData(40)]
     public async Task StableBoundedPagingSeparatesPeriodKindAndExactScope(int count)
     {

@@ -7,7 +7,7 @@ namespace PersonalTradingJournal.Desktop.Views.PeriodReviews;
 public partial class PeriodReviewView : UserControl
 {
     private PeriodReviewViewModel? _workspace;
-    private bool _onOverview;
+    private bool _onOverview, _onHistory;
 
     public PeriodReviewView()
     {
@@ -34,7 +34,7 @@ public partial class PeriodReviewView : UserControl
         if (workspace is null) return;
         workspace.PropertyChanged += OnPageChanged;
         if (workspace.Manual is { } next) next.PropertyChanged += OnPageChanged;
-        _onOverview = false;
+        _onOverview = _onHistory = false;
         OnPageChanged(null, new(null));
     }
 
@@ -42,13 +42,16 @@ public partial class PeriodReviewView : UserControl
     {
         if (_workspace is not { } vm) return;
         var overview = vm.ShowOverview && vm.Manual?.IsOpen != true;
-        if (overview == _onOverview && !string.IsNullOrEmpty(args.PropertyName)) return;
-        if (overview != _onOverview || overview && !vm.IsLoading)
+        bool history = vm.ShowHistory && vm.Manual?.IsOpen != true;
+        bool changed = overview != _onOverview || history != _onHistory;
+        if (!changed && !string.IsNullOrEmpty(args.PropertyName)) return;
+        if (changed || overview && !vm.IsLoading || history && vm.IsLoading)
         {
             _onOverview = overview;
+            _onHistory = history;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
             {
-                if (_workspace == vm && overview == _onOverview)
+                if (_workspace == vm && overview == _onOverview && history == _onHistory)
                     PeriodScroll.ScrollToVerticalOffset(overview ? vm.ScrollOffset : 0);
             }));
         }
@@ -93,9 +96,10 @@ public sealed class ReviewCardsPanel : Panel
         int columns = width >= 840 ? 2 : 1; double height = 0;
         for (int i = 0; i < InternalChildren.Count; i += columns)
         {
+            int count = Math.Min(columns, InternalChildren.Count - i);
             double row = 0;
             for (int j = i; j < Math.Min(i + columns, InternalChildren.Count); j++)
-            { InternalChildren[j].Measure(new(width / columns, double.PositiveInfinity)); row = Math.Max(row, InternalChildren[j].DesiredSize.Height); }
+            { InternalChildren[j].Measure(new(width / count, double.PositiveInfinity)); row = Math.Max(row, InternalChildren[j].DesiredSize.Height); }
             height += row;
         }
         return new(width, height);
@@ -107,7 +111,8 @@ public sealed class ReviewCardsPanel : Panel
         {
             double row = 0;
             for (int j = i; j < Math.Min(i + columns, InternalChildren.Count); j++) row = Math.Max(row, InternalChildren[j].DesiredSize.Height);
-            for (int j = i; j < Math.Min(i + columns, InternalChildren.Count); j++) InternalChildren[j].Arrange(new((j - i) * final.Width / columns, top, final.Width / columns, row));
+            double width = final.Width / Math.Min(columns, InternalChildren.Count - i);
+            for (int j = i; j < Math.Min(i + columns, InternalChildren.Count); j++) InternalChildren[j].Arrange(new((j - i) * width, top, width, row));
             top += row;
         }
         return final;

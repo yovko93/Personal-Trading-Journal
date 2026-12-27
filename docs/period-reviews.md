@@ -20,9 +20,15 @@ Trades alone are enough to request an analysis. Journal entries, trading plans a
 
 1. Select **New AI analysis…**. Check the original account and dates for the selected and previous period, then open **Exact prompt preview**. Totals include all closed trades by account and currency. Open activity is counted separately. The prompt includes details for up to two trade examples per period. Check the journal counts for both periods, including drafts. These counts cover only the entries included in the prompt. It may also contain private journal, plan and rule data. Chart images and trade notes are excluded.
 2. Select **Copy Prompt**, paste it into ChatGPT, then select **Continue** in Review. Paste the single JSON reply into the response field or use **Paste ChatGPT Response**. The app accesses the clipboard only when you choose to copy or paste.
-3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. Select **Save Review** to store the report with its original evidence and return to Review.
+3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. **Save Review** opens the saved report for the dates and account shown in the preview, even if you resumed it from another period.
 
-The **AI analysis** panel shows the first supported observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot, including the sources behind the response. **Saved reports** lists analyses for the selected dates and account. The prepared date records when the app captured the evidence. Later edits to trades or journals leave that snapshot unchanged.
+The preview and saved report show up to two highlights each for strengths, areas for improvement, mistakes and progress, followed by the action plan. **Full text & sources** expands a section to show every original finding, measure, timeframe and reference. Open a reference in the saved report to check the captured evidence.
+
+### Find a saved report
+
+Open **Saved reports → All reports** to browse weekly and monthly reports across dates and accounts. Select a row by its review dates and account. Reports are ordered by when the app prepared the analysis, newest first. **This selection** shows only the original period and account selected in Review. **All accounts** in the account picker refers to aggregate reports. When a selection has no reports, **Saved reports** opens the full list automatically.
+
+**Back to Review** keeps your selected dates, account and unsaved focus. The **AI analysis** panel shows an observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot. Later changes to trades and journals leave it intact.
 
 **From your journal** shows up to two answers from the most recent completed entry with a filled answer. Select its date and account to open the entry. When both sources are available, use the two buttons to switch between them.
 

@@ -69,7 +69,9 @@ public sealed class ManualReviewViewModel : ObservableObject
                 Preview = preview;
             }
             _stage = result.Valid ? Stage.Preview : Stage.Response;
-            Message = result.Message;
+            Message = result.Valid && IsPeriod
+                ? "Unsaved preview · External AI response. Check conclusions against the sources."
+                : result.Message;
         }), () => !IsBusy && _draft is { Saved: false } && !string.IsNullOrWhiteSpace(ResponseText));
         SaveCommand = new AsyncRelayCommand(() => Run(async token =>
         {
@@ -149,9 +151,9 @@ public sealed class ManualReviewViewModel : ObservableObject
         "The limit is 300,000 UTF-8 bytes. ChatGPT may accept less. Pending files are stored locally without encryption and excluded from backups and exports. " +
         "Use Keep response draft before leaving. Saved analyses are included in backups and exports.";
     public object? Preview { get; private set; }
-    public IReadOnlyList<ManualPreviewCard> PreviewCards => Preview switch
+    public IReadOnlyList<object> PreviewCards => Preview switch
     {
-        PeriodReport report => report.Cards.Select(c => new ManualPreviewCard(c.Heading, c.Note + "\n" + string.Join("\n\n", c.Findings.Select(f => f.Text + "\n" + string.Join("; ", f.Citations.Select(s => s.Label)))))).ToArray(),
+        PeriodReport report => report.Cards,
         ReviewSnapshot day => day.Statements.Select(s => new ManualPreviewCard(s.Heading, s.Text + "\n" + string.Join("; ", s.Citations.Select(c => c.Label)))).ToArray(),
         _ => [],
     };

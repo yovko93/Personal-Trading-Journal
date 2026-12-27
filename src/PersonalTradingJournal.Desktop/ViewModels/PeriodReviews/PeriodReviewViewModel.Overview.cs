@@ -21,7 +21,6 @@ public sealed partial class PeriodReviewViewModel
     public IRelayCommand WeekCommand { get; private set; } = null!;
     public IRelayCommand MonthCommand { get; private set; } = null!;
     public IRelayCommand ToggleMistakesCommand { get; private set; } = null!;
-    public IRelayCommand HistoryCommand { get; private set; } = null!;
     public IRelayCommand BackCommand { get; private set; } = null!;
     public IAsyncRelayCommand<ReviewTrades> OpenTradesCommand { get; private set; } = null!;
     public IAsyncRelayCommand<ReviewJournalRow> OpenEntryCommand { get; private set; } = null!;
@@ -29,10 +28,7 @@ public sealed partial class PeriodReviewViewModel
     public IAsyncRelayCommand UndoGoalCommand { get; private set; } = null!;
     public bool IsWeek => Kind == ReviewPeriodKind.Week;
     public bool IsMonth => !IsWeek;
-    public string PeriodLabel => Query is not { } q ? "Choose date" : IsMonth ? $"{q.FirstDate:MMMM yyyy}" :
-        q.FirstDate.Month == q.LastDate.Month ? $"{q.FirstDate:dd} – {q.LastDate:dd MMM yyyy}" :
-        q.FirstDate.Year == q.LastDate.Year ? $"{q.FirstDate:dd MMM} – {q.LastDate:dd MMM yyyy}" : $"{q.FirstDate:dd MMM yy} – {q.LastDate:dd MMM yy}";
-    public string HistoryLabel => $"Saved reports ({_historyPage?.TotalCount.ToString() ?? "—"})";
+    public string PeriodLabel => Query is { } q ? PeriodHistoryRow.Dates(q.Kind, q.FirstDate, q.LastDate) : "Choose date";
     public bool ShowOverview => !_historyOpen && Report is null;
     public bool ShowHistory => _historyOpen && Report is null;
     public bool HasReport => Report is not null;
@@ -54,7 +50,7 @@ public sealed partial class PeriodReviewViewModel
         WeekCommand = new RelayCommand(() => SwitchPeriod?.Invoke(true));
         MonthCommand = new RelayCommand(() => SwitchPeriod?.Invoke(false));
         ToggleMistakesCommand = new RelayCommand(() => { _allMistakes = !_allMistakes; Notify(); });
-        HistoryCommand = new RelayCommand(() => { _historyOpen = true; Notify(); });
+        InitializeHistory();
         BackCommand = new RelayCommand(() =>
         {
             if (Report is null) _historyOpen = false;
@@ -100,15 +96,18 @@ public sealed partial class PeriodReviewViewModel
 
     private async Task OnAnalysisSavedAsync()
     {
-        _page = 1;
+        if (!_active || Manual?.PendingRequest is not { } savedFor || Manual.SavedId is not { } savedId) return;
         _historyOpen = false;
-        var savedFor = Manual?.PendingRequest;
-        var matches = savedFor is not null && Query is { } q && q.FirstDate == savedFor.Date && q.Scope.AccountId == savedFor.AccountId;
-        await (LoadTask = LoadAsync(preferredId: matches ? Manual?.SavedId : null));
-        if (!matches && savedFor is not null && _active)
+        var original = new PeriodReviewQuery(Kind, savedFor.Date, savedFor.AccountId);
+        if (Query == original)
         {
-            Message = $"Analysis saved for {savedFor.Date:dd MMM yyyy} · {savedFor.AccountLabel}.";
-            Notify();
+            _page = 1;
+            await (LoadTask = LoadAsync(preferredId: savedId));
+        }
+        else
+        {
+            // A resumed prompt belongs to the original period, even if the user was browsing another week.
+            await (LoadTask = OpenReportAsync(savedId, original));
         }
     }
 
@@ -131,6 +130,7 @@ public sealed partial class PeriodReviewViewModel
             if (!Valid()) return;
             var prepared = TradingTimePolicy.ConvertUtcToTradingTime(saved.Summary.GeneratedAtUtc);
             ShowInsight(report, $"Prepared {prepared:dd MMM yyyy}");
+            if (preferredId.HasValue) Report = report;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception) { if (Valid()) InsightError = "Analysis unavailable. Check saved reports or refresh."; }

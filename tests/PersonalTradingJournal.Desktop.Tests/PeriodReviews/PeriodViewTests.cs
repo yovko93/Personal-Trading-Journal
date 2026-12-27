@@ -77,21 +77,34 @@ public sealed class PeriodViewTests
     public async Task BoundReportCardsWrapScrollAndKeepActionsAccessible(string theme, int width, int dpi)
     {
         if (Environment.GetEnvironmentVariable("PTJ_PERIOD_REVIEW_HOST") != "1") { await Host.Value; return; }
-        var f = new PeriodFixture();
+        var f = new PeriodFixture(now: new DateTimeOffset(2026, 12, 24, 15, 0, 0, TimeSpan.Zero));
         f.Provider.Handler = (p, _) =>
         {
             var reply = PeriodFixture.ProviderFake.Success(p); var json = JsonNode.Parse(reply.ResponseJson!)!;
             foreach (var name in new[] { "strengths", "areasForImprovement" })
             {
                 var finding = json[name]!["findings"]![0]!;
-                finding["text"] = "Recorded participation is visible. The summary covers all closed Trades, while examples describe only the identified sources.";
-                var second = finding.DeepClone(); second["text"] = "Keep currency boundaries clear. Evaluate each Account and currency separately; no exchange-rate conversion is available.";
+                bool strength = name == "strengths";
+                finding["text"] = strength ? "All three accounts finished the week in profit. Costs are included in these results."
+                    : "One account closed 18 trades in a single session. Check what prompted those entries.";
+                var second = finding.DeepClone();
+                second["text"] = strength ? "The largest loss fell from USD 310 to USD 125. Both periods had complete cost data."
+                    : "Only two sessions had a Ready plan. The other sessions lack a recorded plan.";
                 var third = finding.DeepClone(); third["text"] = "Net coverage needs attention. Missing costs remain unknown and must not be read as zero.";
                 json[name]!["findings"]!.AsArray().Add(second); json[name]!["findings"]!.AsArray().Add(third);
             }
+            json["mistakesObserved"]!["findings"]![0]!["text"] = "No repeated mistake was tagged. Untagged trades may still contain mistakes.";
+            json["progressVersusPreviousPeriod"]!["findings"]![0]!["text"] = "The win rate rose from 52% to 61%. This compares the two weeks.";
+            json["actionPlan"]!["steps"]![0]!["action"] = "Log the reason for each entry before the next session ends.";
             return Task.FromResult(reply with { ResponseJson = json.ToJsonString() });
         };
         await f.Vm.ActivateAsync(); await f.Vm.GenerateCommand.ExecuteAsync(null); Assert.NotNull(f.Vm.Report);
+        for (int i = 1; i <= 8; i++)
+        {
+            var other = PeriodFixture.Saved(i == 2 ? new(ReviewPeriodKind.Month, new(2026, 11, 1)) :
+                new(ReviewPeriodKind.Week, f.Vm.Query!.FirstDate.AddDays(-7 * i)));
+            f.Store.Items.Add(other with { Summary = other.Summary with { GeneratedAtUtc = other.Summary.BeforeUtc } });
+        }
         var before = new PeriodFixture(); await before.Vm.ActivateAsync();
         var failed = new PeriodFixture(); await failed.Vm.ActivateAsync();
         failed.Provider.Handler = (_, _) => Task.FromResult(new CoachingProviderReply(CoachingGenerationStatus.InputTooLarge, null,
@@ -136,13 +149,15 @@ public sealed class PeriodViewTests
                 Render(root, theme, width, dpi, state);
             }
             view.DataContext = f.Vm; Layout();
-            var findings = Descendants(view).OfType<Expander>().Single(e => Equals(e.Header, "Findings"));
-            Assert.False(findings.IsExpanded);
-            Render(root, theme, width, dpi, "action-plan");
-            findings.IsExpanded = true; Layout();
-            Assert.Equal(0, scroll.ScrollableWidth); Assert.True(scroll.ScrollableHeight > 0);
+            var sections = Descendants(view).OfType<Expander>().Where(e => Equals(e.Header, "Full text & sources")).ToArray();
+            Assert.Equal(5, sections.Length);
+            Assert.All(sections, e => Assert.False(e.IsExpanded));
+            Assert.Equal(0, scroll.ScrollableWidth);
+            Render(root, theme, width, dpi, "summary");
             var texts = Descendants(view).OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (string title in new[] { "Strengths", "Areas for Improvement", "Mistakes Observed", "Progress", "Action Plan" }) Assert.Contains(title, texts);
+            Assert.Contains("All three accounts finished the week in profit.", texts);
+            Assert.DoesNotContain(Descendants(view).OfType<TextBlock>(), t => t.IsVisible && t.Text.Contains("Net coverage needs attention."));
             Assert.DoesNotContain(texts, s => s.Contains(f.Provider.Packet!.PacketId) || s.Contains("current:statistics") || s.Contains("Source details"));
             foreach (var button in Descendants(view).OfType<Button>().Where(b => b.IsVisible && b.Content is string))
             { Assert.True(button.Focusable && button.IsTabStop); Assert.InRange(button.TranslatePoint(new(button.ActualWidth, 0), view).X, 0, width); }
@@ -157,7 +172,9 @@ public sealed class PeriodViewTests
             if (width >= 840) Assert.Equal(first.TranslatePoint(new(), cards).Y, second.TranslatePoint(new(), cards).Y);
             else Assert.True(second.TranslatePoint(new(), cards).Y > first.TranslatePoint(new(), cards).Y);
             scroll.ScrollToVerticalOffset(((ContentControl)view.FindName("SavedReport")).TranslatePoint(new(), scroll).Y); Layout(); Render(root, theme, width, dpi, "cards");
-            var citationExpander = Descendants(view).OfType<Expander>().First(e => Equals(e.Header, "Saved evidence citations")); citationExpander.IsExpanded = true; Layout();
+            var citationExpander = sections[0]; citationExpander.IsExpanded = true; Layout();
+            Assert.Contains(Descendants(citationExpander).OfType<TextBlock>(), t => t.Text.Contains("Net coverage needs attention."));
+            Assert.Equal(0, scroll.ScrollableWidth);
             var citation = Descendants(citationExpander).OfType<Button>().First(b => b.DataContext is PeriodCitation);
             Assert.True(citation.IsEnabled); Assert.Contains("saved citation", AutomationProperties.GetName(citation)); citation.Command!.Execute(citation.CommandParameter); Layout(); Assert.NotNull(f.Vm.Citation);
             f.Vm.BackCommand.Execute(null); Layout();
@@ -168,15 +185,39 @@ public sealed class PeriodViewTests
             for (int topic = 0; topic < 5; topic++) { f.Vm.Topic = topic; Layout(); Assert.Equal(0, scroll.ScrollableWidth); }
             f.Vm.HistoryCommand.Execute(null); Layout();
             Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("HistorySection")).Visibility);
-            Assert.Contains(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Open saved review"));
+            Assert.Contains(Descendants(view).OfType<Button>(), b => b.Command == f.Vm.OpenCommand && AutomationProperties.GetName(b).Contains(f.Vm.History.Single().Period));
             Layout(); Assert.Equal(0, scroll.ScrollableWidth); scroll.ScrollToEnd(); Layout(); Assert.InRange(scroll.VerticalOffset, scroll.ScrollableHeight - 1, scroll.ScrollableHeight + 1);
             Render(root, theme, width, dpi, "history");
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            WaitForUi(f.Vm.AllReportsCommand.ExecuteAsync(null));
+            Layout();
+            Assert.Equal(9, f.Vm.DisplayedHistory.Count);
+            Assert.Equal(0, scroll.ScrollableWidth);
+            Render(root, theme, width, dpi, "archive");
+            scroll.ScrollToEnd(); Layout();
+            Assert.True(scroll.VerticalOffset > 0);
+            WaitForUi(f.Vm.OpenCommand.ExecuteAsync(f.Vm.DisplayedHistory.Last()));
+            Layout();
+            Assert.True(f.Vm.HasReport);
+            Assert.Equal(0, scroll.VerticalOffset);
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
             f.Vm.Deactivate(); before.Vm.Deactivate(); failed.Vm.Deactivate(); loading.Vm.Deactivate(); generating.Vm.Deactivate(); view.DataContext = null; root.Child = null;
         }, shutdownDispatcher: false);
         pending.TrySetResult(new(PeriodEvidenceStatus.Ready, PeriodFixture.Pair(loading.Vm.Query!), null)); await activation;
         pendingGeneration.TrySetResult(PeriodFixture.ProviderFake.Success(generating.Provider.Packet!)); await generation;
         Assert.Equal(0, generating.Store.Saves);
     }
+    private static void WaitForUi(Task operation)
+    {
+        if (!operation.IsCompleted)
+        {
+            var frame = new DispatcherFrame();
+            operation.GetAwaiter().OnCompleted(() => frame.Continue = false);
+            Dispatcher.PushFrame(frame);
+        }
+        operation.GetAwaiter().GetResult();
+    }
+
     private static void Flush() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
     private static double Contrast(Color a, Color b)
     {

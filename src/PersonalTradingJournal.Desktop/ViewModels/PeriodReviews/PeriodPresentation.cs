@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
@@ -14,8 +15,15 @@ namespace PersonalTradingJournal.Desktop.ViewModels.PeriodReviews;
 
 public sealed record PeriodHistoryRow(PeriodReviewSummary Source)
 {
-    public string Heading => $"{ReviewDisplay.Time(Source.GeneratedAtUtc)} · {ReviewDisplay.Provider(Source.Provider, Source.Model)}";
-    public string Scope => Source.Scope.AccountId.HasValue ? $"Exact Account: {Source.AccountDisplayName ?? "Historical Account"}" : "All accounts · aggregate review";
+    internal static string Dates(ReviewPeriodKind kind, DateOnly first, DateOnly last) =>
+        kind == ReviewPeriodKind.Month ? $"{first:MMMM yyyy}" :
+        first.Month == last.Month ? $"{first:dd} – {last:dd MMM yyyy}" :
+        first.Year == last.Year ? $"{first:dd MMM} – {last:dd MMM yyyy}" : $"{first:dd MMM yyyy} – {last:dd MMM yyyy}";
+    public string Period => $"{Source.Kind} · {Dates(Source.Kind, Source.FirstDate, Source.LastDate)}";
+    public string Heading => $"{(Source.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} " +
+        $"{TradingTimePolicy.ConvertUtcToTradingTime(Source.GeneratedAtUtc):dd MMM yyyy, HH:mm} · New York";
+    public string OpenLabel => $"Open saved review · {Period} · {Scope} · {Heading}";
+    public string Scope => Source.Scope.AccountId.HasValue ? $"Account · {Source.AccountDisplayName ?? "Historical account"}" : "All accounts";
 }
 public sealed record PeriodCitation(string Label, string Detail, Guid? TradeId = null, DailyReviewJournalEvidence? Journal = null, ReviewPlanRevision? Preparation = null)
 {
@@ -23,14 +31,30 @@ public sealed record PeriodCitation(string Label, string Detail, Guid? TradeId =
     public bool HasJournal => Journal is not null;
     public bool HasPreparation => Preparation is not null;
 }
-public sealed record PeriodFinding(string Basis, string Text, IReadOnlyList<PeriodCitation> Citations)
+public sealed record PeriodFinding(string Basis, string Text, IReadOnlyList<PeriodCitation> Citations, int? Step = null)
 {
-    // Editorial presentation only: preserve every character of the provider's validated text.
-    private int Break => Text.IndexOf(". ", StringComparison.Ordinal) is > 0 and < 120 ? Text.IndexOf(". ", StringComparison.Ordinal) + 1 : 0;
-    public string Title => Break > 0 ? Text[..Break] : Basis;
-    public string Explanation => Break > 0 ? Text[Break..].TrimStart() : Text;
+    public string Marker => Step is { } number ? $"{number}." : "•";
+    // Use the supplied headline verbatim. Decimal points inside amounts are not sentence boundaries.
+    public string Highlight
+    {
+        get
+        {
+            var text = Text.Trim();
+            if (Step.HasValue) return text.Split('\n', 2)[0];
+            for (int i = 0; i < text.Length - 1; i++)
+                if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
+                    return text[..(i + 1)];
+            return text;
+        }
+    }
 }
-public sealed record PeriodCard(string Heading, string Note, IReadOnlyList<PeriodFinding> Findings);
+public sealed record PeriodCard(string Heading, bool InsufficientEvidence, IReadOnlyList<PeriodFinding> Findings)
+{
+    public bool ShowEvidenceWarning => InsufficientEvidence &&
+        Findings.FirstOrDefault()?.Highlight.StartsWith("Insufficient evidence", StringComparison.OrdinalIgnoreCase) != true;
+    public IEnumerable<PeriodFinding> Highlights => Findings.Any(f => f.Step.HasValue)
+        ? Findings.Where(f => f.Step.HasValue) : Findings.Take(2);
+}
 
 public sealed class PeriodCurrentPresentation
 {
@@ -79,8 +103,6 @@ public sealed class PeriodReport
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 64 };
     public PeriodCoachingResponse? Response { get; init; }
     public required string Heading { get; init; }
-    public PeriodCard ActionPlan => Cards[^1];
-    public IEnumerable<PeriodCard> Findings => Cards.SkipLast(1);
     public required string Metadata { get; init; }
     public required IReadOnlyList<PeriodCard> Cards { get; init; }
     public required IReadOnlyList<ReviewMetricRow> Metrics { get; init; }
@@ -191,22 +213,23 @@ public sealed class PeriodReport
                 "Calculated from the complete saved evidence with Account/currency boundaries. Unknown costs are not zero; unassessed Rules are not compliant. This source remains the snapshot used at generation.");
         }
         IReadOnlyList<PeriodCitation> Citations(IReadOnlyList<string> ids) => ids.Select(Cite).ToArray();
-        PeriodCard Card(string heading, PeriodCoachingSection s) => new(heading, s.InsufficientEvidence ? "Evidence insufficient" : "AI interpretation · verify against evidence",
+        PeriodCard Card(string heading, PeriodCoachingSection s) => new(heading, s.InsufficientEvidence,
             s.Findings.Select(f => new PeriodFinding(f.Basis switch { PeriodFindingBasis.CalculatedFact => "References calculated facts", PeriodFindingBasis.UserObservation => "References user observations", PeriodFindingBasis.RecordedEvidence => "References recorded evidence", _ => "AI interpretation" }, f.Text, Citations(f.SourceIds))).ToArray());
         if (response.ActionPlan.Steps.Count > 3) throw new InvalidDataException();
         var plan = new List<PeriodFinding> { new("AI action plan", response.ActionPlan.Explanation, Citations(response.ActionPlan.SourceIds)) };
-        plan.AddRange(response.ActionPlan.Steps.Select((s, i) => new PeriodFinding($"Step {i + 1}", $"{s.Action}\nMeasure: {s.Measure}\nWhen: {s.Timeframe}", Citations(s.SourceIds))));
+        plan.AddRange(response.ActionPlan.Steps.Select((s, i) => new PeriodFinding($"Step {i + 1}", $"{s.Action}\nMeasure: {s.Measure}\nWhen: {s.Timeframe}", Citations(s.SourceIds), i + 1)));
         var stats = sources.Single(s => s.Id == "current:statistics").Content;
         var currencies = stats.GetProperty("currencies").Deserialize<PeriodCurrencyStatistics[]>(JsonOptions)!;
         var usage = saved.Metadata.Usage;
+        var row = new PeriodHistoryRow(saved.Summary);
         return new()
         {
             Response = response,
-            Heading = $"{saved.Summary.FirstDate:dd MMM yyyy} – {saved.Summary.LastDate:dd MMM yyyy} · New York · {new PeriodHistoryRow(saved.Summary).Scope}",
+            Heading = $"{row.Period} · New York · {row.Scope}",
             Metadata = $"{(saved.Metadata.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} {ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Metadata.Provider, saved.Metadata.Model)}\nTokens: input {usage?.InputTokens?.ToString() ?? "unknown"}, output {usage?.OutputTokens?.ToString() ?? "unknown"}, total {usage?.TotalTokens?.ToString() ?? "unknown"}. Monetary cost unknown.",
             Metrics = PeriodCurrentPresentation.MetricsFor(currencies),
             Preparation = PreparationFor("current"), PreviousPreparation = PreparationFor("previous"),
-            Cards = [Card("Strengths", response.Strengths), Card("Areas for Improvement", response.AreasForImprovement), Card("Mistakes Observed", response.MistakesObserved), Card("Progress", response.ProgressVersusPreviousPeriod), new("Action Plan", response.ActionPlan.InsufficientEvidence ? "Evidence insufficient" : "At most three measurable next steps", plan)],
+            Cards = [Card("Strengths", response.Strengths), Card("Areas for Improvement", response.AreasForImprovement), Card("Mistakes Observed", response.MistakesObserved), Card("Progress", response.ProgressVersusPreviousPeriod), new("Action Plan", response.ActionPlan.InsufficientEvidence, plan)],
         };
     }
     // Only older saved analyses can cite an individual edit.

@@ -18,7 +18,12 @@ internal static class PeriodCoachingWireContract
         The action plan contains at most three specific next steps, each with action, measurable measure,
         timeframe and sourceIds. If insufficient, provide a cited explanation and zero steps.
         All text fields must be nonblank and at most 1000 characters. Do not produce partial output.
-        Begin each finding with a concise headline sentence, then explain its evidence in plain language.
+        Choose the 1–2 most important findings per section, strongest first. Avoid repeating a point.
+        Write one short, self-contained sentence per finding (aim for 20 words). Lead with the specific
+        outcome or limitation and include the decisive figure or comparison when available. Put essential
+        uncertainty in that same sentence. Omit boilerplate, source labels and repeated date ranges.
+        Use plain language. Keep the action plan explanation to one sentence. Prefer 1–2 practical steps
+        with a short action, one measure and a clear timeframe. Keep all citations in sourceIds.
         CalculatedFact findings cite only CalculatedStatistics, CalculatedPatterns, Comparison or PreparationComparison.
         UserObservation cites only Journal, PlaybookAssociation, RuleRevision or TradingPlanRevision.
         RecordedEvidence cites only Trade, Execution, Assessment, UnattributedAssessment or RuleRevision.

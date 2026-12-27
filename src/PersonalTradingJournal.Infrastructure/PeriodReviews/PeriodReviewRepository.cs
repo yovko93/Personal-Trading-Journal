@@ -47,7 +47,8 @@ public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> f
         await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
         await using var enlisted = await db.Database.UseTransactionAsync(transaction, cancellationToken);
         int scope = query.Period.Scope.AccountId.HasValue ? 1 : 0;
-        var rows = PeriodRows(db, query.Period).Where(r => r.ScopeKind == scope && r.AccountId == query.Period.Scope.AccountId);
+        var rows = query.AllReports ? db.PeriodReviews.AsNoTracking() :
+            PeriodRows(db, query.Period).Where(r => r.ScopeKind == scope && r.AccountId == query.Period.Scope.AccountId);
         int count = await rows.CountAsync(cancellationToken);
         var items = await rows.OrderByDescending(r => r.GeneratedAtUtc).ThenBy(r => r.Id).Skip(query.Offset).Take(query.PageSize)
             .Select(r => new PeriodReviewSummary(r.Id, (ReviewPeriodKind)r.Kind, r.FirstDate, r.LastDate, r.FromUtc, r.BeforeUtc,
@@ -57,7 +58,7 @@ public sealed class PeriodReviewRepository(IDbContextFactory<JournalDbContext> f
     public async Task<SavedPeriodScopePage> BrowseScopesAsync(PeriodReviewHistoryQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (query.Period.Scope.AccountId.HasValue) throw new ArgumentException("Scope discovery requires an aggregate period query.");
+        if (query.AllReports || query.Period.Scope.AccountId.HasValue) throw new ArgumentException("Scope discovery requires an aggregate period query.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await db.Database.OpenConnectionAsync(cancellationToken);
         await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);

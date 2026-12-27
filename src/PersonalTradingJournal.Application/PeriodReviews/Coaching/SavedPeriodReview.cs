@@ -69,6 +69,8 @@ public sealed record PeriodReviewHistoryQuery
         Period = period; Page = page; PageSize = pageSize;
     }
     public PeriodReviewQuery Period { get; }
+    /// <summary>Opt in to the report archive across weeks, months and accounts. Never used for inline insights.</summary>
+    public bool AllReports { get; init; }
     public int Page { get; }
     public int PageSize { get; }
     public int Offset => (Page - 1) * PageSize;
@@ -86,7 +88,7 @@ public interface IPeriodReviewRepository
 {
     Task<SavedPeriodReview> SaveAsync(PeriodReviewSnapshot snapshot, CancellationToken cancellationToken = default);
     Task<SavedPeriodReview?> GetAsync(Guid id, CancellationToken cancellationToken = default);
-    /// <summary>All accounts matches aggregate reviews only, not exact-account reviews.</summary>
+    /// <summary>Unless AllReports is set, match the exact period and scope, including aggregate-only for All accounts.</summary>
     Task<PeriodReviewHistoryPage> BrowseAsync(PeriodReviewHistoryQuery query, CancellationToken cancellationToken = default);
     /// <summary>Discover saved reviews and non-empty goals, including deleted Accounts, from an All accounts query.
     /// Use the newest saved review label when available, falling back to the goal's saved label.</summary>

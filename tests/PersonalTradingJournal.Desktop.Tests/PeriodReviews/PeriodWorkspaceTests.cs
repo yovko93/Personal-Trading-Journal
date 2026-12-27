@@ -238,7 +238,7 @@ internal sealed class PeriodFixture
         public Task<SavedPeriodReview?> GetAsync(Guid id, CancellationToken cancellationToken = default) => Detail?.Invoke(id, cancellationToken) ?? Task.FromResult(Items.SingleOrDefault(s => s.Summary.Id == id));
         public Task<PeriodReviewHistoryPage> BrowseAsync(PeriodReviewHistoryQuery q, CancellationToken cancellationToken = default)
         {
-            var all = Items.Where(s => PeriodReport.Matches(s.Summary, q.Period)).OrderByDescending(s => s.Summary.GeneratedAtUtc).ThenBy(s => s.Summary.Id).ToArray();
+            var all = Items.Where(s => q.AllReports || PeriodReport.Matches(s.Summary, q.Period)).OrderByDescending(s => s.Summary.GeneratedAtUtc).ThenBy(s => s.Summary.Id).ToArray();
             return Task.FromResult(new PeriodReviewHistoryPage(all.Skip(q.Offset).Take(q.PageSize).Select(s => s.Summary).ToArray(), all.Length, q.Page, q.PageSize));
         }
         public Task<SavedPeriodScopePage> BrowseScopesAsync(PeriodReviewHistoryQuery q, CancellationToken cancellationToken = default)
