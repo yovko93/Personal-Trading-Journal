@@ -222,7 +222,7 @@ In the default `TestResults/` folder, the runner keeps the three most recent eli
 
 Runs under `TestResults/` or `artifacts/` trigger cleanup in both trees. For nested Release runs (including runs directly in `artifacts/`), cleanup keeps the three newest completed runs across both trees intact. In older completed runs it removes only stage logs, testhost dumps, known timing files and generated render or evidence images. All nested TRX reports and summaries stay in place. Incomplete runs and folders with extra top-level material are skipped.
 
-Nested diagnostics and standalone files must be more than seven days old by both creation and modification time. Standalone cleanup follows these rules.
+Nested diagnostics and standalone files must be more than three days (72 hours) old by both creation and modification time. Standalone cleanup follows these rules.
 
 - In `TestResults/` and `artifacts/`, it removes logs, TRX reports and compiled files from .NET projects’ Debug and Release output folders.
 - In `TestResults/`, it also removes dumps, images in render or evidence folders and verified `ci<number>.zip` test archives.
