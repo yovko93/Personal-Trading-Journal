@@ -22,13 +22,13 @@ Trades alone are enough to request an analysis. Journal entries, trading plans a
 2. Select **Copy Prompt**, paste it into ChatGPT, then select **Continue** in Review. Paste the single JSON reply into the response field or use **Paste ChatGPT Response**. The app accesses the clipboard only when you choose to copy or paste.
 3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. **Save Review** opens the saved report for the dates and account shown in the preview, even if you resumed it from another period.
 
-The preview and saved report show up to two highlights each for strengths, areas for improvement, mistakes and progress, followed by the action plan. **Full text & sources** expands a section to show every original finding, measure, timeframe and reference. Open a reference in the saved report to check the captured evidence.
+The preview and saved report show up to two highlights each for strengths, areas for improvement, mistakes and progress. A short supporting sentence can add a figure or comparison. The report ends with the action plan. The full response and its evidence remain in the saved record. To check current results or trading plans, open **Details** on the Review overview.
 
 ### Find a saved report
 
 Open **Saved reports → All reports** to browse weekly and monthly reports across dates and accounts. Select a row by its review dates and account. Reports are ordered by when the app prepared the analysis, newest first. **This selection** shows only the original period and account selected in Review. **All accounts** in the account picker refers to aggregate reports. When a selection has no reports, **Saved reports** opens the full list automatically.
 
-In a saved report, **Trading plans** summarizes coverage by account and date. **Show all dates** includes dates without a plan. Expand **Saved plan details** for the original text or **Plan timing at trade entry** for counts by account.
+To remove a report, open its three-dot menu, select **Delete review** and confirm.
 
 **Back to Review** keeps your selected dates, account and unsaved focus. The **AI analysis** panel shows an observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot. Later changes to trades and journals leave it intact.
 

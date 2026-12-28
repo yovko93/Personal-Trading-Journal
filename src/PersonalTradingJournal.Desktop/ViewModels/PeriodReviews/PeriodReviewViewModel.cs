@@ -91,7 +91,6 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         OpenCommand = new AsyncRelayCommand<PeriodHistoryRow>(OpenAsync, row => row is not null && !_deleting, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         CloseCommand = new RelayCommand(() => { ClearDetail(); Notify(); });
         DeleteCommand = new AsyncRelayCommand<PeriodHistoryRow>(DeleteAsync, row => row is not null && !IsBusy);
-        OpenCitationCommand = new RelayCommand<PeriodCitation>(c => { Citation = c; Notify(); });
         OpenTradeCommand = new AsyncRelayCommand<PeriodCitation>(async c =>
         {
             if (IsBusy || c?.TradeId is not { } id || OpenTradeAsync is null) return;
@@ -166,7 +165,6 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
     public string Availability => _account.IsHistorical ? "Generation is unavailable for this historical Account. Its saved reviews remain readable." : "";
     public PeriodCurrentPresentation? Current { get; private set; }
     public PeriodReport? Report { get; private set; }
-    public PeriodCitation? Citation { get; private set; }
     public IReadOnlyList<PeriodHistoryRow> History { get; private set; } = [];
     public string? Message { get; private set; }
     public string? CurrentError { get; private set; }
@@ -195,7 +193,6 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
     public IAsyncRelayCommand<PeriodHistoryRow> OpenCommand { get; }
     public IRelayCommand CloseCommand { get; }
     public IAsyncRelayCommand<PeriodHistoryRow> DeleteCommand { get; }
-    public IRelayCommand<PeriodCitation> OpenCitationCommand { get; }
     public IAsyncRelayCommand<PeriodCitation> OpenTradeCommand { get; }
     public IAsyncRelayCommand<PeriodCitation> OpenJournalCommand { get; }
 
@@ -229,7 +226,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         return LoadTask = LoadAsync();
     }
     private Task ScopePage(int direction) { _scopePage += direction; return LoadTask = LoadAsync(); }
-    private void ClearDetail() { _detailVersion++; _detail?.Cancel(); _detail = null; LoadingArchive = false; Report = null; Citation = null; }
+    private void ClearDetail() { _detailVersion++; _detail?.Cancel(); _detail = null; LoadingArchive = false; Report = null; }
     private void CancelLoad() { _version++; _insightRead?.Cancel(); _load?.Cancel(); _load = null; _loading = false; ClearDetail(); Notify(); }
     private void CancelGeneration() { _requestVersion++; _request?.Cancel(); if (_generating) Message = "Generation cancelled locally. No automatic retry; check history for a save already committed."; Notify(); }
     private async Task LoadAsync(bool generated = false, Guid? preferredId = null)

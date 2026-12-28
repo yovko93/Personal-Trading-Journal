@@ -31,21 +31,30 @@ public sealed record PeriodCitation(string Label, string Detail, Guid? TradeId =
     public bool HasJournal => Journal is not null;
     public bool HasPreparation => Preparation is not null;
 }
-public sealed record PeriodFinding(string Basis, string Text, IReadOnlyList<PeriodCitation> Citations, int? Step = null)
+public sealed record PeriodFinding(string Basis, string Text, IReadOnlyList<PeriodCitation> Citations,
+    int? Step = null, string? StepDetail = null)
 {
-    public string Marker => Step is { } number ? $"{number}." : "•";
-    // Use the supplied headline verbatim. Decimal points inside amounts are not sentence boundaries.
-    public string Highlight
+    public string Marker => Step is { } number ? $"{number}." : "";
+    public string Highlight => Step.HasValue ? Text.Trim() : FirstSentence(Text.Trim());
+
+    // Older reports often have a full paragraph per finding. Keep a complete supporting
+    // sentence only when it fits, without cutting through amounts or adding an ellipsis.
+    public string Context
     {
         get
         {
-            var text = Text.Trim();
-            if (Step.HasValue) return text.Split('\n', 2)[0];
-            for (int i = 0; i < text.Length - 1; i++)
-                if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
-                    return text[..(i + 1)];
-            return text;
+            var headline = Highlight;
+            var detail = StepDetail ?? FirstSentence(Text.Trim()[headline.Length..].TrimStart());
+            return detail.Length <= 140 && headline.Length + detail.Length <= 220 ? detail : "";
         }
+    }
+
+    private static string FirstSentence(string text)
+    {
+        for (int i = 0; i < text.Length - 1; i++)
+            if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
+                return text[..(i + 1)];
+        return text;
     }
 }
 public sealed record PeriodCard(string Heading, bool InsufficientEvidence, IReadOnlyList<PeriodFinding> Findings)
@@ -106,9 +115,6 @@ public sealed class PeriodReport
     public required string Metadata { get; init; }
     public required IReadOnlyList<PeriodCard> Cards { get; init; }
     public required IReadOnlyList<ReviewMetricRow> Metrics { get; init; }
-    public required PeriodPlanTable Preparation { get; init; }
-    public required PeriodPlanTable PreviousPreparation { get; init; }
-    public string Notice => "Saved AI interpretation and saved evidence · not current records. Citations identify supplied evidence, not proof that a claim is true.";
     public static bool Matches(PeriodReviewSummary s, PeriodReviewQuery q) => s.Kind == q.Kind && s.FirstDate == q.FirstDate && s.LastDate == q.LastDate && s.Scope.AccountId == q.Scope.AccountId;
     public static PeriodReport Read(SavedPeriodReview saved)
     {
@@ -138,22 +144,6 @@ public sealed class PeriodReport
             ? root.GetProperty("providerProjection").GetProperty("sources").Deserialize<PeriodCoachingSource[]>(JsonOptions)!
             : sources;
         var map = supplied.ToDictionary(s => s.Id, StringComparer.Ordinal);
-        PeriodPlanTable PreparationFor(string side)
-        {
-            var captured = sources.SingleOrDefault(s => s.Id == side + ":preparation");
-            if (captured is null || !captured.Content.GetProperty("captured").GetBoolean())
-                return PeriodPlanTable.FromSaved(null, []);
-            var dates = content.GetProperty(side + "Period");
-            var plan = new ReviewPlanEvidence(DateOnly.Parse(S(dates, "firstDate")), DateOnly.Parse(S(dates, "lastDate")), saved.Summary.Scope.AccountId,
-                captured.Content.GetProperty("days").Deserialize<ReviewPlanDay[]>(JsonOptions)!,
-                sources.Where(s => s.Period == side && s.Kind == PeriodCoachingSourceKind.TradingPlanRevision).Select(s => s.Content.Deserialize<ReviewPlanRevision>(JsonOptions)!).ToArray(),
-                captured.Content.GetProperty("trades").Deserialize<ReviewPlanTradeComparison[]>(JsonOptions)!);
-            // A shared plan can cover trades from several accounts. Use their labels from this snapshot only.
-            var accounts = sources.Where(s => s.Period == side && s.Kind == PeriodCoachingSourceKind.Trade)
-                .Select(s => s.Content.GetProperty("account"))
-                .Select(a => (Id(a, "id"), a.TryGetProperty("name", out var name) ? name.GetString() : null)).Distinct();
-            return PeriodPlanTable.FromSaved(plan, accounts);
-        }
         PeriodCitation Cite(string id)
         {
             if (!map.TryGetValue(id, out var source)) throw new InvalidDataException("Unknown saved citation.");
@@ -223,7 +213,8 @@ public sealed class PeriodReport
             s.Findings.Select(f => new PeriodFinding(f.Basis switch { PeriodFindingBasis.CalculatedFact => "References calculated facts", PeriodFindingBasis.UserObservation => "References user observations", PeriodFindingBasis.RecordedEvidence => "References recorded evidence", _ => "AI interpretation" }, f.Text, Citations(f.SourceIds))).ToArray());
         if (response.ActionPlan.Steps.Count > 3) throw new InvalidDataException();
         var plan = new List<PeriodFinding> { new("AI action plan", response.ActionPlan.Explanation, Citations(response.ActionPlan.SourceIds)) };
-        plan.AddRange(response.ActionPlan.Steps.Select((s, i) => new PeriodFinding($"Step {i + 1}", $"{s.Action}\nMeasure: {s.Measure}\nWhen: {s.Timeframe}", Citations(s.SourceIds), i + 1)));
+        plan.AddRange(response.ActionPlan.Steps.Select((s, i) => new PeriodFinding($"Step {i + 1}",
+            s.Action, Citations(s.SourceIds), i + 1, $"{s.Measure} · {s.Timeframe}")));
         var stats = sources.Single(s => s.Id == "current:statistics").Content;
         var currencies = stats.GetProperty("currencies").Deserialize<PeriodCurrencyStatistics[]>(JsonOptions)!;
         var usage = saved.Metadata.Usage;
@@ -234,7 +225,6 @@ public sealed class PeriodReport
             Heading = $"{row.Period} · New York · {row.Scope}",
             Metadata = $"{(saved.Metadata.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} {ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Metadata.Provider, saved.Metadata.Model)}\nTokens: input {usage?.InputTokens?.ToString() ?? "unknown"}, output {usage?.OutputTokens?.ToString() ?? "unknown"}, total {usage?.TotalTokens?.ToString() ?? "unknown"}. Monetary cost unknown.",
             Metrics = PeriodCurrentPresentation.MetricsFor(currencies),
-            Preparation = PreparationFor("current"), PreviousPreparation = PreparationFor("previous"),
             Cards = [Card("Strengths", response.Strengths), Card("Areas for Improvement", response.AreasForImprovement), Card("Mistakes Observed", response.MistakesObserved), Card("Progress", response.ProgressVersusPreviousPeriod), new("Action Plan", response.ActionPlan.InsufficientEvidence, plan)],
         };
     }

@@ -134,11 +134,16 @@ public sealed class ReportArchiveTests
         var section = new PeriodCard("Progress", false, [first, second, third]);
         Assert.Equal(new[] { "Net rose to USD 252.04.", "Second finding." }, section.Highlights.Select(f => f.Highlight));
         Assert.Contains("Earlier results", section.Findings[0].Text);
+        Assert.Equal("Earlier results were lower.", first.Context);
+        Assert.Empty(second.Context);
+        Assert.Equal("Only this detail.", (first with { Text = "Net rose. Only this detail. Other notes." }).Context);
+        Assert.Empty((first with { Text = "Net rose. " + new string('x', 150) + "." }).Context);
         Assert.Equal(third, section.Findings[2]);
         Assert.Same(source, Assert.Single(section.Findings[0].Citations));
-        var step = new PeriodFinding("Step 1", "Record entries.\nMeasure: one log\nWhen: Friday", [source], 1);
+        var step = new PeriodFinding("Step 1", "Record entries.", [source], 1, "One log · Friday");
         var plan = new PeriodCard("Action Plan", false, [first, step]);
         Assert.Equal("Record entries.", Assert.Single(plan.Highlights).Highlight);
-        Assert.Contains("Friday", plan.Findings[1].Text);
+        Assert.Equal("One log · Friday", plan.Findings[1].Context);
+        Assert.True(new PeriodCard("Progress", true, [first]).ShowEvidenceWarning);
     }
 }

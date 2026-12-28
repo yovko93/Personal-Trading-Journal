@@ -24,7 +24,7 @@ public sealed class ReviewPreparationViewTests
     private static readonly Lazy<Task> Suite = new(() => IsolatedTestProcess.RunSuiteAsync(typeof(ReviewPreparationViewTests),
         "review-preparation", Host, TimeSpan.FromSeconds(90), caseHangTimeout: TimeSpan.FromSeconds(30)));
     [Theory] [InlineData(980, 96)] [InlineData(460, 240)]
-    public async Task BoundDailyAndPeriodPreparationMissingRetrospectiveAndSavedCitationsWrapAndNavigate(int width, int dpi)
+    public async Task PreparationIsAvailableInTheOverviewAndKeptOutOfSavedPeriodCards(int width, int dpi)
     {
         if (Environment.GetEnvironmentVariable(Host) != "1") { await Suite.Value; return; }
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
@@ -76,37 +76,26 @@ public sealed class ReviewPreparationViewTests
                 period.Store.Items.Add(PeriodReviewSnapshot.Create(new(PeriodCoachingStatus.Success,
                     PeriodCoachingResponseValidator.Validate(PeriodFixture.ProviderFake.Json(packet), packet).Response, packet, new("external-paste", "unverified", "synthetic"), ""), ready.ReadyAtUtc).Review);
                 Pump(period.Vm.ActivateAsync()); Pump(period.Vm.OpenCommand.ExecuteAsync(period.Vm.History.Single()));
-                var savedPlans = period.Vm.Report!.Preparation;
-                Assert.Equal(ready.Id, Assert.Single(savedPlans.Page).Latest!.Source.Id);
-                Assert.Equal("1 ready · 0 draft only · 6 without a plan", savedPlans.Summary);
-                Assert.Equal(1, Assert.Single(savedPlans.Timing).Later);
-                Assert.Contains("not captured", period.Vm.Report.PreviousPreparation.Summary);
                 var citation = period.Vm.Report!.Cards.SelectMany(c => c.Findings).SelectMany(x => x.Citations).First(c => c.HasPreparation);
-                period.Vm.OpenCitationCommand.Execute(citation);
+                Assert.Equal(ready.Id, citation.Preparation!.Id);
                 var page = new PeriodReviewView { DataContext = period.Vm }; Layout(page, width, dpi);
-                var detail = (ContentControl)page.FindName("CitationDetail");
-                var button = Descendants(detail).OfType<Button>().Single(b => b.Content?.ToString() == "Open exact Ready revision");
-                Assert.Same(period.Vm.OpenPreparationCommand, button.Command); Assert.Equal(ready.Id, ((ReviewPlanRevision)button.CommandParameter).Id);
-                var ps = Descendants(page).OfType<ScrollViewer>().First(); ps.ScrollToVerticalOffset(detail.TranslatePoint(new Point(), ps).Y); Layout(page, width, dpi);
-                Assert.Equal(0, ps.ScrollableWidth); Assert.True(button.ActualWidth <= width); Render(page, theme, width, dpi, "period-saved-citation");
-                period.Vm.OpenCitationCommand.Execute(null);
                 var report = (ContentControl)page.FindName("SavedReport");
-                var plans = Descendants(report).OfType<Expander>().Single(e => Equals(e.Header, "Trading plans"));
-                plans.IsExpanded = true; Layout(page, width, dpi);
-                var table = Descendants(plans).OfType<PeriodPlanTableView>().Single(t => t.Table == savedPlans);
+                Assert.Single(Descendants(report).OfType<ReviewCardsPanel>());
+                Assert.Empty(Descendants(report).OfType<PeriodPlanTableView>());
+                Assert.Empty(Descendants(report).OfType<Expander>());
+                Assert.Empty(Descendants(report).OfType<Button>());
+                var ps = (ScrollViewer)page.FindName("PeriodScroll");
+                Assert.Equal(0, ps.ScrollableWidth);
+                Render(page, theme, width, dpi, "period-saved-report");
+
+                period.Vm.BackCommand.Execute(null);
+                ((Expander)page.FindName("Details")).IsExpanded = true;
+                period.Vm.Topic = 2; Layout(page, width, dpi);
+                var table = Descendants(page).OfType<PeriodPlanTableView>().Single(t => t.Table == period.Vm.Current!.Preparation);
                 var openVersion = Descendants(table).OfType<Button>().Single(b => b.CommandParameter is ReviewPlanRevision);
                 Assert.Same(period.Vm.OpenPreparationCommand, openVersion.Command);
                 Assert.Equal(ready.Id, ((ReviewPlanRevision)openVersion.CommandParameter).Id);
-                var timing = Descendants(table).OfType<Expander>().Single(e => Equals(e.Header, "Plan timing at trade entry"));
-                Assert.False(timing.IsExpanded);
-                Assert.DoesNotContain(Descendants(table).OfType<TextBlock>(), t => t.Text.Contains("Recorded identity matches:"));
-                Assert.Equal(0, ps.ScrollableWidth);
-                Render(page, theme, width, dpi, "period-saved-plans");
-                savedPlans.ToggleDatesCommand.Execute(null); Layout(page, width, dpi);
-                Assert.Equal(7, savedPlans.Page.Count());
-                Assert.Equal(6, Descendants(table).OfType<TextBlock>().Count(t => t.Text == "No plan"));
-                savedPlans.ToggleDatesCommand.Execute(null); Layout(page, width, dpi);
-                Assert.Single(savedPlans.Page);
+                Assert.Equal(1, Assert.Single(table.Table!.Timing).Later);
                 Assert.Equal(0, ps.ScrollableWidth);
                 Assert.Equal(0, period.Provider.Calls); Assert.Equal(0, period.Store.Saves); period.Vm.Deactivate();
             }

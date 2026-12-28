@@ -70,7 +70,7 @@ public sealed class ManualReviewViewModel : ObservableObject
             }
             _stage = result.Valid ? Stage.Preview : Stage.Response;
             Message = result.Valid && IsPeriod
-                ? "Unsaved preview · External AI response. Check conclusions against the sources."
+                ? "Unsaved preview · External AI response, unverified."
                 : result.Message;
         }), () => !IsBusy && _draft is { Saved: false } && !string.IsNullOrWhiteSpace(ResponseText));
         SaveCommand = new AsyncRelayCommand(() => Run(async token =>

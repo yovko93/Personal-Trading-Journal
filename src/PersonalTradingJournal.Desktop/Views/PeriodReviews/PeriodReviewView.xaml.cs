@@ -67,15 +67,6 @@ public partial class PeriodReviewView : UserControl
 
     private void OnDateError(object? sender, DatePickerDateValidationErrorEventArgs e)
     { e.ThrowException = false; if (DataContext is PeriodReviewViewModel vm) vm.SelectedDate = null; }
-    private void OnCitationClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { CommandParameter: PeriodCitation citation } || DataContext is not PeriodReviewViewModel vm) return;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (DataContext != vm || vm.Citation != citation) return;
-            CitationDetail.UpdateLayout(); CitationDetail.BringIntoView(); CitationDetail.Focus();
-        }));
-    }
 }
 
 /// <summary>Two balanced columns only when readable; narrow/high-DPI content stacks without a nested scroll area.</summary>

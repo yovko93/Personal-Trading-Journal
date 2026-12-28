@@ -117,17 +117,20 @@ public sealed class PeriodViewTests
             {
                 var finding = json[name]!["findings"]![0]!;
                 bool strength = name == "strengths";
-                finding["text"] = strength ? "All three accounts finished the week in profit. Costs are included in these results."
+                finding["text"] = strength ? "All three accounts finished the week in profit. Net results ranged from USD 205.70 to USD 368.80."
                     : "One account closed 18 trades in a single session. Check what prompted those entries.";
                 var second = finding.DeepClone();
-                second["text"] = strength ? "The largest loss fell from USD 310 to USD 125. Both periods had complete cost data."
-                    : "Only two sessions had a Ready plan. The other sessions lack a recorded plan.";
+                second["text"] = strength ? "The largest loss fell from USD 310 to USD 125."
+                    : "Only two of five sessions had a plan ready before entry.";
                 var third = finding.DeepClone(); third["text"] = "Net coverage needs attention. Missing costs remain unknown and must not be read as zero.";
                 json[name]!["findings"]!.AsArray().Add(second); json[name]!["findings"]!.AsArray().Add(third);
             }
             json["mistakesObserved"]!["findings"]![0]!["text"] = "No repeated mistake was tagged. Untagged trades may still contain mistakes.";
-            json["progressVersusPreviousPeriod"]!["findings"]![0]!["text"] = "The win rate rose from 52% to 61%. This compares the two weeks.";
-            json["actionPlan"]!["steps"]![0]!["action"] = "Log the reason for each entry before the next session ends.";
+            json["progressVersusPreviousPeriod"]!["findings"]![0]!["text"] = "The win rate rose from 52% to 61%.";
+            var step = json["actionPlan"]!["steps"]![0]!;
+            step["action"] = "Log the reason for each entry.";
+            step["measure"] = "One note per trade";
+            step["timeframe"] = "Next session";
             return Task.FromResult(reply with { ResponseJson = json.ToJsonString() });
         };
         await f.Vm.ActivateAsync(); await f.Vm.GenerateCommand.ExecuteAsync(null); Assert.NotNull(f.Vm.Report);
@@ -181,15 +184,19 @@ public sealed class PeriodViewTests
                 Render(root, theme, width, dpi, state);
             }
             view.DataContext = f.Vm; Layout();
-            var sections = Descendants(view).OfType<Expander>().Where(e => Equals(e.Header, "Full text & sources")).ToArray();
-            Assert.Equal(5, sections.Length);
-            Assert.All(sections, e => Assert.False(e.IsExpanded));
+            var report = (ContentControl)view.FindName("SavedReport");
+            Assert.Empty(Descendants(report).OfType<Expander>());
+            Assert.Empty(Descendants(report).OfType<Button>());
+            Assert.Null(view.FindName("CitationDetail"));
             Assert.Equal(0, scroll.ScrollableWidth);
             Render(root, theme, width, dpi, "summary");
-            var texts = Descendants(view).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            var texts = Descendants(report).OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (string title in new[] { "Strengths", "Areas for Improvement", "Mistakes Observed", "Progress", "Action Plan" }) Assert.Contains(title, texts);
             Assert.Contains("All three accounts finished the week in profit.", texts);
-            Assert.DoesNotContain(Descendants(view).OfType<TextBlock>(), t => t.IsVisible && t.Text.Contains("Net coverage needs attention."));
+            Assert.Contains("Net results ranged from USD 205.70 to USD 368.80.", texts);
+            Assert.Contains("One note per trade · Next session", texts);
+            Assert.DoesNotContain(texts, t => t.Contains("Net coverage needs attention.") || t.Contains("Saved calculated statistics") ||
+                t.Contains("References calculated facts") || t.Contains("AI interpretation") || t.Contains("Full text"));
             Assert.DoesNotContain(texts, s => s.Contains(f.Provider.Packet!.PacketId) || s.Contains("current:statistics") || s.Contains("Source details"));
             foreach (var button in Descendants(view).OfType<Button>().Where(b => b.IsVisible && b.Content is string))
             { Assert.True(button.Focusable && button.IsTabStop); Assert.InRange(button.TranslatePoint(new(button.ActualWidth, 0), view).X, 0, width); }
@@ -204,11 +211,7 @@ public sealed class PeriodViewTests
             if (width >= 840) Assert.Equal(first.TranslatePoint(new(), cards).Y, second.TranslatePoint(new(), cards).Y);
             else Assert.True(second.TranslatePoint(new(), cards).Y > first.TranslatePoint(new(), cards).Y);
             scroll.ScrollToVerticalOffset(((ContentControl)view.FindName("SavedReport")).TranslatePoint(new(), scroll).Y); Layout(); Render(root, theme, width, dpi, "cards");
-            var citationExpander = sections[0]; citationExpander.IsExpanded = true; Layout();
-            Assert.Contains(Descendants(citationExpander).OfType<TextBlock>(), t => t.Text.Contains("Net coverage needs attention."));
             Assert.Equal(0, scroll.ScrollableWidth);
-            var citation = Descendants(citationExpander).OfType<Button>().First(b => b.DataContext is PeriodCitation);
-            Assert.True(citation.IsEnabled); Assert.Contains("saved citation", AutomationProperties.GetName(citation)); citation.Command!.Execute(citation.CommandParameter); Layout(); Assert.NotNull(f.Vm.Citation);
             f.Vm.BackCommand.Execute(null); Layout();
             Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("Overview")).Visibility);
             Assert.True(f.Vm.Insight?.ShowAnalysis);
@@ -234,6 +237,7 @@ public sealed class PeriodViewTests
                 menu.Arrange(new Rect(menu.DesiredSize));
                 Assert.True(menu.DesiredSize.Width <= width);
                 var delete = Assert.Single(menu.Items.OfType<MenuItem>());
+                Assert.Equal("Delete review", delete.Header);
                 Assert.Same(app.Resources["PtjDeleteMenuItemStyle"], delete.Style);
                 Assert.Same(f.Vm.DeleteCommand, delete.Command);
                 Assert.Same(f.Vm.History.Single(), delete.CommandParameter);

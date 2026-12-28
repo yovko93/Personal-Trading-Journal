@@ -9,6 +9,7 @@ using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.Views.DailyReview;
+using PersonalTradingJournal.Desktop.Views.PeriodReviews;
 
 namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 
@@ -86,6 +87,14 @@ public sealed class ManualReviewViewTests
         Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PreviewStep")).Visibility);
         Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 5, vm.PreviewCards.Count);
+        if (kind != ManualReviewKind.Daily)
+        {
+            var cards = Assert.Single(Descendants(view).OfType<ReviewCardsPanel>());
+            Assert.Equal(5, VisualTreeHelper.GetChildrenCount(cards));
+            Assert.Empty(Descendants(cards).OfType<Expander>());
+            Assert.Empty(Descendants(cards).OfType<Button>());
+            Assert.DoesNotContain(Descendants(cards).OfType<TextBlock>(), t => t.Text.Contains("Saved calculated statistics"));
+        }
         foreach (var b in Descendants(view).OfType<Button>().Where(b => b.ActualWidth > 0 && b.Visibility == Visibility.Visible))
         { Assert.True(b.Focusable && b.IsTabStop); Assert.InRange(b.TranslatePoint(new(b.ActualWidth, 0), root).X, 0, width + 1); }
         Assert.Equal(0, scroll.ScrollableWidth);
