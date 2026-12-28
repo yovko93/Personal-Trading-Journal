@@ -24,13 +24,9 @@ public sealed class PeriodDetailTableTests
         var earlier = Assert.Single(ready.Earlier);
         Assert.Equal(ready.Day.PlanId, earlier.Source.Id.PlanId);
         Assert.Equal(1, earlier.Source.Id.Revision);
-        Assert.Equal("All accounts", Assert.Single(plans.Rows, r => r.Day.State == ReviewPlanState.NoPlan).Account);
+        Assert.DoesNotContain(plans.Rows, r => r.Day.State == ReviewPlanState.NoPlan);
         Assert.True(Assert.Single(plans.Rows, r => r.Day.Key.NewYorkDate < ReviewFixture.Day).OutsidePeriod);
-        Assert.Equal(2, plans.Timing.Count);
-        var closed = plans.Timing.Single(g => g.Population == "Closed trades");
-        Assert.Equal((1, 1, 0, 0), (closed.Ready, closed.Later, closed.NoReady, closed.UnknownTime));
-        var activity = plans.Timing.Single(g => g.Population == "Open activity");
-        Assert.Equal((0, 0, 1, 1), (activity.Ready, activity.Later, activity.NoReady, activity.UnknownTime));
+        Assert.Equal("Ready by entry · 1 of 2 closed trades · 1 ready later", plans.EntrySummary);
     }
 
     [Theory]
@@ -50,7 +46,8 @@ public sealed class PeriodDetailTableTests
         var trade = Assert.Single(rules.Rows, r => r.Target == "Trade");
         Assert.NotEqual(current.Account, trade.Account);
         Assert.Equal("Recorded targets only", trade.Qualification);
-        Assert.False(rules.ShowSources);
+        Assert.Same(current, rules.Rows[0]);
+        Assert.Equal("Rules with assessments · 2 of 2", rules.Notice);
         Assert.Equal("1 unavailable target", trade.Warning);
         Assert.Contains("1 manual", trade.Sources);
     }
@@ -66,6 +63,10 @@ public sealed class PeriodDetailTableTests
         Assert.False(new PeriodRuleTable(new(e, [], [])).HasRows);
         var days = Enumerable.Range(0, 11).Select(i => new ReviewPlanDay(new(ReviewFixture.AccountId, q.FirstDate.AddDays(i)),
             null, ReviewPlanState.NoPlan, null, null, "Primary")).ToArray();
+        var missing = new PeriodPlanTable(e with { Preparation = captured with { Days = days } });
+        Assert.False(missing.HasRows);
+        Assert.Equal("11 without a plan", missing.Summary);
+        days = days.Select(d => d with { State = ReviewPlanState.DraftOnly, PlanId = Guid.NewGuid() }).ToArray();
         var table = new PeriodPlanTable(e with { Preparation = captured with { Days = days } });
         Assert.True(table.HasPages);
         Assert.False(table.PreviousCommand.CanExecute(null));
@@ -73,9 +74,49 @@ public sealed class PeriodDetailTableTests
         table.NextCommand.Execute(null);
         Assert.False(table.NextCommand.CanExecute(null));
         Assert.Equal(q.FirstDate, Assert.Single(table.Page).Day.Key.NewYorkDate);
-        Assert.Contains("11 without a plan", table.Summary);
+        Assert.Contains("11 draft only", table.Summary);
         table.PreviousCommand.Execute(null);
         Assert.Equal("1–10 of 11", table.PageLabel);
+    }
+
+    [Fact]
+    public void UnassessedRulesDoNotFillTheTableWithZeros()
+    {
+        var q = new PeriodReviewQuery(ReviewPeriodKind.Week, ReviewFixture.Day);
+        var e = PeriodFixture.Pair(q, true).Current;
+        var assessed = Assert.Single(Rules(q.Kind).Rows, r => r.Source.Rule.Revision == 2).Source;
+        var pending = Enumerable.Range(1, 5).Select(i => assessed with
+        {
+            Rule = TradingRuleRevision.Create(Guid.NewGuid(), new($"Rule {i}"), q.FromUtc),
+            Targets = assessed.Targets.Where(t => t.Outcome == RuleCoverageOutcome.NotAssessed).ToArray()
+        }).ToArray();
+        var table = new PeriodRuleTable(new(e, pending, []));
+        Assert.False(table.HasRows);
+        Assert.Equal("Rules with assessments · 0 of 5", table.Notice);
+        var mixed = new PeriodRuleTable(new(e, [.. pending, assessed], []));
+        Assert.Equal(assessed, Assert.Single(mixed.Page).Source);
+        Assert.Equal("Rules with assessments · 1 of 6", mixed.Notice);
+    }
+
+    [Theory]
+    [InlineData(ReviewPeriodKind.Week)]
+    [InlineData(ReviewPeriodKind.Month)]
+    public void ResultsUseOnlyClosedAccountRowsAndComparableNetChanges(ReviewPeriodKind kind)
+    {
+        var q = new PeriodReviewQuery(kind, new(2026, 11, 12));
+        var pair = PeriodOverviewTests.Example(q);
+        var comparison = PeriodReviewComparisonCalculator.Calculate(pair).Comparison!;
+        var current = new PeriodCurrentPresentation(comparison, q.LastDate.AddDays(1));
+        var row = Assert.Single(current.Results.Page);
+        var expected = comparison.Groups.Single(g => g.AccountId.HasValue);
+        Assert.Equal("EUR", row.Currency);
+        Assert.Equal(pair.Current.ClosedTrades.Count, row.Closed);
+        Assert.Equal(expected.Net.Current, row.Net);
+        Assert.Equal(expected.Net.Absolute, row.Change);
+        Assert.NotNull(row.Change);
+        Assert.Equal(0m, row.WinRate);
+        if (kind == ReviewPeriodKind.Month)
+            Assert.Null(Assert.Single(new PeriodCurrentPresentation(comparison, q.FirstDate).Results.Page).Change);
     }
 
     internal static PeriodPlanTable Plans(ReviewPeriodKind kind)

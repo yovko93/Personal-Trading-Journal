@@ -38,7 +38,7 @@ public sealed partial class PeriodReviewViewModel
     public string? InsightError { get; private set; }
     public double ScrollOffset { get; set; }
     public bool DetailsOpen { get => _detailsOpen; set => SetProperty(ref _detailsOpen, value); }
-    public int Topic { get => _topic; set { if (value >= 0) SetProperty(ref _topic, value); } }
+    public int Topic { get => _topic; set { if (value is >= 0 and <= 2) SetProperty(ref _topic, value); } }
     public string MistakeLabel => _allMistakes ? "Show fewer  ‹" : "All mistakes  ›";
     public string MistakeTitle => _allMistakes ? "Mistakes on closed trades" : Current?.Overview.Heading ?? "";
     public string EmptyMistakes => _allMistakes && Mistakes.Count > 0 ? "" : Current?.Overview.Empty ?? "";

@@ -51,7 +51,8 @@ public sealed class PeriodDetailTableViewTests
             var captions = Descendants(ruleView).OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (var caption in new[] { "Compliant", "Confirmed violation", "Cannot evaluate", "Not assessed" })
                 Assert.Contains(caption, captions);
-            Assert.All(Descendants(ruleView).OfType<TextBlock>().Where(t => t.Text.Contains("manual")), t => Assert.Equal(Visibility.Collapsed, t.Visibility));
+            Assert.Empty(Descendants(ruleView).OfType<CheckBox>());
+            Assert.Contains(Descendants(ruleView).OfType<Border>(), b => b.ToolTip?.ToString()?.Contains("1 manual") == true);
             var bitmap = new RenderTargetBitmap(width, 900, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(root);
             if (Environment.GetEnvironmentVariable("PTJ_PERIOD_RENDER_DIRECTORY") is { Length: > 0 } directory)
@@ -63,7 +64,6 @@ public sealed class PeriodDetailTableViewTests
                 png.Save(file);
             }
             earlier.IsExpanded = true;
-            rules.ShowSources = true;
             Layout();
             foreach (var revision in new[] { row.Latest!.Source, Assert.Single(row.Earlier).Source })
             {
@@ -73,7 +73,6 @@ public sealed class PeriodDetailTableViewTests
                 link.Command!.Execute(link.CommandParameter);
                 Assert.Same(revision, opened);
             }
-            Assert.Contains(Descendants(ruleView).OfType<TextBlock>(), t => t.Visibility == Visibility.Visible && t.Text.Contains("1 manual"));
             root.Child = null;
         }, shutdownDispatcher: false);
     }

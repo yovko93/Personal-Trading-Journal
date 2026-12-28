@@ -22,8 +22,9 @@
   </ResourceDictionary>
  </UserControl.Resources>
  <StackPanel DataContext="{Binding Table, ElementName=Root}">
-  <TextBlock Text="{Binding Summary}" Style="{StaticResource Cell}" Margin="0,6,0,10"/>
-  <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Visible}}">
+  <TextBlock Text="{Binding Summary}" Style="{StaticResource Cell}"/>
+  <TextBlock Text="{Binding EntrySummary}" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+  <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Visible}}" Margin="0,9,0,0">
    <Border Style="{StaticResource ColumnLabels}">
     <Grid>
      <Grid.ColumnDefinitions>
@@ -66,47 +67,5 @@
    </ItemsControl>
    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TablePager}"/>
   </StackPanel>
-  <Expander Header="Plan timing at trade entry" Foreground="{DynamicResource PtjTextPrimaryBrush}" Margin="0,10,0,0"
-            HorizontalContentAlignment="Stretch" Visibility="{Binding HasTiming, Converter={StaticResource Visible}}">
-   <StackPanel Margin="0,6,0,0">
-    <Border Style="{StaticResource ColumnLabels}">
-     <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-      <TextBlock Text="Account" Style="{StaticResource Caption}"/>
-      <UniformGrid Columns="4" Grid.Column="1">
-       <TextBlock Text="Ready by entry" Style="{StaticResource NumberLabel}"/>
-       <TextBlock Text="Ready later" Style="{StaticResource NumberLabel}"/>
-       <TextBlock Text="No Ready plan" Style="{StaticResource NumberLabel}"/>
-       <TextBlock Text="Unknown entry time" Style="{StaticResource NumberLabel}"/>
-      </UniformGrid>
-     </Grid>
-    </Border>
-    <ItemsControl ItemsSource="{Binding Timing}">
-     <ItemsControl.ItemTemplate>
-      <DataTemplate>
-       <Border Style="{StaticResource TableRow}">
-        <StackPanel>
-         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-          <StackPanel>
-           <TextBlock Text="{Binding Account}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-           <TextBlock Text="{Binding Population}" Style="{StaticResource Caption}"/>
-          </StackPanel>
-          <UniformGrid Columns="4" Grid.Column="1">
-           <TextBlock Text="{Binding Ready}" Style="{StaticResource Number}"/>
-           <TextBlock Text="{Binding Later}" Style="{StaticResource Number}"/>
-           <TextBlock Text="{Binding NoReady}" Style="{StaticResource Number}"/>
-           <TextBlock Text="{Binding UnknownTime}" Style="{StaticResource Number}"/>
-          </UniformGrid>
-         </Grid>
-         <TextBlock Text="{Binding Matches}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
-        </StackPanel>
-       </Border>
-      </DataTemplate>
-     </ItemsControl.ItemTemplate>
-    </ItemsControl>
-    <TextBlock Style="{StaticResource Caption}" Text="Timing uses the version available at entry. Identity matches alone cannot establish adherence or violations."/>
-   </StackPanel>
-  </Expander>
  </StackPanel>
 </UserControl>

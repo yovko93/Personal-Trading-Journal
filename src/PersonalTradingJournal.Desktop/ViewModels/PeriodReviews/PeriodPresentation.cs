@@ -72,37 +72,25 @@ public sealed class PeriodCurrentPresentation
         Overview = new PeriodOverview(comparison, today ?? DateOnly.MaxValue);
         var current = comparison.Current; var e = current.Evidence;
         Preparation = new(e);
-        PreviousPreparation = new(comparison.Previous.Evidence);
         Summary = (current.Population.Closed.Count == 0 ? "No closed trades" : $"{current.Population.Closed.Count} closed Trades") +
             $" · {current.ActiveDays.Count} active trading days · {e.Journals.Count} Journal entries";
-        Coverage = ReviewDisplay.ActivityWarning(current.Population) + (current.Currencies.Count > 1 ? " Currencies are separate; no FX conversion or cross-currency total." : "");
-        Metrics = MetricsFor(current.Currencies);
-        if (Metrics.Any(m => m.Coverage.Length > 0 && m.Net.Unavailable.Count > 0))
-            Coverage += " Net is unavailable for some Account/currency groups because required costs or P&L data are incomplete. See calculated coverage; no partial total is shown.";
+        Results = new(comparison, Overview.CanCompareResults);
+        Coverage = ReviewDisplay.ActivityWarning(current.Population);
+        if (Results.Rows.Any(r => r.Net is null))
+            Coverage = (Coverage + " Net is unavailable where costs or P&L are incomplete.").Trim();
         Journals = e.Journals.Select(j => new ReviewJournalRow(j)).ToArray();
         RuleCoverage = new(comparison.CurrentPatterns);
-        Comparison = comparison.Groups.Where(g => g.AccountId.HasValue).Select(g => new ReviewText(
-            $"{current.Currencies.SelectMany(c => c.Accounts).FirstOrDefault(a => a.Account.Id == g.AccountId)?.Account.Name ?? comparison.Previous.Currencies.SelectMany(c => c.Accounts).FirstOrDefault(a => a.Account.Id == g.AccountId)?.Account.Name ?? "Unavailable Account"} · {g.Currency}",
-            $"Versus the previous equivalent period · closed Trades change {Change(g.ClosedTrades)} · active days {Change(g.ActiveDays)}\nGross change {Change(g.Gross, g.Currency)} · Net change {Change(g.Net, g.Currency)}\n" +
-            $"Missing-cost Trade count change {Change(g.MissingCostTrades)}. Unavailable changes are not zero or evidence of improvement.")).ToArray();
-        Mistakes = comparison.CurrentPatterns.Mistakes.Select(m => new ReviewText(m.Mistake.Name ?? "Unavailable recorded mistake",
-            $"Recorded on {m.Frequency} distinct Trades ({m.ClosedFrequency} closed, {m.ActivityFrequency} activity). An observation, not a proven cause of losses.")).ToArray();
     }
-    private static string Change(PeriodValueChange c, string currency = "") => c.Absolute is { } v ? $"{v:+0.##;-0.##;0} {currency}" : "Unavailable (coverage or population differs)";
     internal static IReadOnlyList<ReviewMetricRow> MetricsFor(IReadOnlyList<PeriodCurrencyStatistics> currencies) => currencies.SelectMany(c => c.Accounts.Select(a =>
         new ReviewMetricRow($"{ReviewDisplay.Account(a.Account)} · {c.Currency}", c.Currency, a.Statistics.Population, a.Statistics.Gross.Outcomes, a.Statistics.Net.Outcomes, a.Account.Id))).ToArray();
     public PeriodOverview Overview { get; }
     public string Summary { get; }
     public PeriodPlanTable Preparation { get; }
-    public PeriodPlanTable PreviousPreparation { get; }
+    public PeriodResultTable Results { get; }
     public string Coverage { get; }
-    public IReadOnlyList<ReviewMetricRow> Metrics { get; }
     public IReadOnlyList<ReviewJournalRow> Journals { get; }
     public PeriodRuleTable RuleCoverage { get; }
     public IReadOnlyList<PeriodRuleRow> Rules => RuleCoverage.Rows;
-    public IReadOnlyList<ReviewText> Comparison { get; }
-    public IReadOnlyList<ReviewText> Mistakes { get; }
-    public string JournalNotice => Journals.Count == 0 ? "No Journal entries supplied; this is different from an empty field." : "User-written observations, not calculated facts or proof of an outcome.";
 }
 
 /// <summary>Version-specific historical presentation. Never consults or recalculates current data.</summary>

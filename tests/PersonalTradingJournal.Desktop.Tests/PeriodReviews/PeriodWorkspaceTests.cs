@@ -95,7 +95,10 @@ public sealed class PeriodWorkspaceTests
     {
         var f = new PeriodFixture(kind); await f.Vm.ActivateAsync(); await f.Vm.RefreshCommand.ExecuteAsync(null);
         f.Vm.Deactivate(); await f.Vm.ActivateAsync(); Assert.Equal(0, f.Provider.Calls);
-        Assert.Contains("Net is unavailable", f.Vm.Current!.Coverage); Assert.Equal(2, f.Vm.Current.Metrics.Count);
+        Assert.Contains("Net is unavailable", f.Vm.Current!.Coverage);
+        Assert.Equal(2, f.Vm.Current.Results.Rows.Count);
+        var incomplete = f.Vm.Current.Results.Rows.Single(r => r.Currency == "USD");
+        Assert.Equal(("—", "—", "—"), (incomplete.NetLabel, incomplete.RateLabel, incomplete.ChangeLabel));
         await f.Vm.GenerateCommand.ExecuteAsync(null);
         Assert.Equal(1, f.Provider.Calls); Assert.Equal(1, f.Store.Saves); Assert.NotNull(f.Vm.Report);
         Assert.Equal(new[] { "Strengths", "Areas for Improvement", "Mistakes Observed", "Progress", "Action Plan" }, f.Vm.Report.Cards.Select(c => c.Heading));

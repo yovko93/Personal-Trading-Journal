@@ -60,6 +60,41 @@ internal static class PeriodDetailAccountNames
     }
 }
 
+public sealed record PeriodResultRow(string Account, string Currency, int Closed, decimal? WinRate, decimal? Net, decimal? Change)
+{
+    public string RateLabel => WinRate is { } rate ? $"{rate:0.#}%" : "—";
+    public string NetLabel => Amount(Net);
+    public string ChangeLabel => Amount(Change);
+    private static string Amount(decimal? amount) => amount?.ToString("+#,##0.00;-#,##0.00;0.00") ?? "—";
+}
+
+public sealed class PeriodResultTable : PeriodDetailTable<PeriodResultRow>
+{
+    public PeriodResultTable(PeriodReviewComparison comparison, bool canCompare)
+        : base(BuildRows(comparison, canCompare))
+    {
+        ChangeHeading = comparison.Current.Evidence.Query.Kind == ReviewPeriodKind.Week ? "vs prior week" : "vs prior month";
+    }
+
+    public string ChangeHeading { get; }
+    public string Empty => HasRows ? "" : "No closed trades in this period.";
+
+    private static IReadOnlyList<PeriodResultRow> BuildRows(PeriodReviewComparison comparison, bool canCompare)
+    {
+        var accountName = PeriodDetailAccountNames.For(comparison.Current.Evidence, []);
+        var rows = new List<PeriodResultRow>();
+        foreach (var group in comparison.Groups)
+        {
+            // Exclude currency totals and open-only groups. Use the same strict Net coverage as the overview.
+            if (group.AccountId is null || group.Current is not { } current || current.Population.Closed.Count == 0) continue;
+            var net = current.Net.Outcomes.Metrics;
+            rows.Add(new(accountName(group.AccountId), group.Currency, current.Population.Closed.Count,
+                net.WinRatePercent, net.Total, canCompare ? group.Net.Absolute : null));
+        }
+        return rows.OrderBy(r => r.Currency).ThenBy(r => r.Account, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+}
+
 public sealed record PeriodPlanRow(ReviewPlanDay Day, string Account, bool OutsidePeriod,
     ReviewPreparationRow? Latest, IReadOnlyList<ReviewPreparationRow> Earlier)
 {
@@ -85,41 +120,35 @@ public sealed class PeriodPlanTable : PeriodDetailTable<PeriodPlanRow>
     private PeriodPlanTable(PeriodReviewEvidence evidence, Func<Guid?, string> accountName)
         : base(BuildRows(evidence.Preparation, accountName))
     {
-        PreviousLabel = $"Previous period · {evidence.Query.FirstDate:dd MMM yyyy} – {evidence.Query.LastDate:dd MMM yyyy}";
         var plan = evidence.Preparation;
         if (plan is null) { Summary = "Preparation was not captured."; return; }
-        var selected = Rows.Where(r => !r.OutsidePeriod).ToArray();
-        Summary = selected.Length == 0 ? "No plan records in this period." :
-            $"{selected.Count(r => r.Day.State is ReviewPlanState.Ready or ReviewPlanState.ReadyWithDraft)} ready" +
-            $" · {selected.Count(r => r.Day.State == ReviewPlanState.DraftOnly)} draft only" +
-            $" · {selected.Count(r => r.Day.State == ReviewPlanState.NoPlan)} without a plan";
-        // The application already resolves the actual plan per trade. A later Ready
-        // revision, or one for a different account, must never be treated as eligible.
-        Timing = plan.Trades.GroupBy(t => (t.AccountId, t.Inclusion)).Select(group =>
-        {
-            string population = group.Key.Inclusion switch
-            {
-                DailyReviewTradeInclusion.ClosedOnDate => "Closed trades",
-                DailyReviewTradeInclusion.OpenActivityOnDate => "Open activity",
-                _ => "Unknown trade status",
-            };
-            return new PeriodPlanTiming(accountName(group.Key.AccountId), population,
-                group.Count(t => t.Timing == ReviewPlanTiming.AtOrBeforeEntry),
-                group.Count(t => t.Timing == ReviewPlanTiming.ReadyAfterEntry),
-                group.Count(t => t.Timing == ReviewPlanTiming.NoReadyRevision),
-                group.Count(t => t.Timing == ReviewPlanTiming.UnknownEntryTime),
-                group.Count(t => t.InstrumentMatch == ReviewPlanMatch.MatchesRecordedIdentity),
-                group.Count(t => t.SetupMatch == ReviewPlanMatch.MatchesRecordedIdentity),
-                group.Count(t => t.SetupMatch == ReviewPlanMatch.Unknown),
-                group.Count(t => t.StandAsideIntent == true), group.Count(t => t.CurrencyMatches == false));
-        }).ToArray();
+        var selected = plan.Days.Where(d => d.Key.NewYorkDate >= plan.FirstDate && d.Key.NewYorkDate <= plan.LastDate).ToArray();
+        int readyPlans = selected.Count(d => d.State is ReviewPlanState.Ready or ReviewPlanState.ReadyWithDraft);
+        int drafts = selected.Count(d => d.State == ReviewPlanState.DraftOnly);
+        int missing = selected.Count(d => d.State == ReviewPlanState.NoPlan);
+        var counts = new List<string>();
+        if (readyPlans > 0) counts.Add($"{readyPlans} ready");
+        if (drafts > 0) counts.Add($"{drafts} draft only");
+        if (missing > 0) counts.Add($"{missing} without a plan");
+        Summary = counts.Count == 0 ? "No plan records in this period." : string.Join(" · ", counts);
+
+        // A Ready revision created after entry does not count as advance preparation.
+        var closed = plan.Trades.Where(t => t.Inclusion == DailyReviewTradeInclusion.ClosedOnDate).ToArray();
+        if (closed.Length == 0) return;
+        int ready = closed.Count(t => t.Timing == ReviewPlanTiming.AtOrBeforeEntry);
+        int late = closed.Count(t => t.Timing == ReviewPlanTiming.ReadyAfterEntry);
+        int unknown = closed.Count(t => t.Timing == ReviewPlanTiming.UnknownEntryTime);
+        EntrySummary = $"Ready by entry · {ready} of {closed.Length} closed {(closed.Length == 1 ? "trade" : "trades")}" +
+            (late == 0 ? "" : $" · {late} ready later") +
+            (unknown == 0 ? "" : $" · {unknown} unknown entry time");
     }
 
     private static IReadOnlyList<PeriodPlanRow> BuildRows(ReviewPlanEvidence? plan, Func<Guid?, string> accountName)
     {
         if (plan is null) return [];
         var revisions = plan.Revisions.ToLookup(r => (r.Key, r.Id.PlanId));
-        return plan.Days.OrderByDescending(d => d.Key.NewYorkDate).ThenBy(d => d.Key.AccountId).Select(day =>
+        return plan.Days.Where(d => d.State != ReviewPlanState.NoPlan)
+            .OrderByDescending(d => d.Key.NewYorkDate).ThenBy(d => d.Key.AccountId).Select(day =>
         {
             var ready = day.PlanId is { } id
                 ? revisions[(day.Key, id)].OrderByDescending(r => r.Id.Revision).Select(r => new ReviewPreparationRow(r)).ToArray()
@@ -131,16 +160,7 @@ public sealed class PeriodPlanTable : PeriodDetailTable<PeriodPlanRow>
     }
 
     public string Summary { get; }
-    public string PreviousLabel { get; }
-    public IReadOnlyList<PeriodPlanTiming> Timing { get; } = [];
-    public bool HasTiming => Timing.Count > 0;
-}
-
-public sealed record PeriodPlanTiming(string Account, string Population, int Ready, int Later, int NoReady,
-    int UnknownTime, int Instruments, int Setups, int UnknownSetup, int StandAside, int CurrencyMismatches)
-{
-    public string Matches => $"Matches · {Instruments} instrument · {Setups} setup · {UnknownSetup} unknown setup" +
-        $" · {StandAside} stand aside · {CurrencyMismatches} currency mismatches";
+    public string EntrySummary { get; } = "";
 }
 
 public sealed record PeriodRuleRow(PeriodRuleSummary Source, string Account)
@@ -175,23 +195,25 @@ public sealed record PeriodRuleRow(PeriodRuleSummary Source, string Account)
 
 public sealed class PeriodRuleTable : PeriodDetailTable<PeriodRuleRow>
 {
-    private bool _showSources;
-    public bool ShowSources { get => _showSources; set => SetProperty(ref _showSources, value); }
     public string Notice { get; }
 
     public PeriodRuleTable(PeriodReviewPatterns patterns) : base(BuildRows(patterns))
     {
         int excluded = patterns.UnattributedAssessments.Count;
-        Notice = ((HasRows ? "" : "No rule coverage for this period.") +
-            (excluded == 0 ? "" : $" {excluded} assessments excluded because their dates are unknown.")).Trim();
+        int total = patterns.Rules.Select(r => r.Rule.RuleId).Distinct().Count();
+        int assessed = Rows.Select(r => r.Source.Rule.RuleId).Distinct().Count();
+        Notice = total == 0 ? "No rules for this period." : $"Rules with assessments · {assessed} of {total}";
+        if (excluded > 0) Notice += $" · {excluded} excluded due to unknown dates";
     }
 
     private static IReadOnlyList<PeriodRuleRow> BuildRows(PeriodReviewPatterns patterns)
     {
         var accountName = PeriodDetailAccountNames.For(patterns.Evidence, patterns.Rules.Select(rule =>
             (rule.Scope.AccountId, rule.Targets.Select(t => t.Latest?.AccountNameAtAssessment).FirstOrDefault(n => n is not null))));
-        return patterns.Rules.Select(rule => new PeriodRuleRow(rule, accountName(rule.Scope.AccountId)))
-            .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
+        return patterns.Rules.Where(rule => rule.Assessed > 0)
+            .Select(rule => new PeriodRuleRow(rule, accountName(rule.Scope.AccountId)))
+            .OrderByDescending(r => r.Source.ConfirmedViolation)
+            .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenByDescending(r => r.Source.Rule.Revision).ThenBy(r => r.Source.TargetKind).ThenBy(r => r.Account).ToArray();
     }
 }

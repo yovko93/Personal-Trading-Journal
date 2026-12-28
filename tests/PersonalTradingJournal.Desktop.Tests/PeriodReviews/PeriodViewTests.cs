@@ -12,6 +12,7 @@ using PersonalTradingJournal.Desktop.ViewModels.PeriodReviews;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.PeriodReviews.Coaching;
+using PersonalTradingJournal.Domain.Rules;
 using System.Text.Json.Nodes;
 
 namespace PersonalTradingJournal.Desktop.Tests.PeriodReviews;
@@ -101,6 +102,23 @@ public sealed class PeriodViewTests
             Layout();
             Assert.True(vm.Insight.ShowJournal);
             Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text == "Wait for confirmation");
+            var tabs = (TabControl)view.FindName("DetailTabs");
+            Assert.Equal(Visibility.Collapsed, tabs.Visibility);
+            ((Expander)view.FindName("Details")).IsExpanded = true;
+            Layout(); scroll.ScrollToEnd(); Layout();
+            Assert.Equal(Visibility.Visible, tabs.Visibility);
+            Assert.Equal(new[] { "Results", "Rules", "Plans" }, tabs.Items.Cast<TabItem>().Select(t => t.Header.ToString()));
+            Assert.Equal(0, tabs.SelectedIndex);
+            Assert.Contains(Descendants(tabs).OfType<TextBlock>(), t => t.Text == "Win rate");
+            Assert.Contains(Descendants(tabs).OfType<TextBlock>(), t => t.Text == Assert.Single(vm.Current.Results.Rows).NetLabel);
+            Assert.Equal(0, scroll.ScrollableWidth);
+            Render(root, theme, width, dpi, kind + "-results", height);
+            tabs.SelectedIndex = 1; Layout();
+            Assert.Equal(1, vm.Topic);
+            Assert.Single(Descendants(tabs).OfType<PeriodRuleTableView>());
+            tabs.SelectedIndex = 2; Layout();
+            Assert.Equal(2, vm.Topic);
+            Assert.Single(Descendants(tabs).OfType<PeriodPlanTableView>());
             vm.Deactivate(); view.DataContext = null; root.Child = null;
         }, shutdownDispatcher: false);
     }
@@ -110,6 +128,17 @@ public sealed class PeriodViewTests
     {
         if (Environment.GetEnvironmentVariable("PTJ_PERIOD_REVIEW_HOST") != "1") { await Host.Value; return; }
         var f = new PeriodFixture(now: new DateTimeOffset(2026, 12, 24, 15, 0, 0, TimeSpan.Zero));
+        f.Reader.Handler = (query, _) =>
+        {
+            var pair = PeriodFixture.Pair(query);
+            var rules = Enumerable.Range(1, 5).Select(i =>
+                TradingRuleRevision.Create(Guid.NewGuid(), new($"Pending rule {i}"), pair.Previous.Query.FromUtc)).ToArray();
+            return Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready, pair with
+            {
+                Previous = pair.Previous with { ApplicableRules = rules },
+                Current = pair.Current with { ApplicableRules = rules }
+            }, null));
+        };
         f.Provider.Handler = (p, _) =>
         {
             var reply = PeriodFixture.ProviderFake.Success(p); var json = JsonNode.Parse(reply.ResponseJson!)!;
@@ -217,7 +246,21 @@ public sealed class PeriodViewTests
             Assert.True(f.Vm.Insight?.ShowAnalysis);
             Render(root, theme, width, dpi, "overview");
             ((Expander)view.FindName("Details")).IsExpanded = true;
-            for (int topic = 0; topic < 5; topic++) { f.Vm.Topic = topic; Layout(); Assert.Equal(0, scroll.ScrollableWidth); }
+            var tabs = (TabControl)view.FindName("DetailTabs");
+            Assert.Equal(3, tabs.Items.Count);
+            for (int topic = 0; topic < tabs.Items.Count; topic++)
+            {
+                f.Vm.Topic = topic; Layout();
+                Assert.Equal(topic, tabs.SelectedIndex);
+                Assert.Equal(0, scroll.ScrollableWidth);
+                if (topic == 1)
+                {
+                    Assert.Contains(Descendants(tabs).OfType<TextBlock>(), t => t.Text == "Rules with assessments · 0 of 5");
+                    Assert.DoesNotContain(Descendants(tabs).OfType<TextBlock>(), t => t.Text.StartsWith("Pending rule"));
+                    scroll.ScrollToEnd(); Layout();
+                    Render(root, theme, width, dpi, "rules");
+                }
+            }
             f.Vm.HistoryCommand.Execute(null); Layout();
             Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("HistorySection")).Visibility);
             Assert.Contains(Descendants(view).OfType<Button>(), b => b.Command == f.Vm.OpenCommand && AutomationProperties.GetName(b).Contains(f.Vm.History.Single().Period));

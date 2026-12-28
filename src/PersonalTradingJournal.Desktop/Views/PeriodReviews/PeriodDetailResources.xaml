@@ -48,4 +48,50 @@
    <Button Command="{Binding NextCommand}" Content="Next" Style="{StaticResource TableButton}"/>
   </StackPanel>
  </DataTemplate>
+ <Style x:Key="ResultValue" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+  <Setter Property="FontSize" Value="15"/>
+ </Style>
+ <DataTemplate x:Key="ResultsTable">
+  <StackPanel>
+   <TextBlock Text="{Binding Empty}" Style="{StaticResource Cell}"/>
+   <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Visible}}">
+    <Border Style="{StaticResource ColumnLabels}">
+     <Grid>
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="0.7*"/><ColumnDefinition Width="0.9*"/>
+       <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.2*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="Account" Style="{StaticResource Caption}"/>
+      <TextBlock Grid.Column="1" Text="Closed" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Grid.Column="2" Text="Win rate" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Grid.Column="3" Text="Net P&amp;L" Style="{StaticResource NumberLabel}"/>
+      <TextBlock Grid.Column="4" Text="{Binding ChangeHeading}" Style="{StaticResource NumberLabel}" ToolTip="Net P&amp;L change from the previous period"/>
+     </Grid>
+    </Border>
+    <ItemsControl ItemsSource="{Binding Page}" AutomationProperties.Name="Closed trade results by account and currency">
+     <ItemsControl.ItemTemplate>
+      <DataTemplate>
+       <Border Style="{StaticResource TableRow}">
+        <Grid>
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="0.7*"/><ColumnDefinition Width="0.9*"/>
+          <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.2*"/>
+         </Grid.ColumnDefinitions>
+         <StackPanel>
+          <TextBlock Text="{Binding Account}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Currency}" Style="{StaticResource Caption}"/>
+         </StackPanel>
+         <TextBlock Grid.Column="1" Text="{Binding Closed}" Style="{StaticResource ResultValue}"/>
+         <TextBlock Grid.Column="2" Text="{Binding RateLabel}" Style="{StaticResource ResultValue}"/>
+         <TextBlock Grid.Column="3" Text="{Binding NetLabel}" Style="{StaticResource ResultValue}"/>
+         <TextBlock Grid.Column="4" Text="{Binding ChangeLabel}" Style="{StaticResource ResultValue}"/>
+        </Grid>
+       </Border>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TablePager}"/>
+   </StackPanel>
+  </StackPanel>
+ </DataTemplate>
 </ResourceDictionary>

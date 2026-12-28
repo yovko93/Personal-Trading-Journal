@@ -10,9 +10,13 @@ Select anywhere on **Closed trades** to open the trades for that period and acco
 
 **Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
 
-Select a count to open the exact original trade IDs in Trades. The list shows their current records. **Back to Review** returns to the selected period. **All mistakes** expands the list when there are more tags. **Details** lets you choose results, journal entries, trading plans, rule coverage or all recorded mistakes including activity.
+Select a count to open the exact original trade IDs in Trades. The list shows their current records. **Back to Review** returns to the selected period. **All mistakes** expands the list when there are more tags.
 
-The **Trading plans** table shows the New York date, account, status and latest Ready version. Open an earlier version, entry timing or the previous period for more detail. **Rule coverage** separates compliant, confirmed violation, cannot evaluate and unassessed counts for each rule version and scope. Select **Show assessment sources** to see how many were manual or calculated. Both tables show up to ten rows per page.
+Expand **Details** for three tabs. Each table shows up to ten rows per page.
+
+- **Results** shows closed trades, net win rate, Net P&L and the change in Net P&L from the prior week or month by account and currency. A dash means the value or comparison is unavailable.
+- **Rules** summarizes how many rules have assessments. The table shows assessed versions and scopes, with confirmed violations first. Hover over a row for manual and calculated counts.
+- **Plans** counts ready, draft-only and missing plans. The table lists existing plans and links to Ready versions. The entry summary counts closed trades that had a plan ready by entry.
 
 ## AI analysis in Review
 
@@ -50,7 +54,7 @@ From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses
 
 Use **Save focus** to record an optional goal for the following week or month. Return to the reviewed period and account to edit it. All accounts has its own goal. The field accepts up to 500 characters. Clearing the text and saving clears only that goal.
 
-Opening a Ready revision under **Details → Trading plans** keeps your unsaved focus. Return to Review to continue editing the same week or month. Leaving for another workspace or closing the window still asks before discarding changes.
+Opening a Ready revision under **Details → Plans** keeps your unsaved focus. Return to Review to continue editing the same week or month. Leaving for another workspace or closing the window still asks before discarding changes.
 
 After deleting an account, select its original week or month and historical account to read its saved focus. Choose **Clear focus…** and confirm to remove it. Historical accounts cannot accept a new or edited focus.
 

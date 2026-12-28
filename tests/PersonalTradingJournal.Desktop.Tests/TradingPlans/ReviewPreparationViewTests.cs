@@ -95,7 +95,11 @@ public sealed class ReviewPreparationViewTests
                 var openVersion = Descendants(table).OfType<Button>().Single(b => b.CommandParameter is ReviewPlanRevision);
                 Assert.Same(period.Vm.OpenPreparationCommand, openVersion.Command);
                 Assert.Equal(ready.Id, ((ReviewPlanRevision)openVersion.CommandParameter).Id);
-                Assert.Equal(1, Assert.Single(table.Table!.Timing).Later);
+                Assert.Equal("Ready by entry · 0 of 1 closed trade · 1 ready later", table.Table!.EntrySummary);
+                Assert.Single(table.Table.Rows);
+                Assert.Equal("1 ready · 6 without a plan", table.Table.Summary);
+                ps.ScrollToEnd(); Layout(page, width, dpi);
+                Render(page, theme, width, dpi, "period-plans");
                 Assert.Equal(0, ps.ScrollableWidth);
                 Assert.Equal(0, period.Provider.Calls); Assert.Equal(0, period.Store.Saves); period.Vm.Deactivate();
             }
