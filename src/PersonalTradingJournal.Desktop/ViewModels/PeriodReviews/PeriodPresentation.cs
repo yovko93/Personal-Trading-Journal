@@ -2,7 +2,6 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.PeriodReviews;
@@ -21,7 +20,7 @@ public sealed record PeriodHistoryRow(PeriodReviewSummary Source)
         first.Year == last.Year ? $"{first:dd MMM} – {last:dd MMM yyyy}" : $"{first:dd MMM yyyy} – {last:dd MMM yyyy}";
     public string Period => $"{Source.Kind} · {Dates(Source.Kind, Source.FirstDate, Source.LastDate)}";
     public string Heading => $"{(Source.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} " +
-        $"{TradingTimePolicy.ConvertUtcToTradingTime(Source.GeneratedAtUtc):dd MMM yyyy, HH:mm} · New York";
+        $"{Source.GeneratedAtUtc.ToLocalTime():dd MMM yyyy, HH:mm zzz}";
     public string OpenLabel => $"Open saved review · {Period} · {Scope} · {Heading}";
     public string Scope => Source.Scope.AccountId.HasValue ? $"Account · {Source.AccountDisplayName ?? "Historical account"}" : "All accounts";
 }
@@ -162,7 +161,7 @@ public sealed class PeriodReport
             {
                 var revision = c.GetProperty("revision").GetProperty("revision");
                 string account = Id(c, "tradingAccountId") is null ? "All accounts" : S(c, "accountName");
-                return new($"{side} · Archived Journal evidence · {DateOnly.Parse(S(c, "tradingDate")):dd MMM yyyy} · New York · {account}",
+                return new($"{side} · Archived Journal evidence · {DateOnly.Parse(S(c, "tradingDate")):dd MMM yyyy} · {account}",
                     JournalText(revision));
             }
             if (source.Kind == PeriodCoachingSourceKind.PlaybookAssociation)
@@ -210,7 +209,7 @@ public sealed class PeriodReport
         return new()
         {
             Response = response,
-            Heading = $"{row.Period} · New York · {row.Scope}",
+            Heading = $"{row.Period} · {row.Scope}",
             Metadata = $"{(saved.Metadata.Provider == ManualReviewContract.ProviderId ? "Prepared" : "Generated")} {ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Metadata.Provider, saved.Metadata.Model)}\nTokens: input {usage?.InputTokens?.ToString() ?? "unknown"}, output {usage?.OutputTokens?.ToString() ?? "unknown"}, total {usage?.TotalTokens?.ToString() ?? "unknown"}. Monetary cost unknown.",
             Metrics = PeriodCurrentPresentation.MetricsFor(currencies),
             Cards = [Card("Strengths", response.Strengths), Card("Areas for Improvement", response.AreasForImprovement), Card("Mistakes Observed", response.MistakesObserved), Card("Progress", response.ProgressVersusPreviousPeriod), new("Action Plan", response.ActionPlan.InsufficientEvidence, plan)],

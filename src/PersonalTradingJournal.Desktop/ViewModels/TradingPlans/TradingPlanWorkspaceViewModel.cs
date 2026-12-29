@@ -91,7 +91,7 @@ public sealed partial class TradingPlanWorkspaceViewModel : ObservableObject, ID
     public bool ScenariosExpanded { get => _scenariosExpanded; set => SetProperty(ref _scenariosExpanded, value); }
     public bool RiskExpanded { get => _riskExpanded; set => SetProperty(ref _riskExpanded, value); }
 
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_clock.GetUtcNow());
     private static string Format(DateOnly date) => date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
     public DateOnly SelectedDate => _date;
     public DateTime? CalendarDate

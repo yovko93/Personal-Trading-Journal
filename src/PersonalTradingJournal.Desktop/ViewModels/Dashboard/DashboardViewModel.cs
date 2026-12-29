@@ -381,7 +381,7 @@ public sealed class DashboardViewModel : ObservableObject
         OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
         StatusMessage = "Loading cancelled. Select Refresh to retry.";
     }
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_time.GetUtcNow());
     private DateOnly Start(DateOnly date) => Period switch
     {
         DashboardPeriod.Week => DashboardMetricCalculator.GetWeekStartingMonday(date),

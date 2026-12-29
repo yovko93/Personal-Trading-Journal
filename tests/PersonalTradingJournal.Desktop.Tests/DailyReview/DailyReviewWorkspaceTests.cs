@@ -124,10 +124,10 @@ public sealed class DailyReviewWorkspaceTests
     }
 
     [Theory]
-    [InlineData("2026-03-08T04:59:00Z", "2026-03-07")]
+    [InlineData("2026-03-07T22:59:00Z", "2026-03-07")]
     [InlineData("2026-03-08T07:00:00Z", "2026-03-08")]
     [InlineData("2026-11-01T06:30:00Z", "2026-11-01")]
-    public async Task DefaultsUseNewYorkDateAndDoNotGenerate(string instant, string day)
+    public async Task DefaultsUseTradingDateAndDoNotGenerate(string instant, string day)
     {
         var f = new ReviewFixture(DateTimeOffset.Parse(instant));
         Assert.Null(f.Vm.SelectedAccount.Id);
@@ -380,7 +380,7 @@ public sealed class DailyReviewWorkspaceTests
         f.Vm.SelectedDate = null;
         await f.Vm.ActivateAsync();
         Assert.Null(f.Vm.Current);
-        Assert.Contains("valid New York date", f.Vm.CurrentError);
+        Assert.Contains("valid trading date", f.Vm.CurrentError);
     }
 }
 

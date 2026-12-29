@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.Input;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Desktop.Navigation;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
@@ -88,7 +87,7 @@ public sealed partial class PeriodReviewViewModel
         try
         {
             await OpenTradesAsync(new(Guid.NewGuid(), new(group.Ids),
-                $"{group.Query.FirstDate:dd MMM yyyy} – {group.Query.LastDate:dd MMM yyyy} · New York · {_account.Label}",
+                $"{group.Query.FirstDate:dd MMM yyyy} – {group.Query.LastDate:dd MMM yyyy} · {_account.Label}",
                 "Closed trades", group.Label));
         }
         catch (Exception) { if (_active && Query == q) { Message = "Could not open these trades. Refresh to retry."; Notify(); } }
@@ -128,7 +127,7 @@ public sealed partial class PeriodReviewViewModel
                 throw new InvalidOperationException();
             var report = await Task.Run(() => PeriodReport.Read(saved), cts.Token);
             if (!Valid()) return;
-            var prepared = TradingTimePolicy.ConvertUtcToTradingTime(saved.Summary.GeneratedAtUtc);
+            var prepared = saved.Summary.GeneratedAtUtc.ToLocalTime();
             ShowInsight(report, $"Prepared {prepared:dd MMM yyyy}");
             if (preferredId.HasValue) Report = report;
         }

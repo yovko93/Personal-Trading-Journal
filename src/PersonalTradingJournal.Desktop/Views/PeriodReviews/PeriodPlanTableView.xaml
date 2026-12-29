@@ -31,7 +31,7 @@
       <ColumnDefinition Width="1.1*" MinWidth="90"/><ColumnDefinition Width="1.4*"/>
       <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*" MinWidth="103"/>
      </Grid.ColumnDefinitions>
-     <TextBlock Text="Date (NY)" Style="{StaticResource Caption}"/>
+     <TextBlock Text="Trading date" Style="{StaticResource Caption}"/>
      <TextBlock Grid.Column="1" Text="Account" Style="{StaticResource Caption}"/>
      <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource Caption}"/>
      <TextBlock Grid.Column="3" Text="Ready revision" Style="{StaticResource Caption}"/>

@@ -178,7 +178,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         if (Preset == PerformancePreset.Month) _month = q.Anchor;
         StartText = Iso(q.Current.ClosedFromNewYork!.Value);
         EndText = Iso(q.Current.ClosedThroughNewYork!.Value);
-        // A report may have been left open across New York midnight.
+        // A report may have been left open across the 18:00 New York rollover.
         _restoredAsOf = !IsCustom && !CanNavigate && q.Anchor != Today ? q.Anchor : null;
         DraftChanged(keepResetDate: true);
     }
@@ -225,7 +225,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private void DraftChanged(bool keepResetDate = false)
     {
         // A reset is an exact copy of the applied report. Once edited, the preview
-        // must resolve relative presets against the same New York date as Apply.
+        // must resolve relative presets against the same trading date as Apply.
         if (!keepResetDate) _restoredAsOf = null;
         TryDraft(out _, out var error);
         Validation = error;
@@ -245,7 +245,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         var from = Parse(StartText);
         var through = Parse(EndText);
         if (IsCustom && (from is null || through is null))
-            error = "Enter both New York dates as yyyy-MM-dd.";
+            error = "Enter both trading dates as yyyy-MM-dd.";
         else if (IsCustom && from > through) error = "From must be on or before To.";
         else if (string.IsNullOrWhiteSpace(Currency) || Currency.Trim().Length > 8)
             error = "Enter one historical pricing currency (1–8 characters).";
@@ -264,7 +264,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         }
         catch (ArgumentException)
         {
-            error = "Choose dates with valid New York boundaries for both periods.";
+            error = "Choose dates with valid trading day boundaries for both periods.";
             return false;
         }
     }

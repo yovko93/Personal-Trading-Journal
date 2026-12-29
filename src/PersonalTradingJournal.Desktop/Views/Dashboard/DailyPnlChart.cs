@@ -190,7 +190,7 @@ public sealed class DailyPnlChart : UserControl
         var label = AddText(_plot, date, 0, plotBottom + 5, "DateTick");
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(label, dates.LabelLeft(index, label.DesiredSize.Width));
-        AutomationProperties.SetName(label, $"New York closure date {date}");
+        AutomationProperties.SetName(label, $"Trading date {date}");
     }
 
     private void AddBarTarget(DashboardChartRow row, double center, double valueY, double zeroY, double plotBottom, double slot)

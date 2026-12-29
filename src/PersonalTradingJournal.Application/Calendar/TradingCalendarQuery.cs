@@ -1,6 +1,6 @@
 namespace PersonalTradingJournal.Application.Calendar;
 
-/// <summary>A displayed New York calendar month and optional destination Account filter.</summary>
+/// <summary>A displayed trading month and optional destination Account filter.</summary>
 public sealed record TradingCalendarQuery
 {
     public TradingCalendarQuery(int year, int month, Guid? tradingAccountId = null)

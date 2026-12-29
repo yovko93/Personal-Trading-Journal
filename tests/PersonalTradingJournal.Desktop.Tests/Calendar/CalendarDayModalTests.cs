@@ -70,7 +70,7 @@ public sealed partial class CalendarDayModalTests
                 Assert.Equal(2, rows.Length);
                 Grid[] grids = [header, .. rows];
                 WriteLayoutDiagnostics(window, header, scroller, rows, $"Responsive: {theme}/{width}/{dpi}/{longName}");
-                Assert.Equal(new[] { "Time (New York)", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes", "Action" },
+                Assert.Equal(new[] { "Local time", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes", "Action" },
                     header.Children.OfType<TextBlock>().OrderBy(Grid.GetColumn).Select(t => t.Text));
                 TextBlock[] names = rows.Select(g => g.Children.OfType<TextBlock>().Single(t => Grid.GetColumn(t) == 2)).ToArray();
                 foreach (Grid row in rows)
@@ -240,7 +240,7 @@ public sealed partial class CalendarDayModalTests
                 var inline = Assert.Single(Descendants(content).OfType<CalendarInlineTradeView>());
                 Assert.Same(editor, inline.DataContext);
                 Assert.True(inline.IsVisible);
-                Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "Time (New York)");
+                Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "Local time");
                 Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "Profit");
                 Assert.Contains(Descendants(content).OfType<TextBlock>(), t => t.Text == "Time");
                 Button save = Assert.Single(Descendants(inline).OfType<Button>(), b => Equals(b.Content, "Save Changes"));
@@ -661,8 +661,8 @@ public sealed partial class CalendarDayModalTests
             Border[] targets = Descendants(chart).OfType<Border>().Where(b => b.Tag is CalendarDayPerformancePoint).ToArray();
             Assert.Equal(3, targets.Length);
             Assert.All(targets, target => { Assert.True(target.Focusable); Assert.Equal(((CalendarDayPerformancePoint)target.Tag).Description, AutomationProperties.GetName(target)); Assert.IsType<ToolTip>(target.ToolTip); });
-            Assert.Contains("01:30:00 UTC-4 New York", AutomationProperties.GetName(targets[0]));
-            Assert.Contains("01:30:00 UTC-5 New York", AutomationProperties.GetName(targets[1]));
+            Assert.Contains(LocalClock.Stamp(a.ClosedAtUtc!.Value), AutomationProperties.GetName(targets[0]));
+            Assert.Contains(LocalClock.Stamp(b.ClosedAtUtc!.Value), AutomationProperties.GetName(targets[1]));
             double x1 = Canvas.GetLeft(targets[0]), x2 = Canvas.GetLeft(targets[1]), x3 = Canvas.GetLeft(targets[2]);
             Assert.Equal(2d, (x3 - x2) / (x2 - x1), 6); // Actual elapsed UTC time, including the DST overlap.
             var steps = Descendants(chart).OfType<Line>().Where(line => Equals(line.Tag, "ClosureStep")).ToArray();

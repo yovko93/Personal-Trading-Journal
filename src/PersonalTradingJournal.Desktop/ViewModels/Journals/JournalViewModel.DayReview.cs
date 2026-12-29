@@ -16,8 +16,8 @@ public sealed partial class JournalViewModel
     public bool CanReviewDay => _active && SelectedTradingDate.HasValue && !HasDateInputError;
     private JournalAccountOption DayAccount => IsEditorOpen ? EditorAccount : _loadedAccount;
     public string DayScopeLabel => SelectedTradingDate is { } date
-        ? $"{date:dd MMM yyyy} · {DayAccount.Name} · New York calendar day"
-        : "Choose a New York date";
+        ? $"{date:dd MMM yyyy} · {DayAccount.Name} · Trading day"
+        : "Choose a trading date";
     public string DayScopeNotice => DayAccount.Id is null
         ? "Saved entries · General journal and active accounts"
         : IsEditorOpen || DayAccount.Id != SelectedAccount.Id

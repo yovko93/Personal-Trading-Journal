@@ -189,7 +189,7 @@ public sealed partial class BreakdownAnalyticsReaderTests
         var result = await Reader(db).GetAsync(query);
         Assert.Equal(new[] { first.Id, last.Id }.Order(), result.Summary.TradeIds);
         Assert.Equal(3m, result.Summary.Selected.Total);
-        Assert.Contains(first.Id, Assert.Single(result.Groups, g => g.Key.EntryHour == 23).Metrics.TradeIds);
+        Assert.Contains(first.Id, Assert.Single(result.Groups, g => g.Key.EntryHour == 17).Metrics.TradeIds);
         Assert.Empty((await Reader(db).GetAsync(new("USD", Guid.NewGuid()))).Groups);
         Assert.Empty((await Reader(db).GetAsync(new("USD", instrumentId: Guid.NewGuid()))).Groups);
         Assert.Equal(1, (await Reader(db).GetAsync(new("EUR", a, i, date, date))).Summary.EligibleTradeCount);

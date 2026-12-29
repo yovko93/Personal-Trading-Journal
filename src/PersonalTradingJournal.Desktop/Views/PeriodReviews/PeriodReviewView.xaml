@@ -265,7 +265,7 @@
        </StackPanel>
       </Border>
       <StackPanel Orientation="Horizontal" Margin="0,0,15,8">
-       <TextBlock x:Name="PeriodHeading" Text="New York" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <TextBlock x:Name="PeriodHeading" Text="Trading dates" ToolTip="Each trading day starts at 18:00 New York time on the previous date. Times are local." Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
        <Button Content="Today" Style="{StaticResource Link}" Command="{Binding TodayCommand}"/>
       </StackPanel>
       </WrapPanel>

@@ -12,7 +12,7 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
         var request = draft.Request;
         bool daily = request.Kind == ManualReviewKind.Daily;
         string date = request.Date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
-        string scope = $"{date} · New York · {request.AccountLabel}";
+        string scope = $"{date} · {request.AccountLabel}";
         string dailyJournals = daily ? ReviewJournalCounts.ForPrompt(draft.EvidenceJson) : "";
         try
         {
@@ -49,7 +49,7 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
                 return entries == 0 ? "0 entries" :
                     $"{entries} {(entries == 1 ? "entry" : "entries")} ({drafts} draft{(drafts == 1 ? "" : "s")})";
             }
-            scope = $"{Dates(projection.GetProperty("currentPeriod"))} · New York · {request.AccountLabel}";
+            scope = $"{Dates(projection.GetProperty("currentPeriod"))} · {request.AccountLabel}";
             return new(scope, TradeCounts("current"),
                 $"{Dates(projection.GetProperty("previousPeriod"))} · {TradeCounts("previous")}",
                 $"Selected · {JournalCounts("current")}\nPrevious · {JournalCounts("previous")}");

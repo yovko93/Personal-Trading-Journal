@@ -243,7 +243,7 @@ public sealed class TradesViewPagingXamlTests
         string view = ReadTradesView();
         string[] accessibleNames =
         [
-            "Sort by Opened New York time",
+            "Sort by Opened local time",
             "Sort by Trade",
             "Sort by Account",
             "Sort by Size",
@@ -360,7 +360,7 @@ public sealed class TradesViewPagingXamlTests
         XElement openedHeader = Assert.Single(header.Elements(presentation + "Button"), item =>
             (string?)item.Attribute("Grid.Column") == "0");
         Assert.Contains(openedHeader.Descendants(presentation + "TextBlock"), item =>
-            (string?)item.Attribute("Text") == "Opened (New York)");
+            (string?)item.Attribute("Text") == "Opened (local)");
         Assert.Contains(openedHeader.Descendants(presentation + "TextBlock"), item =>
             (string?)item.Attribute("Text") == "{Binding OpenedAtUtcSortIndicator}");
 

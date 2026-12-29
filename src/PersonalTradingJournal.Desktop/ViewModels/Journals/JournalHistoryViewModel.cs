@@ -32,8 +32,8 @@ public sealed class JournalHistoryRow : ObservableObject
     }
 
     public JournalHistoryItem Item { get; }
-    public string UpdatedText => "Updated " + TradingTimePolicy.ConvertUtcToTradingTime(Item.UpdatedAtUtc)
-        .ToString("dd MMM yyyy, HH:mm", CultureInfo.CurrentCulture) + " NY";
+    public string UpdatedText => "Updated " + Item.UpdatedAtUtc.ToLocalTime()
+        .ToString("dd MMM yyyy, HH:mm zzz", CultureInfo.CurrentCulture);
     public bool HasExcerpt => Item.Excerpt is not null;
     public string ExcerptLabel { get; } = "";
     public string BeforeMatch { get; } = "";
@@ -344,7 +344,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         using var request = new CancellationTokenSource();
         _activityCancellation = request;
         var account = _accountId;
-        var through = DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).Date).AddDays(-1);
+        var through = TradingTimePolicy.TradingDate(_clock.GetUtcNow()).AddDays(-1);
         Activity = "Checking the last 30 days…";
         try
         {

@@ -3,7 +3,6 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PersonalTradingJournal.Application.Analytics;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
@@ -34,7 +33,7 @@ public sealed record ReviewCitation(string Label, ReviewTradeRow? Trade = null, 
     {
         { Trade: { } trade } => trade.Source.Facts is { } facts
             ? $"{trade.Heading} · {facts.Direction}" + (facts.ClosedAtUtc is { } closed
-                ? $" · {TradingTimePolicy.ConvertUtcToTradingTime(closed.ToUniversalTime()):HH:mm:ss}" : "")
+                ? $" · {closed.ToLocalTime():HH:mm:ss}" : "")
             : trade.Heading,
         { Journal: { } journal } => journal.Source.TradingAccountId is null
             ? journal.AccountLabel : $"Journal · {journal.AccountLabel}",
@@ -63,8 +62,8 @@ public static class ReviewDisplay
         ? ManualReviewContract.Provenance + " · service/model unverified" : provider + " / " + model;
     public static string Amount(decimal? value, string currency) => value is { } amount
         ? $"{amount:N2} {currency}" : $"Unavailable ({currency})";
-    public static string Time(DateTimeOffset value) => TradingTimestampFormatter.FormatNewYork(value,
-        "dd MMM yyyy HH:mm:ss", CultureInfo.CurrentCulture) + " · New York";
+    public static string Time(DateTimeOffset value) => TradingTimestampFormatter.FormatLocal(value,
+        "dd MMM yyyy HH:mm:ss", CultureInfo.CurrentCulture);
     public static string Account(DailyReviewReference reference) =>
         $"{reference.Name ?? "Unavailable account"}{(reference.IsActive == false ? " (inactive)" : "")}";
     public static string Scope(CoachingAnalysisSummary item) => item.Scope.AccountId is not null
@@ -131,7 +130,7 @@ public sealed record ReviewJournalRow(DailyReviewJournalEvidence Source, bool Ca
 {
     public string AccountLabel => (Source.TradingAccountId is null ? JournalAccountOption.General : Source.AccountName ?? "Unavailable account") +
         (Source.AccountState == DailyJournalAccountState.Inactive ? " (inactive)" : Source.AccountState == DailyJournalAccountState.Unavailable ? " (unavailable)" : "");
-    public string Heading => $"{Source.TradingDate:dd MMM yyyy} · New York · {AccountLabel} · {(Source.IsDraft ? "Draft" : "Completed")}";
+    public string Heading => $"{Source.TradingDate:dd MMM yyyy} · {AccountLabel} · {(Source.IsDraft ? "Draft" : "Completed")}";
     public string Identity => $"Journal {Source.JournalId} · Account {Source.TradingAccountId?.ToString() ?? JournalAccountOption.General} · {Source.AccountState}";
     public string Details => JsonSerializer.Serialize(Source, ReviewSnapshot.JsonOptions);
     public IReadOnlyList<ReviewText> Fields => [new("Journal text", Field(Source.Text)),
@@ -182,7 +181,7 @@ public sealed class ReviewEvidencePresentation(DailyReviewEvidence evidence, Dai
         ReviewDisplay.ActivityWarning(statistics.Population),
         statistics.Currencies.Count > 1 ? "Multiple currencies shown separately; no combined monetary total." : "",
     }.Where(s => s.Length > 0));
-    public string Summary => $"{evidence.Query.Date:dd MMM yyyy} · New York · {Counts}";
+    public string Summary => $"{evidence.Query.Date:dd MMM yyyy} · {Counts}";
     public string SourceDetails => JsonSerializer.Serialize(new { Evidence = evidence, Statistics = statistics }, ReviewSnapshot.JsonOptions);
     public string EmptyText => evidence.Trades.Count == 0 && evidence.Journals.Count == 0
         ? "No Trade or Journal evidence for this day and scope. No realized result or reflection is inferred."
@@ -200,7 +199,7 @@ public sealed record ReviewAnalysisRow(CoachingAnalysisSummary Source)
 {
     public string Heading => $"{ReviewDisplay.Time(Source.GeneratedAtUtc)} · {ReviewDisplay.Provider(Source.Provider, Source.Model)}";
     public string Scope => ReviewDisplay.Scope(Source);
-    public string Identity => $"Analysis {Source.Id} · {Source.ReviewDate:dd MMM yyyy} · New York";
+    public string Identity => $"Analysis {Source.Id} · {Source.ReviewDate:dd MMM yyyy}";
     public string Details => JsonSerializer.Serialize(Source, ReviewSnapshot.JsonOptions);
 }
 
@@ -308,7 +307,7 @@ public sealed class ReviewSnapshot
                     .First(a => a.Account.Id == source.AccountId).Account.Name ?? "Unavailable account"} · {source.Currency}",
                 _ => throw new InvalidDataException("A saved citation kind is unavailable."),
             };
-            return new($"Saved calculation: {scope} · {content.Query.Date:dd MMM yyyy} · New York");
+            return new($"Saved calculation: {scope} · {content.Query.Date:dd MMM yyyy}");
         }
         ReviewText Statement(string label, CoachingStatement s) => new(label, s.Text, Citations(s.SourceIds))
         { Citations = s.SourceIds.Select(Citation).ToArray() };
@@ -334,7 +333,7 @@ public sealed class ReviewSnapshot
         return new()
         {
             Heading = $"Saved analysis · {ReviewDisplay.Scope(saved.Summary)}",
-            ReportScope = $"{content.Query.Date:dd MMM yyyy} · New York · {account} · {origin} · Unverified",
+            ReportScope = $"{content.Query.Date:dd MMM yyyy} · {account} · {origin} · Unverified",
             Report = new(content.CalculatedFacts, response),
             Sources = new(statements, evidence),
             Metadata = $"{ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Summary.Provider, saved.Summary.Model)}\n" +

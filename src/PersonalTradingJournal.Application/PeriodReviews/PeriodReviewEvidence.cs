@@ -8,7 +8,7 @@ namespace PersonalTradingJournal.Application.PeriodReviews;
 
 public enum ReviewPeriodKind { Week, Month }
 
-/// <summary>Whole Monday–Sunday week or calendar month containing the supplied New York date.</summary>
+/// <summary>Whole Monday–Sunday week or calendar month containing the supplied trading date.</summary>
 public sealed record PeriodReviewQuery
 {
     public PeriodReviewQuery(ReviewPeriodKind kind, DateOnly containingDate, Guid? accountId = null)

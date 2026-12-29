@@ -25,7 +25,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <converters:TradingTimestampConverter x:Key="TradingTimestamp" />
+        <converters:TradingTimestampConverter x:Key="TradingTimestamp" UseNewYork="True" />
         <Style x:Key="SourceAction" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>

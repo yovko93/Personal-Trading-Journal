@@ -46,14 +46,14 @@
                         <DatePicker x:Name="JournalDate" Style="{StaticResource JournalDatePicker}" Width="200"
                                     IsEnabled="{Binding CanChangeScope}" SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
                                     SelectedDateFormat="Short" DateValidationError="OnDateValidationError"
-                                    SelectedDateChanged="OnDateChanged" AutomationProperties.Name="Journal date in New York"
-                                    AutomationProperties.HelpText="New York calendar date. Empty trading days are supported." />
+                                    SelectedDateChanged="OnDateChanged" AutomationProperties.Name="Journal trading date"
+                                    AutomationProperties.HelpText="Trading days start at 18:00 New York time on the previous date." />
                         <Button x:Name="NextDay" Content="›" Command="{Binding NextDayCommand}" Style="{StaticResource JournalButton}"
                                 Width="36" MinWidth="0" Padding="4" FontSize="22" Margin="6,0,0,0"
                                 AutomationProperties.Name="Next day" ToolTip="Next day" />
-                        <TextBlock Text="New York" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" Margin="12,0,4,0" />
+                        <TextBlock Text="Trading day" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" Margin="12,0,4,0" />
                         <Button x:Name="Today" Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource JournalButton}"
-                                Margin="8,0,0,0" ToolTip="Today in New York" />
+                                Margin="8,0,0,0" ToolTip="Current trading day" />
                     </WrapPanel>
                 </StackPanel>
                 <StackPanel Width="222" Margin="0,0,12,12">
@@ -91,7 +91,7 @@
                     <TextBlock Text="Journal entry" Style="{StaticResource JournalHeading}" Margin="0,0,12,0" VerticalAlignment="Center"
                                Visibility="{Binding ShowCompactReview, Converter={StaticResource BoolVisibility}}" />
                     <TextBlock x:Name="SelectedJournalDate" Text="{Binding SelectedDateHeading}" Style="{StaticResource JournalHeading}" Margin="0,0,16,0" VerticalAlignment="Center"
-                               Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Selected New York journal date" />
+                               Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="Selected trading date" />
                     <TextBlock x:Name="JournalTarget" Text="{Binding JournalTarget}" Style="{StaticResource JournalLabel}" Margin="0,0,12,0"
                                VerticalAlignment="Center" MaxWidth="280" Visibility="{Binding CanReadContent, Converter={StaticResource BoolVisibility}}" />
                     <Border CornerRadius="4" Background="{DynamicResource PtjSurfaceElevatedBrush}" Padding="10,2" VerticalAlignment="Center" Margin="0,0,16,0"
@@ -261,11 +261,11 @@
                                 Visibility="{Binding IsDayReviewExpanded, Converter={StaticResource BoolVisibility}}"
                                 IsVisibleChanged="OnDayReviewVisibilityChanged">
                         <TextBlock Text="{Binding DayScopeNotice}" Style="{StaticResource JournalNote}" FontSize="14" />
-                        <TextBlock Text="Trading session changes the trades table only. Day review uses midnight to midnight in New York.">
+                        <TextBlock Text="Only the trades table shows the New York calendar day. Day review follows the trading session.">
                             <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource JournalNote}">
                                 <Setter Property="Visibility" Value="Collapsed" /><Setter Property="FontSize" Value="14" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding TradeContext.Period}" Value="{x:Static vm:JournalTradePeriod.TradingSession}">
+                                    <DataTrigger Binding="{Binding TradeContext.Period}" Value="{x:Static vm:JournalTradePeriod.CalendarDay}">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>

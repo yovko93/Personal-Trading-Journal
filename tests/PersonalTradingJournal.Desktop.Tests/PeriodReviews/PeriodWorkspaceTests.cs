@@ -172,8 +172,11 @@ public sealed class PeriodWorkspaceTests
         await f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); Assert.NotNull(f.Vm.Report); Assert.Equal(deleted, f.Vm.Query!.Scope.AccountId);
         f.Vm.CloseCommand.Execute(null); Assert.Equal(deleted, f.Vm.SelectedAccount.Id); f.Vm.Deactivate();
     }
-    [Theory] [InlineData("2026-03-09T03:30:00Z", "2026-03-02", "2026-03-01")] [InlineData("2026-11-01T03:30:00Z", "2026-10-26", "2026-10-01")]
-    public void DefaultUsesNewYorkDateAndSeparateWeekMonth(string utc, string week, string month)
+    [Theory]
+    [InlineData("2026-03-08T21:59:59Z", "2026-03-02", "2026-03-01")]
+    [InlineData("2026-03-09T03:30:00Z", "2026-03-09", "2026-03-01")]
+    [InlineData("2026-11-01T03:30:00Z", "2026-10-26", "2026-11-01")]
+    public void DefaultUsesTradingDateAndSeparateWeekMonth(string utc, string week, string month)
     {
         var w = new PeriodFixture(ReviewPeriodKind.Week, DateTimeOffset.Parse(utc)); var m = new PeriodFixture(ReviewPeriodKind.Month, DateTimeOffset.Parse(utc));
         Assert.Equal(DateOnly.Parse(week), w.Vm.Query!.FirstDate); Assert.Equal(DateOnly.Parse(month), m.Vm.Query!.FirstDate);

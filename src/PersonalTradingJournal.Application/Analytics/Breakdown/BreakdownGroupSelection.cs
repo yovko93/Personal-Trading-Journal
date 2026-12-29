@@ -3,7 +3,7 @@ namespace PersonalTradingJournal.Application.Analytics.Breakdown;
 /// <summary>
 /// Original analytics query/group identity. M20.8 drill-down freezes contributing IDs separately;
 /// these predicates describe their original attribution, not continuously reevaluated membership.
-/// Entry keys describe New York opening time, duration keys describe UTC elapsed time,
+/// Entry keys describe the trading weekday or New York clock hour at entry, duration keys describe UTC elapsed time,
 /// and null Setup identity means unassigned, never a missing reference label.
 /// No label, displayed metric, page or cached count can broaden this selection.
 /// </summary>

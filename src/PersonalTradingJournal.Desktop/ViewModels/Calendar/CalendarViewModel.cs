@@ -243,6 +243,8 @@ public sealed partial class CalendarViewModel : ObservableObject
     public Task DayLoadTask { get; private set; } = Task.CompletedTask;
     public DateOnly? SelectedDate => _selectedDate;
     public bool HasSelectedDate => SelectedDate.HasValue;
+    public string SelectedSession => SelectedDate is { } date && date != DateOnly.MaxValue
+        ? CalendarDateFormat.SessionRange(new(date)) : "";
     public string SelectedDateLabel => SelectedDate?.ToString("dddd, MMMM d, yyyy", CalendarDateFormat.Current) ?? "";
     public TradingCalendarDayDetails? DayDetails { get => _dayDetails; private set => SetProperty(ref _dayDetails, value); }
     public IReadOnlyList<CalendarDayPerformance> DayPerformance { get => _dayPerformance; private set => SetProperty(ref _dayPerformance, value); }
@@ -335,8 +337,7 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private static string UnavailableAccountMessage => "The selected account is no longer available. Choose another account or All accounts.";
 
-    private DateOnly Today => DateOnly.FromDateTime(
-        TradingTimePolicy.ConvertUtcToTradingTime(_timeProvider.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_timeProvider.GetUtcNow());
 
     private void Move(int months)
     {
@@ -699,6 +700,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedDate));
         OnPropertyChanged(nameof(HasSelectedDate));
         OnPropertyChanged(nameof(SelectedDateLabel));
+        OnPropertyChanged(nameof(SelectedSession));
         RetryDayCommand.NotifyCanExecuteChanged();
         NotifyJournalDay();
     }

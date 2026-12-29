@@ -44,7 +44,7 @@
             <Setter Property="CalendarStyle" Value="{StaticResource RangeCalendar}" />
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DatePicker">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
-                    <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Review date in New York" />
+                    <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Review trading date" />
                     <Button x:Name="PART_Button" Grid.Column="1" Margin="4,0,0,0" Padding="4"
                             Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="Open review date calendar" ToolTip="Choose date (Alt+Down)">
                         <Path Style="{StaticResource PtjDateChevron}" />
@@ -193,8 +193,8 @@
             </Style.Triggers></Style></StackPanel.Style>
             <WrapPanel x:Name="ScopeToolbar" Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Continue"
                        Visibility="{Binding ShowToolbar, Converter={StaticResource BoolVisibility}}">
-                <StackPanel Margin="0,0,12,8"><Label Foreground="{DynamicResource PtjTextPrimaryBrush}" Content="Date (New York)" Target="{Binding ElementName=ReviewDate}" />
-                    <DatePicker x:Name="ReviewDate" Width="175" Style="{StaticResource ReviewDateStyle}" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateValidationError" AutomationProperties.Name="Review date in New York" /></StackPanel>
+                <StackPanel Margin="0,0,12,8"><Label Foreground="{DynamicResource PtjTextPrimaryBrush}" Content="Trading date" Target="{Binding ElementName=ReviewDate}" />
+                    <DatePicker x:Name="ReviewDate" Width="175" Style="{StaticResource ReviewDateStyle}" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateValidationError" AutomationProperties.Name="Review trading date" /></StackPanel>
                 <StackPanel Margin="0,0,12,8"><Label Foreground="{DynamicResource PtjTextPrimaryBrush}" Content="Account" Target="{Binding ElementName=ReviewAccount}" />
                     <ComboBox x:Name="ReviewAccount" Width="240" Style="{DynamicResource PtjComboBoxStyle}" MaxDropDownHeight="320" ItemsSource="{Binding Accounts}" DisplayMemberPath="Label"
                               SelectedItem="{Binding SelectedAccount}" ToolTip="{Binding SelectedAccount.Label}" AutomationProperties.Name="Daily Review Account scope" /></StackPanel>

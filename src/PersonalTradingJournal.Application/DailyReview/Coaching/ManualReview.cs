@@ -18,7 +18,7 @@ public sealed record ManualReviewDraft(Guid Id, long Revision, ManualReviewReque
     public const int MaximumResponseBytes = 65_536;
     public override string ToString() => $"ManualReviewDraft: {KindLabel}, revision {Revision}";
     [JsonIgnore] public string KindLabel => Request.Kind.ToString();
-    [JsonIgnore] public string ScopeLabel => $"{Request.Kind} · {Request.Date:dd MMM yyyy} · New York · {Request.AccountLabel}";
+    [JsonIgnore] public string ScopeLabel => $"{Request.Kind} · {Request.Date:dd MMM yyyy} · {Request.AccountLabel}";
 }
 
 public sealed record ManualReviewValidation(bool Valid, string Message, SavedCoachingAnalysis? Daily = null, SavedPeriodReview? Period = null);

@@ -199,7 +199,7 @@ public sealed class BreakdownMetricCalculatorTests
             BreakdownGrouping.Account => [BreakdownGroupKey.ForAccount(AccountA), BreakdownGroupKey.ForAccount(AccountA), BreakdownGroupKey.ForAccount(AccountB)],
             BreakdownGrouping.Direction => [BreakdownGroupKey.ForDirection(TradeDirection.Long), BreakdownGroupKey.ForDirection(TradeDirection.Long), BreakdownGroupKey.ForDirection(TradeDirection.Short)],
             BreakdownGrouping.TradingSetup => [BreakdownGroupKey.ForSetup(SetupA), BreakdownGroupKey.ForSetup(SetupB), BreakdownGroupKey.ForSetup(null)],
-            BreakdownGrouping.EntryWeekday => [BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Monday), BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Tuesday), BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Wednesday)],
+            BreakdownGrouping.EntryWeekday => [BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Tuesday), BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Tuesday), BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Wednesday)],
             BreakdownGrouping.EntryHour => [BreakdownGroupKey.ForEntryHour(23), BreakdownGroupKey.ForEntryHour(9), BreakdownGroupKey.ForEntryHour(10)],
             BreakdownGrouping.HoldingDuration => [BreakdownGroupKey.ForHoldingDuration(HoldingDurationBucket.FifteenToSixtyMinutes), BreakdownGroupKey.ForHoldingDuration(HoldingDurationBucket.OneToFiveMinutes), BreakdownGroupKey.ForHoldingDuration(HoldingDurationBucket.FourHoursOrMore)],
             _ => throw new ArgumentOutOfRangeException(nameof(grouping)),

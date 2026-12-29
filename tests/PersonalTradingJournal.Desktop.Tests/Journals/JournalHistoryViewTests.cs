@@ -251,7 +251,7 @@ public sealed class JournalHistoryViewTests
         var runs = excerpt.Inlines.OfType<System.Windows.Documents.Run>().ToArray();
         Assert.Contains("text 23", string.Concat(runs.Select(r => r.Text)));
         Assert.Equal(vm.Entries[0].UpdatedText, Part<TextBlock>("EntryUpdated").Text);
-        Assert.EndsWith(" NY", vm.Entries[0].UpdatedText);
+        Assert.EndsWith(vm.Entries[0].Item.UpdatedAtUtc.ToLocalTime().ToString("zzz"), vm.Entries[0].UpdatedText);
         var match = Assert.Single(runs, r => r.Text == "text");
         Assert.NotNull(match.Background);
         Assert.Equal(FontWeights.SemiBold, match.FontWeight);
@@ -282,7 +282,7 @@ public sealed class JournalHistoryViewTests
         Assert.Equal(Colors.Transparent, ((SolidColorBrush)row.Background).Color);
         if (width >= 720)
         {
-            Assert.Equal(new[] { "Date (New York)", "Account", "Status", "Action" }, header.Children.OfType<TextBlock>().Select(t => t.Text));
+            Assert.Equal(new[] { "Trading date", "Account", "Status", "Action" }, header.Children.OfType<TextBlock>().Select(t => t.Text));
             FrameworkElement[] values = [date, account, state, open];
             var labels = header.Children.OfType<TextBlock>().ToArray();
             for (int i = 0; i < values.Length; i++)

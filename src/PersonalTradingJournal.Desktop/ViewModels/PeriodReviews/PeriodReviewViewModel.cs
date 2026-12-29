@@ -116,7 +116,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         }, c => c?.HasJournal == true && !IsBusy);
     }
     public ReviewPeriodKind Kind { get; }
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_clock.GetUtcNow());
     public PeriodReviewQuery? Query { get { try { return _date is { } d ? new(Kind, DateOnly.FromDateTime(d), _account.Id) : null; } catch (ArgumentOutOfRangeException) { return null; } } }
     public DateTime? SelectedDate
     {
@@ -150,7 +150,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         }
     }
     public IReadOnlyList<ReviewAccount> Accounts { get; private set; } = [new(null, "All accounts")];
-    public string Heading => Query is { } q ? $"{q.FirstDate:dd MMM yyyy} – {q.LastDate:dd MMM yyyy} · New York" : "Choose a valid New York date";
+    public string Heading => Query is { } q ? $"{q.FirstDate:dd MMM yyyy} – {q.LastDate:dd MMM yyyy}" : "Choose a valid trading date";
     public string Scope => _account.Label + (_account.IsHistorical ? " · Current evidence may be unavailable; saved snapshots retain the original Account." : "");
     public string ScopeIdentity => _account.Id?.ToString() ?? "All accounts · aggregate review";
     public bool IsLoading => _loading || _detail is not null;

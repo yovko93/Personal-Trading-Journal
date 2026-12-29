@@ -92,10 +92,10 @@ public sealed class BreakdownViewModelTests
     }
 
     [Theory]
-    [InlineData(DashboardPeriod.Week, "2026-03-02", "2026-03-08")]
+    [InlineData(DashboardPeriod.Week, "2026-03-09", "2026-03-15")]
     [InlineData(DashboardPeriod.Month, "2026-03-01", "2026-03-31")]
     [InlineData(DashboardPeriod.Year, "2026-01-01", "2026-12-31")]
-    public async Task PresetsUseNewYorkToday(DashboardPeriod period, string start, string end)
+    public async Task PresetsUseTradingDate(DashboardPeriod period, string start, string end)
     {
         using var f = new BreakdownFixture(); await f.Vm.ActivateAsync(); f.Vm.Period = period;
         await f.Vm.ApplyAsync();
@@ -289,11 +289,11 @@ public sealed class BreakdownViewModelTests
         f.Vm.StartDateText = "2026-03-"; f.Vm.EndDateText = "2026-04-02";
         f.Vm.Period = DashboardPeriod.Week;
         f.Vm.PreviousPeriodCommand.Execute(null); f.Vm.PreviousPeriodCommand.Execute(null);
-        Assert.StartsWith("16 Feb 2026 – 22 Feb 2026", f.Vm.DraftPeriodRange);
+        Assert.StartsWith("23 Feb 2026 – 01 Mar 2026", f.Vm.DraftPeriodRange);
         Assert.Null(f.Vm.DateValidation); Assert.Single(f.Reader.Calls);
         Assert.Same(applied, f.Vm.Result); Assert.Equal(label, f.Vm.CompactContext);
         await f.Vm.ApplyAsync(); var week = f.Vm.Result!.Query;
-        Assert.Equal(new DateOnly(2026, 2, 16), week.TradeFilter.ClosedFromNewYork);
+        Assert.Equal(new DateOnly(2026, 2, 23), week.TradeFilter.ClosedFromNewYork);
         f.Vm.NextPeriodCommand.Execute(null);
         f.Vm.Period = DashboardPeriod.Month; f.Vm.PreviousPeriodCommand.Execute(null);
         Assert.StartsWith("01 Feb 2026 – 28 Feb 2026", f.Vm.DraftPeriodRange);
@@ -301,13 +301,13 @@ public sealed class BreakdownViewModelTests
         await f.Vm.RefreshAppliedAsync(); await f.Vm.RefreshAsync();
         Assert.Equal(week, f.Vm.Result.Query); Assert.Equal(DashboardPeriod.Month, f.Vm.Period);
         Assert.StartsWith("01 Feb 2026", f.Vm.DraftPeriodRange);
-        f.Vm.Period = DashboardPeriod.Week; Assert.StartsWith("23 Feb 2026", f.Vm.DraftPeriodRange);
+        f.Vm.Period = DashboardPeriod.Week; Assert.StartsWith("02 Mar 2026", f.Vm.DraftPeriodRange);
         f.Vm.Period = DashboardPeriod.Custom;
         Assert.Equal("2026-03-", f.Vm.StartDateText); Assert.NotNull(f.Vm.DateValidation);
         Assert.False(f.Vm.PreviousPeriodCommand.CanExecute(null));
         int reads = f.Reader.Calls.Count; await f.Vm.ResetAsync();
         Assert.Equal(reads + 1, f.Reader.Calls.Count); Assert.False(f.Vm.HasUnappliedChanges);
-        f.Vm.Period = DashboardPeriod.Week; Assert.StartsWith("02 Mar 2026", f.Vm.DraftPeriodRange);
+        f.Vm.Period = DashboardPeriod.Week; Assert.StartsWith("09 Mar 2026", f.Vm.DraftPeriodRange);
     }
 
     [Theory]
@@ -396,5 +396,5 @@ internal sealed class BreakdownFixture : IDisposable
         public Task<InstrumentDetails?> GetByIdAsync(Guid instrumentId, CancellationToken cancellationToken = default) => Task.FromResult<InstrumentDetails?>(null);
     }
     private sealed class Clock : TimeProvider
-    { public override DateTimeOffset GetUtcNow() => new(2026, 3, 9, 1, 0, 0, TimeSpan.Zero); /* Still Sunday in New York. */ }
+    { public override DateTimeOffset GetUtcNow() => new(2026, 3, 9, 1, 0, 0, TimeSpan.Zero); /* Sunday evening in New York, already Monday’s session. */ }
 }

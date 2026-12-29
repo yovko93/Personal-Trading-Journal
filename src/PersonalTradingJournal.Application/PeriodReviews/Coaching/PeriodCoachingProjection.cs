@@ -46,7 +46,7 @@ internal static class PeriodCoachingProjection
             {
                 Population = Population(stats.Population), ActiveDays = stats.ActiveDays.Count,
                 Accounts = stats.Currencies.SelectMany(c => c.Accounts.Select(a => new { a.Account, c.Currency, Values = Group(a.Statistics) })),
-                Denominators = "Outcomes count known closed-Trade values. Means require full closed coverage; active days are distinct New York closure dates. No cross-currency total.",
+                Denominators = "Outcomes count known closed-Trade values. Means require full closed coverage; active days use the 18:00 New York rollover. No cross-currency total.",
             });
             Add(side + ":patterns", PeriodCoachingSourceKind.CalculatedPatterns, side, new
             {

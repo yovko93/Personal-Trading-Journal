@@ -2,7 +2,7 @@ using PersonalTradingJournal.Application.Calendar;
 
 namespace PersonalTradingJournal.Application.DailyReview;
 
-/// <summary>One New York date. All accounts excludes inactive accounts and includes unscoped Journals.</summary>
+/// <summary>One trading session ending at 18:00 New York time. All accounts excludes inactive accounts and includes unscoped Journals.</summary>
 public sealed record DailyReviewQuery
 {
     public DailyReviewQuery(DateOnly date, Guid? tradingAccountId = null)

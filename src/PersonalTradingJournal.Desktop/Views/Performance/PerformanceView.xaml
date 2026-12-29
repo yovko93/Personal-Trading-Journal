@@ -146,11 +146,11 @@
                               DisplayMemberPath="Name" ToolTip="{Binding Instrument.Name}" AutomationProperties.Name="Instrument" AutomationProperties.HelpText="{Binding Instrument.Name}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource Filter}">
-                    <Label Content="Closed date (New York)" Target="{Binding ElementName=PeriodPicker}"/>
+                    <Label Content="Trading dates" Target="{Binding ElementName=PeriodPicker}"/>
                     <ComboBox x:Name="PeriodPicker" ItemsSource="{Binding Presets}" SelectedValuePath="Value"
-                              ToolTip="Performance days start at midnight in New York. Calendar and standard Trades filters start the next day at 18:00."
+                              ToolTip="Trading days start at 18:00 New York time on the previous date. Timestamps use local time."
                               AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
-                              SelectedValue="{Binding Preset}" DisplayMemberPath="Name" AutomationProperties.Name="Closed date (New York)"/>
+                              SelectedValue="{Binding Preset}" DisplayMemberPath="Name" AutomationProperties.Name="Trading dates"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource Filter}" Width="134">
                     <Label Content="Currency" Target="{Binding ElementName=CurrencyPicker}"/>
@@ -185,12 +185,12 @@
             <WrapPanel Visibility="{Binding IsCustom, Converter={StaticResource Visible}}">
                 <StackPanel Style="{StaticResource Filter}">
                     <Label Content="From (yyyy-MM-dd)" Target="{Binding ElementName=FromDate}"/>
-                    <DatePicker x:Name="FromDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="From date in New York"
+                    <DatePicker x:Name="FromDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="First trading date"
                                 Tag="{Binding StartText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding StartDate}"/>
                 </StackPanel>
                 <StackPanel Style="{StaticResource Filter}">
                     <Label Content="To (yyyy-MM-dd)" Target="{Binding ElementName=ToDate}"/>
-                    <DatePicker x:Name="ToDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="To date in New York"
+                    <DatePicker x:Name="ToDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="Last trading date"
                                 Tag="{Binding EndText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding EndDate}"/>
                 </StackPanel>
             </WrapPanel>

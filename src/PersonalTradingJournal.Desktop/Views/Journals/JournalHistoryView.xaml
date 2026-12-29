@@ -87,7 +87,7 @@
                     <Button Content="Check last 30 days" VerticalAlignment="Bottom" Command="{Binding ActivityCommand}" Style="{StaticResource JournalButton}" Margin="0,0,8,6"
                             ToolTip="Check completed reviews on days with closed Trades for the selected Account, independent of search and date filters." />
                 </WrapPanel>
-                <TextBlock Text="Check last 30 days uses closed Trades from 00:00 to 00:00 the next day in New York."
+                <TextBlock Text="Checks the last 30 completed trading days. Each starts at 18:00 New York time the previous day."
                            Style="{StaticResource JournalCaption}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Activity}" TextWrapping="Wrap" Style="{StaticResource JournalNote}" AutomationProperties.LiveSetting="Polite" />
                 <ItemsControl x:Name="MissingDates" ItemsSource="{Binding MissingDays}">
@@ -126,7 +126,7 @@
                         <ColumnDefinition Width="154" /><ColumnDefinition Width="*" />
                         <ColumnDefinition Width="100" /><ColumnDefinition Width="132" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Date (New York)" Style="{StaticResource JournalCaption}" />
+                    <TextBlock Text="Trading date" Style="{StaticResource JournalCaption}" />
                     <TextBlock Grid.Column="1" Text="Account" Style="{StaticResource JournalCaption}" />
                     <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource JournalCaption}" />
                     <TextBlock Grid.Column="3" Text="Action" Style="{StaticResource JournalCaption}" Margin="8,0,0,0" />
@@ -153,7 +153,7 @@
                                             <ColumnDefinition x:Name="ActionColumn" Width="132" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="EntryDate" Text="{Binding DisplayDate}" Style="{StaticResource JournalLabel}" VerticalAlignment="Center"
-                                                   AutomationProperties.Name="{Binding DateText, StringFormat='New York review date: {0}'}" />
+                                                   AutomationProperties.Name="{Binding DateText, StringFormat='Review trading date: {0}'}" />
                                         <TextBlock x:Name="EntryAccount" Grid.Column="1" Text="{Binding ScopeText}" ToolTip="{Binding ScopeText}"
                                                    Style="{StaticResource JournalBody}" Margin="0,0,12,0" VerticalAlignment="Center" />
                                         <WrapPanel x:Name="EntryMeta" Grid.Column="2" VerticalAlignment="Center">

@@ -1,7 +1,7 @@
 namespace PersonalTradingJournal.Application.Analytics;
 
 /// <summary>
-/// One occupied New York date. Plot the chosen basis's Total, not KnownSubtotal;
+/// One occupied trading date. Plot the chosen basis's Total, not KnownSubtotal;
 /// null denotes incomplete/unavailable data, not zero. Currency belongs to the enclosing bucket.
 /// Cumulative points are realized Trade P&L from the selection, never account equity/balance.
 /// </summary>

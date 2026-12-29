@@ -139,10 +139,11 @@ public sealed class CalendarDayDetailsTests
         DateOnly date = new(2026, 11, 1);
         var first = new CalendarTradePresentation(Row(date, -285m, null) with { ClosedAtUtc = new(2026, 11, 1, 5, 30, 0, TimeSpan.Zero) });
         var second = new CalendarTradePresentation(first.Trade with { ClosedAtUtc = new(2026, 11, 1, 6, 30, 0, TimeSpan.Zero) });
-        Assert.Equal("01:30:00", first.ClosingTime);
-        Assert.Equal("01:30:00", second.ClosingTime);
-        Assert.Contains("UTC-4", first.ClosingTimeDescription);
-        Assert.Contains("UTC-5", second.ClosingTimeDescription);
+        Assert.Equal(LocalClock.Text(first.Trade.ClosedAtUtc!.Value, "HH:mm:ss"), first.ClosingTime);
+        Assert.Equal(LocalClock.Text(second.Trade.ClosedAtUtc!.Value, "HH:mm:ss"), second.ClosingTime);
+        Assert.Equal(LocalClock.Stamp(first.Trade.ClosedAtUtc.Value), first.ClosingTimeDescription);
+        Assert.Equal(LocalClock.Stamp(second.Trade.ClosedAtUtc.Value), second.ClosingTimeDescription);
+        Assert.NotEqual(first.ClosingTimeDescription, second.ClosingTimeDescription);
         Assert.Equal(-285m, first.Amount);
         Assert.True(first.IsEstimated);
         Assert.Contains("commission/fees unknown", first.NetDescription);

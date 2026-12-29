@@ -1,11 +1,11 @@
 namespace PersonalTradingJournal.Application.Analytics;
 
-/// <summary>One occupied New York date, with period and selection-to-date coverage.</summary>
+/// <summary>One occupied trading date, with period and selection-to-date coverage.</summary>
 public sealed record DailyTradeMetrics(
     DateOnly NewYorkDate, ClosedTradeMetrics Metrics, ClosedTradeMetrics CumulativeMetrics);
 
 /// <summary>
-/// One occupied Monday–Sunday New York week. Only selected Trades contribute, even when
+/// One occupied Monday–Sunday trading week. Only selected Trades contribute, even when
 /// date filters cover just part of this calendar week. Empty weeks are omitted.
 /// </summary>
 public sealed record WeeklyTradeMetrics(

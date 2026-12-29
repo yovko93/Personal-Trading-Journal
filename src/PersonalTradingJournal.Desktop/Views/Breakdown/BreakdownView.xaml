@@ -63,7 +63,7 @@
                              Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
                              AutomationProperties.ItemStatus="{Binding (AutomationProperties.ItemStatus), RelativeSource={RelativeSource TemplatedParent}}"
-                             AutomationProperties.HelpText="Enter yyyy-MM-dd, or press F4 or Alt+Down for the calendar. Dates are in New York." />
+                             AutomationProperties.HelpText="Enter yyyy-MM-dd, or press F4 or Alt+Down for the calendar. Trading dates change at 18:00 New York time." />
                     <Button x:Name="PART_Button" Grid.Column="1" Margin="3,0,0,0" Padding="3"
                             Style="{StaticResource InformationAction}" AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}, StringFormat=Open calendar for {0}}" ToolTip="Choose date (Alt+Down)">
                         <Path Style="{StaticResource PtjDateChevron}" />
@@ -249,17 +249,17 @@
             <TextBlock Text="{Binding DraftPeriodRange}" Visibility="{Binding IsCurrentYear, Converter={StaticResource Visible}}" Margin="0,0,0,6" />
             <WrapPanel Visibility="{Binding IsNavigablePeriod, Converter={StaticResource Visible}}" Margin="0,0,0,6">
                 <Button Content="‹" Command="{Binding PreviousPeriodCommand}" Style="{StaticResource InformationAction}" AutomationProperties.Name="{Binding PreviousPeriodLabel}" ToolTip="{Binding PreviousPeriodLabel}" Margin="0,0,8,0" />
-                <TextBlock Text="{Binding DraftPeriodRange}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Draft New York period" />
+                <TextBlock Text="{Binding DraftPeriodRange}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Draft trading period" />
                 <Button Content="›" Command="{Binding NextPeriodCommand}" Style="{StaticResource InformationAction}" AutomationProperties.Name="{Binding NextPeriodLabel}" ToolTip="{Binding NextPeriodLabel}" />
             </WrapPanel>
             <WrapPanel Visibility="{Binding IsCustom, Converter={StaticResource Visible}}">
                 <StackPanel Style="{StaticResource Filter}">
                     <Label x:Name="FromDateLabel" Content="From (yyyy-MM-dd)" Target="{Binding ElementName=FromDate}" />
-                    <DatePicker x:Name="FromDate" Style="{StaticResource DraftDate}" AutomationProperties.LabeledBy="{Binding ElementName=FromDateLabel}" Tag="{Binding StartDateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding StartDate}" AutomationProperties.Name="First New York closure date" AutomationProperties.ItemStatus="{Binding DateValidation}" />
+                    <DatePicker x:Name="FromDate" Style="{StaticResource DraftDate}" AutomationProperties.LabeledBy="{Binding ElementName=FromDateLabel}" Tag="{Binding StartDateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding StartDate}" AutomationProperties.Name="First trading date" AutomationProperties.ItemStatus="{Binding DateValidation}" />
                 </StackPanel>
                 <StackPanel Style="{StaticResource Filter}">
                     <Label x:Name="ThroughDateLabel" Content="To (yyyy-MM-dd)" Target="{Binding ElementName=ThroughDate}" />
-                    <DatePicker x:Name="ThroughDate" Style="{StaticResource DraftDate}" AutomationProperties.LabeledBy="{Binding ElementName=ThroughDateLabel}" Tag="{Binding EndDateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding EndDate}" AutomationProperties.Name="Last New York closure date" AutomationProperties.ItemStatus="{Binding DateValidation}" />
+                    <DatePicker x:Name="ThroughDate" Style="{StaticResource DraftDate}" AutomationProperties.LabeledBy="{Binding ElementName=ThroughDateLabel}" Tag="{Binding EndDateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding EndDate}" AutomationProperties.Name="Last trading date" AutomationProperties.ItemStatus="{Binding DateValidation}" />
                 </StackPanel>
             </WrapPanel>
             <TextBlock Style="{StaticResource OptionalText}" Text="{Binding DateValidation}" Foreground="{DynamicResource PtjDangerBrush}" AutomationProperties.LiveSetting="Polite" />

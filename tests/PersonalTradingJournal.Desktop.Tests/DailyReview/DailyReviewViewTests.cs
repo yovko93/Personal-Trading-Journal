@@ -410,7 +410,7 @@ public sealed partial class DailyReviewViewTests
                 Assert.Contains(historicalId.ToString(), historical.Label);
                 Assert.Contains("historical / unavailable", historical.Label);
                 Assert.Equal(f.Vm.SelectedAccount.Label, account.ToolTip);
-                Assert.Contains("New York", AutomationProperties.GetName(date));
+                Assert.Contains("trading date", AutomationProperties.GetName(date));
                 Assert.True(account.Focusable && date.Focusable);
                 Assert.True(scroll.ScrollableHeight > 0);
                 Assert.Equal(0, scroll.ScrollableWidth);

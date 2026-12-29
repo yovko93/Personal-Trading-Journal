@@ -126,7 +126,7 @@ public sealed class PerformancePresentationTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
-            var first = Start.AddMinutes(90).AddTicks(1234567);
+            var first = new DateTimeOffset(2026, 11, 1, 5, 30, 0, TimeSpan.Zero).AddTicks(1234567);
             var view = Present(Close(first.AddDays(-1), 2), Close(first, -1), Close(first.AddHours(1), 1));
             foreach (var text in new[] { view.Scope, view.PreviousScope, view.Samples, view.Previous!.Details,
                          view.Curve.Current.Single().Target.Label, view.Curve.Previous.Single().Target.Details,
@@ -135,8 +135,8 @@ public sealed class PerformancePresentationTests
                 Assert.Contains("2026", text);
                 Assert.DoesNotContain("2569", text);
             }
-            Assert.Contains("01:30:00.1234567 -04:00", view.Drawdown.Current[0].Target.Label);
-            Assert.Contains("01:30:00.1234567 -05:00", view.Drawdown.Current[1].Target.Label);
+            Assert.Contains(LocalClock.Text(first, "HH:mm:ss.fffffff zzz"), view.Drawdown.Current[0].Target.Label);
+            Assert.Contains(LocalClock.Text(first.AddHours(1), "HH:mm:ss.fffffff zzz"), view.Drawdown.Current[1].Target.Label);
         }
         finally { CultureInfo.CurrentCulture = original; }
     }
@@ -149,10 +149,10 @@ public sealed class PerformancePresentationTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
             var fixture = new PerformanceFixture();
-            var midnight = Query.Current.ClosedBeforeUtc!.Value;
+            var cutoff = Query.Current.ClosedBeforeUtc!.Value;
             fixture.Read = (q, _) => Task.FromResult(PerformanceCalculator.Calculate(q,
-                [Close(midnight.AddHours(-6).AddMinutes(-1), 1), Close(midnight.AddHours(-6), 2),
-                 Close(midnight.AddTicks(-1), 3), Close(midnight, 4)]));
+                [Close(cutoff.AddHours(-6).AddMinutes(-1), 1), Close(cutoff.AddHours(-6), 2),
+                 Close(cutoff.AddTicks(-1), 3), Close(cutoff, 4)]));
             using var vm = fixture.Create();
             vm.Preset = PerformancePreset.Custom;
             vm.StartText = vm.EndText = "2026-11-01";

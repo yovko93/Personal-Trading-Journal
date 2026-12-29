@@ -10,7 +10,7 @@ public sealed record TradingCalendarDay(DateOnly Date, bool IsInDisplayedMonth, 
     public bool IsEstimated => Metrics?.EffectiveNet.IsEstimated ?? false;
 }
 
-/// <summary>All seven New York dates contribute, including Sunday after the future Saturday-cell summary.</summary>
+/// <summary>All seven trading dates contribute, including Sunday after the future Saturday-cell summary.</summary>
 public sealed record TradingCalendarWeek(
     DateOnly Monday, DateOnly Sunday, IReadOnlyList<TradingCalendarDay> Days, ClosedTradeMetrics? Metrics)
 {

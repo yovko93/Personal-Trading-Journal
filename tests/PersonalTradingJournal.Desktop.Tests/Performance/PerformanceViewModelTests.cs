@@ -15,7 +15,7 @@ public sealed class PerformanceViewModelTests
     [Fact]
     public async Task ClearFiltersAppliesFreshNewYorkDefaultsAndResetsHiddenDatesInOneRead()
     {
-        var fixture = new PerformanceFixture { Now = new(2026, 6, 1, 3, 59, 0, TimeSpan.Zero) };
+        var fixture = new PerformanceFixture { Now = new(2026, 5, 31, 21, 59, 0, TimeSpan.Zero) };
         using var vm = fixture.Create();
         await vm.ActivateAsync();
         vm.Account = vm.Accounts[1];
@@ -104,9 +104,9 @@ public sealed class PerformanceViewModelTests
     [InlineData(PerformancePreset.MonthToDate)]
     [InlineData(PerformancePreset.WeekToDate)]
     [InlineData(PerformancePreset.Last30Days)]
-    public async Task EditAfterMidnightResetPreviewsTheDatesThatApplyWillRead(PerformancePreset preset)
+    public async Task EditAfterSessionRolloverResetPreviewsTheDatesThatApplyWillRead(PerformancePreset preset)
     {
-        var fixture = new PerformanceFixture { Now = new(2026, 6, 1, 3, 59, 0, TimeSpan.Zero) };
+        var fixture = new PerformanceFixture { Now = new(2026, 5, 31, 21, 59, 0, TimeSpan.Zero) };
         using var vm = fixture.Create();
         vm.Preset = preset;
         await vm.ActivateAsync();
@@ -226,7 +226,7 @@ public sealed class PerformanceViewModelTests
         using var vm = reader.Create();
         await vm.ActivateAsync();
         var original = Assert.IsType<PerformancePresentation>(vm.Applied);
-        Assert.Equal(new DateOnly(2026, 12, 11), original.Report.Query.Current.ClosedThroughNewYork);
+        Assert.Equal(new DateOnly(2026, 12, 12), original.Report.Query.Current.ClosedThroughNewYork);
         Assert.False(vm.HasUnappliedChanges);
         vm.Preset = PerformancePreset.Custom;
         vm.StartText = "2026-02-31";
@@ -234,7 +234,7 @@ public sealed class PerformanceViewModelTests
         Assert.Equal("2026-02-31", vm.StartText);
         Assert.NotEmpty(vm.Validation);
         Assert.Same(original, vm.Applied);
-        vm.StartText = "2026-12-12";
+        vm.StartText = "2026-12-13";
         await vm.ApplyAsync();
         Assert.Single(reader.Calls);
         Assert.NotEmpty(vm.Validation);

@@ -239,7 +239,7 @@ public sealed class PeriodViewTests
             foreach (var button in Descendants(view).OfType<Button>().Where(b => b.IsVisible && b.Content is string))
             { Assert.True(button.Focusable && button.IsTabStop); Assert.InRange(button.TranslatePoint(new(button.ActualWidth, 0), view).X, 0, width); }
             Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => Equals(b.Content, "Prepare ChatGPT Prompt"));
-            Assert.Contains("New York", ((TextBlock)view.FindName("PeriodHeading")).Text);
+            Assert.Equal("Trading dates", ((TextBlock)view.FindName("PeriodHeading")).Text);
             Assert.DoesNotContain(Descendants(view).OfType<Button>(), b => b.Visibility == Visibility.Visible && Equals(b.Content, "Cancel generation"));
             Render(root, theme, width, dpi, "top");
             var cards = Descendants((ContentControl)view.FindName("SavedReport")).OfType<ReviewCardsPanel>().Single();

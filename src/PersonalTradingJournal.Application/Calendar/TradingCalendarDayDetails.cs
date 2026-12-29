@@ -39,7 +39,7 @@ public sealed record TradingCalendarDayDetails(DateOnly Date, IReadOnlyList<Trad
             cancellationToken.ThrowIfCancellationRequested();
             if (row.Status != TradeStatus.Closed || row.ClosedAtUtc is not { } closed ||
                 closed < query.ClosedFromUtc || closed >= query.ClosedBeforeUtc)
-                throw new ArgumentException("Provide only fully closed Trades attributed to the selected New York date.", nameof(trades));
+                throw new ArgumentException("Provide only fully closed Trades attributed to the selected day.", nameof(trades));
             rows.Add(row);
         }
         TradeListItem[] ordered = rows.OrderByDescending(t => t.ClosedAtUtc).ThenBy(t => t.Id).ToArray();

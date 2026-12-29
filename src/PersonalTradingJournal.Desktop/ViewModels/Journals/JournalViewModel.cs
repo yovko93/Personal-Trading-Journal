@@ -15,7 +15,7 @@ public sealed record JournalAccountOption(Guid? Id, string Name, bool IsAvailabl
     public string JournalName => Id is null ? General : Name;
 }
 
-/// <summary>A shared draft and review editor for one New York date and one exact Account scope.</summary>
+/// <summary>A shared draft and review editor for one trading date and one exact Account scope.</summary>
 public sealed partial class JournalViewModel : ObservableObject
 {
     private static readonly JournalAccountOption AllAccounts = new(null, "All accounts");
@@ -73,7 +73,7 @@ public sealed partial class JournalViewModel : ObservableObject
         TradeContext = tradeContext;
         History = historyReader is null ? null : new JournalHistoryViewModel(historyReader, OpenFromHistory, repository, _clock,
             (date, account) => TryOpenScope(date, account.Id, account.Name));
-        _selectedDate = TodayInNewYork;
+        _selectedDate = CurrentTradingDay;
         SaveCommand = new AsyncRelayCommand(SaveAsync, CanSave);
         SaveDraftAndCloseCommand = new AsyncRelayCommand(SaveDraftAndCloseAsync, CanSave);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, CanDelete);
@@ -241,7 +241,7 @@ public sealed partial class JournalViewModel : ObservableObject
         ? "General journal is separate from each account’s journal. Trades show active accounts. History includes inactive accounts too."
         : !SelectedAccount.IsAvailable
             ? "This account is unavailable. Its journal keeps its original account scope and cannot be saved."
-            : $"Journal for {SelectedAccount.Name}. Dates use New York trading time.";
+            : $"Journal for {SelectedAccount.Name}. Trading days start at 18:00 New York time.";
     public string EmptyReviewText => _loadedAccount.Id is null
         ? "No entry in General journal for this date. Account-specific entries may appear in Journal history."
         : $"No journal for this date in {_loadedAccount.Name}.";
@@ -359,7 +359,7 @@ public sealed partial class JournalViewModel : ObservableObject
             // Set only after the shell's departure guard succeeds. Inline Calendar activation
             // never requests this reset, and a vetoed departure never deactivates the page.
             _resetOnNextActivation = _preserveOnNextActivation = false;
-            _selectedDate = TodayInNewYork;
+            _selectedDate = CurrentTradingDay;
             _selectedAccount = AllAccounts;
             _hasDateInputError = false;
             OnPropertyChanged(nameof(SelectedDate));
@@ -756,7 +756,7 @@ public sealed partial class JournalViewModel : ObservableObject
         if (!CanDelete() || _entry is not { } entry) return;
         StopAutoSave();
         if (!_dialogs.Confirm(new ConfirmationDialogRequest("Delete Journal permanently?",
-            $"Delete the journal for New York date {entry.TradingDate:yyyy-MM-dd}, Account scope: {_loadedAccount.JournalName}? " +
+            $"Delete the journal for trading date {entry.TradingDate:yyyy-MM-dd}, Account scope: {_loadedAccount.JournalName}? " +
             "The entry will be permanently deleted and cannot be recovered. " +
             "Any unsaved text and answers in this editor will also be discarded. A new entry may then be created for this same date and scope.",
             "Delete Journal", "Keep Journal", isDestructive: true))) { ScheduleAutoSave(); return; }

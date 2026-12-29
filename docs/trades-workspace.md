@@ -27,7 +27,7 @@ Combine Account, Instrument, Trading Setup, Mistake, Direction, Status, Period a
 
 Select **Size** to sort all matching Trades from smallest to largest. Select it again to reverse the order. Each sort starts on page one. Size is the largest absolute position held at any one time. For example, selling two contracts short, buying one back, selling two more and then closing the position gives a **Size** of 3 and an **Open Qty** of 0. Trade Details shows both values.
 
-**All dates** includes open Trades unless a Profit/Loss filter is applied. Select **Day**, **Week** or **Month** and an anchor date to see Trades closed in the displayed inclusive range. Weeks run Monday through Sunday. As in Calendar, the New York trading date changes at 18:00, with daylight saving time taken into account at each endpoint.
+**All dates** includes open Trades unless a Profit/Loss filter is applied. Select **Day**, **Week** or **Month** and an anchor date to see Trades closed in the displayed inclusive range. Weeks run Monday through Sunday. As in Calendar, the New York trading date changes at 18:00, with daylight saving time taken into account at each endpoint. The list and details show local times. Manual entry and exit fields use New York time.
 
 **Profit**, **Loss** and **Breakeven** use the sign of a closed Trade’s effective Net. Verified Net takes precedence, including zero. If costs are unknown, a known Gross is an estimate. A missing amount has no outcome. **Clear filters** restores the unrestricted list.
 
@@ -105,7 +105,7 @@ The following paths are relative to the repository root.
 
 Enter a positive amount in the Trade's pricing currency when adding a Trade manually. Use **Edit Initial Risk** in Trade Details for both manual and imported Trades. Save a blank field to clear the amount.
 
-**Calculate from initial stop** fills the risk amount from the distance between the entry and the initial stop, multiplied by the entry quantity and the instrument's point value. Use the original stop. For a Trade with multiple opening executions, enter the planned risk for the whole Trade. **Use Trading Plan Limit** uses the latest revision that was Ready when the Trade opened on its New York entry date. It checks the account plan first, then the shared plan if the account had no eligible revision. The limit must match the Trade's pricing currency. Switching the manual entry form to an instrument in another currency clears the draft risk. Review the amount before saving.
+**Calculate from initial stop** fills the risk amount from the distance between the entry and the initial stop, multiplied by the entry quantity and the instrument's point value. Use the original stop. For a Trade with multiple opening executions, enter the planned risk for the whole Trade. **Use Trading Plan Limit** uses the latest revision that was Ready when the Trade opened on its trading date at entry. It checks the account plan first, then the shared plan if the account had no eligible revision. The limit must match the Trade's pricing currency. Switching the manual entry form to an instrument in another currency clears the draft risk. Review the amount before saving.
 
 ## Imported descriptions and Trades presentation
 

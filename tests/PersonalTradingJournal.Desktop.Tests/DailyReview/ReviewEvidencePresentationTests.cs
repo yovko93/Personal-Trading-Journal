@@ -163,7 +163,7 @@ public sealed class ReviewEvidencePresentationTests
         Assert.Contains("1 losses", metric.Outcomes);
         var row = Assert.Single(display.Trades);
         Assert.Contains("Net -12.00 EUR", row.Values);
-        Assert.Contains("New York", row.Context);
+        Assert.Contains("UTC", row.Context);
         Assert.DoesNotContain("ClosedOnDate", row.Context);
         Assert.DoesNotContain(trade.TradeId.ToString(), row.Heading + row.Context + row.Values);
         Assert.Contains(trade.Executions[0].Id.ToString(), row.Details);

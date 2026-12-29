@@ -16,7 +16,7 @@ public sealed partial class JournalTradeContextViewModel : ObservableObject
     private long _generation;
     private bool _active, _isLoading, _hasResult;
     private DateOnly? _date;
-    private JournalTradePeriod _period;
+    private JournalTradePeriod _period = JournalTradePeriod.TradingSession;
     private Guid? _accountId;
     private string _accountLabel = "All accounts";
     private string? _errorMessage, _notice;
@@ -51,15 +51,13 @@ public sealed partial class JournalTradeContextViewModel : ObservableObject
         }
     }
 
-    public string ScopeLabel => _date is not { } date ? $"Choose a date · {_accountLabel}"
-        : Period == JournalTradePeriod.CalendarDay
-            ? $"{FormatDate(date)} · {_accountLabel} · Closed 00:00–00:00 next day, New York"
-            : $"{_accountLabel} · Closed {SessionStart(date)}–{FormatDate(date)} 18:00, New York";
+    private TradingCalendarDayQuery DayQuery(DateOnly date, Guid? account) =>
+        Period == JournalTradePeriod.TradingSession
+            ? TradingCalendarDayQuery.ForTradingDate(date, account)
+            : TradingCalendarDayQuery.ForNewYorkCalendarDate(date, account);
 
-    private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CalendarDateFormat.Current);
-
-    private static string SessionStart(DateOnly date) => date == DateOnly.MinValue
-        ? "earliest available time" : $"{FormatDate(date.AddDays(-1))} 18:00";
+    public string ScopeLabel => _date is not { } date || date == DateOnly.MaxValue ? $"Choose a date · {_accountLabel}"
+        : string.Create(CalendarDateFormat.Current, $"{date:yyyy-MM-dd} · {_accountLabel} · {CalendarDateFormat.SessionRange(DayQuery(date, _accountId))}");
 
     public bool IsLoading => _isLoading;
     public bool IsEmpty => HasResult && Rows.Count == 0;
@@ -125,9 +123,9 @@ public sealed partial class JournalTradeContextViewModel : ObservableObject
         NotifyState();
         try
         {
-            // Only the trade context switches boundaries. Entry dates and History stay civil dates.
+            // The optional civil-day comparison never changes the Journal or Day review scope.
             bool session = Period == JournalTradePeriod.TradingSession;
-            var query = session ? TradingCalendarDayQuery.ForTradingDate(date, accountId) : new TradingCalendarDayQuery(date, accountId);
+            var query = DayQuery(date, accountId);
             // SQLite work remains off the UI dispatcher, including its synchronous async APIs.
             var loaded = await Task.Run(async () =>
             {

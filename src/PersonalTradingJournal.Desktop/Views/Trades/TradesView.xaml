@@ -480,7 +480,7 @@
 
                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,16">
                                 <TextBlock TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}"
-                                           Text="Opened (New York)" />
+                                           Text="Opened (local)" />
                                 <TextBlock Margin="0,4,0,0"
                                            Style="{StaticResource PtjBodyTextStyle}"
                                            x:Name="TradeOpenedTimestamp" TextWrapping="Wrap"
@@ -488,7 +488,7 @@
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,8,16">
                                 <TextBlock TextWrapping="Wrap" Style="{StaticResource PtjCaptionTextStyle}"
-                                           Text="Closed (New York)" />
+                                           Text="Closed (local)" />
                                 <TextBlock Margin="0,4,0,0"
                                            Style="{StaticResource PtjBodyTextStyle}"
                                            x:Name="TradeClosedTimestamp" TextWrapping="Wrap"
@@ -1102,7 +1102,7 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Margin="6,0">
                                                     <TextBlock Style="{StaticResource PtjCaptionTextStyle}"
-                                                               Text="Executed (New York)" />
+                                                               Text="Executed (local)" />
                                                     <TextBlock Margin="0,4,0,0"
                                                                Style="{StaticResource PtjBodyTextStyle}"
                                                                Text="{Binding ExecutedAtUtc, Converter={StaticResource UtcToTradingTimeConverter}, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" />
@@ -1374,7 +1374,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Button Grid.Column="0" Visibility="{Binding DataContext.Columns.Opened.IsVisible, RelativeSource={RelativeSource AncestorType={x:Type tradeViews:TradesView}}, Converter={StaticResource CohortVisible}}"
-                                    AutomationProperties.Name="Sort by Opened New York time"
+                                    AutomationProperties.Name="Sort by Opened local time"
                                     Command="{Binding SortTradesCommand}"
                                     CommandParameter="{x:Static applicationTrades:TradeListSortColumn.OpenedAtUtc}">
                                 <Button.Style>
@@ -1394,7 +1394,7 @@
                                     <TextBlock DockPanel.Dock="Right" Margin="2,0,0,0" VerticalAlignment="Center"
                                                Style="{StaticResource PtjCaptionTextStyle}" Text="{Binding OpenedAtUtcSortIndicator}" />
                                     <TextBlock Style="{StaticResource PtjCaptionTextStyle}" TextWrapping="Wrap"
-                                               Text="Opened (New York)" />
+                                               Text="Opened (local)" />
                                 </DockPanel>
                             </Button>
                             <Button Grid.Column="1"

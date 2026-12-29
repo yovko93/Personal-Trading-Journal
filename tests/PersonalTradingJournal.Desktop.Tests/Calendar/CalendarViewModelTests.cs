@@ -38,21 +38,21 @@ public sealed class CalendarViewModelTests
     }
 
     [Fact]
-    public async Task TodayUsesNewYorkDateAndRestoresCurrentMonth()
+    public async Task TodayUsesTradingDateAndRestoresCurrentMonth()
     {
-        // UTC has reached October, but New York is still in September.
-        var clock = new FixedClock(new(2026, 10, 1, 1, 0, 0, TimeSpan.Zero));
+        // The October session starts on the last evening of September in New York.
+        var clock = new FixedClock(new(2026, 9, 30, 22, 0, 0, TimeSpan.Zero));
         var accounts = new FakeTradingAccountReader();
         var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), accounts);
-        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
-        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 30);
+        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
+        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 1);
         await vm.ActivateAsync();
         vm.PreviousCommand.Execute(null);
         await vm.LoadTask;
-        Assert.Equal(new DateOnly(2026, 8, 1), vm.SelectedMonth);
+        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
         vm.TodayCommand.Execute(null);
         await vm.LoadTask;
-        Assert.Equal(new DateOnly(2026, 9, 1), vm.SelectedMonth);
+        Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
         Assert.Equal(vm.SelectedMonth.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture), vm.MonthLabel);
         Assert.Equal(1, accounts.CallCount);
     }

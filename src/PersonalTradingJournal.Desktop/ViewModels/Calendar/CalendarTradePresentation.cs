@@ -2,7 +2,6 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Trades;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
@@ -21,7 +20,7 @@ public sealed class CalendarTradePresentation(TradeListItem trade, CalendarTrade
         : references.InstrumentIsActive is null ? "Unavailable Instrument"
         : ReferenceName(Trade.InstrumentSymbol, references.InstrumentIsActive, "Instrument");
     public string ClosingTime => Trade.ClosedAtUtc is { } closed
-        ? TradingTimePolicy.ConvertUtcToTradingTime(closed).ToString(timeDisplay switch
+        ? closed.ToLocalTime().ToString(timeDisplay switch
         {
             ClosingTimeDisplay.DateAndWholeSeconds => "yyyy-MM-dd\nHH:mm:ss",
             ClosingTimeDisplay.WholeSeconds => "HH:mm:ss",

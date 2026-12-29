@@ -40,8 +40,8 @@ public sealed class DashboardTradeHighlightTests
         Assert.Equal(-200, selected.WorstTrade.PnlValue);
         Assert.Equal(DashboardCurrencyPresentation.Money(100, "USD"), selected.BestTrade.Number.TextAt(.5));
         Assert.Equal(DashboardCurrencyPresentation.Money(-200, "USD"), selected.WorstTrade.Value);
-        Assert.Equal("2026-11-01 01:20 UTC-4 New York", selected.BestTrade.ClosedAtText);
-        Assert.Equal("2026-11-01 01:20 UTC-5 New York", selected.WorstTrade.ClosedAtText);
+        Assert.Equal(LocalClock.Stamp(best.ClosedAtUtc!.Value, "yyyy-MM-dd HH:mm"), selected.BestTrade.ClosedAtText);
+        Assert.Equal(LocalClock.Stamp(worst.ClosedAtUtc!.Value, "yyyy-MM-dd HH:mm"), selected.WorstTrade.ClosedAtText);
         Assert.Contains(selected.TradeRankingCoverage, selected.BestTrade.Description);
         foreach (var (card, entry, exit) in new[] {
             (selected.BestTrade, 1.09m, 1.08m), (selected.WorstTrade, 5000.00m, 4990.26m) })

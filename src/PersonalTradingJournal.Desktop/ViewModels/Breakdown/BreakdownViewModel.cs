@@ -106,7 +106,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     public string NextPeriodLabel => Period == DashboardPeriod.Week ? "Next week" : "Next month";
     public bool IsCurrentYear => Period == DashboardPeriod.Year;
     public string DraftPeriodRange => IsNavigablePeriod || IsCurrentYear
-        ? string.Create(CalendarDateFormat.Current, $"{PeriodBounds().Start:dd MMM yyyy} – {PeriodBounds().End:dd MMM yyyy} · New York")
+        ? string.Create(CalendarDateFormat.Current, $"{PeriodBounds().Start:dd MMM yyyy} – {PeriodBounds().End:dd MMM yyyy} · Trading dates")
         : "";
     public IRelayCommand PreviousPeriodCommand { get; }
     public IRelayCommand NextPeriodCommand { get; }
@@ -300,10 +300,10 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     public string LookupWarning => !_account.Available || !_instrument.Available
         ? "A selected reference is unavailable. Its exact identity is retained; choose another explicitly or apply this exact scope." : "";
     public string AppliedContext => Result is null ? "No successful result yet." :
-        $"Last successful result · {Range(Result.Query)} · New York closure dates · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {Groupings.First(g => g.Value == Result.Query.Grouping).Name} · {Modes.First(m => m.Value == Result.Query.Mode).Name}";
+        $"Last successful result · {Range(Result.Query)} · trading dates · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {Groupings.First(g => g.Value == Result.Query.Grouping).Name} · {Modes.First(m => m.Value == Result.Query.Mode).Name}";
     // Concise presentation of the successful scope, never of unapplied controls.
     public string CompactContext => Result is null ? "" :
-        $"{Range(Result.Query)} · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {GroupingName(Result.Query)} · {ModeName(Result.Query)} · New York closure dates";
+        $"{Range(Result.Query)} · {_resultAccount} · {_resultInstrument} · {Result.Query.Currency} · {GroupingName(Result.Query)} · {ModeName(Result.Query)} · trading dates";
     public string ChartHeading => Result is null ? "" :
         $"{(ChartMetric == BreakdownChartMetric.Pnl ? Presentation!.Summary.Basis + " P&L" : ChartMetric == BreakdownChartMetric.Trades ? "Closed Trades" : ChartMetrics.First(m => m.Value == ChartMetric).Name)} by {Groupings.First(g => g.Value == Result.Query.Grouping).Name.ToLowerInvariant()}";
     public string ResultStatus => Result is null ? "" : IsEmpty ? "No matching closed Trades." :
@@ -318,7 +318,7 @@ public sealed partial class BreakdownViewModel : ObservableObject, IDisposable
     public IAsyncRelayCommand RefreshCommand { get; }
     public IAsyncRelayCommand ResetCommand { get; }
     public IRelayCommand CancelCommand { get; }
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_time.GetUtcNow());
 
     public void OnSetupCatalogChanged()
     {

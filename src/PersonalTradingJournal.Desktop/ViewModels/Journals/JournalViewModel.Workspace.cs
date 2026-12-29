@@ -23,7 +23,7 @@ public sealed partial class JournalViewModel
     public IReadOnlyList<JournalFieldPreview> SavedFields =>
         JournalFieldPreview.NonEmpty(SavedText, SavedReview).ToArray();
 
-    private DateTime TodayInNewYork => TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).Date;
+    private DateTime CurrentTradingDay => TradingTimePolicy.TradingDate(_clock.GetUtcNow()).ToDateTime(TimeOnly.MinValue);
 
     private IRelayCommand DayCommand(int offset)
     {
@@ -39,7 +39,7 @@ public sealed partial class JournalViewModel
         {
             if (!CanNavigate()) return;
             // Use the date picker's discard guard and load the same Account and Trades.
-            SelectedDate = offset == 0 ? TodayInNewYork : SelectedDate!.Value.AddDays(offset);
+            SelectedDate = offset == 0 ? CurrentTradingDay : SelectedDate!.Value.AddDays(offset);
         }, CanNavigate);
     }
 

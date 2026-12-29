@@ -41,7 +41,7 @@ public sealed class DailyReviewViewModel : ObservableObject
     public Action? OpenAiSettings { get; set; }
     public IRelayCommand ConfigureAiCommand { get; }
     public string ScopeHeading => SelectedDate is { } date
-        ? $"{date:dd MMM yyyy} · New York · {SelectedAccount.Label}" : "Select a New York date";
+        ? $"{date:dd MMM yyyy} · {SelectedAccount.Label}" : "Select a trading date";
     public string ProviderSummary => (_credentials as ICoachingConfiguration)?.SelectedProvider switch
     {
         CoachingProviderKind.Groq => "Only Generate sends this scope's Trade facts and Journal text and saved preparation to Groq.",
@@ -109,7 +109,7 @@ public sealed class DailyReviewViewModel : ObservableObject
         });
     }
 
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_clock.GetUtcNow());
     public DateTime? SelectedDate
     {
         get => _date;
@@ -282,7 +282,7 @@ public sealed class DailyReviewViewModel : ObservableObject
         if (!_active) { Notify(); return; }
         if (SelectedDate is not { } selected)
         {
-            CurrentError = "Select a valid New York date."; Notify(); return;
+            CurrentError = "Select a valid trading date."; Notify(); return;
         }
         long generation = _generation;
         Guid? account = SelectedAccount.Id;
@@ -332,7 +332,7 @@ public sealed class DailyReviewViewModel : ObservableObject
             await Task.WhenAll(CurrentAsync(), HistoryAsync(), historyOnly ? Task.CompletedTask :
                 (ScopeLoadTask = LoadScopesAsync(query.Date)));
         }
-        catch (ArgumentOutOfRangeException) { if (IsCurrent()) CurrentError = "Select a supported New York date."; }
+        catch (ArgumentOutOfRangeException) { if (IsCurrent()) CurrentError = "Select a supported trading date."; }
         finally
         {
             if (generation == _generation) { _read = null; _loading = false; Notify(); }
@@ -362,7 +362,7 @@ public sealed class DailyReviewViewModel : ObservableObject
         using var cancellation = new CancellationTokenSource();
         _generationRequest = cancellation; _generating = true;
         GenerationDiagnostics = null;
-        GenerationMessage = $"Reading current evidence for {query.Date:dd MMM yyyy} · New York · {SelectedAccount.Label}…";
+        GenerationMessage = $"Reading current evidence for {query.Date:dd MMM yyyy} · {SelectedAccount.Label}…";
         Notify();
         bool IsCurrent() => _active && version == _requestVersion && !cancellation.IsCancellationRequested &&
             SelectedDate == query.Date.ToDateTime(TimeOnly.MinValue) && SelectedAccount.Id == query.TradingAccountId;
@@ -397,7 +397,7 @@ public sealed class DailyReviewViewModel : ObservableObject
                 }
                 return;
             }
-            GenerationMessage = $"Generating, validating and saving review for {query.Date:dd MMM yyyy} · New York…";
+            GenerationMessage = $"Generating, validating and saving review for {query.Date:dd MMM yyyy}…";
             Notify();
             var result = await Task.Run(() => generator.GenerateAsync(prepared.Packet, cancellation.Token), cancellation.Token);
             if (!IsCurrent()) return;
@@ -559,7 +559,7 @@ public sealed class DailyReviewViewModel : ObservableObject
     {
         if (row is null || !Analyses.Contains(row) || !_active || _deleting) return;
         if (!_dialogs.Confirm(new("Delete saved AI analysis?",
-            $"Permanently delete analysis {row.Source.Id} for {row.Source.ReviewDate:dd MMM yyyy} New York?\n{row.Scope}\n{row.Heading}\nThis removes the saved response, evidence snapshot and any matching local working copy. Other drafts, Trades and Journals are unchanged.",
+            $"Permanently delete analysis {row.Source.Id} for {row.Source.ReviewDate:dd MMM yyyy}?\n{row.Scope}\n{row.Heading}\nThis removes the saved response, evidence snapshot and any matching local working copy. Other drafts, Trades and Journals are unchanged.",
             "Delete analysis", isDestructive: true))) return;
         long generation = _generation;
         _deleting = true; DeleteAnalysisCommand.NotifyCanExecuteChanged();

@@ -1,12 +1,12 @@
 # Weekly and monthly review
 
-Open **Analysis → Review** and select **Week** or **Month**, a date and an account. Weeks run Monday through Sunday in New York. Each tab keeps its own selection. Daily evidence and saved day reports are in **Journal → Day review**.
+Open **Analysis → Review** and select **Week** or **Month**, a date and an account. Weeks run Monday through Sunday by trading date. Each day starts at 18:00 New York time on the previous date. Saved report timestamps use the Windows time zone. Each tab keeps its own selection. Daily evidence and saved day reports are in **Journal → Day review**.
 
 ## Reading the overview
 
 On first load and refresh, placeholders cover the report until the selected period is ready. You can change the selection or choose **Cancel loading**. Refresh keeps unsaved edits to your focus.
 
-Select anywhere on **Closed trades** to open the trades for that period and account. Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct New York dates with a closure. Journal counts distinguish completed entries from drafts.
+Select anywhere on **Closed trades** to open the trades for that period and account. Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct trading dates with a closure. Journal counts distinguish completed entries from drafts.
 
 **Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
 
@@ -68,7 +68,7 @@ The entries below describe earlier releases and their verification. For current 
 
 Local verification: **404 focused feature tests passed**; the final complete Release gate passed **4,876/4,876**, zero failures/skips, after the documented migration/schema corrections. Build/EF/whitespace pass. Automated renders and synthetic restarts do not establish human keyboard/Narrator, live-app or matching-CI acceptance; those remain pending. M21.10 remains paused.
 
-New `period-coaching.v4` uses the shared/exact Account preparation semantics in `review-preparation.v2`, preserving complete immutable local evidence and the existing bounded, coverage-explicit provider projection. A shared Plan is included once, not once per Account; each Trade uses eligible exact Ready preparation before eligible shared fallback, based on UTC entry/New York entry date. Draft-only/retrospective exact preparation cannot suppress eligible global preparation. Trader-wide currency/limits remain explicit without FX or multiplied budgets. Blank scenario text is unspecified, not compliance.
+New `period-coaching.v4` uses the shared/exact Account preparation semantics in `review-preparation.v2`, preserving complete immutable local evidence and the existing bounded, coverage-explicit provider projection. A shared Plan is included once, not once per Account; each Trade uses eligible exact Ready preparation before eligible shared fallback, based on the UTC entry instant and its trading date. Draft-only/retrospective exact preparation cannot suppress eligible global preparation. Trader-wide currency/limits remain explicit without FX or multiplied budgets. Blank scenario text is unspecified, not compliance.
 
 Screenshot bytes, storage keys and filenames are excluded from coaching evidence; handling notes explicitly deny chart inspection. Existing saved period v1/v2/v3 and supported pending v2/v3 packets remain readable with their original interpretation. Export version **11** is a separate contract from packet **v4**. Manual-only generation, calculated economics and supplied-source citation restrictions are unchanged. [Synthetic verification, exact files and remaining live/CI checks](trading-plan.md#shared-preparation-and-timeframe-screenshots-before-m2110).
 

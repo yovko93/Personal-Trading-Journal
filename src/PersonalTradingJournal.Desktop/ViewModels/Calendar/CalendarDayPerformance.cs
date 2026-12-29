@@ -1,5 +1,4 @@
 using System.Globalization;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.Calendar;
@@ -34,7 +33,7 @@ public sealed record CalendarDayPerformance(string Currency, IReadOnlyList<Calen
 public sealed record CalendarDayPerformancePoint(DateTimeOffset ClosedAtUtc, decimal? Value, bool IsEstimated,
     int TradeCount, string Currency)
 {
-    public string TimeText => TradingTimePolicy.ConvertUtcToTradingTime(ClosedAtUtc).ToString("HH:mm:ss", CalendarDateFormat.Current);
+    public string TimeText => ClosedAtUtc.ToLocalTime().ToString("HH:mm:ss", CalendarDateFormat.Current);
     public string Description => $"{CalendarDateFormat.FormatClosingTime(ClosedAtUtc)}; {TradeCount} closed {(TradeCount == 1 ? "Trade" : "Trades")}. Cumulative realized P&L: " +
         (Value is { } value ? $"{value.ToString(CultureInfo.CurrentCulture)} {Currency}. " : $"Unavailable {Currency}: incomplete economics. ") +
         (IsEstimated ? "Includes estimated Net — commission/fees unknown; Gross is used." : "");

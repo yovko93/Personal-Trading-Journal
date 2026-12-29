@@ -19,6 +19,11 @@ public static class TradingTimestampFormatter
         return timestamp.ToString(clockFormat, culture) + " " + offset;
     }
 
+    // The device zone controls presentation only. Convert the instant, never a session label.
+    public static string FormatLocal(DateTimeOffset timestamp, string clockFormat, IFormatProvider culture,
+        TimeZoneInfo? zone = null) =>
+        Format(TimeZoneInfo.ConvertTime(timestamp, zone ?? TimeZoneInfo.Local), clockFormat, culture);
+
     public static string FormatNewYork(DateTimeOffset timestamp, string clockFormat, IFormatProvider culture) =>
         // Display bindings accept both canonical UTC and already-projected offsets (e.g. Import).
         // Normalize the instant, not its wall clock; the Application UTC-only contract stays strict.

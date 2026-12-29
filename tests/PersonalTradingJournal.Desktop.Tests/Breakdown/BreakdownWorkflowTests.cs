@@ -159,7 +159,7 @@ public sealed class BreakdownWorkflowTests
     }
 
     [Fact]
-    public async Task CurrentYearRollsAtNewYorkMidnightOnlyWhenApplied()
+    public async Task CurrentYearRollsAtTradingDayStartOnlyWhenApplied()
     {
         var clock = new Clock();
         using var f = new BreakdownFixture(clock);
@@ -343,7 +343,7 @@ public sealed class BreakdownWorkflowTests
 
     private sealed class Clock : TimeProvider
     {
-        internal DateTimeOffset Now { get; set; } = new(2027, 1, 1, 4, 59, 59, TimeSpan.Zero);
+        internal DateTimeOffset Now { get; set; } = new(2026, 12, 31, 22, 59, 59, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
     }
 }

@@ -691,7 +691,7 @@ public sealed partial class TradesViewModel : ObservableObject
             {
                 AssessTradeCommand.NotifyCanExecuteChanged();
                 RelatedNotes?.Select(value?.Id, value is null ? null :
-                    $"{value.InstrumentSymbol} · {value.TradingAccountName} · {TradingTimePolicy.ConvertUtcToTradingTime(value.OpenedAtUtc):yyyy-MM-dd HH:mm:ss} NY");
+                    $"{value.InstrumentSymbol} · {value.TradingAccountName} · {value.OpenedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}");
                 if (previousTradeId != value?.Id)
                 {
                     ClearTradingSetupSuccess();
@@ -2684,7 +2684,7 @@ public sealed partial class TradesViewModel : ObservableObject
             ? Task.CompletedTask
             : DeleteTradeCoreAsync(
                 item.Id,
-                $"{item.InstrumentSymbol} · {FormatTradingTimestamp(item.OpenedAtUtc)} New York",
+                $"{item.InstrumentSymbol} · {item.OpenedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}",
                 cancellationToken);
 
     private bool CanDeleteSelectedTrade() =>
@@ -2709,7 +2709,7 @@ public sealed partial class TradesViewModel : ObservableObject
         SelectedTradeDetail is { } detail
             ? DeleteTradeCoreAsync(
                 detail.Id,
-                $"{detail.InstrumentSymbol} · {FormatTradingTimestamp(detail.OpenedAtUtc)} New York",
+                $"{detail.InstrumentSymbol} · {detail.OpenedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}",
                 cancellationToken)
             : Task.CompletedTask;
 

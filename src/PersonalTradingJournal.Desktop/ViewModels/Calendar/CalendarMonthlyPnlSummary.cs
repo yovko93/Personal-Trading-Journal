@@ -11,7 +11,7 @@ public sealed record CalendarMonthlyPnlSummary(TradingCalendarMonthlyPnl Summary
         ? $"{value.ToString("N2", CultureInfo.CurrentCulture)} {Summary.Currency}" : $"— {Summary.Currency}";
     public PnLOutcome Outcome => Amount is null ? PnLOutcome.None
         : Amount > 0 ? PnLOutcome.Positive : Amount < 0 ? PnLOutcome.Negative : PnLOutcome.Zero;
-    public string Description => $"Monthly P/L: {AmountText}; {Summary.Coverage.ClosedTradeCount} closed Trades in the selected New York month. "
+    public string Description => $"Monthly P/L: {AmountText}; {Summary.Coverage.ClosedTradeCount} closed Trades in the selected trading month. "
         + (Summary.IsEstimated ? $"Estimated — commission/fees unknown for {Summary.EstimatedTradeCount} Trades. " : "")
         + (Amount is null ? $"P&L unavailable; economics available for {Summary.Coverage.KnownTradeCount} of {Summary.Coverage.ClosedTradeCount} Trades."
             : Summary.IsEstimated ? "Known Gross is used as estimated Net." : "Verified Net P&L.");

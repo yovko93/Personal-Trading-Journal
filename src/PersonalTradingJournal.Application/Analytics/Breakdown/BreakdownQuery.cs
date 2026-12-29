@@ -7,7 +7,7 @@ public enum BreakdownCalculationMode { Gross = 1, NetPreferred = 2 }
 
 /// <summary>
 /// Filters one complete population of fully closed Trades with a non-null closure instant.
-/// Period membership uses New York closure dates; entry-time grouping never changes it.
+/// Period membership uses trading dates at closure; entry-time grouping never changes it.
 /// Missing P&amp;L/costs do not remove a Trade from the population or its coverage denominator.
 /// </summary>
 public sealed record BreakdownQuery

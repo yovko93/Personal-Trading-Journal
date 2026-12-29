@@ -40,7 +40,7 @@ public static class DailyReviewStatisticsCalculator
             if (trade.Inclusion == DailyReviewTradeInclusion.ClosedOnDate &&
                 (trade.Facts is not { Status: TradeStatus.Closed, ClosedAtUtc: { } close } ||
                  close < fromUtc || close >= beforeUtc))
-                throw new ArgumentException("Closed evidence must belong to the requested New York closure interval.", nameof(evidence));
+                throw new ArgumentException("Closed evidence must belong to the requested trading session.", nameof(evidence));
             trades.Add(trade);
         }
         // Source order must not affect arithmetic order, provenance or metadata selection.

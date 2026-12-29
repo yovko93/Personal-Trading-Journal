@@ -3,7 +3,7 @@ using PersonalTradingJournal.Application.DailyReview;
 
 namespace PersonalTradingJournal.Application.PeriodReviews;
 
-/// <summary>A New York date with at least one closed Trade, including zero/unknown P&L.
+/// <summary>A trading date with at least one closed Trade, including zero/unknown P&L.
 /// Open activity and Journal-only dates do not create active trading days.</summary>
 public sealed record PeriodTradingDay(DateOnly Date, DailyReviewTradeSet ClosedTrades);
 

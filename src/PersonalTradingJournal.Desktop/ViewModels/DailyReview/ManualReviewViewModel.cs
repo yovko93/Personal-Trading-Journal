@@ -216,7 +216,7 @@ public sealed class ManualReviewViewModel : ObservableObject
         IsOpen = true;
         _stage = Stage.Prepare;
         Message = null;
-        if (selection is null) { Message = "Choose an available account and a valid New York date."; return; }
+        if (selection is null) { Message = "Choose an available account and a valid trading date."; return; }
         SetDraft(await _service.PrepareAsync(selection, token));
     }
 

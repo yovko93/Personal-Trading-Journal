@@ -7,6 +7,7 @@ using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Instruments;
@@ -332,15 +333,18 @@ public sealed class JournalTradeContextSqliteTests
         var snapshot = await ReadAllAsync(db);
         var context = db.CreateTradeContext();
         await context.ActivateAsync(date, account.Id);
-        Assert.Equal(JournalTradePeriod.CalendarDay, context.Period);
+        Assert.Equal(JournalTradePeriod.TradingSession, context.Period);
+        Assert.Equal(new[] { last.Id, first.Id }, context.Rows.Select(r => r.Trade.Id));
+        context.Period = JournalTradePeriod.CalendarDay;
+        await context.LoadTask;
         Assert.Equal(new[] { next.Id, last.Id }, context.Rows.Select(r => r.Trade.Id));
 
         context.Period = JournalTradePeriod.TradingSession;
         await context.LoadTask;
         Assert.Equal(new[] { last.Id, first.Id }, context.Rows.Select(r => r.Trade.Id));
-        Assert.Contains($"{date.AddDays(-1):yyyy-MM-dd} 18:00", context.ScopeLabel);
-        Assert.Contains($"{date:yyyy-MM-dd} 18:00", context.ScopeLabel);
-        Assert.Contains("18:00:00", context.Rows[1].ClosingTime);
+        Assert.Contains(from.ToLocalTime().ToString("dd MMM HH:mm", CalendarDateFormat.Current), context.ScopeLabel);
+        Assert.Contains(until.ToLocalTime().ToString("dd MMM HH:mm", CalendarDateFormat.Current), context.ScopeLabel);
+        Assert.Equal(LocalClock.Text(from, "yyyy-MM-dd\nHH:mm:ss"), context.Rows[1].ClosingTime);
         Assert.Equal(5m, Assert.Single(context.Summaries).Amount);
         var calendar = await db.Provider.GetRequiredService<ITradingCalendarDayReader>()
             .GetAsync(TradingCalendarDayQuery.ForTradingDate(date, account.Id));
@@ -352,8 +356,13 @@ public sealed class JournalTradeContextSqliteTests
         Assert.Equivalent(snapshot, await ReadAllAsync(db), strict: true);
     }
 
+    private sealed class TuesdayClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => ClosingTime.AddDays(2);
+    }
+
     [Fact]
-    public async Task ViewingAnEveningTradeKeepsTheNextDaysDraftAndHistoryOnTheirCivilDates()
+    public async Task SundayEveningTradeAndMissingJournalBothBelongToMonday()
     {
         await using var db = await JournalTestDatabase.CreateAsync();
         var (account, instrument) = await SeedReferencesAsync(db);
@@ -361,7 +370,7 @@ public sealed class JournalTradeContextSqliteTests
         await AddTradesAsync(db, trade);
         await AssignHistoricalClassificationsAsync(db, trade.Id);
         var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
-            new FakeDialogService(), db.CreateTradeContext(), new JournalHistoryViewModelTests.Clock(),
+            new FakeDialogService(), db.CreateTradeContext(), new TuesdayClock(),
             db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
         try
         {
@@ -371,6 +380,9 @@ public sealed class JournalTradeContextSqliteTests
             vm.OpenEditorCommand.Execute(null);
             await vm.FocusTask;
             vm.Text = "Unsaved notes";
+            await vm.TradeContext.LoadTask;
+            Assert.Single(vm.TradeContext.Rows);
+            vm.TradeContext.Period = JournalTradePeriod.CalendarDay;
             await vm.TradeContext.LoadTask;
             Assert.True(vm.TradeContext.IsEmpty);
             var before = await ReadAllAsync(db);
@@ -387,7 +399,7 @@ public sealed class JournalTradeContextSqliteTests
             vm.TradeContext.CloseTradeCommand.Execute(null);
             Assert.Same(row, Assert.Single(vm.TradeContext.Rows));
             await vm.History!.ActivityCommand.ExecuteAsync(null);
-            Assert.Equal(TradingDate, Assert.Single(vm.History.MissingDays).Date);
+            Assert.Equal(TradingDate.AddDays(1), Assert.Single(vm.History.MissingDays).Date);
             Assert.Equal(TradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue), vm.SelectedDate);
             Assert.Equal("Unsaved notes", vm.Text);
             Assert.True(vm.IsDirty && vm.IsEditorOpen);

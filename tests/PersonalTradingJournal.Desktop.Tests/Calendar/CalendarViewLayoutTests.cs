@@ -827,7 +827,7 @@ public sealed partial class CalendarViewLayoutTests
                 var scope = (TextBlock)panel.FindName("DayScopeLabel");
                 Assert.Contains(vm.SelectedAccount.Name, scope.Text);
                 Assert.Contains(vm.SelectedCurrency, scope.Text);
-                Assert.Contains("18:00 New York", scope.Text);
+                Assert.Contains("Local time", scope.Text);
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Journal");
                 Assert.DoesNotContain(Descendants(panel).OfType<TextBlock>(), t => t.Text == "Day Performance" || t.Text == vm.DayTradeCountText);
                 Assert.DoesNotContain(Descendants(panel).OfType<Button>(), button => Equals(button.Content, "Retry") ||

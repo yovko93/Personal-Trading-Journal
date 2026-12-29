@@ -189,7 +189,8 @@
                     HorizontalContentAlignment="Stretch" Margin="0,0,0,12" Style="{StaticResource PtjButtonStyle}" BorderThickness="1"
                     BorderBrush="{DynamicResource PtjBorderBrush}" PreviewKeyDown="OnRangeKeyDown"
                     AutomationProperties.Name="{Binding AppliedRangeLabel, StringFormat=Date Range: {0}}"
-                    AutomationProperties.HelpText="Open or close the date selector. Choose both dates and Apply range; Cancel or Escape discards the draft.">
+                    ToolTip="Trading days start at 18:00 New York time on the previous date. Trade times are local."
+                    AutomationProperties.HelpText="Select trading dates and choose Apply range. Cancel or Escape discards the draft.">
                 <StackPanel>
                     <TextBlock Text="Date Range" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding AppliedRangeLabel}" TextWrapping="Wrap" />
@@ -224,9 +225,9 @@
                             <Button Content="Cancel" Command="{Binding CancelRangeCommand}" Margin="0,0,8,8"  Style="{DynamicResource PtjCancelButtonStyle}" />
                             <Button Content="Today" Command="{Binding TodayCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}" />
                             <Button Content="Last Week" Command="{Binding LastWeekCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}"
-                                    ToolTip="The preceding complete Monday–Sunday week in New York." />
+                                    ToolTip="The preceding complete Monday–Sunday trading week." />
                             <Button Content="Last Month" Command="{Binding LastMonthCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}"
-                                    ToolTip="The preceding complete calendar month in New York." />
+                                    ToolTip="The preceding complete trading month." />
                             <Button Content="All history" Command="{Binding AllHistoryCommand}" Margin="0,0,8,8" Style="{StaticResource PtjButtonStyle}" />
                         </WrapPanel>
                     </StackPanel>
@@ -359,7 +360,7 @@
                                             Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DashboardPlotHeight}}"
                                                         Foreground="{DynamicResource PtjTextSecondaryBrush}"
                                                         PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                                                        AutomationProperties.Name="Cumulative realized P&amp;L chart. Tab through the period start and New York closure dates for exact amounts. Unavailable values are gaps."
+                                                        AutomationProperties.Name="Cumulative realized P&amp;L chart. Tab through the period start and trading dates for exact amounts. Unavailable values are gaps."
                                                         AutomationProperties.HelpText="{Binding CoverageNote}" />
                                 </StackPanel>
                             </Border>
@@ -381,7 +382,7 @@
                                             Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource DashboardPlotHeight}}"
                                                              Foreground="{DynamicResource PtjTextSecondaryBrush}"
                                                              PositiveBrush="{DynamicResource PtjSuccessBrush}" NegativeBrush="{DynamicResource PtjDangerBrush}" NeutralBrush="{DynamicResource PtjTextMutedBrush}"
-                                                             AutomationProperties.Name="Daily P&amp;L chart. Effective Net by New York closure date; empty dates omitted and unavailable values shown as gaps. Tab through days for exact dates, Trade counts and values."
+                                                             AutomationProperties.Name="Daily P&amp;L chart. Effective Net by trading date; empty dates omitted and unavailable values shown as gaps. Tab through days for exact dates, Trade counts and values."
                                                              AutomationProperties.HelpText="{Binding CoverageNote}" />
                                 </StackPanel>
                             </Border>
@@ -430,7 +431,7 @@
                                             <ColumnDefinition Width="112" /><ColumnDefinition Width="155" />
                                             <ColumnDefinition Width="56" /><ColumnDefinition Width="180" /><ColumnDefinition Width="62" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Opened" Style="{StaticResource PtjCaptionTextStyle}" ToolTip="New York time" />
+                                        <TextBlock Text="Opened" Style="{StaticResource PtjCaptionTextStyle}" ToolTip="Local time" />
                                         <TextBlock Grid.Column="1" Text="Trade" Style="{StaticResource PtjCaptionTextStyle}" />
                                         <TextBlock Grid.Column="2" Text="Account" Style="{StaticResource PtjCaptionTextStyle}" />
                                         <TextBlock Grid.Column="3" Text="Average prices" Style="{StaticResource PtjCaptionTextStyle}" />

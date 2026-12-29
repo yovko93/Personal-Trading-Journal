@@ -1,6 +1,5 @@
 using PersonalTradingJournal.Application.Analytics;
 using PersonalTradingJournal.Application.Analytics.Performance;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Dashboard;
@@ -142,7 +141,7 @@ public sealed class PerformancePresentation
         $"{count:N0} {(count == 1 ? noun : plural ?? noun + "s")}";
 
     private static string Time(DateTimeOffset utc) =>
-        TradingTimePolicy.ConvertUtcToTradingTime(utc).ToString("dd MMM yyyy HH:mm:ss.FFFFFFF zzz", CalendarDateFormat.Current);
+        utc.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss.FFFFFFF zzz", CalendarDateFormat.Current);
     public static string Range(DashboardAnalyticsQuery range) =>
         string.Create(CalendarDateFormat.Current, $"{range.ClosedFromNewYork:dd MMM yyyy} – {range.ClosedThroughNewYork:dd MMM yyyy}");
     public static string Basis(PerformancePeriod period) => period.Basis switch
@@ -169,8 +168,8 @@ public sealed class PerformancePresentation
         Report = report;
         var c = report.Current;
         var p = report.Previous;
-        Scope = $"Closed date (New York) · {Range(c.Range)} · {account} · {instrument} · {report.Query.Currency}";
-        PreviousScope = p is null ? "" : $"Closed date (New York) · {Range(p.Range)} · {account} · {instrument} · {report.Query.Currency}";
+        Scope = $"Trading dates · {Range(c.Range)} · {account} · {instrument} · {report.Query.Currency}";
+        PreviousScope = p is null ? "" : $"Trading dates · {Range(p.Range)} · {account} · {instrument} · {report.Query.Currency}";
         static string Sample(PerformancePeriod period) =>
             $"{Count(period.Cohort.TradeIds.Count, "closed Trade")} · {Count(period.Days.Count, "active day")}";
         Samples = $"Current · {Sample(c)}" +
@@ -299,7 +298,7 @@ public sealed class PerformancePresentation
             PerformanceMetric.Expectancy => ("Expectancy / Trade", "Realized P&L per closed Trade including breakevens."),
             PerformanceMetric.ProfitFactor => ("Profit factor", "Profits divided by loss magnitude. ∞ means profit without losses. All breakeven is undefined."),
             PerformanceMetric.Drawdown => ("Max drawdown", "Deepest decline from a running peak at realized closes. The period starts at zero."),
-            _ => ("Longest completed recovery", "Distinct New York dates with evaluable closes after the peak date through recovery. Same-day recovery is zero. Ongoing episodes are excluded.")
+            _ => ("Longest completed recovery", "Distinct trading dates with evaluable closes after the peak date through recovery. Same-day recovery is zero. Ongoing episodes are excluded.")
         };
         string Format(decimal? value, PerformancePeriod? period, bool delta = false)
         {
@@ -398,7 +397,7 @@ public sealed class PerformancePresentation
         protected override string FormatLabel() => string.Create(CalendarDateFormat.Current,
             $"{(Previous ? "Previous" : "Current")} · Day {Index + 1} · {day.Date:dd MMM yyyy}");
         protected override string FormatDetails() =>
-            $"{Label} · New York\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
+            $"{Label} · Trading day\nDaily {Money(day.Realized)} · Cumulative {Money(day.Cumulative)}\n" +
             $"{Count(Cohort.TradeIds.Count, "Trade")} closed on this date · {basis}";
     }
 
@@ -414,7 +413,7 @@ public sealed class PerformancePresentation
             $"Peak {Money(e.Peak?.Cumulative ?? 0m)} · {Time(e.PeakTime)}{(e.Peak is null ? " (baseline)" : "")}\n" +
             $"First below peak {Time(e.FirstUnderwater.Instant)} · Trough {Money(-e.Depth)} at {Time(e.Trough.Instant)}\n" +
             (e.Recovery is null ? $"Ongoing at {Time(e.Last.Instant)}" : $"Recovered {Time(e.Last.Instant)}") +
-            $" · {Count(e.ActiveDays, "trading day")} · elapsed {e.Elapsed:c} · New York";
+            $" · {Count(e.ActiveDays, "trading day")} · elapsed {e.Elapsed:c} · Local time";
     }
 
     private sealed class CloseTarget(CloseObservation point, int index, string currency, PerformanceTarget? episode)

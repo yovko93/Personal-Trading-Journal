@@ -25,16 +25,18 @@ public sealed class DashboardAnalyticsQueryTests
     }
 
     [Theory]
-    [InlineData(3, 7, 5, 5, 24)]
-    [InlineData(3, 8, 5, 4, 23)]
-    [InlineData(3, 9, 4, 4, 24)]
-    [InlineData(10, 31, 4, 4, 24)]
-    [InlineData(11, 1, 4, 5, 25)]
-    [InlineData(11, 2, 5, 5, 24)]
-    public void InclusiveLocalDayUsesNextLocalMidnightNotUtcPlus24Hours(int month, int day, int startHour, int endHour, int hours)
+    [InlineData(3, 7, 23, 23, 24)]
+    [InlineData(3, 8, 23, 22, 23)]
+    [InlineData(3, 9, 22, 22, 24)]
+    [InlineData(10, 31, 22, 22, 24)]
+    [InlineData(11, 1, 22, 23, 25)]
+    [InlineData(11, 2, 23, 23, 24)]
+    public void TradingDayResolvesBothEveningsIndependently(int month, int day, int startHour, int endHour, int hours)
     {
         DateOnly date = new(2026, month, day);
         var query = new DashboardAnalyticsQuery(closedFromNewYork: date, closedThroughNewYork: date);
+        Assert.Equal(date.AddDays(-1), DateOnly.FromDateTime(query.ClosedFromUtc!.Value.UtcDateTime));
+        Assert.Equal(date, DateOnly.FromDateTime(query.ClosedBeforeUtc!.Value.UtcDateTime));
         Assert.Equal(startHour, query.ClosedFromUtc!.Value.Hour);
         Assert.Equal(endHour, query.ClosedBeforeUtc!.Value.Hour);
         Assert.Equal(TimeSpan.FromHours(hours), query.ClosedBeforeUtc - query.ClosedFromUtc);

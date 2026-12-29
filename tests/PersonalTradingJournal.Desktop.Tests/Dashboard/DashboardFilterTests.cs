@@ -126,12 +126,12 @@ public sealed class DashboardFilterTests
     }
 
     [Theory]
-    [InlineData("2026-01-01T03:00:00Z", "Today", "2025-12-31", "2025-12-31")]
+    [InlineData("2026-01-01T03:00:00Z", "Today", "2026-01-01", "2026-01-01")]
     [InlineData("2026-01-05T12:00:00Z", "LastWeek", "2025-12-29", "2026-01-04")]
     [InlineData("2026-01-04T12:00:00Z", "LastWeek", "2025-12-22", "2025-12-28")]
     [InlineData("2026-01-10T12:00:00Z", "LastMonth", "2025-12-01", "2025-12-31")]
     [InlineData("2024-03-10T12:00:00Z", "LastMonth", "2024-02-01", "2024-02-29")]
-    public async Task ShortcutsUseCompleteNewYorkCalendarPeriods(string now, string shortcut, string first, string last)
+    public async Task ShortcutsUseCompleteTradingPeriods(string now, string shortcut, string first, string last)
     {
         var vm = Create(now: now);
         var command = shortcut switch { "Today" => vm.TodayCommand, "LastWeek" => vm.LastWeekCommand, _ => vm.LastMonthCommand };

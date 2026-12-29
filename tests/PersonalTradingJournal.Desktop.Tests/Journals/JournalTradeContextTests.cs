@@ -17,9 +17,9 @@ public sealed class JournalTradeContextTests
     private static readonly DateOnly Day = new(2026, 9, 9);
 
     [Theory]
-    [InlineData(JournalTradePeriod.CalendarDay, "12:00:59")]
-    [InlineData(JournalTradePeriod.TradingSession, "2026-09-09\n12:00:59")]
-    public async Task JournalShowsWholeSecondsWithoutChangingTheInstantOrCalendarPrecision(JournalTradePeriod period, string expected)
+    [InlineData(JournalTradePeriod.CalendarDay, "HH:mm:ss")]
+    [InlineData(JournalTradePeriod.TradingSession, "yyyy-MM-dd\nHH:mm:ss")]
+    public async Task JournalShowsWholeSecondsWithoutChangingTheInstantOrCalendarPrecision(JournalTradePeriod period, string format)
     {
         var closed = new DateTimeOffset(2026, 9, 9, 16, 0, 59, TimeSpan.Zero).AddTicks(9_999_999);
         var trade = Row(Day, Guid.NewGuid(), "USD", 10m, 9m) with { ClosedAtUtc = closed };
@@ -30,13 +30,13 @@ public sealed class JournalTradeContextTests
         var context = new JournalTradeContextViewModel(reader, new AccountsReader()) { Period = period };
         await context.ActivateAsync(Day, null);
         var row = Assert.Single(context.Rows);
-        Assert.Equal(expected, row.ClosingTime);
-        Assert.Equal("2026-09-09 12:00:59 UTC-4 New York", row.ClosingTimeDescription);
+        Assert.Equal(LocalClock.Text(closed, format), row.ClosingTime);
+        Assert.Equal(LocalClock.Stamp(closed, "yyyy-MM-dd HH:mm:ss"), row.ClosingTimeDescription);
         Assert.StartsWith(row.ClosingTimeDescription, row.AccessibleName);
         Assert.Equal(closed, row.Trade.ClosedAtUtc);
         var calendar = new CalendarTradePresentation(row.Trade);
-        Assert.Equal("12:00:59.9999999", calendar.ClosingTime);
-        Assert.Equal("2026-09-09 12:00:59.9999999 UTC-4 New York", calendar.ClosingTimeDescription);
+        Assert.Equal(LocalClock.Text(closed, "HH:mm:ss.fffffff"), calendar.ClosingTime);
+        Assert.Equal(LocalClock.Stamp(closed), calendar.ClosingTimeDescription);
         context.Deactivate();
     }
 
@@ -61,15 +61,15 @@ public sealed class JournalTradeContextTests
         var token = reader.Calls.Last().Token;
         var reads = repository.Reads.ToArray();
         reader.Handler = RowsReader().Handler;
-        context.Period = JournalTradePeriod.TradingSession;
+        context.Period = JournalTradePeriod.CalendarDay;
         await Wait(context.LoadTask);
         Assert.True(token.IsCancellationRequested);
-        Assert.Equal(TradingCalendarDayQuery.ForTradingDate(Day, target.Id), reader.Calls.Last().Query);
+        Assert.Equal(TradingCalendarDayQuery.ForNewYorkCalendarDate(Day, target.Id), reader.Calls.Last().Query);
         pending.SetResult(TradingCalendarDayDetails.Create(Day, []));
         await Wait(slow);
         Assert.Single(context.Rows);
         Assert.Equal(9m, Assert.Single(context.Summaries).Amount);
-        context.Period = JournalTradePeriod.CalendarDay;
+        context.Period = JournalTradePeriod.TradingSession;
         await Wait(context.LoadTask);
         Assert.Equal(new TradingCalendarDayQuery(Day, target.Id), reader.Calls.Last().Query);
         Assert.Equal(reads, repository.Reads.ToArray());
@@ -104,7 +104,7 @@ public sealed class JournalTradeContextTests
         switch (action)
         {
             case "close": context.CloseTradeCommand.Execute(null); break;
-            case "period": context.Period = JournalTradePeriod.TradingSession; await context.LoadTask; break;
+            case "period": context.Period = JournalTradePeriod.CalendarDay; await context.LoadTask; break;
             case "date": await context.SetScopeAsync(Day.AddDays(1), null); break;
             case "deactivate": context.Deactivate(); break;
         }
@@ -272,7 +272,7 @@ public sealed class JournalTradeContextTests
         Assert.Equal(account.Id, call.Query.TradingAccountId);
         Assert.Equal(TimeSpan.FromHours(hours), call.Query.ClosedBeforeUtc - call.Query.ClosedFromUtc);
         Assert.Contains(date.ToString("yyyy-MM-dd"), context.ScopeLabel);
-        Assert.Contains("New York", context.ScopeLabel);
+        Assert.Contains("Local time", context.ScopeLabel);
         Assert.Contains("Historical (inactive)", context.ScopeLabel);
         Assert.True(context.HasResult);
         Assert.True(context.IsEmpty);

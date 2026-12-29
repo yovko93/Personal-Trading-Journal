@@ -268,8 +268,8 @@
                             Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"
                             AutomationProperties.Name="Cancel Calendar refresh" Style="{DynamicResource PtjCancelButtonStyle}" />
                     <Button Grid.Column="4" Content="Today" Command="{Binding TodayCommand}"
-                            AutomationProperties.Name="Go to current New York month"
-                            ToolTip="Current New York month" Style="{DynamicResource PtjButtonStyle}" />
+                            AutomationProperties.Name="Go to current trading month"
+                            ToolTip="Current trading month" Style="{DynamicResource PtjButtonStyle}" />
                     <Button x:Name="CalendarRefreshButton" Grid.Column="5" Content="Refresh" Margin="8,0,0,0"
                             Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh Calendar month and selected day"
                             Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" />

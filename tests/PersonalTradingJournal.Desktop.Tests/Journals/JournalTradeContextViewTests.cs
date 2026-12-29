@@ -98,10 +98,10 @@ public sealed class JournalTradeContextViewTests
         Assert.Same(toggle.FindResource("PtjJournalReviewSurfaceBrush"), indicator.Background);
         Assert.False(expander.IsExpanded);
         Assert.Equal(Visibility.Visible, expander.Visibility);
-        Assert.Contains("00:00–00:00", vm.ScopeLabel);
+        Assert.Contains("Local time", vm.ScopeLabel);
         var picker = (ComboBox)view.FindName("TradePeriod");
-        Assert.Equal(JournalTradePeriod.CalendarDay, picker.SelectedValue);
-        Assert.Equal(new[] { "Calendar day", "Trading session" }, picker.Items.Cast<ComboBoxItem>().Select(item => item.Content));
+        Assert.Equal(JournalTradePeriod.TradingSession, picker.SelectedValue);
+        Assert.Equal(new[] { "NY calendar day", "Trading session" }, picker.Items.Cast<ComboBoxItem>().Select(item => item.Content));
         Assert.Equal(Visibility.Visible, ((ItemsControl)view.FindName("ContextSummaries")).Visibility);
         togglePeer.Toggle(); Flush(); outer.UpdateLayout();
         Assert.True(expander.IsExpanded);
@@ -121,7 +121,7 @@ public sealed class JournalTradeContextViewTests
         Assert.Equal(2, ((ItemsControl)view.FindName("ContextSummaries")).Items.Count);
         Assert.Equal(vm.CountText, ((TextBlock)view.FindName("ContextCount")).Text);
         Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("ContextEmpty")).Visibility);
-        Assert.Equal(new[] { "Details", "Time (New York)", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
+        Assert.Equal(new[] { "Details", "Local time", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
             header.Children.OfType<TextBlock>().OrderBy(Grid.GetColumn).Select(t => t.Text));
         Assert.True(NestedTableWheelRouting.GetForwardVerticalWheel(scroller));
         foreach (var heading in header.Children.OfType<TextBlock>())
@@ -148,8 +148,9 @@ public sealed class JournalTradeContextViewTests
             Assert.True(viewTrade.IsEnabled && viewTrade.IsTabStop);
             Assert.Contains(row.AccessibleName, AutomationProperties.GetName(viewTrade));
             var time = Assert.Single(grid.Children.OfType<TextBlock>(), t => Grid.GetColumn(t) == 1);
-            Assert.Matches(@"^12:0[0-4]:59$", time.Text);
-            string description = $"2026-09-09 {time.Text} UTC-4 New York";
+            var instant = row.Trade.ClosedAtUtc!.Value;
+            Assert.Equal(LocalClock.Text(instant, "yyyy-MM-dd\nHH:mm:ss"), time.Text);
+            string description = LocalClock.Stamp(instant, "yyyy-MM-dd HH:mm:ss");
             Assert.Equal(description, time.ToolTip);
             Assert.Equal(description, AutomationProperties.GetName(time));
             Assert.StartsWith(description, row.AccessibleName);
