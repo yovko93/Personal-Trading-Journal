@@ -97,13 +97,12 @@ public sealed class DailyJournalHistoryReader(IDbContextFactory<JournalDbContext
         var from = through.AddDays(-29);
         var bounds = new DashboardAnalyticsQuery(accountId, null, from, through);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var completed = await db.DailyJournals.Where(j => !j.IsDraft && j.TradingDate >= from && j.TradingDate <= through
-                && (accountId == null || j.TradingAccountId == accountId))
+        var completed = await db.JournalsForStatistics(accountId)
+            .Where(j => !j.IsDraft && j.TradingDate >= from && j.TradingDate <= through)
             .Select(j => j.TradingDate).Distinct().ToListAsync(cancellationToken);
-        var trades = from trade in db.Trades
+        var trades = from trade in db.TradesForStatistics(accountId)
                      join row in db.TradeBrowse on trade.Id equals row.TradeId
-                     where (accountId == null || trade.TradingAccountId == accountId) &&
-                         row.Status == TradeStatus.Closed && row.ClosedAtUtc >= bounds.ClosedFromUtc &&
+                     where row.Status == TradeStatus.Closed && row.ClosedAtUtc >= bounds.ClosedFromUtc &&
                          row.ClosedAtUtc < bounds.ClosedBeforeUtc
                      select row.ClosedAtUtc!.Value;
         var days = new HashSet<DateOnly>();

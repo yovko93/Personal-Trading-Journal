@@ -44,13 +44,14 @@ public sealed partial class DailyReviewEvidenceReaderTests
             Assert.DoesNotContain(pair.Previous.ClosedTrades, t => t.TradeId != old.Id);
             Assert.Empty(pair.Current.ActivityContext); // Midnight-spanning close belongs only to current period.
             Assert.Equal(scope == other ? 0 : 1, pair.Previous.ClosedTrades.Count);
-            Assert.Equal(scope is null ? 2 : 1, pair.Current.ClosedTrades.Count);
+            Assert.Equal(scope == other ? last.Id : first.Id, Assert.Single(pair.Current.ClosedTrades).TradeId);
             if (scope is null) Assert.Null(Assert.Single(pair.Previous.Journals).TradingAccountId);
             else Assert.Empty(pair.Previous.Journals);
             var comparison = PeriodReviewComparisonCalculator.Calculate(pair).Comparison!;
             Assert.Same(pair.Current, comparison.CurrentPatterns.Evidence);
             if (scope != other) Assert.Equal(10, comparison.Groups.Single(g => g.AccountId == account).Gross.Absolute);
-            if (scope != account) Assert.Null(comparison.Groups.Single(g => g.Currency == "EUR" && g.AccountId is null).Net.Absolute);
+            if (scope == other) Assert.Null(comparison.Groups.Single(g => g.Currency == "EUR" && g.AccountId is null).Net.Absolute);
+            else Assert.DoesNotContain(comparison.Groups, g => g.Currency == "EUR");
         }
     }
 

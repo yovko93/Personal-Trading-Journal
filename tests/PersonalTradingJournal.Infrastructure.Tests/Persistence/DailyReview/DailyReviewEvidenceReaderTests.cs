@@ -65,11 +65,13 @@ public sealed partial class DailyReviewEvidenceReaderTests
             }
         }
         var all = DailyReviewStatisticsCalculator.Calculate(await Reader(db).GetAsync(query));
-        Assert.Equal(4, all.Population.Closed.Count);
+        Assert.Equal(2, all.Population.Closed.Count);
         Assert.Equal(partial.Id, Assert.Single(all.Population.ExcludedOpenActivity.TradeIds));
         Assert.Equal(60m, all.Currencies.Single(c => c.Currency == "USD").Gross.Metrics.Total);
         Assert.Equal(55m, all.Currencies.Single(c => c.Currency == "USD").Net.Metrics.Total);
-        var eur = all.Currencies.Single(c => c.Currency == "EUR");
+        Assert.DoesNotContain(all.Currencies, c => c.Currency == "EUR");
+        var archive = DailyReviewStatisticsCalculator.Calculate(await Reader(db).GetAsync(new(query.Date, other)));
+        var eur = archive.Currencies.Single(c => c.Currency == "EUR");
         Assert.Equal(-285m, eur.Gross.Metrics.Total);
         Assert.Null(eur.Net.Metrics.Total);
         Assert.Equal(MetricCoverageStatus.Unavailable, eur.Net.Metrics.Coverage.Status);
@@ -80,7 +82,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
     }
 
     [Fact]
-    public async Task AllAccountsRetainsEveryIdentityAndExactScopeExcludesNullJournals()
+    public async Task AllAccountsKeepsGlobalJournalsAndOmitsInactiveAccountsFromReviewAndCoaching()
     {
         await using var db = await ReaderTestDatabase.CreateAsync();
         var (p21, instrument) = await References(db, "P 21");
@@ -102,16 +104,19 @@ public sealed partial class DailyReviewEvidenceReaderTests
             coaching.Packet!.Content.UntrustedJournalObservations.Select(j => (j.JournalId, j.Revision)));
         Assert.Equal(all.Trades.Select(t => t.TradeId).Order(),
             coaching.Packet.Content.CalculatedFacts.Population.Closed.TradeIds);
-        Assert.Equal(new[] { a.Id, b.Id }.Order(), all.Trades.Select(t => t.TradeId));
-        Assert.Equal(3, all.Journals.Count);
+        Assert.Equal(a.Id, Assert.Single(all.Trades).TradeId);
+        Assert.Equal(2, all.Journals.Count);
         Assert.Equal(global.Id, all.Journals[0].JournalId);
         Assert.Equal("", all.Journals[0].Text); Assert.True(all.Journals[0].IsDraft);
         Assert.Equal(DailyJournalAccountState.AllAccounts, all.Journals[0].AccountState);
         Assert.Null(all.Journals[0].TradingAccountId);
         Assert.Equal("P21 note", all.Journals.Single(j => j.JournalId == scoped.Id).Text);
         Assert.Equal("Well", all.Journals.Single(j => j.JournalId == scoped.Id).Answers.WentWell);
-        Assert.Equal(DailyJournalAccountState.Inactive, all.Journals.Single(j => j.JournalId == archived.Id).AccountState);
-        Assert.False(all.Trades.Single(t => t.TradeId == b.Id).Account.IsActive);
+        var history = await reader.GetAsync(new(Day, other));
+        Assert.Equal(archived.Id, Assert.Single(history.Journals).JournalId);
+        Assert.Equal(DailyJournalAccountState.Inactive, history.Journals[0].AccountState);
+        Assert.Equal(b.Id, Assert.Single(history.Trades).TradeId);
+        Assert.False(history.Trades[0].Account.IsActive);
         var exact = await reader.GetAsync(new(Day, p21));
         Assert.Equal(a.Id, Assert.Single(exact.Trades).TradeId);
         Assert.Equal(scoped.Id, Assert.Single(exact.Journals).JournalId);

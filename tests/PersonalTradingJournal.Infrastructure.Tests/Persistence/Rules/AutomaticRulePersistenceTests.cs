@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using PersonalTradingJournal.Application.Trades;
+using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.Rules;
 using PersonalTradingJournal.Domain.Rules;
 using PersonalTradingJournal.Infrastructure.Persistence;
@@ -16,6 +17,33 @@ public sealed partial class TradingRulePersistenceTests
         Guid? account = null, TradingRuleApplicability target = TradingRuleApplicability.Trade) =>
         new("Synthetic loss limit", "No expression interpretation", "Complete closed recorded economics",
             new(basis, 5, "USD", capability: target == TradingRuleApplicability.Trade ? RuleCheckCapability.ClosedTradeLoss : RuleCheckCapability.ClosedDayLoss));
+
+    [Fact]
+    public async Task DayChecksEvidenceAndPeriodReviewExcludeInactiveAccountsUnlessSelected()
+    {
+        await using var f = await Fixture.Create();
+        var first = await f.Seed();
+        var other = await f.Seed("Other");
+        var day = new DateOnly(2026, 11, 1);
+        await f.Rule(AutomaticDefinition(target: TradingRuleApplicability.NewYorkDay));
+        var exact = TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.ForAccount(other.TradingAccountId));
+        var aggregate = TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.AllAccounts);
+        var checks = f.Get<IAutomaticRuleChecks>();
+        var saved = Assert.Single((await checks.RunAsync(exact)).AssessmentIds);
+        await using var db = f.Context();
+        await db.TradingAccounts.Where(a => a.Id == other.TradingAccountId).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsActive, false));
+
+        var result = await f.Reader.ReadAssessmentAsync(Assert.Single((await checks.RunAsync(aggregate)).AssessmentIds));
+        Assert.Equal(first.Id, Assert.Single(result!.Evaluation!.Facts).TradeId);
+        var picker = f.Get<IManualRuleAssessmentReader>();
+        Assert.Equal(first.Id, Assert.Single(await picker.ReadEvidenceAsync(aggregate, TradingRuleEvidenceKind.Trade)).Reference.SourceId);
+        Assert.Equal(other.Id, Assert.Single(await picker.ReadEvidenceAsync(exact, TradingRuleEvidenceKind.Trade)).Reference.SourceId);
+        var reviews = f.Get<IPeriodReviewEvidenceReader>();
+        var current = await reviews.ReadAsync(new(ReviewPeriodKind.Week, day));
+        Assert.Equal(result.Assessment.Id, Assert.Single(current.Evidence!.Assessments).Assessment.Id);
+        var archived = await reviews.ReadAsync(new(ReviewPeriodKind.Week, day, other.TradingAccountId));
+        Assert.Equal(saved, Assert.Single(archived.Evidence!.Assessments).Assessment.Id);
+    }
 
     [Fact]
     public async Task AutomaticChecksRestartIdempotencyChangedEvidenceAndManualHistory()

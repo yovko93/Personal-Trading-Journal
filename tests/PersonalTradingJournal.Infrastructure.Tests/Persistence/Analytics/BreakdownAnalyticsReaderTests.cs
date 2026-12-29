@@ -222,18 +222,20 @@ public sealed partial class BreakdownAnalyticsReaderTests
             damaged.TradingSetups.Remove(await damaged.TradingSetups.SingleAsync(t => t.Id == missing.Id));
             await damaged.SaveChangesAsync();
         }
-        var result = await Reader(db).GetAsync(new("USD", grouping: BreakdownGrouping.TradingSetup));
-        Assert.Equal(4, result.Groups.Count);
-        Assert.Equal(10m, result.Summary.Selected.Total);
+        var result = await Reader(db).GetAsync(new("USD", a, grouping: BreakdownGrouping.TradingSetup));
+        Assert.Equal(3, result.Groups.Count);
+        Assert.Equal(8m, result.Summary.Selected.Total);
         Assert.Equal(1, result.Summary.Data.UnclassifiedTradeCount);
         Assert.Equal(1, result.Summary.Data.UnavailableSetupMetadataCount);
         Assert.Equal(new[] { absent.Id }, Assert.Single(result.Groups, g => g.Key.ReferenceId == missing.Id).Metrics.TradeIds);
         Assert.Equal(one.Name, Assert.Single(result.Groups, g => g.Key.ReferenceId == one.Id).Label);
         var accounts = await Reader(db).GetAsync(new("USD", grouping: BreakdownGrouping.Account));
-        Assert.Equal(2, accounts.Groups.Count);
-        Assert.Contains("inactive", Assert.Single(accounts.Groups, g => g.Key.ReferenceId == a).Label);
-        var instruments = await Reader(db).GetAsync(new("USD"));
-        Assert.Equal(2, instruments.Groups.Count);
+        Assert.Equal(b, Assert.Single(accounts.Groups).Key.ReferenceId);
+        Assert.Equal(2m, accounts.Summary.Selected.Total);
+        var archived = await Reader(db).GetAsync(new("USD", a, grouping: BreakdownGrouping.Account));
+        Assert.Contains("inactive", Assert.Single(archived.Groups).Label);
+        var instruments = await Reader(db).GetAsync(new("USD", a));
+        Assert.Single(instruments.Groups);
         Assert.Contains("inactive", Assert.Single(instruments.Groups, g => g.Key.ReferenceId == i).Label);
     }
 

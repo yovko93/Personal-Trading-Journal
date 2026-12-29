@@ -958,7 +958,7 @@ The supplied Breakdown screenshot guides layout, not calculation inputs. Its cor
 
 Dashboard's persisted reader selects **fully Closed Trades with non-null `ClosedAtUtc`**, once per Trade ID, before any grouping. Open Trades, including partial exits, contribute no final realized results. The pure calculator can report excluded open inputs; the persisted reader already filters them out, so its `ExcludedOpenTradeCount = 0` is not a database-wide count of excluded activity.
 
-Account and Instrument predicates combine with AND. Null query IDs mean unrestricted; empty GUIDs are invalid and valid absent IDs match nothing. Inactive references do not exclude historical Trades. Account names, Instrument symbols and Setup names are display metadata, never group identity or pricing inputs.
+Account and Instrument filters apply together. **All accounts** excludes currently inactive accounts. Selecting an inactive account includes its own trades. Inactive instruments and setups remain eligible. Empty GUIDs are invalid and absent IDs match nothing. Account names, Instrument symbols and Setup names are display metadata, never group identity or pricing inputs.
 
 Period membership is the **New York civil date of final closure**, not entry date, broker TradeDay, import time or a futures-session rollover. Bounds are `[midnight(first date), midnight(day after last date))`, with each New York midnight converted separately. Spring/fall DST days can span 23/25 hours. A Trade opened before midnight and closed after midnight belongs once to its closure date; entry-based grouping does not change this membership. Dashboard supports all history, calendar week/month/year and custom inclusive date ranges; weeks start Monday.
 
@@ -1007,7 +1007,7 @@ Use one complete filtered dataset for summary, all groups, coverage and contribu
 | Direction | Authoritative projected `Long` / `Short` |
 | Entry weekday | `OpenedAtUtc` converted to New York; Monday–Sunday order |
 | Entry hour | New York hour 00–23; both occurrences of an autumn repeated hour share the hour group, each Trade counted once |
-| Account | Exact `TradingAccountId`, including inactive references; same-name Accounts stay separate |
+| Account | Exact `TradingAccountId`, with inactive accounts available by explicit selection. Same-name accounts stay separate |
 | Holding duration | `ClosedAtUtc − OpenedAtUtc` in UTC; proposed non-overlapping buckets: `[0,1m)`, `[1m,5m)`, `[5m,15m)`, `[15m,1h)`, `[1h,4h)`, `[4h,24h)`, `[24h,∞)`. Exactly one minute belongs to the second bucket. Final labels/boundaries are M20.2 work |
 
 For each selected dimension, additive counts/known amounts must reconcile to the filtered population; rates and Profit Factor must be recalculated from that population. Groups retain contributing IDs for exact drill-down. Stable IDs resolve ties after the selected numeric sort. No currency aggregate crosses currency boundaries. A future visible small-sample label should use a documented fixed UI threshold (proposed fewer than 20 eligible closed Trades) and make no certainty/significance claim; this threshold is not currently implemented.

@@ -76,11 +76,10 @@ public sealed class DailyReviewEvidenceReader(IDbContextFactory<JournalDbContext
                 new DailyReviewReference(assignment.TradingMistakeId, mistake == null ? null : mistake.Name,
                     mistake == null ? (bool?)null : mistake.IsActive), assignment.CreatedAtUtc, assignment.UpdatedAtUtc) })
             .ToListAsync(cancellationToken);
-        var journals = await (from journal in context.DailyJournals.AsNoTracking()
+        var journals = await (from journal in context.JournalsForStatistics(query.TradingAccountId)
             join account in context.TradingAccounts.AsNoTracking() on journal.TradingAccountId equals (Guid?)account.Id into accounts
             from account in accounts.DefaultIfEmpty()
-            where journal.TradingDate >= query.Date && journal.TradingDate <= throughDate &&
-                (query.TradingAccountId == null || journal.TradingAccountId == query.TradingAccountId)
+            where journal.TradingDate >= query.Date && journal.TradingDate <= throughDate
             orderby journal.TradingDate, journal.TradingAccountId != null, journal.TradingAccountId, journal.Id
             select new DailyReviewJournalEvidence(journal.Id, journal.TradingDate, journal.TradingAccountId,
                 account == null ? null : account.Name,
@@ -129,12 +128,11 @@ public sealed class DailyReviewEvidenceReader(IDbContextFactory<JournalDbContext
 
     internal static IQueryable<Guid> CandidateTradeIds(JournalDbContext context, Guid? accountId,
         DateTimeOffset fromUtc, DateTimeOffset beforeUtc) =>
-        from trade in context.Trades.AsNoTracking()
+        from trade in context.TradesForStatistics(accountId)
         join browse in context.TradeBrowse.AsNoTracking() on trade.Id equals browse.TradeId into projections
         from browse in projections.DefaultIfEmpty()
-        where (accountId == null || trade.TradingAccountId == accountId) &&
-            ((browse != null && browse.Status == TradeStatus.Closed && browse.ClosedAtUtc >= fromUtc && browse.ClosedAtUtc < beforeUtc) ||
+        where (browse != null && browse.Status == TradeStatus.Closed && browse.ClosedAtUtc >= fromUtc && browse.ClosedAtUtc < beforeUtc) ||
              ((browse == null || browse.Status != TradeStatus.Closed || browse.ClosedAtUtc == null) &&
-              context.TradeExecutions.Any(e => e.TradeId == trade.Id && e.ExecutedAtUtc >= fromUtc && e.ExecutedAtUtc < beforeUtc)))
+              context.TradeExecutions.Any(e => e.TradeId == trade.Id && e.ExecutedAtUtc >= fromUtc && e.ExecutedAtUtc < beforeUtc))
         select trade.Id;
 }

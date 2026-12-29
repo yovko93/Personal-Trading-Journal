@@ -99,7 +99,7 @@ public sealed partial class TradingRuleRepository : IAutomaticRuleChecks
             !db.TradingRuleRevisions.Any(n => n.RuleId == r.RuleId && n.Revision > r.Revision))
             .OrderBy(r => r.RuleId).Take(101).ToArrayAsync(token);
         if (rules.Length > 100) throw new CheckLimitException();
-        var query = db.Trades.AsNoTracking().Where(t => target.AccountScope.AccountId == null || t.TradingAccountId == target.AccountScope.AccountId);
+        var query = db.TradesForStatistics(target.AccountScope.AccountId);
         if (target.TradeId is Guid tradeId) query = query.Where(t => t.Id == tradeId);
         else
         {

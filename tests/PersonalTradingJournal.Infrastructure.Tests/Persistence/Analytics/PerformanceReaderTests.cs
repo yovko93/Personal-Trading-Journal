@@ -142,6 +142,11 @@ public sealed partial class BreakdownAnalyticsReaderTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.GetAsync(query, owner.Token));
         AssertReleased(factory);
         var active = db.ServiceProvider.GetRequiredService<IPerformanceReader>();
+        var aggregate = await active.GetAsync(new("USD", PerformancePreset.Custom, date, date, true, instrumentId: i));
+        Assert.Single(aggregate.Current.Cohort.TradeIds);
+        Assert.Equal(9m, aggregate.Current.Metrics.Total);
+        Assert.Empty(aggregate.Previous!.Cohort.TradeIds);
+        Assert.Equal(0, aggregate.ExcludedOpenCount);
         await Add(db, TradeFact(a, i, -3));
         var refreshed = await active.GetAsync(new("USD", PerformancePreset.Custom, date, date, false, a, i));
         Assert.Null(refreshed.Previous);

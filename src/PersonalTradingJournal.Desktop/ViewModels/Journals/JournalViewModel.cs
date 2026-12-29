@@ -238,7 +238,7 @@ public sealed partial class JournalViewModel : ObservableObject
         : _loadedAccount.Id != SelectedAccount.Id
         ? $"The Journal and Trade context are for {_loadedAccount.JournalName}. Open the selected Journal to switch to {SelectedAccount.JournalName}."
         : SelectedAccount.Id is null
-        ? "General journal is separate from each Account’s Journal. All accounts includes every Account in Trades and History."
+        ? "General journal is separate from each account’s journal. Trades show active accounts. History includes inactive accounts too."
         : !SelectedAccount.IsAvailable
             ? "This account is unavailable. Its journal keeps its original account scope and cannot be saved."
             : $"Journal for {SelectedAccount.Name}. Dates use New York trading time.";

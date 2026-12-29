@@ -32,7 +32,7 @@ public sealed record BreakdownQuery
         Grouping = grouping;
     }
 
-    /// <summary>Null identifiers mean all; absent date bounds mean all history on that side.</summary>
+    /// <summary>Uses the Dashboard account scope. Absent date bounds include all history on that side.</summary>
     public DashboardAnalyticsQuery TradeFilter { get; }
     /// <summary>Exact historical pricing currency; no Account-currency substitution or FX.</summary>
     public string Currency { get; }

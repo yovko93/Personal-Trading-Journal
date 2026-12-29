@@ -179,8 +179,8 @@ public sealed class DailyReviewSqliteTests
     {
         await using var database = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var account = new TradingAccount("P 21", TradingAccountType.Personal, null, null, "USD", 0m, ReviewFixture.Now);
-        account.Deactivate(ReviewFixture.Now.AddHours(1));
-        await database.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
+        var accounts = database.Provider.GetRequiredService<ITradingAccountStore>();
+        await accounts.AddAsync(account);
         var date = ReviewFixture.Day;
         var global = (await database.Repository.CreateAsync(new(date, null, "All accounts reflection", IsDraft: false))).Journal!.Entry;
         var scoped = (await database.Repository.CreateAsync(new(date, account.Id, "Original scoped text"))).Journal!.Entry;
@@ -193,14 +193,16 @@ public sealed class DailyReviewSqliteTests
             new(packet.ContractVersion, packet.PacketId, new("Saved reflection.", ["calculated:day"]), [], [], [], []),
             new("Fake", "test-model", "client-test", null, null, null), "Not shown"), ReviewFixture.Now);
         await history.SaveAsync(snapshot);
+        account.Deactivate(ReviewFixture.Now.AddHours(1));
+        await accounts.UpdateAsync(account);
         var dialogs = new FakeDialogService { ConfirmationResult = true };
         var vm = new DailyReviewViewModel(reader, history, database.Provider.GetRequiredService<ITradingAccountReader>(), dialogs, new FixedTimeProvider());
         vm.SelectedDate = date.ToDateTime(TimeOnly.MinValue);
         try
         {
             await vm.ActivateAsync();
-            Assert.Equal(2, vm.Current!.Journals.Count);
-            Assert.EndsWith("2 Journal entries · 1 Draft · 1 Completed", vm.Current.Counts);
+            Assert.Equal(global.Id, Assert.Single(vm.Current!.Journals).Source.JournalId);
+            Assert.EndsWith("1 Journal entry · 0 Draft · 1 Completed", vm.Current.Counts);
             Assert.Empty(vm.Current.Trades);
             Assert.Single(vm.Analyses);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id == account.Id);

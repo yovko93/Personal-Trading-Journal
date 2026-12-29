@@ -15,15 +15,12 @@ public sealed class PerformanceReader(IDbContextFactory<JournalDbContext> factor
         List<TradeAnalyticsFact> facts;
         await using (var db = await factory.CreateDbContextAsync(cancellationToken))
         {
-            // Both periods and the scoped open count share one statement snapshot. Catalog
-            // membership, current pricing and execution multiplicity cannot affect this join.
-            var rows = from trade in db.Trades.AsNoTracking()
+            // Both periods and the scoped open count share one account scope and statement snapshot.
+            var current = query.Current;
+            var rows = from trade in db.TradesForStatistics(current.TradingAccountId)
                        join b in db.TradeBrowse.AsNoTracking() on trade.Id equals b.TradeId
                        where trade.PricingCurrency == query.Currency
                        select new { Trade = trade, Browse = b };
-            var current = query.Current;
-            if (current.TradingAccountId is { } account)
-                rows = rows.Where(r => r.Trade.TradingAccountId == account);
             if (current.InstrumentId is { } instrument)
                 rows = rows.Where(r => r.Trade.InstrumentId == instrument);
             var prior = query.Previous;

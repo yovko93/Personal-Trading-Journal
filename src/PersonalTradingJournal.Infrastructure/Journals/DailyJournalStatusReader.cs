@@ -4,7 +4,7 @@ using PersonalTradingJournal.Infrastructure.Persistence;
 
 namespace PersonalTradingJournal.Infrastructure.Journals;
 
-/// <summary>One fresh, no-tracking projection for the visible Calendar; null aggregates all scopes.</summary>
+/// <summary>One fresh, no-tracking projection for the visible Calendar.</summary>
 public sealed class DailyJournalStatusReader : IDailyJournalStatusReader
 {
     private readonly IDbContextFactory<JournalDbContext> _contextFactory;
@@ -30,9 +30,8 @@ public sealed class DailyJournalStatusReader : IDailyJournalStatusReader
 
         cancellationToken.ThrowIfCancellationRequested();
         await using JournalDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.DailyJournals.AsNoTracking()
-            .Where(j => j.TradingDate >= from && j.TradingDate <= through &&
-                (tradingAccountId == null || j.TradingAccountId == tradingAccountId))
+        return await context.JournalsForStatistics(tradingAccountId)
+            .Where(j => j.TradingDate >= from && j.TradingDate <= through)
             .OrderBy(j => j.TradingDate)
             .ThenBy(j => j.Id)
             .Select(j => new DailyJournalStatus(j.Id, j.TradingDate, j.IsDraft, j.Revision, j.TradingAccountId))

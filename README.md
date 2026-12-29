@@ -59,6 +59,8 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 
 ## Features
 
+**All accounts** excludes inactive accounts from Dashboard, Calendar, Performance, Breakdown, Journal statistics and new Review analyses. Select an inactive account to see its own results. Reactivating it restores its history to the totals. Trades, journal history and saved reports stay available.
+
 | Workflow | What you can do |
 | --- | --- |
 | **Trade tracking** | Record executions, optional Trade descriptions and Initial Risk. Edit Initial Risk in Trade Details for manual and imported Trades, or use the Trading Plan limit that was Ready at entry. Stage screenshots during manual creation and browse compact image cards. Open Setup and Mistake editors only when needed. Trade Details adapts its summary to keep full New York timestamps readable on narrow windows. Scroll the page over execution data and use horizontal scrolling for extra columns on narrow windows. |

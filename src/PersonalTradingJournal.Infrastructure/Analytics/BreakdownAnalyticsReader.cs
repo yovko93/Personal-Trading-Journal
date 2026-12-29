@@ -19,8 +19,9 @@ public sealed class BreakdownAnalyticsReader(IDbContextFactory<JournalDbContext>
         {
             // One SELECT provides SQLite statement-snapshot consistency for membership,
             // Domain-derived financial projections and all display metadata. No collection
-            // joins, separate counts/reference reads, active filters or browse-page limits.
-            var rows = from trade in context.Trades.AsNoTracking()
+            // joins, separate counts/reference reads or browse-page limits.
+            var filter = query.TradeFilter;
+            var rows = from trade in context.TradesForStatistics(filter.TradingAccountId)
                        join browse in context.TradeBrowse.AsNoTracking() on trade.Id equals browse.TradeId
                        join account in context.TradingAccounts.AsNoTracking() on trade.TradingAccountId equals account.Id into accounts
                        from account in accounts.DefaultIfEmpty()
@@ -31,9 +32,6 @@ public sealed class BreakdownAnalyticsReader(IDbContextFactory<JournalDbContext>
                        where browse.Status == TradeStatus.Closed && browse.ClosedAtUtc != null
                            && trade.PricingCurrency == query.Currency
                        select new { Trade = trade, Browse = browse, Account = account, Instrument = instrument, Setup = setup };
-            var filter = query.TradeFilter;
-            if (filter.TradingAccountId is { } accountId)
-                rows = rows.Where(row => row.Trade.TradingAccountId == accountId);
             if (filter.InstrumentId is { } instrumentId)
                 rows = rows.Where(row => row.Trade.InstrumentId == instrumentId);
             if (filter.ClosedFromUtc is { } start)

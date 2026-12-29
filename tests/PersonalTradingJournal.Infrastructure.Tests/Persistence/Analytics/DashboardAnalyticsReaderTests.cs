@@ -25,6 +25,41 @@ public sealed class DashboardAnalyticsReaderTests
     private static readonly DateTimeOffset Close = new(2026, 3, 8, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task AllAccountsUsesCurrentStatusForTotalsChartsAndRankingsAndKeepsExactHistory()
+    {
+        await using var db = await ReaderTestDatabase.CreateAsync();
+        var (a, instrument) = await References(db);
+        var (b, _) = await References(db);
+        var winner = TradeFact(a, instrument, 20m);
+        var loss = TradeFact(b, instrument, -70m);
+        await Add(db, winner, loss, TradeFact(b, instrument, 30m, currency: "EUR"));
+        var store = db.ServiceProvider.GetRequiredService<ITradingAccountStore>();
+        var first = (await store.GetByIdAsync(a))!;
+        var second = (await store.GetByIdAsync(b))!;
+        var reader = Reader(db);
+        Assert.Equal(3, (await reader.GetAsync(new())).SelectedTradeCount);
+
+        second.Deactivate(Audit.AddDays(1));
+        await store.UpdateAsync(second);
+        var visible = Assert.Single((await reader.GetAsync(new())).Currencies);
+        Assert.Equal("USD", visible.Currency);
+        Assert.Equal(20m, visible.Metrics.Net.Total);
+        Assert.Equal(20m, Assert.Single(visible.DailyPnl).Metrics.Net.Total);
+        Assert.Equal(winner.Id, Assert.Single(visible.RecentTrades).TradeId);
+        Assert.Equal(winner.Id, visible.WorstTrade!.TradeId);
+        var historical = await reader.GetAsync(new(b));
+        Assert.Equal(2, historical.SelectedTradeCount);
+        Assert.Equal(loss.Id, historical.Currencies.Single(c => c.Currency == "USD").WorstTrade!.TradeId);
+
+        first.Deactivate(Audit.AddDays(1));
+        await store.UpdateAsync(first);
+        Assert.Empty((await reader.GetAsync(new())).Currencies);
+        second.Activate(Audit.AddDays(2));
+        await store.UpdateAsync(second);
+        Assert.Equal(2, (await reader.GetAsync(new())).SelectedTradeCount);
+    }
+
+    [Fact]
     public async Task SetupMetadataAndClassificationRefreshWithoutLosingHistoricalOutcomes()
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();

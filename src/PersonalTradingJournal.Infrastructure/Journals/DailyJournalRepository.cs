@@ -59,8 +59,8 @@ public sealed class DailyJournalRepository : IDailyJournalRepository, IDailyJour
         ValidateAccountId(accountId);
         cancellationToken.ThrowIfCancellationRequested();
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        var rows = await (from journal in context.DailyJournals.AsNoTracking()
-            where journal.TradingDate == tradingDate && (accountId == null || journal.TradingAccountId == accountId)
+        var rows = await (from journal in context.JournalsForStatistics(accountId)
+            where journal.TradingDate == tradingDate
             join account in context.TradingAccounts.AsNoTracking()
                 on journal.TradingAccountId equals (Guid?)account.Id into accounts
             from account in accounts.DefaultIfEmpty()

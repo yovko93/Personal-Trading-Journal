@@ -31,6 +31,11 @@ internal static class ReviewPlanEvidenceReader
             WHERE ((p.NewYorkDate >= {first} AND p.NewYorkDate <= {last}) AND ({account} IS NULL OR p.AccountId IS NULL OR p.AccountId = {account}))
                OR EXISTS (SELECT 1 FROM json_each({boundaries}) b WHERE (p.AccountId IS NULL OR p.AccountId = json_extract(b.value, '$.Account')) AND p.NewYorkDate = json_extract(b.value, '$.Date'))
             """).AsNoTracking().Where(p => p.DeletedAtUtc == null);
+        if (account is null)
+        {
+            var inactive = db.InactiveAccountIds();
+            plansQuery = plansQuery.Where(p => p.AccountId == null || !inactive.Contains(p.AccountId.Value));
+        }
         var plans = await plansQuery.OrderBy(p => p.NewYorkDate).ThenBy(p => p.AccountId)
             .Select(p => new { p.Id, p.AccountId, p.NewYorkDate, p.LatestReadyRevision, HasDraft = p.DraftJson != null, p.UpdatedAtUtc,
                 AccountName = db.TradingAccounts.Where(a => a.Id == p.AccountId).Select(a => a.Name).FirstOrDefault() })

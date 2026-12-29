@@ -3,6 +3,7 @@ using PersonalTradingJournal.Application.Calendar;
 using PersonalTradingJournal.Application.Rules;
 using PersonalTradingJournal.Domain.Rules;
 using PersonalTradingJournal.Domain.Trades;
+using PersonalTradingJournal.Infrastructure.Persistence;
 
 namespace PersonalTradingJournal.Infrastructure.Rules;
 
@@ -72,10 +73,10 @@ public sealed partial class TradingRuleRepository : IManualRuleAssessmentReader
             // A Trade supplies its complete lifecycle as a single source. Day assessments
             // additionally expose Journals; no implicit null scope is used for an exact Account.
             if (target.NewYorkDate is not DateOnly date) return [];
-            var journals = await (from j in db.DailyJournals.AsNoTracking()
+            var journals = await (from j in db.JournalsForStatistics(target.AccountScope.AccountId)
                 join a in db.TradingAccounts on j.TradingAccountId equals (Guid?)a.Id into accounts
                 from a in accounts.DefaultIfEmpty()
-                where j.TradingDate == date && (target.AccountScope.AccountId == null || j.TradingAccountId == target.AccountScope.AccountId)
+                where j.TradingDate == date
                 orderby j.Id
                 select new { j.Id, j.Revision, j.IsDraft, j.Text, j.WentWell, j.NeedsImprovement, j.NextTradingDay,
                     Account = j.TradingAccountId == null ? "All accounts" : a == null ? "Unavailable Account" : a.Name })
@@ -88,16 +89,15 @@ public sealed partial class TradingRuleRepository : IManualRuleAssessmentReader
         // independently reconstructs and rechecks date, ownership and source identity.
         var day = target.NewYorkDate is DateOnly selected ? new TradingCalendarDayQuery(selected) : null;
         DateTimeOffset fromUtc = day?.ClosedFromUtc ?? DateTimeOffset.MinValue, before = day?.ClosedBeforeUtc ?? DateTimeOffset.MaxValue;
-        var trades = await (from t in db.Trades.AsNoTracking()
+        var trades = await (from t in db.TradesForStatistics(target.AccountScope.AccountId)
             join b in db.TradeBrowse on t.Id equals b.TradeId into browse
             from b in browse.DefaultIfEmpty()
             join a in db.TradingAccounts on t.TradingAccountId equals a.Id
             join i in db.Instruments on t.InstrumentId equals i.Id
-            where (target.AccountScope.AccountId == null || t.TradingAccountId == target.AccountScope.AccountId) &&
-                (target.TradeId != null ? t.Id == target.TradeId :
+            where target.TradeId != null ? t.Id == target.TradeId :
                  ((b != null && b.Status == TradeStatus.Closed && b.ClosedAtUtc >= fromUtc && b.ClosedAtUtc < before) ||
                   ((b == null || b.Status != TradeStatus.Closed || b.ClosedAtUtc == null) &&
-                   db.TradeExecutions.Any(e => e.TradeId == t.Id && e.ExecutedAtUtc >= fromUtc && e.ExecutedAtUtc < before))))
+                   db.TradeExecutions.Any(e => e.TradeId == t.Id && e.ExecutedAtUtc >= fromUtc && e.ExecutedAtUtc < before)))
             orderby t.Id
             select new { t.Id, t.PricingCurrency, a.Name, i.Symbol, Gross = b == null ? null : b.GrossPnL, Net = b == null ? null : b.NetPnL })
             .Skip(offset).Take(pageSize + 1).ToArrayAsync(token);

@@ -36,7 +36,8 @@ public sealed partial class DailyReviewEvidenceReaderTests
             using var packetDoc = System.Text.Json.JsonDocument.Parse(json);
             string id = packetDoc.RootElement.GetProperty("packetId").GetString()!;
             var sources = packetDoc.RootElement.GetProperty("sources");
-            Assert.Equal(exact ? 1 : 2, sources.EnumerateArray().Count(s => s.GetProperty("period").GetString() == "current" && s.GetProperty("kind").GetString() == "Trade"));
+            Assert.Single(sources.EnumerateArray(), s => s.GetProperty("period").GetString() == "current" && s.GetProperty("kind").GetString() == "Trade");
+            Assert.DoesNotContain("Other synthetic", json);
             var prototype = PeriodCoachingProviderTests.Packet(PeriodCoachingProviderTests.Evidence(kind));
             string response = PeriodCoachingProviderTests.Review(prototype).Replace(prototype.PacketId, id);
             return PeriodCoachingProviderTests.Response(200, PeriodCoachingProviderTests.Envelope(false, response).ToJsonString());

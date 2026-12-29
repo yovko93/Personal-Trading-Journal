@@ -83,7 +83,7 @@ The applied preset determines the comparison. The displayed dates and number of 
 
 ### Economics and coverage
 
-One historical Trade pricing currency is required. The field accepts historical codes even when absent from the current catalog. No FX conversion is applied. Account and Instrument membership uses stored IDs. Inactive references remain selectable. An unavailable selected reference retains its identity. Current catalog edits cannot reprice Trades.
+One historical Trade pricing currency is required. The field accepts historical codes even when absent from the current catalog. No FX conversion is applied. Account and Instrument membership uses stored IDs. **All accounts** excludes inactive accounts from both periods and the open trade count. Inactive accounts remain selectable for individual reports. An unavailable selected reference retains its identity. Current catalog edits cannot reprice Trades.
 
 The shared effective P&L rule takes known Net, including zero, then known Gross when Net is unavailable. It never supplies missing costs. **Net** means every valued Trade uses Net. **Gross fallback** means all use Gross. **Mixed Net/Gross** identifies the combination. Coverage gives evaluable / closed Trades, counts by source, unvalued Trades and unknown costs in each period.
 

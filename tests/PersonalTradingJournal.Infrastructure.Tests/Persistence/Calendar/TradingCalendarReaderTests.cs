@@ -35,6 +35,12 @@ public sealed class TradingCalendarReaderTests
             Closed(other, instrument, saturday, 999m));
         var monthReader = db.ServiceProvider.GetRequiredService<ITradingCalendarReader>();
         var dayReader = db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>();
+        var all = await monthReader.GetAsync(new(2026, 9));
+        var allDay = await dayReader.GetAsync(TradingCalendarDayQuery.ForTradingDate(new(2026, 9, 5)));
+        Assert.Equal(other, Assert.Single(allDay.Trades).TradingAccountId);
+        Assert.Equal(999m, Assert.Single(TradingCalendarMonthlyPnl.From(all)).Total);
+        Assert.Equal(Assert.Single(allDay.Currencies).Metrics, Assert.Single(all.Currencies).Weeks[0].Days[5].Metrics);
+        Assert.Equal(1, all.Currencies[0].Weeks[0].ClosedTradeCount);
         var month = await monthReader.GetAsync(new(2026, 9, account));
         var day = await dayReader.GetAsync(TradingCalendarDayQuery.ForTradingDate(new(2026, 9, 5), account));
         Assert.Equal(3, day.ClosedTradeCount);

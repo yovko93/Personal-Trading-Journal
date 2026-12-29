@@ -50,7 +50,7 @@ public sealed partial class DailyReviewEvidenceReaderTests
     }
 
     [Fact]
-    public async Task PeriodAggregatePreservesExactAccountsNullScopeAndAllRetainedJournalRevisions()
+    public async Task PeriodAggregateRetainsGlobalAndActiveJournalsAndExactScopeKeepsInactiveHistory()
     {
         await using var db = await ReaderTestDatabase.CreateAsync();
         var (a, instrument) = await References(db, "P 21");
@@ -64,9 +64,13 @@ public sealed partial class DailyReviewEvidenceReaderTests
         await store.CreateAsync(new(Day.AddMonths(-1), null, "Outside", true));
         var query = new PeriodReviewQuery(ReviewPeriodKind.Month, Day);
         var all = Ready(await Period(db).ReadAsync(query));
-        Assert.Equal(2, all.ClosedTrades.Count); Assert.Equal(3, all.Journals.Count);
+        Assert.Equal(a, Assert.Single(all.ClosedTrades).Account.Id);
+        Assert.Equal(2, all.Journals.Count);
         Assert.Equal(global.Id, all.Journals[0].JournalId); Assert.Empty(all.Journals[0].Text);
-        Assert.Equal(DailyJournalAccountState.Inactive, all.Journals[2].AccountState);
+        Assert.Equal(exact.Id, all.Journals[1].JournalId);
+        var history = Ready(await Period(db).ReadAsync(new(ReviewPeriodKind.Month, Day, b)));
+        Assert.Equal(b, Assert.Single(history.ClosedTrades).Account.Id);
+        Assert.Equal(DailyJournalAccountState.Inactive, Assert.Single(history.Journals).AccountState);
         var scoped = Ready(await Period(db).ReadAsync(new(ReviewPeriodKind.Month, Day, a)));
         Assert.Equal(a, Assert.Single(scoped.ClosedTrades).Account.Id);
         Assert.Equal(exact.Id, Assert.Single(scoped.Journals).JournalId);

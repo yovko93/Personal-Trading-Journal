@@ -118,8 +118,8 @@ public sealed partial class DailyReviewEvidenceReaderTests
             var observer = new ReadObserver(); var reader = await ObservedPeriod(db, observer);
             var e = Ready(await reader.ReadAsync(query)); int reads = observer.Sql.Count;
             var p = Patterns(e); var summary = Assert.Single(p.Mistakes);
-            Assert.Equal(account is null ? 3 : account == a ? 2 : 1, summary.Frequency);
-            Assert.Equal(account is null ? 2 : 1, summary.ClosedFrequency);
+            Assert.Equal(account == b ? 1 : 2, summary.Frequency);
+            Assert.Equal(1, summary.ClosedFrequency);
             Assert.Equal(account == b ? 0 : 1, summary.ActivityFrequency);
             Assert.False(summary.Mistake.IsActive); Assert.Same(e, p.Evidence);
             Assert.Equal(reads, observer.Sql.Count); Assert.Equal(0, observer.NonReads);

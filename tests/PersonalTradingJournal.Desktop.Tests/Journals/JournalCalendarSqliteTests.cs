@@ -135,6 +135,9 @@ public sealed class JournalCalendarSqliteTests
             await calendar.SelectDayCommand.ExecuteAsync(Cell(calendar, saturday));
             Assert.Equal(all.Entry.Id, calendar.SelectedDayJournalStatus!.JournalId);
             Assert.Equal("Draft", Cell(calendar, saturday).JournalStatusText);
+            Assert.True(calendar.IsMonthEmpty);
+            Assert.True(calendar.IsSelectedDayEmpty);
+            Assert.Empty(Cell(calendar, saturday).WeeklySummaries);
 
             calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id == account.Id);
             await calendar.LoadTask;

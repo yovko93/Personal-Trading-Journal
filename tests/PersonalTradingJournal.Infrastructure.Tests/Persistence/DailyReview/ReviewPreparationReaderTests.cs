@@ -37,6 +37,16 @@ public sealed partial class DailyReviewEvidenceReaderTests
         Assert.Contains(read.Preparation.Trades, t => t.EligibleRevision == specific.LatestReadyRevision!.Id);
         Assert.Contains(read.Preparation.Trades, t => t.EligibleRevision == shared.LatestReadyRevision.Id);
         Assert.Equal(2, read.Preparation.Trades.Count(t => t.EligibleRevision == shared.LatestReadyRevision.Id));
+
+        await using var context = await db.ContextFactory.CreateDbContextAsync();
+        await context.TradingAccounts.Where(a => a.Id == account).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsActive, false));
+        var current = (await Reader(db).GetAsync(new(Day))).Preparation!;
+        Assert.Equal(shared.LatestReadyRevision.Id, Assert.Single(current.Revisions).Id);
+        Assert.DoesNotContain(current.Days, d => d.Key.AccountId == account);
+        Assert.Equal(shared.LatestReadyRevision.Id, Assert.Single(current.Trades).EligibleRevision);
+        var archive = (await Reader(db).GetAsync(new(Day, account))).Preparation!;
+        Assert.Contains(archive.Revisions, r => r.Id == specific.LatestReadyRevision!.Id);
+        Assert.Equal(2, archive.Trades.Count);
     }
     private sealed class PlanClock(DateTimeOffset now) : TimeProvider
     { public DateTimeOffset Now = now; public override DateTimeOffset GetUtcNow() => Now; }

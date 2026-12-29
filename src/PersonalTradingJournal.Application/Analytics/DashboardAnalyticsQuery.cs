@@ -3,7 +3,7 @@ using PersonalTradingJournal.Application.Common.Time;
 namespace PersonalTradingJournal.Application.Analytics;
 
 /// <summary>
-/// Explicit, stateless filters over closed Trades. Null means unrestricted, never a retained selection.
+/// A null Account excludes inactive accounts. An exact Account includes its full history.
 /// New York dates are inclusive; UTC bounds are [start, next-day start).
 /// Invalid filters throw parameter-specific argument exceptions before any database access.
 /// </summary>

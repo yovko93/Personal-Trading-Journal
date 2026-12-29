@@ -20,7 +20,7 @@ public sealed class DashboardAnalyticsReader(IDbContextFactory<JournalDbContext>
 
         // Production writes maintain this Domain-derived projection transactionally. Currency and
         // classification belong to the Trade, not today's Instrument/Account reference economics.
-        var rows = from trade in context.Trades.AsNoTracking()
+        var rows = from trade in context.TradesForStatistics(query.TradingAccountId)
                    join browse in context.TradeBrowse.AsNoTracking() on trade.Id equals browse.TradeId
                    join setup in context.TradingSetups.AsNoTracking() on trade.TradingSetupId equals setup.Id into setups
                    from setup in setups.DefaultIfEmpty()
@@ -28,8 +28,6 @@ public sealed class DashboardAnalyticsReader(IDbContextFactory<JournalDbContext>
                    from instrument in instruments.DefaultIfEmpty()
                    where browse.Status == TradeStatus.Closed && browse.ClosedAtUtc != null
                    select new { Trade = trade, Browse = browse, Setup = setup, Instrument = instrument };
-        if (query.TradingAccountId is { } accountId)
-            rows = rows.Where(row => row.Trade.TradingAccountId == accountId);
         if (query.InstrumentId is { } instrumentId)
             rows = rows.Where(row => row.Trade.InstrumentId == instrumentId);
         if (query.ClosedFromUtc is { } start)

@@ -2,7 +2,7 @@ using PersonalTradingJournal.Application.Calendar;
 
 namespace PersonalTradingJournal.Application.DailyReview;
 
-/// <summary>One New York date. Null Account aggregates all scopes, including null-scoped Journals.</summary>
+/// <summary>One New York date. All accounts excludes inactive accounts and includes unscoped Journals.</summary>
 public sealed record DailyReviewQuery
 {
     public DailyReviewQuery(DateOnly date, Guid? tradingAccountId = null)

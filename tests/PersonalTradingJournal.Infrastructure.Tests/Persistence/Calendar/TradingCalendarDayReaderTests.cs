@@ -35,7 +35,7 @@ public sealed class TradingCalendarDayReaderTests
             (await context.Instruments.SingleAsync(i => i.Id == instrument)).IsActive = false;
             await context.SaveChangesAsync();
         }
-        var result = await db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>().GetAsync(new(new(2026, 9, 5)));
+        var result = await db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>().GetAsync(new(new(2026, 9, 5), account));
         Assert.Equal(new[] { later.Id, first.Id }, result.Trades.Select(t => t.Id));
         Assert.Equal(first.ClosedAtUtc, result.Trades[1].ClosedAtUtc);
         Assert.Equal(later.Executions[^1].ExecutedAtUtc, result.Trades[0].ClosedAtUtc);
@@ -87,7 +87,7 @@ public sealed class TradingCalendarDayReaderTests
     {
         await using ReaderTestDatabase db = await ReaderTestDatabase.CreateAsync();
         var (account, instrument) = await References(db);
-        var query = TradingCalendarDayQuery.ForTradingDate(new(year, month, day));
+        var query = TradingCalendarDayQuery.ForTradingDate(new(year, month, day), account);
         Trade before = Closed(account, instrument, query.ClosedFromUtc.AddTicks(-1), 1m);
         Trade first = Closed(account, instrument, query.ClosedFromUtc, 2m);
         Trade last = Closed(account, instrument, query.ClosedBeforeUtc.AddTicks(-1), 3m);
@@ -132,7 +132,7 @@ public sealed class TradingCalendarDayReaderTests
              new TradeExecution(scaledId, 4, close.AddMinutes(-1), ExecutionSide.Sell, 3m, 110m, 0m, 0m, null, null, null)], Audit, Audit);
         Trade sunday = Closed(account, instrument, close.AddDays(1), 100m);
         await Add(db, estimated, zero, eur, scaled, sunday, Open(account, instrument, close));
-        TradingCalendarDayDetails result = await db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>().GetAsync(new(date));
+        TradingCalendarDayDetails result = await db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>().GetAsync(new(date, account));
         Assert.Equal(4, result.ClosedTradeCount);
         Assert.DoesNotContain(result.Trades, t => t.Id == sunday.Id);
         Assert.Equal(3m, result.Trades.Single(t => t.Id == scaledId).Size); // Four cumulative entries, peak three.
@@ -142,7 +142,7 @@ public sealed class TradingCalendarDayReaderTests
         Assert.Equal(10m, result.Currencies.Single(c => c.Currency == "EUR").Metrics.EffectiveNet.Total);
         Assert.Null(result.Trades.Single(t => t.Id == estimated.Id).NetPnL);
         Assert.Equal(0m, result.Trades.Single(t => t.Id == zero.Id).NetPnL);
-        var month = await db.ServiceProvider.GetRequiredService<ITradingCalendarReader>().GetAsync(new(2026, 10));
+        var month = await db.ServiceProvider.GetRequiredService<ITradingCalendarReader>().GetAsync(new(2026, 10, account));
         var week = month.Currencies.Single(c => c.Currency == "USD").Weeks.Single(w => w.Monday == new DateOnly(2026, 9, 28));
         Assert.Equal(-155m, week.EffectiveNetTotal); // Sunday contributes to the week, never Saturday details.
         Assert.Equal(4, week.ClosedTradeCount);

@@ -10,7 +10,7 @@ public sealed partial class DailyJournalRepositoryTests
     [InlineData(2026, 10, 1)]
     [InlineData(2026, 3, 8)]
     [InlineData(2026, 11, 1)]
-    public async Task DayJournalsMatchIndicatorDatesAndAggregateAllScopesWithoutTrades(int year, int month, int day)
+    public async Task DayJournalsMatchIndicatorDatesAndExcludeInactiveUntilSelected(int year, int month, int day)
     {
         await using var database = await ReaderTestDatabase.CreateAsync();
         var repository = GetRepository(database);
@@ -25,7 +25,8 @@ public sealed partial class DailyJournalRepositoryTests
         }
         var reader = new DailyJournalRepository(await InterceptingFactory.CreateAsync(database, new RejectSaveInterceptor()));
         var rows = await reader.GetDayAsync(date);
-        Assert.Equal(3, rows.Count);
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(active, rows[1].Entry.TradingAccountId);
         Assert.Null(rows[0].Entry.TradingAccountId);
         Assert.All(rows, r => Assert.Equal(date, r.Entry.TradingDate));
         Assert.Equal(CompleteReview, rows[0].Entry.Review);
