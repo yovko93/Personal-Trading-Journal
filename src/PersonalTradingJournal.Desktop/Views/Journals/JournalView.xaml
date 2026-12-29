@@ -230,29 +230,13 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <Button x:Name="DayReviewToggle" Command="{Binding ToggleDayReviewCommand}" IsEnabled="{Binding CanReviewDay}"
-                                HorizontalContentAlignment="Stretch" AutomationProperties.Name="Day review" AutomationProperties.HelpText="{Binding DayScopeLabel}"
+                                Style="{StaticResource JournalSectionHeader}" Tag="{Binding IsDayReviewExpanded}"
+                                AutomationProperties.Name="Day review" AutomationProperties.HelpText="{Binding DayScopeLabel}"
                                 AutomationProperties.ItemStatus="{Binding IsDayReviewExpanded, StringFormat=Expanded {0}}">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="HeaderBorder" BorderBrush="Transparent" BorderThickness="1" Background="Transparent" Padding="0,4">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Path x:Name="Chevron" Data="M0,0 L7,7 0,14" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1.7"
-                                                  VerticalAlignment="Center" Margin="4,0,14,0" RenderTransformOrigin="0.5,0.5" />
-                                            <WrapPanel Grid.Column="1">
-                                                <TextBlock Text="Day review" Style="{StaticResource JournalLabel}" FontSize="18" Margin="0,0,14,0" />
-                                                <TextBlock Text="{Binding DayScopeLabel}" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" />
-                                            </WrapPanel>
-                                        </Grid>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsDayReviewExpanded}" Value="True">
-                                            <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter>
-                                        </DataTrigger>
-                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /></Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
+                            <WrapPanel>
+                                <TextBlock Text="Day review" Style="{StaticResource JournalLabel}" FontSize="18" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding DayScopeLabel}" Style="{StaticResource JournalCaption}" VerticalAlignment="Center" />
+                            </WrapPanel>
                         </Button>
                         <Button Grid.Column="1" x:Name="DayDetails" Content="{Binding DayReview.DayDetailsLabel}"
                                 Command="{Binding DayReview.ToggleDayDetailsCommand}" AutomationProperties.Name="Day details"

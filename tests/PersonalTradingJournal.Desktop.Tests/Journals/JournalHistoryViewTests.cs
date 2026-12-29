@@ -159,10 +159,18 @@ public sealed class JournalHistoryViewTests
         Assert.Equal(Visibility.Visible, refresh.Visibility);
         Assert.Same(vm.RefreshCommand, refresh.Command);
         var expander = (Expander)historyView.FindName("HistoryExpander");
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)historyView.FindName("HistoryToggle");
+        var surface = (Border)toggle.Template.FindName("HeaderSurface", toggle);
+        Assert.NotNull(toggle.FocusVisualStyle);
+        Assert.False(toggle.IsChecked);
+        Assert.Equal(new Thickness(0), surface.BorderThickness);
+        Assert.True(surface.ActualWidth < toggle.ActualWidth);
         Assert.False(expander.IsExpanded);
         historyView.FocusSearch();
         Flush(); root.UpdateLayout();
         Assert.True(expander.IsExpanded);
+        Assert.True(toggle.IsChecked);
+        Assert.Same(toggle.FindResource("PtjJournalReviewSurfaceBrush"), surface.Background);
         Assert.Equal(Visibility.Collapsed, ((Button)historyView.FindName("RefreshHistory")).Visibility);
         Assert.Equal("Refresh Journal and history", AutomationProperties.GetName(refresh));
         Assert.DoesNotContain(Descendants(page).OfType<Button>(), b => b.Content?.ToString()?.Contains("Reload") == true);

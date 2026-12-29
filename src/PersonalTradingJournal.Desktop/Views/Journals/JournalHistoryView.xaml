@@ -17,24 +17,8 @@
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <ToggleButton x:Name="HistoryToggle" IsChecked="{Binding IsExpanded, ElementName=HistoryExpander, Mode=TwoWay}"
-                          HorizontalContentAlignment="Left" Foreground="{DynamicResource PtjTextPrimaryBrush}" Background="Transparent"
-                          AutomationProperties.Name="Expand or collapse Journal history">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="HeaderBorder" BorderThickness="1" BorderBrush="Transparent" Padding="0,4" Background="Transparent">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Path x:Name="Chevron" Data="M0,0 L7,7 0,14" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1.7"
-                                      VerticalAlignment="Center" Margin="4,0,14,0" RenderTransformOrigin="0.5,0.5" />
-                                <TextBlock Grid.Column="1" Text="{Binding Heading}" Style="{StaticResource JournalHeading}" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
+                          Style="{StaticResource JournalSectionToggle}" AutomationProperties.Name="Expand or collapse Journal history">
+                <TextBlock Text="{Binding Heading}" Style="{StaticResource JournalHeading}" />
             </ToggleButton>
             <Button x:Name="RefreshHistory" Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}"
                     FontSize="16" Margin="12,0,0,0" VerticalAlignment="Top"

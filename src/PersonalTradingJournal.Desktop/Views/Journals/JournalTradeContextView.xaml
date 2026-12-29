@@ -58,24 +58,11 @@
     <Border Style="{DynamicResource PtjCardStyle}">
         <StackPanel>
             <WrapPanel>
-                <ToggleButton IsChecked="{Binding IsExpanded, ElementName=TradeDetailsTable, Mode=TwoWay}"
-                              Margin="0,0,24,0" VerticalAlignment="Center" AutomationProperties.Name="Expand or collapse closed trades"
+                <ToggleButton x:Name="ClosedTradesToggle" IsChecked="{Binding IsExpanded, ElementName=TradeDetailsTable, Mode=TwoWay}"
+                              Style="{StaticResource JournalSectionToggle}" Margin="0,0,12,0" VerticalAlignment="Center"
+                              AutomationProperties.Name="Expand or collapse closed trades"
                               ToolTip="{Binding ScopeLabel}" Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}">
-                    <ToggleButton.Template>
-                        <ControlTemplate TargetType="ToggleButton">
-                            <Border x:Name="HeaderBorder" BorderBrush="Transparent" BorderThickness="1" Background="Transparent" Padding="0,4">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path x:Name="Chevron" Data="M0,0 L7,7 0,14" Stroke="{DynamicResource PtjAccentBrush}" StrokeThickness="1.7"
-                                          VerticalAlignment="Center" Margin="4,0,14,0" RenderTransformOrigin="0.5,0.5" />
-                                    <TextBlock Text="{Binding ClosedTradeCount, StringFormat=Closed trades ({0})}" Style="{DynamicResource JournalLabel}" FontSize="18" />
-                                </StackPanel>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter></Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PtjAccentBrush}" /></Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </ToggleButton.Template>
+                    <TextBlock Text="{Binding ClosedTradeCount, StringFormat=Closed trades ({0})}" Style="{StaticResource JournalLabel}" FontSize="18" />
                 </ToggleButton>
                 <TextBlock x:Name="ContextEmpty" Text="No closed trades" Style="{StaticResource JournalLabel}" FontSize="18" VerticalAlignment="Center"
                            ToolTip="No closed trades for this date and account. You can still save a Journal entry." Margin="0,0,24,0"

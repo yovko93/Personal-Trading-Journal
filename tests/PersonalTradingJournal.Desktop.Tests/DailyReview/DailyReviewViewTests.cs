@@ -42,6 +42,10 @@ public sealed partial class DailyReviewViewTests
                 root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
                 root.Measure(new Size(width, 760)); root.Arrange(new Rect(0, 0, width, 760)); root.UpdateLayout(); Flush();
                 var day = Assert.Single(Descendants(view).OfType<DailyReviewView>());
+                var header = (Button)view.FindName("DayReviewToggle");
+                Assert.Same(journal.ToggleDayReviewCommand, header.Command);
+                var chevron = (System.Windows.Shapes.Path)header.Template.FindName("Chevron", header);
+                Assert.Equal(90, Assert.IsType<RotateTransform>(chevron.RenderTransform).Angle);
                 Assert.Same(fixture.Vm, day.DataContext);
                 Assert.Equal(Visibility.Collapsed, ((WrapPanel)day.FindName("ScopeToolbar")).Visibility);
                 Assert.Equal(ScrollBarVisibility.Disabled, ((ScrollViewer)day.FindName("ReviewScroll")).VerticalScrollBarVisibility);
