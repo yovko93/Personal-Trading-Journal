@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Calendar;
+using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Domain.Accounts;
@@ -37,11 +38,25 @@ public sealed class CalendarViewModelTests
         Assert.Null(vm.ErrorMessage);
     }
 
-    [Fact]
-    public async Task TodayUsesTradingDateAndRestoresCurrentMonth()
+    [Theory]
+    [InlineData("Europe/Sofia", 30)]
+    [InlineData("America/New_York", 29)]
+    [InlineData("Asia/Tokyo", 30)]
+    public void TodayFollowsTheLocalCalendarIndependentlyOfTheTradingSession(string zoneId, int localDay)
     {
-        // The October session starts on the last evening of September in New York.
-        var clock = new FixedClock(new(2026, 9, 30, 22, 0, 0, TimeSpan.Zero));
+        var clock = new CalendarTestClock(new(2026, 12, 29, 22, 33, 0, TimeSpan.Zero), zoneId);
+        var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
+
+        Assert.Equal(new DateOnly(2026, 12, 29), TradingTimePolicy.TradingDate(clock.Instant));
+        var today = Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday);
+        Assert.Equal(new DateOnly(2026, 12, localDay), today.Date);
+    }
+
+    [Fact]
+    public async Task TodayUsesLocalDateAndRestoresCurrentMonth()
+    {
+        // Already October in Sofia, still the September 30 session in New York.
+        var clock = new CalendarTestClock(new(2026, 9, 30, 21, 30, 0, TimeSpan.Zero), "Europe/Sofia");
         var accounts = new FakeTradingAccountReader();
         var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), accounts);
         Assert.Equal(new DateOnly(2026, 10, 1), vm.SelectedMonth);
@@ -90,14 +105,14 @@ public sealed class CalendarViewModelTests
     }
 
     [Fact]
-    public void TodayRefreshesHighlightAfterNewYorkDayChangesWithinSameMonth()
+    public void TodayRefreshesHighlightAfterLocalMidnightWithinSameMonth()
     {
-        var clock = new AdjustableClock(new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CalendarTestClock(new(2026, 12, 29, 21, 59, 59, TimeSpan.Zero), "Europe/Sofia");
         var vm = new CalendarViewModel(new ImmediateReader(), clock, new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
-        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 9);
-        clock.Instant = new(2026, 9, 10, 12, 0, 0, TimeSpan.Zero);
+        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 29);
+        clock.Instant = clock.Instant.AddSeconds(1);
         vm.TodayCommand.Execute(null);
-        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 10);
+        Assert.Single(vm.Weeks.SelectMany(w => w.Days), day => day.IsToday && day.Date.Day == 30);
     }
 
     [Fact]
@@ -291,10 +306,11 @@ public sealed class CalendarViewModelTests
     {
         public override DateTimeOffset GetUtcNow() => instant;
     }
+}
 
-    private sealed class AdjustableClock(DateTimeOffset instant) : TimeProvider
-    {
-        public DateTimeOffset Instant { get; set; } = instant;
-        public override DateTimeOffset GetUtcNow() => Instant;
-    }
+internal sealed class CalendarTestClock(DateTimeOffset instant, string zoneId) : TimeProvider
+{
+    public DateTimeOffset Instant { get; set; } = instant;
+    public override DateTimeOffset GetUtcNow() => Instant;
+    public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
 }

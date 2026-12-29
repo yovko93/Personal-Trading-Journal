@@ -683,7 +683,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task CalendarNavigationUsesConcreteViewModelAndLoadsCurrentNewYorkMonth()
+    public async Task CalendarNavigationUsesConcreteViewModelAndLoadsCurrentLocalMonth()
     {
         ViewModelFixture fixture = CreateFixture();
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Calendar);
@@ -691,6 +691,8 @@ public sealed partial class MainWindowViewModelTests
         await calendar.LoadTask;
         Assert.Equal(NavigationDestination.Calendar, fixture.Main.CurrentDestination);
         Assert.Equal("Calendar", fixture.Main.PageTitle);
+        var localDate = FixedTimeProvider.FixedUtcNow.ToLocalTime();
+        Assert.Equal(new DateOnly(localDate.Year, localDate.Month, 1), calendar.SelectedMonth);
         Assert.NotNull(calendar.MonthData);
         Assert.InRange(calendar.Weeks.Count, 4, 6);
         fixture.Main.NavigateCommand.Execute(NavigationDestination.Notebook);

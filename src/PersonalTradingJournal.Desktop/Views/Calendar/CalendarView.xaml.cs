@@ -15,6 +15,7 @@ public partial class CalendarView : UserControl
     public CalendarView()
     {
         InitializeComponent();
+        WorldClocks.ClocksUpdated += () => (DataContext as CalendarViewModel)?.RefreshTodayMarker();
         Unloaded += (_, _) =>
         {
             _pressedDay = null;

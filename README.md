@@ -59,7 +59,7 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 
 ## Features
 
-**Trading dates and local time.** Calendar, Dashboard, Performance, Breakdown, Review, Journal and Trades use the same trading day. A close at or after 18:00 in New York counts toward the next date. Sunday evening belongs to Monday. Daily P&L, Best Day, Worst Day and period filters use that date.
+**Trading dates and local time.** Calendar, Dashboard, Performance, Breakdown, Review, Journal and Trades use the same trading day. A close at or after 18:00 in New York counts toward the next date. Sunday evening belongs to Monday. Daily P&L, Best Day, Worst Day and period filters use that date. The Calendar **Today** button and blue marker follow the local Windows date, even when the trading date differs.
 
 Trade and review timestamps follow the Windows time zone automatically, including daylight saving time. For example, 18:00 in New York usually appears as 01:00 the following day in Bulgaria. Changing the device zone changes the displayed time while the trading date stays fixed. Stored instants remain in UTC. Manual execution entry and broker imports keep their labeled source zones.
 

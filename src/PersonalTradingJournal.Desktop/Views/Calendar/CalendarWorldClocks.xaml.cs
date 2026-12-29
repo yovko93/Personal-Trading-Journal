@@ -10,6 +10,7 @@ namespace PersonalTradingJournal.Desktop.Views.Calendar;
 public partial class CalendarWorldClocks : UserControl
 {
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
+    internal event Action? ClocksUpdated;
 
     internal IReadOnlyList<CalendarWorldClock> Clocks { get; } =
     [
@@ -54,6 +55,7 @@ public partial class CalendarWorldClocks : UserControl
     {
         var utc = instant.ToUniversalTime();
         foreach (var clock in Clocks) clock.Update(utc);
+        ClocksUpdated?.Invoke();
     }
 }
 

@@ -61,6 +61,38 @@ public sealed partial class CalendarViewLayoutTests
     }
 
     [Fact]
+    public async Task ClockTickMovesTodayAtLocalMidnightWithoutReloadingTheGrid()
+    {
+        var clock = new CalendarTestClock(new(2026, 12, 29, 21, 59, 59, TimeSpan.Zero), "Europe/Sofia");
+        var vm = new CalendarViewModel(new EmptyReader(), clock, new FakeTradingCalendarDayReader(), new FakeTradingAccountReader());
+        await vm.ActivateAsync();
+        var month = vm.MonthData;
+        var days = vm.Weeks.SelectMany(w => w.Days).ToArray();
+        var before = Assert.Single(days, day => day.IsToday);
+        var after = days.Single(day => day.Date == new DateOnly(2026, 12, 30));
+
+        await OnSta(() =>
+        {
+            var view = new CalendarView { DataContext = vm, Resources = SharedThemeResources("Light") };
+            var strip = (CalendarWorldClocks)view.FindName("WorldClocks");
+            var changes = new List<string?>();
+            after.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            clock.Instant = clock.Instant.AddSeconds(1);
+            strip.UpdateClocks(clock.Instant);
+            clock.Instant = clock.Instant.AddSeconds(1);
+            strip.UpdateClocks(clock.Instant);
+
+            Assert.Same(after, Assert.Single(days, day => day.IsToday));
+            Assert.DoesNotContain(", today", before.AccessibleName);
+            Assert.Contains(", today", after.AccessibleName);
+            Assert.Single(changes, name => name == nameof(CalendarDayCell.IsToday));
+            Assert.Single(changes, name => name == nameof(CalendarDayCell.AccessibleName));
+            Assert.Same(month, vm.MonthData);
+        });
+        vm.Deactivate();
+    }
+
+    [Fact]
     public Task VisibleWorldClocksTickAndRefreshImmediatelyWhenShownAgain() => OnSta(() =>
     {
         var strip = new CalendarWorldClocks();
