@@ -233,8 +233,11 @@ public sealed class ManualReviewWorkspaceTests
         var root = JsonNode.Parse(draft.EvidenceJson)!; string id = root["packetId"]!.GetValue<string>();
         if (draft.Request.Kind == ManualReviewKind.Daily)
             return JsonSerializer.Serialize(new { contractVersion = CoachingContract.Version, packetId = id,
-                daySummary = new { text = "Synthetic day summary.", sourceIds = new[] { "calculated:day" } },
-                executionObservations = Array.Empty<object>(), behaviorObservations = Array.Empty<object>(), improvementSuggestions = Array.Empty<object>(), uncertainties = Array.Empty<object>() });
+                daySummary = new { text = "Costs increased the EUR loss from 10 to 12. Extra detail.", sourceIds = new[] { "calculated:day" } },
+                executionObservations = new[] { new { basis = "CalculatedFact", text = "One trade has missing commissions.", sourceIds = new[] { "calculated:day" } } },
+                behaviorObservations = Array.Empty<object>(),
+                improvementSuggestions = new[] { new { text = "Check commission entries before closing the journal.", sourceIds = new[] { "calculated:day" } } },
+                uncertainties = new[] { new { text = "The USD result after costs is unknown.", sourceIds = new[] { "calculated:day" } } } });
         var finding = new { basis = "CalculatedFact", text = "Insufficient evidence to conclude improvement.", sourceIds = new[] { "current:statistics" } };
         var section = new { insufficientEvidence = true, findings = new[] { finding } };
         return JsonSerializer.Serialize(new { contractVersion = PeriodCoachingContract.Version, packetId = id,

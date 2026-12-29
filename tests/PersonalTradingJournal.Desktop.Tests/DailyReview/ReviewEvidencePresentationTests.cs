@@ -1,11 +1,51 @@
 using System.Text.Json;
 using PersonalTradingJournal.Application.DailyReview;
+using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 
 namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 
 public sealed class ReviewEvidencePresentationTests
 {
+    [Fact]
+    public void LongDailyResponsesKeepOneDistinctPointPerTopicAndSeparateCurrencyResults()
+    {
+        var statistics = DailyReviewStatisticsCalculator.Calculate(ReviewFixture.Evidence(new(ReviewFixture.Day)));
+        string[] sources = ["calculated:day"];
+        var response = new CoachingResponse(CoachingContract.Version, "example",
+            new("Losses outweighed the USD 62.42 win. Additional detail.", sources),
+            [new(CoachingObservationBasis.RecordedTradeFact, "Extra fills.", sources)],
+            [new(CoachingObservationBasis.RecordedTradeFact, "Position size changed. More detail.", sources)],
+            [new("Position size changed.", sources), new("Check size before entry. More detail.", sources)],
+            [new(string.Concat(Enumerable.Repeat("Long text ", 50)), sources)]);
+        var report = new DayReport(statistics, response);
+        Assert.Collection(report.Highlights,
+            item => Assert.Equal("Losses outweighed the USD 62.42 win.", item.Text),
+            item => Assert.Equal("Position size changed.", item.Text),
+            item => Assert.Equal("Check size before entry.", item.Text),
+            item => { Assert.EndsWith("…", item.Text); Assert.InRange(item.Text.Length, 1, 160); });
+        Assert.EndsWith("Additional detail.", response.DaySummary.Text);
+        Assert.Equal(2, report.Results.Count);
+        var usd = Assert.Single(report.Results, result => result.Currency == "USD");
+        Assert.Equal(0, usd.Sign);
+        Assert.Contains("Unavailable", usd.Amount);
+        Assert.Contains("Missing costs on 1", usd.Outcomes);
+        var eur = Assert.Single(report.Results, result => result.Currency == "EUR");
+        Assert.Equal(-1, eur.Sign);
+        Assert.Equal(-12m, eur.Net.Metrics.Total);
+        Assert.Contains("1 loss", eur.Outcomes);
+    }
+
+    [Fact]
+    public void JournalOnlyReportHasNoInventedResultsOrEmptyCards()
+    {
+        var evidence = ReviewFixture.Evidence(new(ReviewFixture.Day)) with { Trades = [] };
+        var report = ReviewSnapshot.Read(ReviewFixture.Saved(evidence)).Report;
+        Assert.Empty(report.Results);
+        Assert.Equal("No closed trades", report.Activity);
+        Assert.Equal("Key takeaway", Assert.Single(report.Highlights).Heading);
+    }
+
     [Fact]
     public void ReadableCitationsRetainSavedIdentityAndExactScopeWithoutChangingTheSnapshot()
     {
@@ -28,6 +68,7 @@ public sealed class ReviewEvidencePresentationTests
         {
             var targets = citations.Where(c => c.Trade?.Id == trade.TradeId).ToArray();
             Assert.Equal(1 + trade.Executions.Count, targets.Length);
+            Assert.Single(snapshot.LinkedSources, c => c.Trade?.Id == trade.TradeId);
             Assert.All(targets, c => Assert.Equal(trade.Account.Id, c.Trade!.Source.Account.Id));
             Assert.Contains(targets, c => c.Label.Contains("Execution"));
         }

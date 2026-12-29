@@ -24,9 +24,13 @@ internal static class OpenAiCoachingContract
         proof of adherence or fulfilled conditions. Respect current versus replaced/removed captures
         and retrospective capture times. Legacy classification has no captured revision. No chart
         images were supplied or inspected; example annotations are user-written text only.
-        Use no more than 12 items per section and 1000 characters per text. Empty lists are valid.
-        Provide evidence-backed execution and behavior observations, practical process-improvement
-        suggestions rather than buy/sell recommendations or promises of profit, and clear uncertainties.
+        Write one standalone sentence per item, at most 16 words and 140 characters. Use plain language.
+        Give the single most important takeaway in daySummary. Choose at most one distinct observation
+        across executionObservations and behaviorObservations. Leave the other list empty.
+        Suggest one specific process check for the next session when supported. No buy/sell advice or profit promises.
+        State the main uncertainty only if material. Keep essential qualifiers in the same sentence as the claim.
+        Empty lists are valid. Avoid repeating totals, dates, account lists or fill sequences.
+        Include a number only when it explains the takeaway. Keep references in sourceIds only.
         Return only the complete JSON object; never a partial review.
         """;
 

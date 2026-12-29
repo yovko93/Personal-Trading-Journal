@@ -78,7 +78,10 @@ public sealed partial class DailyReviewViewTests
                 var root = new Border { Child = view };
                 root.SetResourceReference(Border.BackgroundProperty, "PtjBackgroundBrush");
                 root.Measure(new Size(width,760)); root.Arrange(new Rect(0,0,width,760)); root.UpdateLayout(); Flush();
-                var expand = Assert.Single(Descendants(view).OfType<Expander>(), e => e.Visibility == Visibility.Visible && e.DataContext is ReviewCitation { HasPlaybook: true });
+                var details = Assert.Single(Descendants(view).OfType<Expander>(), e => Equals(e.Header, "Full analysis & sources"));
+                details.IsExpanded = true; root.UpdateLayout(); Flush();
+                Assert.Single(Descendants(details).OfType<Button>(), b => Equals(b.Content, "Open current Trade") && b.Visibility == Visibility.Visible);
+                var expand = Assert.Single(Descendants(details).OfType<Expander>(), e => e.Visibility == Visibility.Visible && e.DataContext is ReviewCitation { HasPlaybook: true });
                 Assert.False(expand.IsExpanded); Assert.True(expand.Focusable);
                 Assert.Contains("Captured Playbook citation", AutomationProperties.GetName(expand));
                 expand.IsExpanded = true; root.UpdateLayout(); Flush();

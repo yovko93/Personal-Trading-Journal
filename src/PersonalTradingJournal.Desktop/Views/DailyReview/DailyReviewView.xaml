@@ -9,6 +9,7 @@
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="../Dashboard/DashboardCalendarResources.xaml" />
+            <ResourceDictionary Source="DayReport.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolVisibility" />
         <Style TargetType="Expander">
@@ -65,7 +66,12 @@
             <StackPanel Margin="0,6,0,12" MaxWidth="780" HorizontalAlignment="Left">
                 <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Heading}" FontWeight="SemiBold" />
                 <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Text}" />
-                <ItemsControl ItemsSource="{Binding Citations}" AutomationProperties.Name="Saved evidence citations">
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="FullDayAnalysis">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Statements}" />
+                <ItemsControl ItemsSource="{Binding LinkedSources}" AutomationProperties.Name="Saved evidence citations">
                     <ItemsControl.ItemTemplate><DataTemplate>
                         <StackPanel Margin="0,4,0,8">
                             <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Label}" />
@@ -92,6 +98,8 @@
                         </StackPanel>
                     </DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="Saved evidence" Style="{StaticResource Heading}" />
+                <ContentControl Content="{Binding Evidence}" HorizontalContentAlignment="Stretch" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ReviewEvidencePresentation}">
@@ -285,15 +293,28 @@
             <ContentControl x:Name="SavedSnapshot" Content="{Binding Snapshot}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate>
                     <Border Style="{DynamicResource PtjCardStyle}"><StackPanel>
-                        <TextBlock Text="Saved day report" Style="{StaticResource Heading}" />
-                        <TextBlock Text="Saved snapshot · NOT current records" Style="{StaticResource ReviewBody}" FontWeight="SemiBold" />
-                        <Button Content="Close saved analysis" HorizontalAlignment="Left" Margin="0,6"
-                                Command="{Binding DataContext.CloseAnalysisCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"  Style="{DynamicResource PtjCloseButtonStyle}" />
-                        <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Heading}" FontWeight="SemiBold" /><TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Metadata}" />
-                        <TextBlock Style="{StaticResource Prose}" Text="AI output is not authoritative. Citations identify supplied evidence, not proof that a claim is correct. Sources below remain as saved even after edits or deletion." />
-                        <ItemsControl ItemsSource="{Binding Statements}" />
-                        <TextBlock Text="Evidence used at generation" Style="{StaticResource Heading}" />
-                        <ContentControl Content="{Binding Evidence}" HorizontalContentAlignment="Stretch" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Close" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    AutomationProperties.Name="Close saved analysis" Style="{DynamicResource PtjCloseButtonStyle}"
+                                    Command="{Binding DataContext.CloseAnalysisCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                            <StackPanel>
+                                <TextBlock Text="Saved day report" Style="{StaticResource Heading}" Margin="0,0,0,3" />
+                                <TextBlock Text="{Binding ReportScope}" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource PtjTextSecondaryBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ContentControl Content="{Binding Report}" HorizontalContentAlignment="Stretch" />
+                        <Expander Header="Full analysis &amp; sources" Margin="0,4,0,0" Foreground="{DynamicResource PtjTextPrimaryBrush}">
+                            <Expander.Style>
+                                <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsExpanded" Value="True">
+                                            <Setter Property="Content" Value="{Binding}" />
+                                            <Setter Property="ContentTemplate" Value="{StaticResource FullDayAnalysis}" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Expander.Style>
+                        </Expander>
                     </StackPanel></Border>
                 </DataTemplate></ContentControl.ContentTemplate>
                 <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers>

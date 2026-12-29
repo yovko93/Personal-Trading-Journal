@@ -13,7 +13,7 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
         bool daily = request.Kind == ManualReviewKind.Daily;
         string date = request.Date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         string scope = $"{date} · New York · {request.AccountLabel}";
-        if (daily) scope += $"\nIn this prompt · {ReviewJournalCounts.ForPrompt(draft.EvidenceJson)}";
+        string dailyJournals = daily ? ReviewJournalCounts.ForPrompt(draft.EvidenceJson) : "";
         try
         {
             using var packet = JsonDocument.Parse(draft.EvidenceJson);
@@ -21,7 +21,7 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
             {
                 var trades = packet.RootElement.GetProperty("content").GetProperty("recordedTradeFacts");
                 int closed = trades.EnumerateArray().Count(t => t.GetProperty("inclusion").GetString() == "ClosedOnDate");
-                return new(scope, $"{Activity(closed, trades.GetArrayLength() - closed)} · all recorded trades", "", "");
+                return new(scope, $"{Activity(closed, trades.GetArrayLength() - closed)} · all recorded trades", "", dailyJournals);
             }
 
             var projection = packet.RootElement.GetProperty("providerProjection");
@@ -56,7 +56,7 @@ internal sealed record ManualPromptSummary(string Scope, string Trades, string C
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            return new(scope, "Coverage unavailable. Check the exact prompt before copying.", "", "");
+            return new(scope, "Coverage unavailable. Check the exact prompt before copying.", "", dailyJournals);
         }
     }
 

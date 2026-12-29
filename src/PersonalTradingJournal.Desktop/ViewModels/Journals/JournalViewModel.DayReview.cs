@@ -19,7 +19,7 @@ public sealed partial class JournalViewModel
         ? $"{date:dd MMM yyyy} · {DayAccount.Name} · New York calendar day"
         : "Choose a New York date";
     public string DayScopeNotice => DayAccount.Id is null
-        ? "Saved data only · General journal and all account entries."
+        ? "Saved entries · General journal and active accounts"
         : IsEditorOpen || DayAccount.Id != SelectedAccount.Id
             ? "Uses saved data for the Journal account. Unsaved edits are excluded."
             : "";

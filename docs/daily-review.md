@@ -7,7 +7,11 @@ Open **Journal**, choose the date and account, and expand **Day review** below t
 | **Assess day rules…** | Assessments for the New York calendar day and account shown in the row. |
 | **Day details** | Calculated results, saved preparation and Journal observations. |
 | **Saved reports** | Local reports for this day and account. When there are reports for unavailable accounts, choose their original IDs here. This changes only the list of reports. |
-| **ChatGPT…** | A local prompt prepared from saved evidence. Check the date, account, coverage and exact text before copying it. Paste the response, validate it, review the cited sources and select **Save Review**. |
+| **ChatGPT…** | A local prompt prepared from saved evidence. Check the date, account, coverage and exact text before copying it. Paste the response, validate it, check the highlights and select **Save Review**. |
+
+The preview and saved report show net P&L and trade counts by currency. Green and red indicate gains and losses. If any net result is missing, the report shows coverage instead of a partial total.
+
+The AI cards show one takeaway, one observation, one next step and one uncertainty when available. Older reports show short excerpts. Expand **Full analysis & sources** in a saved report for the original text, saved evidence and a single link per cited trade.
 
 **Resume** identifies a pending daily prompt by its original date and account. Keep or discard an unsaved response before closing the section or switching days. Saving opens the exact report if its scope still matches the Journal. Otherwise, open **Saved reports** for the original date and account. A report keeps the evidence used when it was prepared, even if a trade or entry later changes.
 
@@ -15,7 +19,7 @@ Open **Journal**, choose the date and account, and expand **Day review** below t
 
 ## Journal entries in Daily Review
 
-**All accounts** includes the **General journal** and each account's own entry for the selected New York date. Selecting one account includes only that account's entry. **Day details** counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers. During an edit the form account determines the day review scope. Changing the top filter while editing affects Journal history only.
+**All accounts** includes the **General journal** and each active account's entry for the selected New York date. Selecting one account includes only that account's entry. **Day details** counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers. During an edit the form account determines the day review scope. Changing the top filter while editing affects Journal history only.
 
 **Trading session** applies to the closed trades table only. Day review always follows the [New York calendar day](daily-journal.md#journal-16).
 

@@ -185,8 +185,11 @@ public sealed class ReviewSnapshot
     };
     public required string Heading { get; init; }
     public required string Metadata { get; init; }
+    public required DayReport Report { get; init; }
+    public required string ReportScope { get; init; }
     public required ReviewEvidencePresentation Evidence { get; init; }
     public required IReadOnlyList<ReviewText> Statements { get; init; }
+    public required IReadOnlyList<ReviewCitation> LinkedSources { get; init; }
     public required string CompleteEvidence { get; init; }
     public string SourceDetails { get; init; } = "";
 
@@ -293,11 +296,25 @@ public sealed class ReviewSnapshot
         statements.AddRange(response.BehaviorObservations.Select(o => Statement("Behavior · " + Basis(o.Basis), new(o.Text, o.SourceIds))));
         statements.AddRange(response.ImprovementSuggestions.Select(o => Statement("AI suggestion", o)));
         statements.AddRange(response.Uncertainties.Select(o => Statement("Uncertainty", o)));
+        // Fills and Playbook captures can all point back to the same trade.
+        // Keep distinct captures, but offer navigation to each trade only once.
+        var linkedTrades = new HashSet<Guid>();
+        var links = statements.SelectMany(s => s.Citations)
+            .Where(c => c.HasTrade || c.HasJournal || c.HasPreparation)
+            .DistinctBy(c => (c.Trade?.Id, c.Journal?.Source.JournalId, c.Preparation?.Id, c.CapturedPlaybook))
+            .OrderBy(c => c.HasPlaybook)
+            .Select(c => c.Trade is { } trade && !linkedTrades.Add(trade.Id) ? c with { Trade = null } : c)
+            .ToArray();
+        string account = saved.Summary.Scope.AccountId is null ? "All accounts" : saved.Summary.AccountDisplayName ?? "Historical account";
+        string origin = saved.Summary.Provider == ManualReviewContract.ProviderId ? "External AI" : saved.Summary.Provider;
         var usage = saved.Metadata.Usage;
         static string Token(long? value) => value?.ToString(CultureInfo.CurrentCulture) ?? "unknown";
         return new()
         {
             Heading = $"Saved analysis · {ReviewDisplay.Scope(saved.Summary)}",
+            ReportScope = $"{content.Query.Date:dd MMM yyyy} · New York · {account} · {origin} · Unverified",
+            Report = new(content.CalculatedFacts, response),
+            LinkedSources = links,
             Metadata = $"{ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Summary.Provider, saved.Summary.Model)}\n" +
                 $"Tokens: input {Token(usage?.InputTokens)}, cached {Token(usage?.CachedInputTokens)}, output {Token(usage?.OutputTokens)}, total {Token(usage?.TotalTokens)}. Cost unknown.",
             SourceDetails = JsonSerializer.Serialize(new { saved.Summary, saved.Metadata, saved.PacketId, saved.EvidenceContractVersion, saved.ResponseContractVersion }, JsonOptions),

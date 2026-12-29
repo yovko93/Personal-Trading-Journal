@@ -87,7 +87,19 @@ public sealed class ManualReviewViewTests
         Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PreviewStep")).Visibility);
         Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 5, vm.PreviewCards.Count);
-        if (kind != ManualReviewKind.Daily)
+        if (kind == ManualReviewKind.Daily)
+        {
+            var cards = Assert.Single(Descendants(view).OfType<ReviewCardsPanel>());
+            Assert.Equal(4, VisualTreeHelper.GetChildrenCount(cards));
+            Assert.DoesNotContain("In this prompt", frozen.Text);
+            Assert.Contains("All accounts", frozen.Text);
+            Assert.Empty(Descendants(cards).OfType<Button>());
+            var text = Descendants(cards).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Costs increased the EUR loss from 10 to 12.", text);
+            Assert.Contains("Next step", text);
+            Assert.DoesNotContain(text, t => t.Contains("Extra detail") || t.Contains("Saved calculation"));
+        }
+        else
         {
             var cards = Assert.Single(Descendants(view).OfType<ReviewCardsPanel>());
             Assert.Equal(5, VisualTreeHelper.GetChildrenCount(cards));

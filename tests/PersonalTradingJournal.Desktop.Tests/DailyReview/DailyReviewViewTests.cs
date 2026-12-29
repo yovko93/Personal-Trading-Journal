@@ -107,10 +107,23 @@ public sealed partial class DailyReviewViewTests
                 Assert.Contains(text, t => t.Contains("commissions missing"));
                 Assert.Contains(text, t => t.Contains("Gross:") && t.Contains("EUR"));
                 Render(root, theme, width, dpi, "simple-summary");
+                var snapshot = (ContentControl)view.FindName("SavedSnapshot");
+                var compact = Descendants(snapshot).OfType<TextBlock>().Select(t => t.Text).ToArray();
+                Assert.Contains("Key takeaway", compact);
+                Assert.Contains("Unavailable · USD", compact);
+                Assert.Contains("Saved day summary from supplied evidence.", compact);
+                Assert.DoesNotContain(compact, t => t.Contains("Saved source:") || t.Contains("Tokens:") || t.Contains("Saved calculation:"));
+                Assert.DoesNotContain(Descendants(snapshot).OfType<Button>(), b => Equals(b.Content, "Open current Trade"));
+                var details = Assert.Single(Descendants(snapshot).OfType<Expander>());
+                Assert.Equal("Full analysis & sources", details.Header);
+                Assert.False(details.IsExpanded);
+                scroll.ScrollToEnd(); Flush(); root.UpdateLayout();
+                Render(root, theme, width, dpi, "compact");
+                details.IsExpanded = true; Flush(); root.UpdateLayout();
                 var citations = Descendants(view).OfType<Button>().Where(b =>
                     b.DataContext is PersonalTradingJournal.Desktop.ViewModels.DailyReview.ReviewCitation &&
                     b.Visibility == Visibility.Visible).ToArray();
-                Assert.NotEmpty(citations);
+                Assert.Equal(evidence.Trades.Count + evidence.Journals.Count, citations.Length);
                 foreach (var button in citations)
                 {
                     var citation = (PersonalTradingJournal.Desktop.ViewModels.DailyReview.ReviewCitation)button.DataContext;
@@ -121,8 +134,7 @@ public sealed partial class DailyReviewViewTests
                     if (citation.Trade is { } trade) Assert.Equal(trade.Id, opened);
                     if (citation.Journal is { } entry) Assert.Equal(entry.Source, journal);
                 }
-                var snapshot = (ContentControl)view.FindName("SavedSnapshot");
-                scroll.ScrollToVerticalOffset(snapshot.TranslatePoint(new Point(), scroll).Y);
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset + snapshot.TranslatePoint(new Point(), scroll).Y);
                 Flush(); root.UpdateLayout(); Render(root, theme, width, dpi, "simple-citations");
                 scroll.ScrollToVerticalOffset(scroll.VerticalOffset + citations[0].TranslatePoint(new Point(), scroll).Y - 100);
                 Flush(); root.UpdateLayout(); Render(root, theme, width, dpi, "citation-links");
@@ -418,11 +430,12 @@ public sealed partial class DailyReviewViewTests
                     Assert.InRange(right, 0, width + 1);
                 });
                 var text = Descendants(view).OfType<TextBlock>().Select(t => t.Text).ToArray();
-                Assert.Contains("Saved snapshot · NOT current records", text);
+                Assert.Contains("Saved day report", text);
+                Assert.Contains(text, t => t.Contains("All accounts") && t.Contains("Unverified"));
                 Assert.Contains(text, t => t.Contains("commissions missing for 1 Trade"));
                 Assert.Contains(text, t => t.Contains("All accounts · aggregate analysis"));
                 var bodies = Descendants(view).OfType<TextBlock>().Where(t => ReferenceEquals(t.Style, view.Resources["ReviewBody"])).ToArray();
-                Assert.True(bodies.Length > 20);
+                Assert.NotEmpty(bodies);
                 Assert.All(bodies, t =>
                 {
                     Assert.Equal(TextWrapping.Wrap, t.TextWrapping);

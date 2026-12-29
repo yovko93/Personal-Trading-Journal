@@ -34,6 +34,11 @@ public sealed class ManualReviewTests
         Assert.Contains("BEGIN UNTRUSTED EVIDENCE", draft.Prompt);
         Assert.Contains("Synthetic observation only", draft.Prompt);
         Assert.Contains("contractVersion", draft.Prompt);
+        if (kind == ManualReviewKind.Daily)
+        {
+            Assert.Contains("one standalone sentence", draft.Prompt);
+            Assert.Contains("one specific process check", draft.Prompt);
+        }
         Assert.Equal(scope, draft.Request.AccountId);
         var restarted = Service(db);
         Assert.Equal(draft, await restarted.LoadAsync(kind));

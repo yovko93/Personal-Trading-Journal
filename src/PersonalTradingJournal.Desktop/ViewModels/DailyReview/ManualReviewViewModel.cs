@@ -69,7 +69,7 @@ public sealed class ManualReviewViewModel : ObservableObject
                 Preview = preview;
             }
             _stage = result.Valid ? Stage.Preview : Stage.Response;
-            Message = result.Valid && IsPeriod
+            Message = result.Valid
                 ? "Unsaved preview · External AI response, unverified."
                 : result.Message;
         }), () => !IsBusy && _draft is { Saved: false } && !string.IsNullOrWhiteSpace(ResponseText));
@@ -140,7 +140,9 @@ public sealed class ManualReviewViewModel : ObservableObject
     public bool CanEditResponse => !IsBusy && _draft is { Saved: false };
     public bool IsDirty => _draft is not null && ResponseText != _draft.ResponseText;
     public string Prompt => _draft?.Prompt ?? "";
-    public string PendingScope => _summary?.Scope ?? "";
+    public string PendingScope => !IsPeriod && !IsPreviewing && _summary is not null
+        ? $"{_summary.Scope}\nIn this prompt · {_summary.Journals}"
+        : _summary?.Scope ?? "";
     public string TradeCoverage => _summary?.Trades ?? "";
     public string ComparisonCoverage => _summary?.Comparison ?? "";
     public string JournalCoverage => _summary?.Journals ?? "";
@@ -154,7 +156,7 @@ public sealed class ManualReviewViewModel : ObservableObject
     public IReadOnlyList<object> PreviewCards => Preview switch
     {
         PeriodReport report => report.Cards,
-        ReviewSnapshot day => day.Statements.Select(s => new ManualPreviewCard(s.Heading, s.Text + "\n" + string.Join("; ", s.Citations.Select(c => c.Label)))).ToArray(),
+        ReviewSnapshot day => [day.Report],
         _ => [],
     };
     public IAsyncRelayCommand PrepareCommand { get; }
@@ -273,4 +275,3 @@ public sealed class ManualReviewViewModel : ObservableObject
         foreach (var command in new IRelayCommand[] { OpenCommand, BackToPromptCommand, ResponseCommand, PrepareCommand, CopyCommand, PasteCommand, KeepCommand, ValidateCommand, SaveCommand, DiscardCommand, CancelCommand, ReloadCommand }) command.NotifyCanExecuteChanged();
     }
 }
-public sealed record ManualPreviewCard(string Heading, string Text);
