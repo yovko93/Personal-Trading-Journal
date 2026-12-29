@@ -433,7 +433,7 @@
                                 </Style>
                             </Button.Style>
                             </Button>
-                            <Expander x:Name="MetricDetails" Header="Metric details" Margin="0,6,0,0"
+                            <Expander x:Name="MetricDetails" Header="Metric details"
                                       Foreground="{DynamicResource PtjTextSecondaryBrush}"
                                       AutomationProperties.HelpText="{Binding Group.Metrics.CoverageDetails}">
                                 <StackPanel Margin="0,8,0,0">
