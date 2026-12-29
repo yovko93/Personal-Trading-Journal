@@ -11,7 +11,7 @@ Open **Journal**, choose the date and account, and expand **Day review** below t
 
 The preview and saved report show net P&L and trade counts by currency. Green and red indicate gains and losses. If any net result is missing, the report shows coverage instead of a partial total.
 
-The AI cards show one takeaway, one observation, one next step and one uncertainty when available. Older reports show short excerpts. Expand **Full analysis & sources** in a saved report for the original text, saved evidence and a single link per cited trade.
+The AI cards show one takeaway, one observation, one next step and one uncertainty when available. Older reports show short excerpts. In saved reports, **Key details** lists up to four linked sources per page. It stays hidden when the report only cites calculations.
 
 **Resume** identifies a pending daily prompt by its original date and account. Keep or discard an unsaved response before closing the section or switching days. Saving opens the exact report if its scope still matches the Journal. Otherwise, open **Saved reports** for the original date and account. A report keeps the evidence used when it was prepared, even if a trade or entry later changes.
 
@@ -346,7 +346,7 @@ This presentation-only M15.7 refinement **does not start M15.8 acceptance**. Rem
 
 The page keeps one concise calculated summary per Account and currency, applicable coverage/missing-cost warnings and strict **Unavailable** Net states, user-written Journal observations, AI interpretation, and paged saved analysis history. Empty and Journal-only days still explicitly say **No closed trades**. Current evidence and historical snapshots remain visually distinct.
 
-Each saved AI statement retains readable citations resolved solely from its saved packet: day/currency/account calculations, instrument/account/closure or execution time for Trades, and date/account/status/revision for Journals. **Open current Trade** and **Open current Journal** links appear directly at relevant citations and reuse existing navigation commands/unsaved-edit guards. These open current records, not a restored snapshot. A missing Trade follows the existing not-found view; Journal navigation opens the exact saved date/account scope (which may now have no entry). Source edits/deletion never replace the displayed saved evidence. Calculated citations identify the saved summaries, without implying a navigable Trade or Journal.
+**Key details** groups fills by trade and shows the saved net result. Trades are sorted by absolute net result within each currency. Select a row to open the current trade or journal, the exact Ready plan revision or the saved Playbook context. Editing a current record leaves the saved report unchanged.
 
 Nothing is removed from the underlying evidence: complete Trade/execution facts, Trade/Journal identities, original accounts and currencies, Journal status/revision/text, statistics/coverage/contributing IDs, uncertainty markers and source references remain in the immutable packet and saved snapshot. Queries, calculations, persistence/schema, response validation, provider requests and Trade/Journal writes are unchanged.
 

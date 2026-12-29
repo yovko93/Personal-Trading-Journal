@@ -68,38 +68,62 @@
                 <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Text}" />
             </StackPanel>
         </DataTemplate>
-        <DataTemplate x:Key="FullDayAnalysis">
-            <StackPanel>
-                <ItemsControl ItemsSource="{Binding Statements}" />
-                <ItemsControl ItemsSource="{Binding LinkedSources}" AutomationProperties.Name="Saved evidence citations">
-                    <ItemsControl.ItemTemplate><DataTemplate>
-                        <StackPanel Margin="0,4,0,8">
-                            <TextBlock Style="{StaticResource ReviewBody}" Text="{Binding Label}" />
-                            <Expander Header="Open saved Playbook context" Margin="0,4"
-                                      Foreground="{DynamicResource PtjTextPrimaryBrush}"
-                                      Visibility="{Binding HasPlaybook, Converter={StaticResource BoolVisibility}}"
-                                      AutomationProperties.Name="{Binding Label, StringFormat=Captured Playbook citation: {0}}">
-                                <TextBlock Style="{StaticResource Prose}" Text="{Binding CapturedPlaybook}" />
-                            </Expander>
-                            <WrapPanel>
-                                <Button Content="Open exact Ready revision" Style="{DynamicResource PtjButtonStyle}"
-                                        Visibility="{Binding HasPreparation, Converter={StaticResource BoolVisibility}}"
-                                        Command="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Preparation}" AutomationProperties.Name="{Binding Label}" />
-                                <Button Content="Open current Trade" Style="{DynamicResource PtjButtonStyle}"
-                                        Visibility="{Binding HasTrade, Converter={StaticResource BoolVisibility}}"
-                                        Command="{Binding DataContext.OpenTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Trade}" AutomationProperties.Name="{Binding Label, StringFormat=Open current Trade for citation: {0}}" />
-                                <Button Content="Open current Journal" Style="{DynamicResource PtjButtonStyle}"
-                                        Visibility="{Binding HasJournal, Converter={StaticResource BoolVisibility}}"
-                                        Command="{Binding DataContext.OpenJournalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Journal}" AutomationProperties.Name="{Binding Label, StringFormat=Open current Journal for citation: {0}}" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </DataTemplate></ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="Saved evidence" Style="{StaticResource Heading}" />
-                <ContentControl Content="{Binding Evidence}" HorizontalContentAlignment="Stretch" />
+        <DataTemplate x:Key="DaySourceRow">
+            <StackPanel Margin="0,2">
+                <Button x:Name="Source" Style="{StaticResource PtjButtonStyle}" Padding="12,6"
+                        HorizontalContentAlignment="Stretch" ToolTip="{Binding Label}"
+                        AutomationProperties.Name="{Binding Label, StringFormat=Open current Trade for citation: {0}}"
+                        Command="{Binding DataContext.OpenTradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding Trade}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" MaxWidth="175" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                        <TextBlock x:Name="Result" Grid.Column="1" Text="{Binding Result}" TextWrapping="Wrap" TextAlignment="Right"
+                                   Foreground="{DynamicResource PtjTextSecondaryBrush}" VerticalAlignment="Center" />
+                        <Path Grid.Column="2" Data="{StaticResource PtjIconChevron}" Style="{StaticResource DayIcon}" Margin="10,0,0,0" Width="9" Height="14" />
+                    </Grid>
+                </Button>
+                <Expander Header="{Binding PlaybookTitle}" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                          Visibility="{Binding HasPlaybook, Converter={StaticResource BoolVisibility}}"
+                          AutomationProperties.Name="{Binding Label, StringFormat=Captured Playbook citation: {0}}">
+                    <TextBlock Style="{StaticResource Prose}" Text="{Binding CapturedPlaybook}" />
+                </Expander>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Sign}" Value="1">
+                    <Setter TargetName="Result" Property="Foreground" Value="{DynamicResource PtjSuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Sign}" Value="-1">
+                    <Setter TargetName="Result" Property="Foreground" Value="{DynamicResource PtjDangerBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasJournal}" Value="True">
+                    <Setter TargetName="Source" Property="Command" Value="{Binding DataContext.OpenJournalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    <Setter TargetName="Source" Property="CommandParameter" Value="{Binding Journal}" />
+                    <Setter TargetName="Source" Property="AutomationProperties.Name" Value="{Binding Label, StringFormat=Open current Journal for citation: {0}}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasPreparation}" Value="True">
+                    <Setter TargetName="Source" Property="Command" Value="{Binding DataContext.OpenPreparationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    <Setter TargetName="Source" Property="CommandParameter" Value="{Binding Preparation}" />
+                    <Setter TargetName="Source" Property="AutomationProperties.Name" Value="{Binding Label, StringFormat=Open exact Ready revision for citation: {0}}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasPlaybook}" Value="True">
+                    <Setter TargetName="Source" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DaySources}">
+            <StackPanel Margin="0,6,0,0">
+                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DaySourceRow}" AutomationProperties.Name="Saved sources" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0"
+                            Visibility="{Binding HasPages, Converter={StaticResource BoolVisibility}}">
+                    <Button Content="‹" Command="{Binding PreviousCommand}" Style="{StaticResource PtjButtonStyle}" AutomationProperties.Name="Previous sources" />
+                    <TextBlock Text="{Binding PageLabel}" Margin="12,0" FontSize="14" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <Button Content="›" Command="{Binding NextCommand}" Style="{StaticResource PtjButtonStyle}" AutomationProperties.Name="Next sources" />
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ReviewEvidencePresentation}">
@@ -303,13 +327,13 @@
                             </StackPanel>
                         </DockPanel>
                         <ContentControl Content="{Binding Report}" HorizontalContentAlignment="Stretch" />
-                        <Expander Header="Full analysis &amp; sources" Margin="0,4,0,0" Foreground="{DynamicResource PtjTextPrimaryBrush}">
+                        <Expander Header="Key details" Margin="0,4,0,0" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                                  Visibility="{Binding Sources.HasSources, Converter={StaticResource BoolVisibility}}" HorizontalContentAlignment="Stretch">
                             <Expander.Style>
                                 <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
                                     <Style.Triggers>
                                         <Trigger Property="IsExpanded" Value="True">
-                                            <Setter Property="Content" Value="{Binding}" />
-                                            <Setter Property="ContentTemplate" Value="{StaticResource FullDayAnalysis}" />
+                                            <Setter Property="Content" Value="{Binding Sources}" />
                                         </Trigger>
                                     </Style.Triggers>
                                 </Style>

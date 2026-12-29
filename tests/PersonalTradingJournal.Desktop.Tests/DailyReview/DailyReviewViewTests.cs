@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Views.DailyReview;
+using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.Tests.Journals;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Desktop.Views.Journals;
@@ -113,20 +114,25 @@ public sealed partial class DailyReviewViewTests
                 Assert.Contains("Unavailable · USD", compact);
                 Assert.Contains("Saved day summary from supplied evidence.", compact);
                 Assert.DoesNotContain(compact, t => t.Contains("Saved source:") || t.Contains("Tokens:") || t.Contains("Saved calculation:"));
-                Assert.DoesNotContain(Descendants(snapshot).OfType<Button>(), b => Equals(b.Content, "Open current Trade"));
+                Assert.DoesNotContain(Descendants(snapshot).OfType<Button>(), b => b.DataContext is ReviewCitation);
                 var details = Assert.Single(Descendants(snapshot).OfType<Expander>());
-                Assert.Equal("Full analysis & sources", details.Header);
+                Assert.Equal("Key details", details.Header);
                 Assert.False(details.IsExpanded);
                 scroll.ScrollToEnd(); Flush(); root.UpdateLayout();
                 Render(root, theme, width, dpi, "compact");
                 details.IsExpanded = true; Flush(); root.UpdateLayout();
-                var citations = Descendants(view).OfType<Button>().Where(b =>
-                    b.DataContext is PersonalTradingJournal.Desktop.ViewModels.DailyReview.ReviewCitation &&
-                    b.Visibility == Visibility.Visible).ToArray();
-                Assert.Equal(evidence.Trades.Count + evidence.Journals.Count, citations.Length);
+                var rows = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
+                Assert.DoesNotContain(rows, t => t.Contains("Saved day summary") || t.Contains("Original journal text")
+                    || t.Contains("Saved evidence") || t.Contains("Saved source:") || t.Contains("calculated fact"));
+                Assert.Contains("Net unavailable · USD", rows);
+                Assert.Contains("General journal", rows);
+                Button[] SourceButtons() => Descendants(details).OfType<Button>()
+                    .Where(b => b.DataContext is ReviewCitation && b.Visibility == Visibility.Visible).ToArray();
+                var citations = SourceButtons();
+                Assert.Equal(4, citations.Length);
                 foreach (var button in citations)
                 {
-                    var citation = (PersonalTradingJournal.Desktop.ViewModels.DailyReview.ReviewCitation)button.DataContext;
+                    var citation = (ReviewCitation)button.DataContext;
                     Assert.True(button.IsEnabled && button.Focusable && button.IsTabStop);
                     Assert.Contains("citation", AutomationProperties.GetName(button));
                     Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), view).X, 0, width);
@@ -138,6 +144,13 @@ public sealed partial class DailyReviewViewTests
                 Flush(); root.UpdateLayout(); Render(root, theme, width, dpi, "simple-citations");
                 scroll.ScrollToVerticalOffset(scroll.VerticalOffset + citations[0].TranslatePoint(new Point(), scroll).Y - 100);
                 Flush(); root.UpdateLayout(); Render(root, theme, width, dpi, "citation-links");
+                var next = Assert.Single(Descendants(details).OfType<Button>(), b => AutomationProperties.GetName(b) == "Next sources");
+                next.Command!.Execute(null); Flush(); root.UpdateLayout();
+                var last = Assert.Single(SourceButtons());
+                last.Command!.Execute(last.CommandParameter);
+                Assert.Equal(((ReviewCitation)last.DataContext).Journal!.Source, journal);
+                f.Vm.Snapshot!.Sources.PreviousCommand.Execute(null); Flush(); root.UpdateLayout();
+                Assert.Equal(4, SourceButtons().Length);
                 scroll.ScrollToEnd(); Flush(); root.UpdateLayout();
                 Assert.InRange(scroll.VerticalOffset, scroll.ScrollableHeight - 1, scroll.ScrollableHeight + 1);
                 Assert.Equal(0, scroll.ScrollableWidth);

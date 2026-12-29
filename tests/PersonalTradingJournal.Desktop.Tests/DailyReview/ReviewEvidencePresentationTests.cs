@@ -68,7 +68,7 @@ public sealed class ReviewEvidencePresentationTests
         {
             var targets = citations.Where(c => c.Trade?.Id == trade.TradeId).ToArray();
             Assert.Equal(1 + trade.Executions.Count, targets.Length);
-            Assert.Single(snapshot.LinkedSources, c => c.Trade?.Id == trade.TradeId);
+            Assert.Single(snapshot.Sources.Rows, c => c.Trade?.Id == trade.TradeId);
             Assert.All(targets, c => Assert.Equal(trade.Account.Id, c.Trade!.Source.Account.Id));
             Assert.Contains(targets, c => c.Label.Contains("Execution"));
         }
@@ -76,6 +76,52 @@ public sealed class ReviewEvidencePresentationTests
             citations.Where(c => c.HasJournal).Select(c => (c.Journal!.Source.JournalId, c.Journal.Source.TradingAccountId, c.Journal.Source.Revision)).OrderBy(j => j.JournalId));
         Assert.Contains(citations, c => c.Label.Contains("USD summary"));
         Assert.Contains(citations, c => c.Label.Contains("EUR summary"));
+    }
+
+    [Fact]
+    public void KeyDetailsUseSavedNetCoverageAndPageThroughOnlyNavigableSources()
+    {
+        var evidence = ReviewFixture.Evidence(new(ReviewFixture.Day));
+        var sources = ReviewSnapshot.Read(ReviewFixture.Saved(evidence, citeAll: true)).Sources;
+        var first = sources.Rows.ToArray();
+        Assert.Equal(4, first.Length);
+        Assert.Equal("1 / 2", sources.PageLabel);
+        Assert.False(sources.PreviousCommand.CanExecute(null));
+        var eur = Assert.Single(first, row => row.Trade?.Source.PricingCurrency == "EUR");
+        Assert.Equal(-12m, eur.Net);
+        Assert.Equal(-1, eur.Sign);
+        Assert.Contains("MNQ", eur.Summary);
+        Assert.Contains("Long", eur.Summary);
+        var usd = Assert.Single(first, row => row.Trade?.Source.PricingCurrency == "USD");
+        Assert.Null(usd.Net);
+        Assert.Equal("Net unavailable · USD", usd.Result);
+        sources.NextCommand.Execute(null);
+        Assert.False(sources.NextCommand.CanExecute(null));
+        Assert.Single(sources.Rows);
+        Assert.Equal(evidence.Journals.Select(j => j.JournalId).Order(),
+            first.Concat(sources.Rows).Where(c => c.HasJournal).Select(c => c.Journal!.Source.JournalId).Order());
+        sources.PreviousCommand.Execute(null);
+        Assert.Equal(first, sources.Rows);
+        Assert.False(ReviewSnapshot.Read(ReviewFixture.Saved(evidence)).Sources.HasSources);
+    }
+
+    [Fact]
+    public void KeyDetailsPrioritizeTheLargestNetImpactWithinOneCurrency()
+    {
+        var evidence = ReviewFixture.Evidence(new(ReviewFixture.Day));
+        var trade = evidence.Trades.Single(t => t.PricingCurrency == "EUR");
+        var winner = trade with { TradeId = Guid.NewGuid(), Facts = trade.Facts! with { GrossPnL = 9m, NetPnL = 7m } };
+        evidence = evidence with { Trades = [winner, trade] };
+        var display = new ReviewEvidencePresentation(evidence, DailyReviewStatisticsCalculator.Calculate(evidence));
+        var statement = new ReviewText("Summary", "Example")
+        {
+            Citations = display.Trades.Select(t => new ReviewCitation(t.Heading, t)).ToArray()
+        };
+        var sources = new DaySources([statement], display);
+        Assert.False(sources.HasPages);
+        Assert.Collection(sources.Rows,
+            row => Assert.Equal(-12m, row.Net),
+            row => { Assert.Equal(7m, row.Net); Assert.Equal(1, row.Sign); });
     }
 
     [Fact]

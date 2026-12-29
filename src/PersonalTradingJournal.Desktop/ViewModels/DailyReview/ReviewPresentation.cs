@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PersonalTradingJournal.Application.Analytics;
+using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Journals;
@@ -27,6 +28,33 @@ public sealed record ReviewCitation(string Label, ReviewTradeRow? Trade = null, 
     public bool HasJournal => Journal is not null;
     public bool HasPlaybook => CapturedPlaybook is not null;
     public bool HasPreparation => Preparation is not null;
+    public string? PlaybookTitle { get; init; }
+
+    public string Summary => this switch
+    {
+        { Trade: { } trade } => trade.Source.Facts is { } facts
+            ? $"{trade.Heading} · {facts.Direction}" + (facts.ClosedAtUtc is { } closed
+                ? $" · {TradingTimePolicy.ConvertUtcToTradingTime(closed.ToUniversalTime()):HH:mm:ss}" : "")
+            : trade.Heading,
+        { Journal: { } journal } => journal.Source.TradingAccountId is null
+            ? journal.AccountLabel : $"Journal · {journal.AccountLabel}",
+        { Preparation: { } plan } => $"Trading plan · {plan.Account.Name}",
+        _ => "",
+    };
+
+    public decimal? Net => Trade is { NetKnown: true } trade ? trade.Source.Facts?.NetPnL : null;
+    public int Sign => Math.Sign(Net ?? 0m);
+    public string Result => this switch
+    {
+        { Trade.Source.Inclusion: DailyReviewTradeInclusion.OpenActivityOnDate } => "Open",
+        { Trade.Source.Inclusion: not DailyReviewTradeInclusion.ClosedOnDate } => "Excluded",
+        { Trade: { } trade } => Net is decimal net
+            ? $"Net {net:+#,0.00;-#,0.00;0.00} {trade.Source.PricingCurrency}"
+            : $"Net unavailable · {trade.Source.PricingCurrency}",
+        { Journal: { } journal } => journal.Source.IsDraft ? "Draft" : "Completed",
+        { Preparation: { } plan } => $"Ready {plan.Id.Revision}",
+        _ => "",
+    };
 }
 
 public static class ReviewDisplay
@@ -189,7 +217,7 @@ public sealed class ReviewSnapshot
     public required string ReportScope { get; init; }
     public required ReviewEvidencePresentation Evidence { get; init; }
     public required IReadOnlyList<ReviewText> Statements { get; init; }
-    public required IReadOnlyList<ReviewCitation> LinkedSources { get; init; }
+    public required DaySources Sources { get; init; }
     public required string CompleteEvidence { get; init; }
     public string SourceDetails { get; init; } = "";
 
@@ -254,7 +282,8 @@ public sealed class ReviewSnapshot
                         $"\n\nConfirmations\n{g.Confirmations}\n\nInvalidation\n{g.Invalidation}\n\nExecution guidance\n{g.ExecutionGuidance}" +
                         string.Concat(g.Examples.Select(e => $"\n\nExample · {e.Kind} (user label)\n{e.Annotation}"));
                 return new($"Saved Playbook: {title} · {ReviewDisplay.Account(trade.Account)} · {state}",
-                    Trade: new(trade, CanNavigate: true), CapturedPlaybook: text);
+                    Trade: new(trade, CanNavigate: true), CapturedPlaybook: text)
+                { PlaybookTitle = g is null ? "Saved Playbook" : $"Playbook · {g.SetupName} · v{g.Revision}" };
             }
             if (source.Kind == CoachingSourceKind.TradingPlanRevision)
             {
@@ -296,15 +325,8 @@ public sealed class ReviewSnapshot
         statements.AddRange(response.BehaviorObservations.Select(o => Statement("Behavior · " + Basis(o.Basis), new(o.Text, o.SourceIds))));
         statements.AddRange(response.ImprovementSuggestions.Select(o => Statement("AI suggestion", o)));
         statements.AddRange(response.Uncertainties.Select(o => Statement("Uncertainty", o)));
-        // Fills and Playbook captures can all point back to the same trade.
-        // Keep distinct captures, but offer navigation to each trade only once.
-        var linkedTrades = new HashSet<Guid>();
-        var links = statements.SelectMany(s => s.Citations)
-            .Where(c => c.HasTrade || c.HasJournal || c.HasPreparation)
-            .DistinctBy(c => (c.Trade?.Id, c.Journal?.Source.JournalId, c.Preparation?.Id, c.CapturedPlaybook))
-            .OrderBy(c => c.HasPlaybook)
-            .Select(c => c.Trade is { } trade && !linkedTrades.Add(trade.Id) ? c with { Trade = null } : c)
-            .ToArray();
+        var evidence = new ReviewEvidencePresentation(new(content.Query, content.RecordedTradeFacts,
+            content.UntrustedJournalObservations, content.Preparation), content.CalculatedFacts);
         string account = saved.Summary.Scope.AccountId is null ? "All accounts" : saved.Summary.AccountDisplayName ?? "Historical account";
         string origin = saved.Summary.Provider == ManualReviewContract.ProviderId ? "External AI" : saved.Summary.Provider;
         var usage = saved.Metadata.Usage;
@@ -314,11 +336,11 @@ public sealed class ReviewSnapshot
             Heading = $"Saved analysis · {ReviewDisplay.Scope(saved.Summary)}",
             ReportScope = $"{content.Query.Date:dd MMM yyyy} · New York · {account} · {origin} · Unverified",
             Report = new(content.CalculatedFacts, response),
-            LinkedSources = links,
+            Sources = new(statements, evidence),
             Metadata = $"{ReviewDisplay.Time(saved.Summary.GeneratedAtUtc)} · {ReviewDisplay.Provider(saved.Summary.Provider, saved.Summary.Model)}\n" +
                 $"Tokens: input {Token(usage?.InputTokens)}, cached {Token(usage?.CachedInputTokens)}, output {Token(usage?.OutputTokens)}, total {Token(usage?.TotalTokens)}. Cost unknown.",
             SourceDetails = JsonSerializer.Serialize(new { saved.Summary, saved.Metadata, saved.PacketId, saved.EvidenceContractVersion, saved.ResponseContractVersion }, JsonOptions),
-            Evidence = new(new(content.Query, content.RecordedTradeFacts, content.UntrustedJournalObservations, content.Preparation), content.CalculatedFacts),
+            Evidence = evidence,
             Statements = statements,
             CompleteEvidence = JsonSerializer.Serialize(document.RootElement, JsonOptions),
         };
