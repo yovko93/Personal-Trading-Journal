@@ -32,62 +32,6 @@
             <Trigger Property="Text" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
         </Style.Triggers>
     </Style>
-    <!-- A click changes the disclosure indicator. Only keyboard navigation shows the focus ring. -->
-    <Style x:Key="JournalSectionFocus" TargetType="Control">
-        <Setter Property="Template"><Setter.Value><ControlTemplate>
-            <Border Width="34" Height="34" Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                    CornerRadius="17" BorderThickness="2" BorderBrush="{DynamicResource PtjAccentBrush}" />
-        </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="JournalSectionHeader" TargetType="ButtonBase">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource JournalSectionFocus}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="MinHeight" Value="40" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ButtonBase">
-                    <Grid Background="Transparent">
-                        <Grid HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <Border x:Name="HeaderSurface" CornerRadius="10" Background="Transparent" />
-                            <Border x:Name="Hover" CornerRadius="10" Background="{DynamicResource PtjButtonHoverTintBrush}" Opacity="0" />
-                            <DockPanel Margin="8,7,12,7">
-                                <Border x:Name="Indicator" Width="26" Height="26" CornerRadius="13" VerticalAlignment="Center"
-                                        Background="{DynamicResource PtjJournalReviewSurfaceBrush}" Margin="0,0,9,0">
-                                    <Path x:Name="Chevron" Data="M 10,7 L 16,13 10,19" StrokeThickness="2.2"
-                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          Stroke="{DynamicResource PtjAccentBrush}" RenderTransformOrigin="0.5,0.5" />
-                                </Border>
-                                <ContentPresenter VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Grid>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                            <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource PtjJournalReviewSurfaceBrush}" />
-                            <Setter TargetName="Indicator" Property="Background" Value="{DynamicResource PtjAccentBrush}" />
-                            <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource PtjOnAccentBrush}" />
-                            <Setter TargetName="Chevron" Property="RenderTransform">
-                                <Setter.Value><RotateTransform Angle="90" /></Setter.Value>
-                            </Setter>
-                        </DataTrigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Hover" Property="Opacity" Value="0.16" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.5" />
-                            <Setter Property="Cursor" Value="Arrow" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <Style x:Key="JournalSectionToggle" TargetType="ToggleButton" BasedOn="{StaticResource JournalSectionHeader}">
-        <Setter Property="Tag" Value="{Binding IsChecked, RelativeSource={RelativeSource Self}}" />
-    </Style>
     <Style x:Key="JournalTextBox" TargetType="TextBox" BasedOn="{StaticResource PtjTextBoxStyle}">
         <Setter Property="FontSize" Value="16" />
         <Setter Property="MaxWidth" Value="760" />
@@ -134,9 +78,11 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
                         <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource JournalTextBox}"
                                            AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
-                        <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="4,0,0,0"
+                        <Button x:Name="PART_Button" Grid.Column="1" Margin="4,0,0,0"
                                 Style="{DynamicResource JournalButton}" Padding="4"
-                                AutomationProperties.Name="Open journal date calendar" ToolTip="Choose date (Alt+Down)" />
+                                AutomationProperties.Name="Open journal date calendar" ToolTip="Choose date (Alt+Down)">
+                            <Path Style="{StaticResource PtjDateChevron}" />
+                        </Button>
                         <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" />
                     </Grid>
                 </ControlTemplate>

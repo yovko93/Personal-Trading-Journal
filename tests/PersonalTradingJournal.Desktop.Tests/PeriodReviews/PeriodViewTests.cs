@@ -104,8 +104,14 @@ public sealed class PeriodViewTests
             Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text == "Wait for confirmation");
             var tabs = (TabControl)view.FindName("DetailTabs");
             Assert.Equal(Visibility.Collapsed, tabs.Visibility);
-            ((Expander)view.FindName("Details")).IsExpanded = true;
+            var details = (Expander)view.FindName("Details");
+            var toggle = (System.Windows.Controls.Primitives.ToggleButton)details.Template.FindName("HeaderSite", details);
+            var chevron = (System.Windows.Shapes.Path)toggle.Template.FindName("Chevron", toggle);
+            Assert.True(chevron.RenderTransform.Value.IsIdentity);
+            toggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
             Layout(); scroll.ScrollToEnd(); Layout();
+            Assert.True(details.IsExpanded);
+            Assert.Equal(90, Assert.IsType<RotateTransform>(chevron.RenderTransform).Angle);
             Assert.Equal(Visibility.Visible, tabs.Visibility);
             Assert.Equal(new[] { "Results", "Rules", "Plans" }, tabs.Items.Cast<TabItem>().Select(t => t.Header.ToString()));
             Assert.Equal(0, tabs.SelectedIndex);
@@ -119,6 +125,9 @@ public sealed class PeriodViewTests
             tabs.SelectedIndex = 2; Layout();
             Assert.Equal(2, vm.Topic);
             Assert.Single(Descendants(tabs).OfType<PeriodPlanTableView>());
+            details.IsExpanded = false; Layout();
+            Assert.True(chevron.RenderTransform.Value.IsIdentity);
+            Assert.Equal(Visibility.Collapsed, tabs.Visibility);
             vm.Deactivate(); view.DataContext = null; root.Child = null;
         }, shutdownDispatcher: false);
     }

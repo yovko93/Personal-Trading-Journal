@@ -79,7 +79,7 @@ Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is
 
 Close, View, Edit, Remove and Cancel now share theme-aware semantic styles across workspaces, dialogs and menus. See [semantic actions](docs/semantic-actions.md) for verification and remaining live checks.
 
-Refresh buttons share a blue style across the app. In Calendar, Refresh sits beside Today. Three-dot menu triggers share a muted teal treatment in Light and Dark themes, with consistent hover, pressed, focus and disabled states. See [Overflow menu triggers](docs/desktop-ui.md#overflow-menu-triggers).
+Dropdown and section arrows point right when closed and down when open. Refresh buttons share a blue style across the app. In Calendar, Refresh sits beside Today. Three-dot menu triggers share a muted teal treatment in Light and Dark themes, with consistent hover, pressed, focus and disabled states. See [Overflow menu triggers](docs/desktop-ui.md#overflow-menu-triggers).
 
 Analytics preserve currency boundaries and expose missing costs or incomplete evidence. Each view documents its Gross/Net policy; unavailable values are not silently treated as zero.
 

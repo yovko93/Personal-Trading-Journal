@@ -36,6 +36,10 @@ This document explains how to extend the Desktop layer without moving trading lo
 
 Close, View, Edit, Remove and Cancel use shared role styles and Light/Dark resources throughout the application, including compact row-menu Edit entries and image/dialog actions. Close is pale red and remains distinct from destructive Remove. Existing commands, geometry and confirmation behavior are preserved. See [the semantic action guide](semantic-actions.md) for the inventory, state/contrast checks, exact changed files and verification limits.
 
+## Dropdown and section arrows
+
+Dropdowns and expandable sections use the Journal chevron. It points right when closed and down when open. The shared style in `Resources/Controls.xaml` follows the control's open state, including keyboard actions and popup dismissal. Section headers also highlight the open section and show a focus ring during keyboard navigation.
+
 ## Overflow menu triggers
 
 All three-dot triggers use `PtjOverflowButtonStyle`. Light uses a soft gray-green fill and Dark uses a muted deep teal. Both use the theme accent for the dots, a subtle border, stronger hover and pressed fills, a keyboard focus ring, and a neutral disabled palette. An open menu uses the pressed treatment. The shared style uses the existing 36-DIP icon-button height. Trading Setups and Mistakes keep their 78-DIP row buttons.
@@ -49,7 +53,7 @@ All three-dot triggers use `PtjOverflowButtonStyle`. Light uses a soft gray-gree
 | Mistakes | List row and details |
 | Notebook | Global tag and note actions |
 
-The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. The Notebook Refresh icon uses the same blue style as other Refresh buttons. The New note templates chevron retains its own style.
+The style applies to the trigger only. Menu entries keep their existing semantic colors, including destructive Delete entries. The Notebook Refresh icon uses the same blue style as other Refresh buttons. The **New note templates** button uses the shared dropdown chevron.
 
 ### Overflow verification
 

@@ -59,7 +59,7 @@
         <StackPanel>
             <WrapPanel>
                 <ToggleButton x:Name="ClosedTradesToggle" IsChecked="{Binding IsExpanded, ElementName=TradeDetailsTable, Mode=TwoWay}"
-                              Style="{StaticResource JournalSectionToggle}" Margin="0,0,12,0" VerticalAlignment="Center"
+                              Style="{StaticResource PtjDisclosureToggle}" Margin="0,0,12,0" VerticalAlignment="Center"
                               AutomationProperties.Name="Expand or collapse closed trades"
                               ToolTip="{Binding ScopeLabel}" Visibility="{Binding HasTrades, Converter={StaticResource BoolVisibility}}">
                     <TextBlock Text="{Binding ClosedTradeCount, StringFormat=Closed trades ({0})}" Style="{StaticResource JournalLabel}" FontSize="18" />

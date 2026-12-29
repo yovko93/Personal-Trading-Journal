@@ -12,7 +12,7 @@
             <ResourceDictionary Source="DayReport.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolVisibility" />
-        <Style TargetType="Expander">
+        <Style TargetType="Expander" BasedOn="{StaticResource PtjExpanderStyle}">
             <Setter Property="HeaderTemplate"><Setter.Value><DataTemplate>
                 <TextBlock Text="{Binding}" TextWrapping="Wrap" />
             </DataTemplate></Setter.Value></Setter>
@@ -45,8 +45,10 @@
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DatePicker">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
                     <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource PtjTextBoxStyle}" AutomationProperties.Name="Review date in New York" />
-                    <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="4,0,0,0" Padding="4"
-                            Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="Open review date calendar" ToolTip="Choose date (Alt+Down)" />
+                    <Button x:Name="PART_Button" Grid.Column="1" Margin="4,0,0,0" Padding="4"
+                            Style="{DynamicResource PtjButtonStyle}" AutomationProperties.Name="Open review date calendar" ToolTip="Choose date (Alt+Down)">
+                        <Path Style="{StaticResource PtjDateChevron}" />
+                    </Button>
                     <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" />
                 </Grid>
             </ControlTemplate></Setter.Value></Setter>
@@ -280,7 +282,7 @@
             <TextBlock Text="{Binding HistoricalAccountsLabel}" Style="{StaticResource Message}" />
             <StackPanel Visibility="{Binding CanChooseHistoricalReports, Converter={StaticResource BoolVisibility}}">
                 <TextBlock Text="Report account · includes unavailable accounts" Style="{StaticResource Message}" />
-                <ComboBox x:Name="DayReportAccount" ItemsSource="{Binding ReportAccounts}" DisplayMemberPath="Label"
+                <ComboBox x:Name="DayReportAccount" Style="{DynamicResource PtjComboBoxStyle}" ItemsSource="{Binding ReportAccounts}" DisplayMemberPath="Label"
                           SelectedItem="{Binding ReportAccount, Mode=TwoWay}" ToolTip="{Binding ReportAccount.Label}"
                           AutomationProperties.Name="Day report account including historical accounts" MaxDropDownHeight="320" />
                 <TextBlock Text="{Binding ReportAccount.Label}" Style="{StaticResource Message}" TextWrapping="Wrap" />

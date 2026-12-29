@@ -230,7 +230,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <Button x:Name="DayReviewToggle" Command="{Binding ToggleDayReviewCommand}" IsEnabled="{Binding CanReviewDay}"
-                                Style="{StaticResource JournalSectionHeader}" Tag="{Binding IsDayReviewExpanded}"
+                                Style="{StaticResource PtjDisclosureHeader}" Tag="{Binding IsDayReviewExpanded}"
                                 AutomationProperties.Name="Day review" AutomationProperties.HelpText="{Binding DayScopeLabel}"
                                 AutomationProperties.ItemStatus="{Binding IsDayReviewExpanded, StringFormat=Expanded {0}}">
                             <WrapPanel>

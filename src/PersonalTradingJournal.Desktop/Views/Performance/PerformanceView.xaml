@@ -118,8 +118,10 @@
                                          Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
                                          AutomationProperties.HelpText="Enter yyyy-MM-dd, or press F4 or Alt+Down for the calendar."/>
-                                <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="3,0,0,0" Padding="3"
-                                        AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}, StringFormat=Open calendar for {0}}"/>
+                                <Button x:Name="PART_Button" Grid.Column="1" Margin="3,0,0,0" Padding="3"
+                                        AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}, StringFormat=Open calendar for {0}}">
+                                    <Path Style="{StaticResource PtjDateChevron}" />
+                                </Button>
                                 <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"/>
                             </Grid>
                         </ControlTemplate>
@@ -153,9 +155,10 @@
                 <StackPanel Style="{StaticResource Filter}" Width="134">
                     <Label Content="Currency" Target="{Binding ElementName=CurrencyPicker}"/>
                     <DockPanel>
-                        <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Content="▾" Width="32" Padding="2" Margin="3,0,0,0"
+                        <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Width="32" Padding="2" Margin="3,0,0,0"
                                 AutomationProperties.Name="Choose a currency" ToolTip="Choose a currency"
                                 interactions:EntityActionMenu.OpensContextMenu="True">
+                            <Path Style="{StaticResource PtjMenuChevron}" />
                             <Button.ContextMenu>
                                 <ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}"
                                              ItemsSource="{Binding PlacementTarget.DataContext.Currencies, RelativeSource={RelativeSource Self}}"

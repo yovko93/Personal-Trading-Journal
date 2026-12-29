@@ -17,7 +17,7 @@
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <ToggleButton x:Name="HistoryToggle" IsChecked="{Binding IsExpanded, ElementName=HistoryExpander, Mode=TwoWay}"
-                          Style="{StaticResource JournalSectionToggle}" AutomationProperties.Name="Expand or collapse Journal history">
+                          Style="{StaticResource PtjDisclosureToggle}" AutomationProperties.Name="Expand or collapse Journal history">
                 <TextBlock Text="{Binding Heading}" Style="{StaticResource JournalHeading}" />
             </ToggleButton>
             <Button x:Name="RefreshHistory" Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}"
