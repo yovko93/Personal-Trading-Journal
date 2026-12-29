@@ -2,7 +2,7 @@
 
 ## Day review
 
-Expand **Day review** below the closed trades to assess rules, open details, browse saved reports or prepare a [daily ChatGPT analysis](daily-review.md). The row follows the New York calendar day and the account shown on the entry or editing form. You can use it without writing a Journal entry. **Journal history** opens the saved entries for browsing and search. **Edit entry** opens a completed entry for editing.
+Expand **Day review** below the closed trades to open details, browse saved reports or prepare a [daily ChatGPT analysis](daily-review.md). The row follows the New York calendar day and the account shown on the entry or editing form. You can use it without writing a Journal entry. **Journal history** opens the saved entries for browsing and search. **Edit entry** opens a completed entry for editing.
 
 ## Journal 1.7
 

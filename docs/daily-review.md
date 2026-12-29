@@ -4,7 +4,6 @@ Open **Journal**, choose the date and account, and expand **Day review** below t
 
 | Action | What opens |
 | --- | --- |
-| **Assess day rules…** | Assessments for the New York calendar day and account shown in the row. |
 | **Day details** | Calculated results, saved preparation and Journal observations. |
 | **Saved reports** | Local reports for this day and account. When there are reports for unavailable accounts, choose their original IDs here. This changes only the list of reports. |
 | **ChatGPT…** | A local prompt prepared from saved evidence. Check the date, account, coverage and exact text before copying it. Paste the response, validate it, check the highlights and select **Save Review**. |

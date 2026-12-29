@@ -97,10 +97,7 @@
      <TextBox x:Name="Explanation" Text="{Binding Explanation, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="190" VerticalScrollBarVisibility="Auto" Style="{StaticResource ExplanationStyle}"
       validation:FormValidation.IsInvalid="{Binding HasValidation}" AutomationProperties.Name="Assessment explanation" AutomationProperties.IsRequiredForForm="True" AutomationProperties.ItemStatus="{Binding Validation}" AutomationProperties.HelpText="{Binding Validation}"/>
      <TextBlock x:Name="Validation" Text="{Binding Validation}" Foreground="{DynamicResource PtjDangerBrush}" TextWrapping="Wrap" Margin="0,6" AutomationProperties.LiveSetting="Assertive"/>
-     <TextBlock Text="Available recorded sources (select explicitly)" Style="{StaticResource Body}" FontWeight="SemiBold"/>
-     <ItemsControl ItemsSource="{Binding Kinds}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
-      <Button Content="{Binding Label}" Command="{Binding DataContext.EvidenceKindCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+     <TextBlock Text="Recorded trade" Style="{StaticResource Body}" FontWeight="SemiBold"/>
      <TextBlock Text="{Binding SelectedSources}" Style="{StaticResource Body}"/>
      <ItemsControl x:Name="EvidenceRows" ItemsSource="{Binding Evidence}"><ItemsControl.ItemTemplate><DataTemplate>
       <StackPanel Margin="0,4">
@@ -128,7 +125,10 @@
        <TextBlock Text="{Binding Evidence}" Style="{StaticResource Body}"/>
        <TextBlock Text="{Binding CalculationSources}" Style="{StaticResource Body}"/>
       </StackPanel></Expander>
-      <Button Content="Open exact target / correction" HorizontalAlignment="Left" Command="{Binding DataContext.OpenTargetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Target}"/>
+      <Button Content="Open exact target / correction" HorizontalAlignment="Left"
+              Visibility="{Binding CanCorrect, Converter={StaticResource VisibleIf}}"
+              Command="{Binding DataContext.OpenTargetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+              CommandParameter="{Binding}" AutomationProperties.Name="{Binding Target}"/>
      </StackPanel></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
     <WrapPanel><Button Content="Newer assessments" Command="{Binding NewerCommand}"/><Button Content="Older assessments" Command="{Binding OlderCommand}"/></WrapPanel>

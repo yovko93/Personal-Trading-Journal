@@ -57,7 +57,8 @@ public sealed class RuleCatalogRegressionTests
         var vm = AssessmentWithChecks(f);
         await vm.OpenAsync(f.Data.Target);
         vm.EditCheckCommand.Execute(null);
-        vm.CheckMetric = RuleCheckCapability.ClosedDayLoss;
+        Assert.DoesNotContain(vm.Metrics, choice => choice.Value == RuleCheckCapability.ClosedDayLoss);
+        vm.CheckMetric = RuleCheckCapability.ClosedTradeLoss;
         vm.CheckLimit = input;
         vm.CheckCurrency = "usd";
         Assert.Equal($"Maximum loss {parsed} USD", vm.CheckLimitPreview.Split('\n')[0]);
@@ -67,7 +68,7 @@ public sealed class RuleCatalogRegressionTests
         await vm.SaveCheckCommand.ExecuteAsync(null);
         var confirmation = f.Dialogs.ConfirmationRequest!.Message;
         Assert.Contains(vm.CheckLimitPreview, confirmation);
-        Assert.Contains("Loss per New York day", confirmation);
+        Assert.Contains("Loss per closed trade", confirmation);
         Assert.Contains("Net (all costs required)", confirmation);
         Assert.Single(f.Data.Rules.Rows);
         Assert.True(vm.IsEditingCheck);

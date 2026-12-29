@@ -182,7 +182,7 @@ The Windows helper reported `coordinate input geometry is unavailable`. The init
 
 Trades focuses on execution facts, optional Trade Description, Setup/mistake classification and screenshots. The shared page title remains; the repeated list heading is removed. Row View uses a distinct theme-aware action style, including hover, keyboard focus and disabled states. Execution facts and broker/source identifiers use separate Light/Dark surfaces, with horizontal scrolling for narrow execution tables.
 
-Trade Details no longer starts Rule assessment or opens captured Playbook context. The Rules catalog, Calendar day assessment and historical assessment readers remain available. Basic Setup classification does not capture guidance or append history. The Calendar's shared inline Trade details also loses the retired entry points.
+Use **Assess trade rules…** in Trade Details to review the selected trade. Historical day assessments remain read-only. Basic Setup classification does not capture Playbook guidance or append history.
 
 ## Timestamp and Setup feedback
 

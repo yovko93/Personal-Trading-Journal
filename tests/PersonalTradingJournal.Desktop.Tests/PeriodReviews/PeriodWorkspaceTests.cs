@@ -58,7 +58,7 @@ public sealed class PeriodWorkspaceTests
         f.Reader.Handler = (_, _) => Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready, pair, null));
         await f.Vm.ActivateAsync();
         var coverage = f.Vm.Current!.Rules.Single(r => r.Heading.Contains("New York-day"));
-        Assert.Contains("Cannot evaluate: 1", coverage.Text); Assert.Contains("Not assessed: 6", coverage.Text); Assert.Contains("compliant: 0", coverage.Text);
+        Assert.Contains("Cannot evaluate: 1", coverage.Text); Assert.Contains("Not assessed: 0", coverage.Text); Assert.Contains("compliant: 0", coverage.Text);
         await f.Vm.GenerateCommand.ExecuteAsync(null); Assert.NotNull(f.Vm.Report);
         var citations = f.Vm.Report.Cards[0].Findings[0].Citations;
         Assert.Contains(citations, c => c.Detail.Contains("Manual user assessment") && c.Detail.Contains("Unavailable") && c.Detail.Contains("All accounts"));

@@ -14,9 +14,9 @@ public enum PeriodRuleVersionState
 }
 public enum PeriodRuleDenominator
 {
-    // Current active global rule × selected Trade, or each calendar date at the requested scope.
+    // Current active global rule × selected Trade.
     CurrentAssessmentOpportunities,
-    // Historical versions, unavailable Trades, or exact-account day targets in an aggregate query.
+    // Historical versions, unavailable Trades and all retained day assessments.
     RecordedTargetsOnly,
 }
 

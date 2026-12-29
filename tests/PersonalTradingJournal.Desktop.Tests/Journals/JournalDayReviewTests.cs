@@ -1,10 +1,8 @@
 using PersonalTradingJournal.Application.DailyReview;
-using PersonalTradingJournal.Desktop.Dialogs;
 using PersonalTradingJournal.Desktop.Tests.DailyReview;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
-using PersonalTradingJournal.Domain.Rules;
 using static PersonalTradingJournal.Desktop.Tests.DailyReview.ReviewFixture;
 
 namespace PersonalTradingJournal.Desktop.Tests.Journals;
@@ -30,9 +28,8 @@ public sealed class JournalDayReviewTests
         Assert.False(day.ShowDetails);
         Assert.False(day.ShowReports);
         Assert.Equal("Saved reports (0)", day.ReportsLabel);
-        Assert.True(day.AssessDayCommand.CanExecute(null));
-        day.AssessDayCommand.Execute(null);
-        Assert.Equal(TradingRuleAssessmentTarget.ForNewYorkDay(Day, TradingRuleAccountScope.AllAccounts), fixture.Rules.Target);
+        Assert.Equal(Day.ToDateTime(TimeOnly.MinValue), day.SelectedDate);
+        Assert.Null(day.SelectedAccount.Id);
         day.ToggleDayDetailsCommand.Execute(null);
         Assert.True(day.ShowDetails);
         day.ToggleReportsCommand.Execute(null);
@@ -43,7 +40,6 @@ public sealed class JournalDayReviewTests
         Assert.Equal(1, fixture.Source.Reader.Calls);
         journal.ToggleDayReviewCommand.Execute(null);
         Assert.False(journal.IsDayReviewExpanded);
-        Assert.False(day.AssessDayCommand.CanExecute(null));
         journal.Deactivate();
     }
 
@@ -61,8 +57,7 @@ public sealed class JournalDayReviewTests
         Assert.Contains("P 21", journal.DayScopeLabel);
         Assert.Contains("Unsaved", journal.DayScopeNotice);
         var day = fixture.DayReview;
-        day.AssessDayCommand.Execute(null);
-        Assert.Equal(TradingRuleAssessmentTarget.ForNewYorkDay(Day, TradingRuleAccountScope.ForAccount(AccountId)), fixture.Rules.Target);
+        Assert.Equal(AccountId, day.SelectedAccount.Id);
         var manual = day.Manual!;
         await manual.OpenCommand.ExecuteAsync(null);
         Assert.Equal(AccountId, fixture.Store.Draft!.Request.AccountId);
@@ -152,24 +147,16 @@ public sealed class JournalDayReviewTests
         journal.Deactivate();
     }
 
-    private sealed class RuleDialog : IRuleAssessmentDialog
-    {
-        public TradingRuleAssessmentTarget? Target { get; private set; }
-        public void ShowTarget(TradingRuleAssessmentTarget target) => Target = target;
-        public void ShowRuleHistory(Guid ruleId) => throw new NotSupportedException();
-    }
-
     private sealed class Fixture
     {
         public ReviewFixture Source { get; } = new();
-        public RuleDialog Rules { get; } = new();
         public ManualReviewWorkspaceTests.Store Store { get; } = new();
         public DailyReviewViewModel DayReview { get; private set; } = null!;
 
         public async Task<JournalViewModel> OpenAsync()
         {
             DayReview = new(Source.Reader, Source.History, Source.Accounts, Source.Dialogs, TimeProvider.System,
-                manualReviews: Store, clipboard: new ManualReviewWorkspaceTests.Clip(), ruleAssessments: Rules);
+                manualReviews: Store, clipboard: new ManualReviewWorkspaceTests.Clip());
             var history = new JournalHistoryTestReader();
             var journal = new JournalViewModel(new HistoryRepositoryProbe(history), Source.Accounts, Source.Dialogs,
                 new(new FakeTradingCalendarDayReader(), Source.Accounts), historyReader: history);

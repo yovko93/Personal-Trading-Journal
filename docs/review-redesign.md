@@ -37,7 +37,7 @@
 
 **Да, като действие за конкретен ден.** След сесията детайлите още са пресни. [Journal и Calendar](daily-journal.md#journal-15) вече събират какво се е получило, какво да се подобри и какво да се промени следващия път. Journal показва и [предишния фокус](daily-journal.md#journal-13). Седмичният и месечният преглед могат да използват тези записи дори когато няма нито един запазен дневен анализ.
 
-В [Journal](../src/PersonalTradingJournal.Desktop/Views/Journals/JournalView.xaml) има сгънат ред **Day review** с **Assess day rules**, **Day details**, **Saved reports** и **ChatGPT…**. Остава достъпен и без запис в Journal или затворена сделка. **Edit entry** редактира дневника, **Journal history** показва записите, а **Saved reports** отваря запазените анализи.
+В [Journal](../src/PersonalTradingJournal.Desktop/Views/Journals/JournalView.xaml) има сгънат ред **Day review** с **Day details**, **Saved reports** и **ChatGPT…**. Остава достъпен и без запис в Journal или затворена сделка. **Edit entry** редактира дневника, **Journal history** показва записите, а **Saved reports** отваря запазените анализи.
 
 - [Trading Plan → Daily Review](../src/PersonalTradingJournal.Desktop/ViewModels/TradingPlans/TradingPlanWorkspaceViewModel.Review.cs) отваря този ред за същия ден и акаунт. Обратната връзка води към точната версия Ready. Редакцията на плана се запазва.
 - Дневният преглед остава за [календарния ден в Ню Йорк](daily-journal.md#journal-16). При **Trading session** в таблицата на Journal показваме кратко уточнение. Затваряне в 18:00 попада в следващата сесия и в текущия календарен ден.

@@ -6,7 +6,6 @@ using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Desktop.Dialogs;
-using PersonalTradingJournal.Domain.Rules;
 using PersonalTradingJournal.Application.TradingPlans;
 
 namespace PersonalTradingJournal.Desktop.ViewModels.DailyReview;
@@ -40,7 +39,6 @@ public sealed class DailyReviewViewModel : ObservableObject
     private readonly ICoachingCredentials? _credentials;
     public bool NeedsAiConfiguration { get; private set; }
     public Action? OpenAiSettings { get; set; }
-    public IRelayCommand AssessDayCommand { get; }
     public IRelayCommand ConfigureAiCommand { get; }
     public string ScopeHeading => SelectedDate is { } date
         ? $"{date:dd MMM yyyy} · New York · {SelectedAccount.Label}" : "Select a New York date";
@@ -60,8 +58,7 @@ public sealed class DailyReviewViewModel : ObservableObject
     public DailyReviewViewModel(IDailyReviewEvidenceReader reader, ICoachingAnalysisRepository history,
         ITradingAccountReader accounts, IDialogService dialogs, TimeProvider clock,
         GenerateAndSaveCoachingService? generator = null, ICoachingCredentials? credentials = null,
-        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null,
-        IRuleAssessmentDialog? ruleAssessments = null)
+        IManualReviewService? manualReviews = null, IReviewClipboard? clipboard = null)
     {
         _reader = reader; _history = history; _accounts = accounts; _dialogs = dialogs; _clock = clock;
         _generator = generator;
@@ -72,14 +69,6 @@ public sealed class DailyReviewViewModel : ObservableObject
                 dialogs, clipboard ?? new Views.DailyReview.WpfReviewClipboard(), OnManualSavedAsync);
         ToggleDayDetailsCommand = new RelayCommand(() => ToggleSection(DaySection.Details));
         ToggleReportsCommand = new RelayCommand(() => ToggleSection(DaySection.Reports));
-        bool CanAssess() => ruleAssessments is not null && _active && !IsLoading && !_generating && !_deleting &&
-            SelectedDate.HasValue && !SelectedAccount.IsHistorical && Current is not null;
-        AssessDayCommand = new RelayCommand(() =>
-        {
-            if (!CanAssess() || SelectedDate is not DateTime day) return;
-            var scope = SelectedAccount.Id is Guid id ? TradingRuleAccountScope.ForAccount(id) : TradingRuleAccountScope.AllAccounts;
-            ruleAssessments!.ShowTarget(TradingRuleAssessmentTarget.ForNewYorkDay(DateOnly.FromDateTime(day), scope));
-        }, CanAssess);
         ConfigureAiCommand = new RelayCommand(() => OpenAiSettings?.Invoke());
         OpenPreparationCommand = new AsyncRelayCommand<ReviewPlanRevision>(async p =>
         {
@@ -188,7 +177,7 @@ public sealed class DailyReviewViewModel : ObservableObject
     public bool TryLeave() => Manual?.TryLeave() != false;
 
     // The Journal owns the date and live Account. A historical selection is deliberately
-    // local to saved reports and must never retarget rules or a new ChatGPT prompt.
+    // local to saved reports and must never retarget a new ChatGPT prompt.
     private enum DaySection { None, Details, Reports }
     private DaySection _section;
     private ReviewAccount? _historicalReportAccount;
@@ -593,7 +582,6 @@ public sealed class DailyReviewViewModel : ObservableObject
     {
         // One coherent publish after each generation; no old rows remain under a new date/scope.
         OnPropertyChanged(string.Empty);
-        AssessDayCommand?.NotifyCanExecuteChanged();
         PreviousCommand?.NotifyCanExecuteChanged(); NextCommand?.NotifyCanExecuteChanged(); CancelLoadCommand?.NotifyCanExecuteChanged();
         PreviousHistoricalAccountsCommand?.NotifyCanExecuteChanged(); NextHistoricalAccountsCommand?.NotifyCanExecuteChanged();
         GenerateCommand?.NotifyCanExecuteChanged(); CancelGenerationCommand?.NotifyCanExecuteChanged();

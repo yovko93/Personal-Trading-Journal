@@ -147,14 +147,19 @@ public sealed class PeriodReviewComparisonTests
     }
 
     [Fact]
-    public void DifferentMonthDayDenominatorsAreShownNotScored()
+    public void DifferentMonthLengthsDoNotCreateDayTargetsAndUnequalTradeCountsAreNotScored()
     {
         var current = new PeriodReviewQuery(ReviewPeriodKind.Month, new(2026, 3, 3));
         var previous = PeriodComparisonEvidence.PreviousQuery(current);
         var rule = TradingRuleRevision.Create(Guid.NewGuid(), new("Manual"), previous.FromUtc);
-        var r = Calculate(new(Evidence(previous) with { ApplicableRules = [rule] }, Evidence(current) with { ApplicableRules = [rule] }, PeriodSourceConsistency.SingleReadTransaction));
-        var days = Assert.Single(r.Rules); Assert.Equal(28, days.Previous!.TargetCount); Assert.Equal(31, days.Current!.TargetCount);
-        Assert.Equal(PeriodRuleComparisonStatus.DifferentTargetCount, days.Status); Assert.Null(days.NotAssessedChange);
+        var r = Calculate(new(Evidence(previous, Trade(previous, 10)) with { ApplicableRules = [rule] },
+            Evidence(current, Trade(current, 20), Trade(current, -5)) with { ApplicableRules = [rule] },
+            PeriodSourceConsistency.SingleReadTransaction));
+        var trades = Assert.Single(r.Rules);
+        Assert.Equal(1, trades.Previous!.TargetCount);
+        Assert.Equal(2, trades.Current!.TargetCount);
+        Assert.Equal(PeriodRuleComparisonStatus.DifferentTargetCount, trades.Status);
+        Assert.Null(trades.NotAssessedChange);
     }
 
     [Fact]

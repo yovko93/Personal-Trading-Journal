@@ -206,8 +206,8 @@ public sealed partial class DailyReviewEvidenceReaderTests
         var store = db.ServiceProvider.GetRequiredService<ITradingRuleStore>();
         foreach (var basis in new[] { RuleProfitBasis.Gross, RuleProfitBasis.StrictNet })
             Assert.True(await store.TryAppendAsync(TradingRuleRevision.Create(Guid.NewGuid(),
-                new("Typed synthetic", "", "", new(basis, 5, "USD", capability: RuleCheckCapability.ClosedDayLoss)), Audit), 0));
-        var target = TradingRuleAssessmentTarget.ForNewYorkDay(Day, TradingRuleAccountScope.ForAccount(account));
+                new("Typed synthetic", "", "", new(basis, 5, "USD")), Audit), 0));
+        var target = TradingRuleAssessmentTarget.ForTrade(trade.Id, account);
         var run = await db.ServiceProvider.GetRequiredService<IAutomaticRuleChecks>().RunAsync(target);
         Assert.Equal(2, run.Recorded);
         await using (var writer = await db.ContextFactory.CreateDbContextAsync())

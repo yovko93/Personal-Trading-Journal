@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Rules;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Domain.Rules;
@@ -9,30 +8,28 @@ namespace PersonalTradingJournal.Infrastructure.Tests.Persistence.Rules;
 public sealed partial class TradingRulePersistenceTests
 {
     [Fact]
-    public async Task ManualDiscoveryFiltersApplicabilityAndExactScopesWhileAggregateRetainsAllJournalIdentities()
+    public async Task ManualDiscoveryOffersOnlyTheSelectedTradeAndNoDayTargets()
     {
-        await using var f = await Fixture.Create(); var first = await f.Seed(); var second = await f.Seed("Other", "EUR");
-        var day = new DateOnly(2026, 11, 1);
-        var global = await f.Rule(Definition(applicability: TradingRuleApplicability.NewYorkDay));
-        var exact = await f.Rule(Definition(first.TradingAccountId, TradingRuleApplicability.NewYorkDay));
-        await f.Rule(Definition(second.TradingAccountId, TradingRuleApplicability.NewYorkDay));
-        await f.Rule(Definition());
-        var repository = f.Get<IDailyJournalRepository>();
-        foreach (Guid? account in new Guid?[] { null, first.TradingAccountId, second.TradingAccountId })
-            await repository.CreateAsync(new(day, account, "Synthetic source"));
+        await using var f = await Fixture.Create();
+        var first = await f.Seed();
+        await f.Seed("Other", "EUR");
+        var exact = await f.Rule(Definition());
         var discovery = f.Get<IManualRuleAssessmentReader>();
-        var aggregate = TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.AllAccounts);
-        var target = TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.ForAccount(first.TradingAccountId));
-        Assert.Contains("aggregate", (await discovery.ReadTargetAsync(aggregate)).Label);
-        Assert.Equal(4, (await discovery.ReadRulesAsync(aggregate)).TotalCount);
-        Assert.Equal(4, (await discovery.ReadRulesAsync(target)).TotalCount);
-        Assert.Equal(3, (await discovery.ReadEvidenceAsync(aggregate, TradingRuleEvidenceKind.Journal)).Count);
-        Assert.Single(await discovery.ReadEvidenceAsync(target, TradingRuleEvidenceKind.Journal));
-        var trades = await discovery.ReadEvidenceAsync(aggregate, TradingRuleEvidenceKind.Trade);
-        Assert.Equal(2, trades.Count); Assert.Contains(trades, t => t.Reference.SourceId == second.Id && t.Label.Contains("EUR"));
-        Assert.Contains(trades, t => t.Reference.SourceId == first.Id && t.Description.Contains("Unavailable"));
-        Assert.Equal(first.Id, Assert.Single(await discovery.ReadEvidenceAsync(target, TradingRuleEvidenceKind.Trade)).Reference.SourceId);
-        Assert.Empty(await discovery.ReadEvidenceAsync(TradingRuleAssessmentTarget.ForNewYorkDay(day.AddDays(1), TradingRuleAccountScope.AllAccounts), TradingRuleEvidenceKind.Trade));
+        foreach (var scope in new[] { TradingRuleAccountScope.AllAccounts, TradingRuleAccountScope.ForAccount(first.TradingAccountId) })
+        {
+            var day = TradingRuleAssessmentTarget.ForNewYorkDay(new(2026, 11, 1), scope);
+            Assert.False((await discovery.ReadTargetAsync(day)).Available);
+            Assert.Empty((await discovery.ReadRulesAsync(day)).Items);
+            Assert.Empty(await discovery.ReadEvidenceAsync(day, TradingRuleEvidenceKind.Trade));
+            Assert.Empty(await discovery.ReadEvidenceAsync(day, TradingRuleEvidenceKind.Journal));
+        }
+        var target = TradingRuleAssessmentTarget.ForTrade(first.Id, first.TradingAccountId);
+        Assert.True((await discovery.ReadTargetAsync(target)).Available);
+        Assert.Equal(exact.RuleId, Assert.Single((await discovery.ReadRulesAsync(target)).Items).Revision.RuleId);
+        Assert.Empty(await discovery.ReadEvidenceAsync(target, TradingRuleEvidenceKind.Journal));
+        var option = Assert.Single(await discovery.ReadEvidenceAsync(target, TradingRuleEvidenceKind.Trade));
+        Assert.Equal(first.Id, option.Reference.SourceId);
+        Assert.Contains("Unavailable", option.Description);
         var saved = Assess(exact, target); Assert.True(await f.Assessments.TryAppendAsync(saved, 1, null));
         Assert.True(await f.Rules.TryAppendAsync(exact.Archive(1, Now), 1));
         Assert.Contains((await discovery.ReadRulesAsync(target)).Items, r => r.Revision.RuleId == exact.RuleId && !r.Revision.IsActive);
@@ -47,12 +44,11 @@ public sealed partial class TradingRulePersistenceTests
     {
         await using var f = await Fixture.Create();
         var trade = await f.Seed(entry: new(2026, month, date, eh, em, 0, TimeSpan.Zero), close: new(2026, month, date, ch, cm, 0, TimeSpan.Zero));
-        var day = new DateOnly(2026, month, date); var target = TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.AllAccounts);
+        var target = TradingRuleAssessmentTarget.ForTrade(trade.Id, trade.TradingAccountId);
         var reader = f.Get<IManualRuleAssessmentReader>();
         var option = Assert.Single(await reader.ReadEvidenceAsync(target, TradingRuleEvidenceKind.Trade));
         Assert.Equal(trade.Id, option.Reference.SourceId);
-        Assert.Empty(await reader.ReadEvidenceAsync(TradingRuleAssessmentTarget.ForNewYorkDay(day.AddDays(-1), TradingRuleAccountScope.AllAccounts), TradingRuleEvidenceKind.Trade));
-        var rule = await f.Rule(Definition(applicability: TradingRuleApplicability.NewYorkDay));
+        var rule = await f.Rule(Definition());
         Assert.True(await f.Assessments.TryAppendAsync(Assess(rule, target, null, option.Reference), 1, null));
     }
 

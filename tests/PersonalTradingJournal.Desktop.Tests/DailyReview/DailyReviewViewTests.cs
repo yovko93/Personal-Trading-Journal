@@ -55,8 +55,8 @@ public sealed partial class DailyReviewViewTests
                 Assert.Equal(Visibility.Visible, ((Button)view.FindName("DayDetails")).Visibility);
                 Assert.Same(fixture.Vm.Manual!.OpenCommand, ((Button)day.FindName("DayChatGPT")).Command);
                 Assert.Same(fixture.Vm.ToggleReportsCommand, ((Button)day.FindName("DayReports")).Command);
-                Assert.Same(fixture.Vm.AssessDayCommand, ((Button)day.FindName("AssessDay")).Command);
-                foreach (string name in new[] { "AssessDay", "DayReports", "DayChatGPT" })
+                Assert.Null(day.FindName("AssessDay"));
+                foreach (string name in new[] { "DayReports", "DayChatGPT" })
                 {
                     var action = (Button)day.FindName(name);
                     Assert.True(action.ActualWidth > 0 && action.Focusable);

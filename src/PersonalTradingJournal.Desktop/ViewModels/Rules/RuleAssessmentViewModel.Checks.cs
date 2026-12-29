@@ -40,8 +40,7 @@ public sealed partial class RuleAssessmentViewModel
     public IReadOnlyList<RuleChoice<RuleCheckCapability?>> Metrics { get; } =
     [
         new(null, "Manual only"),
-        new(RuleCheckCapability.ClosedTradeLoss, "Loss per closed trade"),
-        new(RuleCheckCapability.ClosedDayLoss, "Loss per New York day")
+        new(RuleCheckCapability.ClosedTradeLoss, "Loss per closed trade")
     ];
     public IReadOnlyList<RuleChoice<RuleProfitBasis>> Bases { get; } =
         [new(RuleProfitBasis.StrictNet, "Net (all costs required)"), new(RuleProfitBasis.Gross, "Gross")];
@@ -71,13 +70,16 @@ public sealed partial class RuleAssessmentViewModel
     {
         if (!CanRecord || _selected is null || _ruleWriter is null || !TryLeave()) return;
         ResetDraft(keepEvidencePage: true);
-        var check = _selected.Details.Revision.Definition.AutomaticCriterion;
+        var saved = _selected.Details.Revision.Definition.AutomaticCriterion;
+        var check = saved?.Capability == RuleCheckCapability.ClosedTradeLoss ? saved : null;
         CheckMetric = check?.Capability;
         CheckBasis = check?.Basis ?? RuleProfitBasis.StrictNet;
         CheckLimit = check?.MaximumLoss.ToString(CultureInfo.InvariantCulture) ?? "";
         CheckCurrency = check?.Currency ?? "";
         IsEditingCheck = true;
-        Message = "Check settings apply to this rule across accounts. Only Run checks records a calculation.";
+        Message = saved is not null && check is null
+            ? "This daily limit is retired. Applying settings replaces it across all accounts."
+            : "Check settings apply to this rule across accounts. Only Run checks records a calculation.";
         Changed();
     }
 
@@ -90,6 +92,7 @@ public sealed partial class RuleAssessmentViewModel
         string summary = "Manual only";
         if (CheckMetric is { } metric)
         {
+            if (metric != RuleCheckCapability.ClosedTradeLoss) return;
             string currency = CurrencyCode;
             if (!TryReadLimit(out var amount, out var preview) ||
                 currency.Length != 3 || currency.Any(c => c is < 'A' or > 'Z'))
@@ -97,7 +100,7 @@ public sealed partial class RuleAssessmentViewModel
                 Message = "Enter a nonnegative loss limit without grouping and a three-letter currency such as USD.";
                 return;
             }
-            check = new(CheckBasis, amount, currency, capability: metric);
+            check = new(CheckBasis, amount, currency);
             summary = $"{Metrics.Single(m => m.Value == metric).Label} · {Bases.Single(b => b.Value == CheckBasis).Label}\n{preview}";
         }
         var updated = new TradingRuleDefinition(definition.Name, definition.Criterion, definition.RequiredEvidence, check);

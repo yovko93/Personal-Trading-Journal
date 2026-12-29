@@ -31,6 +31,10 @@ public sealed class WriteTradingRuleUseCase(ITradingRuleStore rules, TimeProvide
             (command.Action == TradingRuleAuthoringAction.Delete && !current!.IsActive) ||
             (command.Action == TradingRuleAuthoringAction.Reopen && current!.IsActive))
             return new(TradingRuleWriteStatus.InvalidState, null);
+        // A text-only edit may retain an old daily limit, but cannot create or change one.
+        if (command.Definition?.AutomaticCriterion is { Capability: RuleCheckCapability.ClosedDayLoss } daily &&
+            daily != current?.Definition.AutomaticCriterion)
+            return new(TradingRuleWriteStatus.InvalidState, null);
         // Compare only after checking the expected revision. A stale edit still conflicts.
         if (command.Action == TradingRuleAuthoringAction.Revise && current!.Definition == command.Definition)
             return new(TradingRuleWriteStatus.Unchanged, current);
@@ -65,6 +69,9 @@ public sealed class RecordTradingRuleAssessmentUseCase(
         if (command.RuleId == Guid.Empty || command.ExpectedRuleRevision < 1 ||
             command.Target is null || command.EvidenceReferences is null)
             throw new ArgumentException("A Rule revision, target, and evidence collection are required.", nameof(command));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (command.Target.Kind != TradingRuleTargetKind.Trade)
+            return new(TradingRuleWriteStatus.InvalidState, null);
         // Missing/ambiguous facts may be recorded as CannotEvaluate, but cannot support a pass.
         // A manual, explicitly entered violation is independently meaningful evidence.
         bool needsRecordedEvidence = command.Outcome == TradingRuleAssessmentOutcome.NoViolation ||
@@ -76,7 +83,6 @@ public sealed class RecordTradingRuleAssessmentUseCase(
              command.EvidenceReferences.All(reference => reference.Kind == TradingRuleEvidenceKind.PlaybookCapture)))
             return new(TradingRuleWriteStatus.MissingEvidence, null);
 
-        cancellationToken.ThrowIfCancellationRequested();
         TradingRuleRevision? rule = await _rules.GetLatestAsync(command.RuleId, cancellationToken);
         if (rule is null) return new(TradingRuleWriteStatus.MissingRule, null);
         if (rule.Revision != command.ExpectedRuleRevision)

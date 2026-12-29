@@ -107,7 +107,7 @@ public sealed partial class TradingRulePersistenceTests
     {
         await using var f = await Fixture.Create(); var first = await f.Seed(); var other = await f.Seed("Other");
         var tradeRule = await f.Rule(AutomaticDefinition());
-        var dayRule = await f.Rule(AutomaticDefinition(target: TradingRuleApplicability.NewYorkDay));
+        await f.Rule(AutomaticDefinition(target: TradingRuleApplicability.NewYorkDay));
         foreach (var trade in new[] { first, other })
         {
             var run = await f.Get<IAutomaticRuleChecks>().RunAsync(TradingRuleAssessmentTarget.ForTrade(trade.Id, trade.TradingAccountId));
@@ -116,8 +116,7 @@ public sealed partial class TradingRulePersistenceTests
             Assert.Equal(trade.TradingAccountId, saved.Assessment.Target.AccountScope.AccountId);
         }
         var day = TradingRuleAssessmentTarget.ForNewYorkDay(new(2026, 11, 1), TradingRuleAccountScope.AllAccounts);
-        var daily = await f.Get<IAutomaticRuleChecks>().RunAsync(day);
-        Assert.Equal(dayRule.RuleId, (await f.Reader.ReadAssessmentAsync(Assert.Single(daily.AssessmentIds)))!.Assessment.RuleRevision.RuleId);
+        Assert.Equal(RuleCheckStatus.UnavailableTarget, (await f.Get<IAutomaticRuleChecks>().RunAsync(day)).Status);
         Assert.Equal(2, (await f.Reader.ReadCatalogAsync()).TotalCount);
     }
 

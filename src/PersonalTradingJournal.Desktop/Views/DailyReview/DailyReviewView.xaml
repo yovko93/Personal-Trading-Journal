@@ -230,11 +230,6 @@
                     <TextBlock x:Name="SelectedScopeHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" Text="{Binding ScopeHeading}"
                                Visibility="{Binding ShowToolbar, Converter={StaticResource BoolVisibility}}" />
                     <WrapPanel>
-                        <Button x:Name="AssessDay" Command="{Binding AssessDayCommand}" Style="{StaticResource DayAction}"
-                                AutomationProperties.Name="Assess day rules" AutomationProperties.HelpText="Assess saved data for the selected New York date and account scope.">
-                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource DayIcon}" Data="{DynamicResource PtjIconRules}" />
-                                <TextBlock Text="Assess day rules…" /></StackPanel>
-                        </Button>
                         <Button x:Name="DayReports" Command="{Binding ToggleReportsCommand}" Style="{StaticResource DayAction}"
                                 AutomationProperties.Name="{Binding ReportsLabel}" Visibility="{Binding IsJournalContext, Converter={StaticResource BoolVisibility}}">
                             <StackPanel Orientation="Horizontal">

@@ -9,7 +9,10 @@ namespace PersonalTradingJournal.Desktop.Dialogs;
 
 public sealed class WpfRuleAssessmentDialog(Func<RuleAssessmentViewModel> create) : IRuleAssessmentDialog
 {
-    public void ShowTarget(TradingRuleAssessmentTarget target) => Show(target, null);
+    public void ShowTarget(TradingRuleAssessmentTarget target)
+    {
+        if (target.Kind == TradingRuleTargetKind.Trade) Show(target, null);
+    }
     public void ShowRuleHistory(Guid ruleId) => Show(null, ruleId);
     private void Show(TradingRuleAssessmentTarget? target, Guid? rule)
     {

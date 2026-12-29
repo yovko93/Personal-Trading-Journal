@@ -44,7 +44,12 @@ public sealed partial class DailyReviewEvidenceReaderTests
             var p = Patterns(e);
             Assert.Equal(reads, observer.Sql.Count); Assert.Equal(0, observer.NonReads); Assert.False(observer.Tracked);
             Assert.Equal(account is null ? 3 : 1, p.Rules.Where(r => r.TargetKind == TradingRuleTargetKind.NewYorkDay).Sum(r => r.CannotEvaluate));
-            Assert.Equal(7, p.Rules.Single(r => r.TargetKind == TradingRuleTargetKind.NewYorkDay && r.Denominator == PeriodRuleDenominator.CurrentAssessmentOpportunities).TargetCount);
+            Assert.All(p.Rules.Where(r => r.TargetKind == TradingRuleTargetKind.NewYorkDay), row =>
+            {
+                Assert.Equal(PeriodRuleDenominator.RecordedTargetsOnly, row.Denominator);
+                Assert.Equal(1, row.TargetCount);
+                Assert.Equal(0, row.NotAssessed);
+            });
             if (account != b)
             {
                 var row = p.Rules.Single(r => r.TargetKind == TradingRuleTargetKind.Trade && r.Scope.AccountId == a);

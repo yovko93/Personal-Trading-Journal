@@ -15,7 +15,7 @@ Select a count to open the exact original trade IDs in Trades. The list shows th
 Expand **Details** for three tabs. Each table shows up to ten rows per page.
 
 - **Results** shows closed trades, net win rate, Net P&L and the change in Net P&L from the prior week or month by account and currency. A dash means the value or comparison is unavailable.
-- **Rules** summarizes how many rules have assessments. The table shows assessed versions and scopes, with confirmed violations first. Hover over a row for manual and calculated counts.
+- **Rules** shows assessed versions and scopes, with confirmed violations first. Only trades count toward new assessment opportunities. Earlier daily assessments are read-only and count only on dates with a recorded result. Hover over a row for manual and calculated counts.
 - **Plans** counts ready, draft-only and missing plans. The table lists existing plans and links to Ready versions. The entry summary counts closed trades that had a plan ready by entry.
 
 ## AI analysis in Review
@@ -744,8 +744,8 @@ A coverage target is the tuple **Rule ID + exact revision + target kind + exact 
 
 No combined adherence percentage is provided. Every `PeriodRuleSummary` is one Rule revision, one Trade/day target kind, one Account scope and one explicitly labeled denominator:
 
-- **CurrentAssessmentOpportunities:** for each active current global Rule, one target per selected Trade (both closure-attributed Trades and separate open/partial activity), grouped by that Trade's exact Account; and one target per calendar date in the requested week/month at the **request's exact scope**. Zero-Trade dates remain possible manual review targets. These are current-catalog assessment opportunities, **not required checks, automatic eligibility, available-evidence guarantees, or historical as-of obligations**. A Rule created/revised after the period is not claimed to have existed during it. Current Rules are manually assessable against either kind of target under the existing assessment contract.
-- **RecordedTargetsOnly:** retained old revisions, legacy Rules, absent-current Rules, targets outside the current selected Trade population (including deleted Trades), and exact-account day records returned within an All-accounts query. Only distinct recorded targets are counted; no missing assessments are invented for these cohorts. This denominator is not comparable to complete coverage of all possible Account/day combinations.
+- **CurrentAssessmentOpportunities** counts one target per selected Trade for each active global Rule, grouped by the Trade's Account. This includes closed Trades and separate open or partial activity. A Rule created after the period may appear in the current catalog.
+- **RecordedTargetsOnly** counts distinct recorded targets for all historical day assessments, old revisions, legacy Rules, absent-current Rules and Trades outside the current population. Days without a recorded assessment add nothing to **Not assessed**.
 
 For each group, `TargetCount = Compliant + ConfirmedViolation + CannotEvaluate + NotAssessed`, and `Assessed = TargetCount - NotAssessed`. Corrections count once, not once per history row. A day assessment counts once regardless of its number of Trades. An All-accounts day and a P 21 day are different targets; their results are **not merged or multiplied**. Aggregate queries include each Trade once under its original Account. Exact queries exclude other Account and All-accounts day records.
 

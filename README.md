@@ -53,7 +53,7 @@ The CI badge tracks `main`; it does not certify every development change. The [N
 
 **Rules** keeps an ordered catalog of global trading principles. Search by rule or criterion. Clear the search to drag or use **Alt+Up/Down**. **Page titles** manages headings separately. Saving unchanged text preserves the revision linked to a Trading Plan. **Open rule** shows the current rule. **Back to Trading Plan** rechecks links and keeps your draft and selected revisions intact.
 
-Record a manual assessment from **Trade Details** or **Daily Review**. Check the rule ID and the displayed loss limit before applying settings across accounts. Optional checks run only when you choose **Run checks**. See [Using Rules](docs/trading-rules.md#using-rules), [title write verification](docs/trading-rules.md#verifying-title-writes) and the [Rules review](docs/rules-review.md).
+Use **Trade Details → Assess trade rules…** to review a saved trade or run its loss checks. Earlier daily assessments remain read-only in Review. See [Using Rules](docs/trading-rules.md#using-rules), [title write verification](docs/trading-rules.md#verifying-title-writes) and the [Rules review](docs/rules-review.md).
 
 Setups no longer has Status or Activate/Deactivate actions. Every saved Setup is available to Trades and Notebook, including legacy inactive records; IDs, example images and historical links remain intact. Referenced deletion is blocked. See [Setup compatibility and verification](docs/trading-setups.md#setup-status-retirement-and-mistakes-geometry--5-december-2026).
 
@@ -101,7 +101,7 @@ See [Instruments and action-menu verification](docs/instruments-ui.md) for menu 
 
 The selected Bull and Bear artwork uses the supplied PNG unchanged and a generated ten-resolution Windows ICO. The approved emerald sidebar layout is preserved. Its Release build, 40 focused header/theme checks, inspected renders at 100% and 250%, and built/published EXE icon inspections pass. Native visual acceptance remains pending. See [Application Branding](docs/application-branding.md) for current results and [Release lifecycle investigation](docs/release-gate-lifecycle.md) for earlier complete-gate evidence.
 
-The Calendar day dialog keeps the date, P&L summary, performance chart, Day Journal, and Trades table with **View** actions. The four removed controls are the **Day Performance** heading, **Assess day Rules…**, the standalone **N closed Trades** count, and **Retry**. [Calendar day details](docs/trading-calendar.md#selected-day-read-path-and-modal-m134-and-refinements)
+The [Calendar day dialog](docs/trading-calendar.md#selected-day-read-path-and-modal-m134-and-refinements) shows the date, P&L summary, performance chart, Day Journal and Trades table with **View** actions.
 
 ## Quickstart
 
