@@ -16,6 +16,12 @@ The AI cards show one takeaway, one observation, one next step and one uncertain
 
 **Day review** in Trading Plan opens this row for the plan's date and account. A preparation link opens the exact Ready revision. Return to the review to resume the selected report.
 
+## Groq input limit
+
+The default Groq profile allows 6,800 estimated input tokens and 1,000 output tokens. The input estimate covers the instructions, response schema, full evidence and request framing, plus a 10% margin and a 512-token reserve. If the estimate exceeds the limit, no request is sent. The amount of evidence varies even for days with the same trade count.
+
+The offline `GroqInputBudgetTests` example with two trades and four executions now estimates 6,715 tokens. The shorter daily instructions leave the evidence and safety margin intact. This estimate does not measure live provider usage.
+
 ## Journal entries in Daily Review
 
 **All accounts** includes the **General journal** and each active account's entry for the selected New York date. Selecting one account includes only that account's entry. **Day details** counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers. During an edit the form account determines the day review scope. Changing the top filter while editing affects Journal history only.

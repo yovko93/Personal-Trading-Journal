@@ -125,11 +125,9 @@ public sealed partial class DailyReviewViewTests
                 scroll.ScrollToEnd(); Flush(); root.UpdateLayout();
                 Render(root, theme, width, dpi, "compact");
                 details.IsExpanded = true; Flush(); root.UpdateLayout();
-                var rows = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
-                Assert.DoesNotContain(rows, t => t.Contains("Saved day summary") || t.Contains("Original journal text")
-                    || t.Contains("Saved evidence") || t.Contains("Saved source:") || t.Contains("calculated fact"));
-                Assert.Contains("Net unavailable · USD", rows);
-                Assert.Contains("General journal", rows);
+                string[] SourceText() => Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
+                var firstPage = SourceText();
+                Assert.Contains("Net unavailable · USD", firstPage);
                 Button[] SourceButtons() => Descendants(details).OfType<Button>()
                     .Where(b => b.DataContext is ReviewCitation && b.Visibility == Visibility.Visible).ToArray();
                 var citations = SourceButtons();
@@ -150,6 +148,11 @@ public sealed partial class DailyReviewViewTests
                 Flush(); root.UpdateLayout(); Render(root, theme, width, dpi, "citation-links");
                 var next = Assert.Single(Descendants(details).OfType<Button>(), b => AutomationProperties.GetName(b) == "Next sources");
                 next.Command!.Execute(null); Flush(); root.UpdateLayout();
+                // Journal citations follow source IDs, so the general entry can be on either page.
+                var rows = firstPage.Concat(SourceText()).ToArray();
+                Assert.Single(rows, text => text == "General journal");
+                Assert.DoesNotContain(rows, t => t.Contains("Saved day summary") || t.Contains("Original journal text")
+                    || t.Contains("Saved evidence") || t.Contains("Saved source:") || t.Contains("calculated fact"));
                 var last = Assert.Single(SourceButtons());
                 last.Command!.Execute(last.CommandParameter);
                 Assert.Equal(((ReviewCitation)last.DataContext).Journal!.Source, journal);

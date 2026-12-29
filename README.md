@@ -179,6 +179,7 @@ This profile stores journal data under `$trialRoot\PersonalTradingJournal` and k
 
 - **Local storage:** the database, settings, images, logs, and backups live under `%LOCALAPPDATA%\PersonalTradingJournal` by default.
 - **Optional AI** — Review shows how many trade examples, journal entries and drafts the prompt includes from each period. Inspect it before copying it to ChatGPT. Paste, validate and save the response in Review. **Clear local copy** removes the unencrypted working copy while keeping the report. Deleting a report also removes its matching working copy. See the [review guide](docs/period-reviews.md#ai-analysis-in-review).
+- **Groq daily reviews** — The app [checks the complete request locally](docs/daily-review.md#groq-input-limit). If it exceeds the input limit, the app sends nothing and keeps all evidence intact.
 - **Credentials:** saved provider keys use Windows DPAPI for the current user and live separately under `%LOCALAPPDATA%\PersonalTradingJournal.Secrets`. They are excluded from journal backups and exports.
 - **Backups and exports:** archives and exports are unencrypted and may include sensitive historical journal content. Complete backups include supported image assets; JSON/CSV exports are not restore inputs. Restore currently requires a compatible current-schema archive.
 
