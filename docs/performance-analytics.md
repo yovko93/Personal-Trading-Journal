@@ -28,7 +28,11 @@ The Release application ran with `--isolated-data-root` and synthetic Trades. Th
 
 ## Read a report
 
-The initial report selects all Accounts and Instruments, USD, this month through the current trading day and comparison enabled. Change the draft and select **Apply**. Select **Clear Filters** to restore and apply the initial settings in one step, even if a draft date or currency is invalid. This also resets the calendar week, month and custom dates to their current trading dates. For a complete calendar week or month use the arrows to move the draft. Custom dates accept `yyyy-MM-dd` or the calendar. F4 or Alt+Down opens the picker. Invalid text remains editable and From must be on or before To.
+The initial report shows all accounts and instruments, USD and month to date with comparison enabled. **Clear Filters** restores those settings immediately.
+
+Select the date under **Period** to open the two calendars. You can also press F4 or Alt+Down on the date button. Pick **From** and **To**, or type dates as `yyyy-MM-dd`, then select **Apply**. The calendars highlight the whole range. Press Escape, select **Cancel** or click the date button again to discard only the date edits.
+
+**Quick dates** includes today, the last 30 days, week or month to date, and full weeks and months. The arrows move by a whole week or month for those presets, or by the length of a custom range. Shortcuts and arrows update the report immediately when the other filters match the report. If you also changed the account, instrument, currency or comparison, select **Apply** to confirm the changes together.
 
 The applied dates, names, currency, counts and results change together. **Refresh** rereads the applied dates and preserves draft edits. If an import commits while Apply is loading, Performance rereads the submitted period and keeps any later edits in the draft. Apply again to advance a relative preset to today's date. A cancelled or failed load identifies the retained report. A failed initial load has no report. A missing previous period shows zero closed Trades and unavailable financial comparisons. Turning off comparison omits the prior query, curve and prior navigation.
 
@@ -38,7 +42,7 @@ On first load and manual **Refresh**, placeholders show where the metrics, chart
 
 While the placeholders are visible, clicks and Tab skip the report. Refreshing an empty result keeps the short summary layout. Applying filters, returning from Trades and background updates keep an existing report in place. Cancelling a refresh or encountering an error restores the previous report immediately. A replacement read during a manual refresh keeps the placeholders until the latest read finishes.
 
-When you edit a filter, the draft preview shows the proposed trading dates for both periods, including shortened prior months. Choose a currency from the menu or type a historical code. A second click on the arrow closes the menu and preserves the code. Leaving the page also closes the menu. **Reset draft** restores the last successful report's filters without a new read. After the New York session rollover it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
+The date button shows the selected range. The comparison checkbox shows the previous dates when enabled. Hover over the trade count for both samples. With pending edits, the **Showing** line identifies the report still on screen. Choose a currency from the menu or type a historical code. A second click on the arrow closes the menu and preserves the code. Leaving the page also closes the menu. **Reset draft** restores the last successful report's filters without a new read. After the New York session rollover it restores the prior dates. Editing a filter then previews the new dates for a relative preset. **Apply** advances the period and **Refresh** keeps the original dates.
 
 The applied scope shows closed Trade and active-day counts. The four cards show **Realized P&L**, **Expectancy / Trade**, **Profit factor** and **Max drawdown**. Check the Net/Gross counts below the cards and any warning above them before interpreting changes. When the current period is empty, the report explains how to adjust the filters and keeps any previous results accessible.
 
@@ -107,7 +111,7 @@ Stage 1 of the [Performance review](performance-review.md) keeps card labels, co
 
 If a nonzero change would round to zero, the card and table show two significant digits, such as **+0.0033 USD** or **−0.0099 pp**. Very small values may use scientific notation. The metric tooltip and accessibility help include the unrounded decimal change. An exact zero stays unsigned.
 
-Period labels, chart points, recovery details and the report context in Breakdown and Trades use the same Gregorian dates as custom date entry, with regional month names. Close times retain fractional seconds and the local UTC offset to distinguish repeated hours. The period selector explains the shared 18:00 New York cutoff. If two valid values have a difference outside the decimal range, the individual values remain visible and the change is unavailable.
+Period labels, chart points, recovery details and the report context in Breakdown and Trades use the same Gregorian dates as custom date entry, with regional month names. Close times retain fractional seconds and the local UTC offset to distinguish repeated hours. The date button’s tooltip explains the shared 18:00 New York cutoff. If two valid values have a difference outside the decimal range, the individual values remain visible and the change is unavailable.
 
 ## Curves and recovery
 

@@ -13,6 +13,87 @@ namespace PersonalTradingJournal.Desktop.Tests.Performance;
 public sealed class PerformanceViewModelTests
 {
     [Fact]
+    public async Task PeriodShortcutsAndArrowsApplyOneReportWithTheMatchingComparison()
+    {
+        var fixture = new PerformanceFixture { Now = new(2024, 3, 30, 15, 0, 0, TimeSpan.Zero) };
+        using var vm = fixture.Create();
+        await vm.ActivateAsync();
+        Assert.False(vm.LaterCommand.CanExecute(null));
+        vm.ToggleRangeCommand.Execute(null);
+        Assert.True(vm.IsDateRangeOpen);
+        Assert.False(vm.HasUnappliedChanges);
+        vm.ShortcutCommand.Execute(PerformanceShortcut.LastMonth);
+        await vm.LoadTask;
+        Assert.False(vm.IsDateRangeOpen);
+        Assert.Equal(2, fixture.Calls.Count);
+        Assert.Equal(new DateOnly(2024, 2, 29), vm.Applied!.Report.Query.Current.ClosedThroughNewYork);
+        Assert.Equal(new DateOnly(2024, 1, 31), vm.Applied.Report.Query.Previous!.ClosedThroughNewYork);
+        vm.LaterCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2024, 3, 31), vm.Applied.Report.Query.Current.ClosedThroughNewYork);
+        vm.ShortcutCommand.Execute(PerformanceShortcut.LastWeek);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2024, 3, 18), vm.Applied.Report.Query.Current.ClosedFromNewYork);
+        vm.ShortcutCommand.Execute(PerformanceShortcut.Today);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2024, 3, 30), vm.Applied.Report.Query.Current.ClosedFromNewYork);
+        Assert.Equal(new DateOnly(2024, 3, 29), vm.Applied.Report.Query.Previous!.ClosedThroughNewYork);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Equal(5, fixture.Calls.Count);
+    }
+
+    [Fact]
+    public async Task CustomDatesValidateCancelAndMoveAcrossYearWithoutLosingFilterEdits()
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        await vm.ActivateAsync();
+        var original = vm.RangeLabel;
+        Assert.StartsWith("1 – 12 ", original);
+        vm.Currency = "";
+        Assert.Equal(original, vm.RangeLabel);
+        vm.Currency = "USD";
+        vm.ToggleRangeCommand.Execute(null);
+        vm.StartText = "2026-02-31";
+        await vm.ApplyAsync();
+        Assert.True(vm.IsDateRangeOpen);
+        Assert.NotEmpty(vm.Validation);
+        vm.StartText = "2026-12-29";
+        await vm.ApplyAsync();
+        Assert.True(vm.IsDateRangeOpen);
+        Assert.NotEmpty(vm.Validation);
+        vm.Account = vm.Accounts[1];
+        vm.ToggleRangeCommand.Execute(null);
+        Assert.Equal(original, vm.RangeLabel);
+        Assert.Empty(vm.Validation);
+        Assert.Equal(fixture.AccountId, vm.Account.Id);
+        vm.EarlierCommand.Execute(null);
+        Assert.Single(fixture.Calls);
+        Assert.True(vm.ShowPendingFilters);
+        vm.ToggleRangeCommand.Execute(null);
+        Assert.Equal("2026-11-01", vm.StartText);
+        Assert.Equal("2026-11-30", vm.EndText);
+        vm.StartDate = new DateTime(2026, 12, 29);
+        vm.EndDate = new DateTime(2027, 1, 2);
+        await vm.ApplyAsync();
+        Assert.False(vm.IsDateRangeOpen);
+        Assert.False(vm.ShowPendingFilters);
+        Assert.Equal(fixture.AccountId, vm.Applied!.Report.Query.Current.TradingAccountId);
+        Assert.Equal(PerformancePreset.Custom, vm.Preset);
+        Assert.Contains("2026", vm.RangeLabel);
+        Assert.Contains("2027", vm.RangeLabel);
+        Assert.False(vm.LaterCommand.CanExecute(null));
+        fixture.Now = new(2027, 1, 7, 15, 0, 0, TimeSpan.Zero);
+        await vm.RefreshAsync();
+        Assert.True(vm.LaterCommand.CanExecute(null));
+        vm.LaterCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.Equal(new DateOnly(2027, 1, 3), vm.Applied.Report.Query.Current.ClosedFromNewYork);
+        Assert.Equal(new DateOnly(2027, 1, 7), vm.Applied.Report.Query.Current.ClosedThroughNewYork);
+        Assert.Equal(new DateOnly(2026, 12, 29), vm.Applied.Report.Query.Previous!.ClosedFromNewYork);
+    }
+
+    [Fact]
     public async Task ClearFiltersAppliesFreshNewYorkDefaultsAndResetsHiddenDatesInOneRead()
     {
         var fixture = new PerformanceFixture { Now = new(2026, 5, 31, 21, 59, 0, TimeSpan.Zero) };

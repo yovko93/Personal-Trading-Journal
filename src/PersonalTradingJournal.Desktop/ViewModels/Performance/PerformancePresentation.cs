@@ -108,6 +108,7 @@ public sealed class PerformancePresentation
     public string Scope { get; }
     public string PreviousScope { get; }
     public string Coverage { get; }
+    public string CurrentSample { get; }
     public string Samples { get; }
     public string EmptyMessage { get; }
     public bool HasCurrent => Report.Current.Cohort.TradeIds.Count != 0;
@@ -172,7 +173,8 @@ public sealed class PerformancePresentation
         PreviousScope = p is null ? "" : $"Trading dates · {Range(p.Range)} · {account} · {instrument} · {report.Query.Currency}";
         static string Sample(PerformancePeriod period) =>
             $"{Count(period.Cohort.TradeIds.Count, "closed Trade")} · {Count(period.Days.Count, "active day")}";
-        Samples = $"Current · {Sample(c)}" +
+        CurrentSample = Sample(c);
+        Samples = $"Current · {CurrentSample}" +
             (p is null ? "" : $"     Previous · {Range(p.Range)} · {Sample(p)}");
         EmptyMessage = HasCurrent ? "" : HasPrevious
             ? "No matching closed Trades in the current period. The previous period is still available."

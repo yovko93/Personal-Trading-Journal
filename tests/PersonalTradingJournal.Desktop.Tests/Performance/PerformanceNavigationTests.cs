@@ -76,10 +76,55 @@ public sealed class PerformanceNavigationTests
                 VerifyChartAndEpisodeFocus(window);
                 VerifyPointerSelection(window);
                 VerifyCurrencyToggle(window);
+                VerifyPeriodPicker(window);
                 VerifyOverviewStates(window);
             }
             finally { window.Close(); }
         });
+    }
+
+    private static void VerifyPeriodPicker(Window window)
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var view = new PerformanceView { DataContext = vm };
+        window.Content = view;
+        Pump(vm.ActivateAsync());
+        Idle();
+        static void Click(Button button)
+        {
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+            Idle();
+        }
+        Click(view.DateRangeControl);
+        Assert.True(view.RangePanel.IsVisible);
+        view.FromDate.SetCurrentValue(TextBox.TextProperty, "2026-02-31");
+        Assert.NotEmpty(vm.Validation);
+        view.FromDate.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view)!, 0, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Single(fixture.Calls);
+        Click(view.DateRangeControl);
+        Click(view.PickLastWeek);
+        Pump(vm.LoadTask);
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.Equal(PerformancePreset.Week, vm.Applied!.Report.Query.Preset);
+        Click(view.DateRangeControl);
+        view.StartCalendar.SetCurrentValue(Calendar.SelectedDateProperty, new DateTime(2026, 11, 28));
+        view.EndCalendar.SetCurrentValue(Calendar.SelectedDateProperty, new DateTime(2026, 12, 4));
+        Assert.Equal("2026-11-28", view.FromDate.Text);
+        Assert.Equal("2026-12-04", view.ToDate.Text);
+        Click(view.ApplyRangeButton);
+        Pump(vm.LoadTask);
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.Equal(new DateOnly(2026, 11, 28), vm.Applied.Report.Query.Current.ClosedFromNewYork);
+        Assert.Equal(new DateOnly(2026, 12, 4), vm.Applied.Report.Query.Current.ClosedThroughNewYork);
+        Assert.Equal(3, fixture.Calls.Count);
+        window.Content = null;
     }
 
     private static void VerifyCurrencyToggle(Window window)

@@ -13,7 +13,7 @@ namespace PersonalTradingJournal.Desktop.ViewModels.Performance;
 
 public enum PerformancePagePresentation { Idle, Loading, Ready }
 
-public sealed class PerformanceViewModel : ObservableObject, IDisposable
+public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
 {
     private readonly IPerformanceReader _reader;
     private readonly ITradingAccountReader _accounts;
@@ -60,8 +60,10 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             Stop();
             Status = "Load cancelled." + Retained;
         }, () => IsLoading);
-        EarlierCommand = new RelayCommand(() => Move(-1), () => CanMove(-1));
-        LaterCommand = new RelayCommand(() => Move(1), () => CanMove(1));
+        ToggleRangeCommand = new RelayCommand(ToggleRange);
+        ShortcutCommand = new RelayCommand<PerformanceShortcut>(SelectShortcut);
+        EarlierCommand = new RelayCommand(() => Move(-1), () => Adjacent(-1) is not null);
+        LaterCommand = new RelayCommand(() => Move(1), () => Adjacent(1) is not null);
         ResetDraftCommand = new RelayCommand(ResetDraft, () => ReportReady && HasUnappliedChanges);
         SelectEpisodeCommand = new RelayCommand<PerformanceTarget>(target => SelectedEpisode = target,
             target => ReportReady && target?.Episode is not null);
@@ -116,15 +118,6 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     }
     public string Currency { get => _currency; set { if (SetProperty(ref _currency, value)) DraftChanged(); } }
     public bool Compare { get => _compare; set { if (SetProperty(ref _compare, value)) DraftChanged(); } }
-    public IReadOnlyList<BreakdownChoice<PerformancePreset>> Presets { get; } =
-    [
-        new(PerformancePreset.MonthToDate, "This month to date"),
-        new(PerformancePreset.WeekToDate, "This week to date"),
-        new(PerformancePreset.Month, "Calendar month"),
-        new(PerformancePreset.Week, "Calendar week"),
-        new(PerformancePreset.Last30Days, "Last 30 days"),
-        new(PerformancePreset.Custom, "Custom dates")
-    ];
 
     public PerformancePreset Preset
     {
@@ -132,7 +125,6 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         set { if (SetProperty(ref _preset, value)) DraftChanged(); }
     }
     public bool IsCustom => Preset == PerformancePreset.Custom;
-    public bool CanNavigate => Preset is PerformancePreset.Month or PerformancePreset.Week;
     public string DraftDates
     {
         get
@@ -145,6 +137,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
 
     private void SetDefaultFilters()
     {
+        CloseRange();
         var today = Today;
         _restoredAsOf = null;
         _week = DashboardMetricCalculator.GetWeekStartingMonday(today);
@@ -168,6 +161,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private void ResetDraft()
     {
         if (!ReportReady || Applied is null) return;
+        CloseRange();
         var q = Applied.Report.Query;
         Account = Accounts.Single(a => a.Id == q.Current.TradingAccountId);
         Instrument = Instruments.Single(i => i.Id == q.Current.InstrumentId);
@@ -179,18 +173,19 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         StartText = Iso(q.Current.ClosedFromNewYork!.Value);
         EndText = Iso(q.Current.ClosedThroughNewYork!.Value);
         // A report may have been left open across the 18:00 New York rollover.
-        _restoredAsOf = !IsCustom && !CanNavigate && q.Anchor != Today ? q.Anchor : null;
+        _restoredAsOf = Preset is PerformancePreset.MonthToDate or PerformancePreset.WeekToDate or PerformancePreset.Last30Days
+            && q.Anchor != Today ? q.Anchor : null;
         DraftChanged(keepResetDate: true);
     }
     public string StartText
     {
         get => _start;
-        set { if (SetProperty(ref _start, value)) { OnPropertyChanged(nameof(StartDate)); DraftChanged(); } }
+        set { if (SetProperty(ref _start, value)) { OnPropertyChanged(nameof(StartDate)); DateChanged(); } }
     }
     public string EndText
     {
         get => _end;
-        set { if (SetProperty(ref _end, value)) { OnPropertyChanged(nameof(EndDate)); DraftChanged(); } }
+        set { if (SetProperty(ref _end, value)) { OnPropertyChanged(nameof(EndDate)); DateChanged(); } }
     }
     public DateTime? StartDate
     {
@@ -206,39 +201,32 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     private static DateOnly? Parse(string text) => DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
         CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
-    private DateOnly Shift(int n) => Preset == PerformancePreset.Month ? _month.AddMonths(n) : _week.AddDays(n * 7);
-    private bool CanMove(int n)
-    {
-        if (!CanNavigate) return false;
-        try { _ = new PerformanceQuery("USD", Preset, Shift(n), compare: Compare); return true; }
-        catch (ArgumentException) { return false; }
-    }
-    private void Move(int n)
-    {
-        if (!CanMove(n)) return;
-        if (Preset == PerformancePreset.Month) _month = Shift(n);
-        else _week = Shift(n);
-        DraftChanged();
-    }
-
+    public bool ShowPendingFilters => ReportReady && HasUnappliedChanges;
     public bool HasUnappliedChanges => !TryDraft(out var query, out _) || query != Applied?.Report.Query;
     private void DraftChanged(bool keepResetDate = false)
     {
         // A reset is an exact copy of the applied report. Once edited, the preview
         // must resolve relative presets against the same trading date as Apply.
         if (!keepResetDate) _restoredAsOf = null;
-        TryDraft(out _, out var error);
+        TryDraft(out _preview, out var error);
+        // An incomplete currency code should not clear the selected dates.
+        if (_preview is null && !HasValidCurrency)
+            TryDraft(out _preview, out _, datesOnly: true);
+        OnPropertyChanged(nameof(RangeLabel));
+        OnPropertyChanged(nameof(CompareLabel));
         Validation = error;
         OnPropertyChanged(nameof(IsCustom));
-        OnPropertyChanged(nameof(CanNavigate));
         OnPropertyChanged(nameof(DraftDates));
         OnPropertyChanged(nameof(HasUnappliedChanges));
+        OnPropertyChanged(nameof(ShowPendingFilters));
         ResetDraftCommand.NotifyCanExecuteChanged();
         EarlierCommand.NotifyCanExecuteChanged();
         LaterCommand.NotifyCanExecuteChanged();
     }
 
-    private bool TryDraft(out PerformanceQuery? query, out string error)
+    private bool HasValidCurrency => !string.IsNullOrWhiteSpace(Currency) && Currency.Trim().Length <= 8;
+
+    private bool TryDraft(out PerformanceQuery? query, out string error, bool datesOnly = false)
     {
         query = null;
         error = "";
@@ -247,7 +235,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         if (IsCustom && (from is null || through is null))
             error = "Enter both trading dates as yyyy-MM-dd.";
         else if (IsCustom && from > through) error = "From must be on or before To.";
-        else if (string.IsNullOrWhiteSpace(Currency) || Currency.Trim().Length > 8)
+        else if (!datesOnly && !HasValidCurrency)
             error = "Enter one historical pricing currency (1–8 characters).";
         if (error.Length != 0) return false;
         DateOnly anchor = Preset switch
@@ -259,7 +247,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
         };
         try
         {
-            query = new(Currency, Preset, anchor, through, Compare, Account.Id, Instrument.Id);
+            query = new(datesOnly ? "USD" : Currency, Preset, anchor, through, Compare, Account.Id, Instrument.Id);
             return true;
         }
         catch (ArgumentException)
@@ -290,6 +278,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     public void Deactivate()
     {
         _active = false;
+        CancelRange();
         Stop();
         Status = "";
     }
@@ -307,7 +296,11 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         if (_disposed || !_active) return Task.CompletedTask;
         if (_restoredAsOf.HasValue) DraftChanged();
-        if (TryDraft(out var query, out var error)) return LoadTask = LoadAsync(query!, presentPage: !HasReport);
+        if (TryDraft(out var query, out var error))
+        {
+            CloseRange();
+            return LoadTask = LoadAsync(query!, presentPage: !HasReport);
+        }
         Stop();
         Validation = error;
         Status = Retained.Trim();
@@ -335,6 +328,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsLoading));
         OnPropertyChanged(nameof(ReportReady));
+        OnPropertyChanged(nameof(ShowPendingFilters));
         OnPropertyChanged(nameof(NeedsRetry));
         OnPropertyChanged(nameof(StaleNotice));
         ResetDraftCommand.NotifyCanExecuteChanged();
@@ -394,8 +388,7 @@ public sealed class PerformanceViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(Applied));
             OnPropertyChanged(nameof(HasReport));
             OnPropertyChanged(nameof(SelectedEpisode));
-            OnPropertyChanged(nameof(HasUnappliedChanges));
-            OnPropertyChanged(nameof(DraftDates));
+            DraftChanged(keepResetDate: true);
             Status = Applied.HasCurrent && prior is not null && _episode is null ? "The selected episode changed. Review the refreshed results."
                 : "";
             if (presentPage && _load?.Source == owner) PagePresentation = PerformancePagePresentation.Ready;
