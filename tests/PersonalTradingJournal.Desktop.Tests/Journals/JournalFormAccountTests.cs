@@ -191,12 +191,16 @@ public sealed class JournalFormAccountTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InlineFormCanChooseAnotherScopeWithoutChangingCalendarAndRefreshesIndicators(bool calendarAccount)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InlineFormCanChooseAnotherScopeWithoutChangingCalendarAndRefreshesIndicators(bool calendarAccount, bool inactive)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
-        Guid account = await AccountAsync(db);
+        Guid account = await AccountAsync(db, inactive);
+        Guid? originalScope = calendarAccount ? account : null;
+        Guid? target = calendarAccount ? null : account;
         var calendar = new CalendarViewModel(db.Provider.GetRequiredService<ITradingCalendarReader>(), new FixedTimeProvider(),
             db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
             journalStatusReader: db.Provider.GetRequiredService<IDailyJournalStatusReader>(), journalRepository: db.Repository,
@@ -205,12 +209,12 @@ public sealed class JournalFormAccountTests
         {
             await calendar.ActivateAsync();
             if (calendarAccount) { calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id == account); await calendar.LoadTask; }
-            var day = calendar.Weeks[0].Days[5];
-            await calendar.SelectDayCommand.ExecuteAsync(day);
+            var date = calendar.Weeks[0].Days[5].Date;
+            CalendarDayCell Cell() => calendar.Weeks.SelectMany(w => w.Days).Single(d => d.Date == date);
+            await calendar.SelectDayCommand.ExecuteAsync(Cell());
             await calendar.OpenInlineJournalCommand.ExecuteAsync(null);
             var vm = calendar.InlineJournal!;
-            Assert.Equal(calendarAccount ? account : (Guid?)null, vm.EditorAccount.Id);
-            Guid? target = calendarAccount ? null : account;
+            Assert.Equal(originalScope, vm.EditorAccount.Id);
             vm.EditorAccount = vm.Accounts.Single(a => a.Id == target);
             Assert.Equal("Close", vm.CloseLabel); // An account alone creates no empty draft.
             Assert.False(vm.IsDirty);
@@ -220,23 +224,27 @@ public sealed class JournalFormAccountTests
             var details = calendar.DayDetails;
             await vm.SaveCommand.ExecuteAsync(null); await calendar.JournalLoadTask;
             Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen); Assert.True(vm.IsCompleted);
-            if (calendarAccount) Assert.Null(calendar.InlineJournal);
-            else Assert.Same(vm, calendar.InlineJournal);
             Assert.Same(details, calendar.DayDetails);
-            Assert.Equal(calendarAccount ? account : (Guid?)null, calendar.SelectedAccount.Id);
-            Assert.Equal(!calendarAccount, day.HasJournal);
-            var entry = (await db.Repository.GetAsync(day.Date, target))!.Entry;
+            Assert.Equal(originalScope, calendar.SelectedAccount.Id);
+            var entry = (await db.Repository.GetAsync(date, target))!.Entry;
             Assert.False(entry.IsDraft);
-            if (calendarAccount)
+            // Only a move from General to an active account stays visible in All accounts.
+            if (calendarAccount || inactive)
             {
-                calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id is null);
+                Assert.Null(calendar.InlineJournal);
+                Assert.False(Cell().HasJournal);
+                Assert.Empty(calendar.DayJournals);
+                calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id == target);
                 await calendar.LoadTask;
                 await calendar.OpenDayJournalCommand.ExecuteAsync(calendar.DayJournals.Single(r => r.Id == entry.Id));
                 vm = calendar.InlineJournal!;
-                Assert.Equal(entry.Id, vm.JournalId);
             }
+            else Assert.Same(vm, calendar.InlineJournal);
+            Assert.Equal(entry.Id, vm.JournalId);
+            Assert.Equal(entry.Id, Assert.Single(calendar.DayJournals).Id);
+            Assert.Equal("Completed", Cell().JournalStatusText);
             await vm.ReopenReviewCommand.ExecuteAsync(null);
-            vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == originalScope);
             Assert.True(vm.IsDirty);
             Assert.Equal("Return to draft", vm.DraftLabel);
             Assert.Equal("Discard changes", vm.CloseLabel);
@@ -246,14 +254,25 @@ public sealed class JournalFormAccountTests
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null);
             Assert.True(vm.IsCompleted); Assert.False(vm.IsEditorOpen);
             await vm.ReopenReviewCommand.ExecuteAsync(null);
-            vm.EditorAccount = vm.Accounts.Single(a => a.Id == (calendarAccount ? account : (Guid?)null));
+            vm.EditorAccount = vm.Accounts.Single(a => a.Id == originalScope);
+            var selectedAccount = calendar.SelectedAccount.Id;
             vm.WentWell = "Changed";
             await vm.SaveDraftAndCloseCommand.ExecuteAsync(null); await calendar.JournalLoadTask;
             Assert.Null(vm.ErrorMessage); Assert.False(vm.IsEditorOpen);
-            Assert.True(day.HasJournal); Assert.Equal("Draft", day.JournalStatusText);
-            var moved = (await db.Repository.GetAsync(day.Date, calendarAccount ? account : null))!.Entry;
+            Assert.Equal(selectedAccount, calendar.SelectedAccount.Id);
+            if (inactive)
+            {
+                Assert.Null(calendar.InlineJournal);
+                Assert.False(Cell().HasJournal);
+                Assert.Empty(calendar.DayJournals);
+                calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id == originalScope);
+                await calendar.LoadTask;
+            }
+            Assert.Equal("Draft", Cell().JournalStatusText);
+            Assert.Equal(entry.Id, Assert.Single(calendar.DayJournals).Id);
+            var moved = (await db.Repository.GetAsync(date, originalScope))!.Entry;
             Assert.Equal(entry.Id, moved.Id); Assert.Equal(2, moved.Revision); Assert.True(moved.IsDraft);
-            Assert.Null(await db.Repository.GetAsync(day.Date, target));
+            Assert.Null(await db.Repository.GetAsync(date, target));
         }
         finally { calendar.TryCloseInlineJournal(); calendar.Deactivate(); }
     }
@@ -285,10 +304,10 @@ public sealed class JournalFormAccountTests
     { vm.Text = "Journal"; vm.WentWell = "Well"; vm.NeedsImprovement = "Improve"; vm.NextTradingDay = "Next"; }
     private static void AssertFields(JournalViewModel vm) => Assert.Equal(new[] { "Journal", "Well", "Improve", "Next" },
         new[] { vm.Text, vm.WentWell, vm.NeedsImprovement, vm.NextTradingDay });
-    private static async Task<Guid> AccountAsync(JournalSqliteTests.JournalTestDatabase db)
+    private static async Task<Guid> AccountAsync(JournalSqliteTests.JournalTestDatabase db, bool inactive = true)
     {
         var account = new TradingAccount("P 21", TradingAccountType.Personal, null, null, "USD", 0m, DateTimeOffset.UtcNow);
-        account.Deactivate(DateTimeOffset.UtcNow);
+        if (inactive) account.Deactivate(DateTimeOffset.UtcNow);
         await db.Provider.GetRequiredService<ITradingAccountStore>().AddAsync(account);
         return account.Id;
     }
