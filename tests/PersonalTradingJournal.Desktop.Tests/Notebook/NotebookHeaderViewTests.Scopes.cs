@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -201,17 +202,12 @@ public sealed partial class NotebookHeaderViewTests
             var trash = NotebookFake.Note("Only trashed", state: NotebookNoteState.Trashed);
             data.Notes.AddRange([active, pinned, trash, NotebookFake.Note("Filed active", folder.Id)]);
             using var vm = new NotebookWorkspaceViewModel(data, new FakeDialogService());
-            var view = new NotebookWorkspaceView { DataContext = vm, Width = 1280, Height = 900 };
-            var window = new Window { Content = view, SizeToContent = SizeToContent.WidthAndHeight, ShowInTaskbar = false };
-            var log = new List<string>(); bool pressed = false;
-            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var view = new NotebookWorkspaceView { DataContext = vm };
+            var window = NotebookMenuLayout.Window(view, 1280, 900);
+            var log = new List<string>(); bool releaseMouse = false;
+            var entered = new TaskCompletionSource<NotebookScope>(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var up = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Input(object sender, ProcessInputEventArgs e)
-            {
-                if (e.StagingItem.Input is MouseButtonEventArgs mouse && mouse.RoutedEvent == Mouse.MouseUpEvent)
-                    up.TrySetResult();
-            }
             try
             {
                 window.Show(); Pump(vm.ActivateAsync()); vm.SelectedNote = vm.Notes.Single(n => n.Id == active.Id); Pump(vm.LoadTask);
@@ -219,41 +215,66 @@ public sealed partial class NotebookHeaderViewTests
                 var list = (ListBox)view.FindName("ScopeList");
                 var target = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(list.Items.Cast<NotebookScopeOption>().Single(s => s.Scope == NotebookScope.Trash));
                 Assert.True(target.IsVisible && target.IsEnabled);
-                var point = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
-                Assert.True(SetCursorPos((int)point.X, (int)point.Y)); Layout();
+                var center = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+                var point = new NativePoint((int)center.X, (int)center.Y);
                 var expected = ((HwndSource)PresentationSource.FromVisual(target)).Handle;
-                var hit = WindowFromPoint(new NativePoint((int)point.X, (int)point.Y));
-                log.Add($"Before press: point={point}; expected={DescribeWindow(expected)}; hit={DescribeWindow(hit)}; foreground={DescribeWindow(GetForegroundWindow())}; mouseOver={target.IsMouseOver}; left={Mouse.LeftButton}");
-                Assert.Equal(expected, hit);
-                // Use the established native menu readiness condition/deadline: SetCursorPos
-                // alone does not mean WPF has processed the corresponding mouse-over update.
+                bool HitsTrash() => view.InputHitTest(view.PointFromScreen(new Point(point.X, point.Y))) is DependencyObject hit
+                    && ItemsControl.ContainerFromElement(list, hit) == target;
+
+                // Wait for the native cursor and WPF to agree on the same row.
+                Assert.True(SetCursorPos(point.X, point.Y));
                 var readyFrame = new DispatcherFrame(); var readyWatch = System.Diagnostics.Stopwatch.StartNew();
                 var readyTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
                 bool ready = false;
                 void CheckReady(object? sender, EventArgs args)
                 {
-                    Assert.True(SetCursorPos((int)point.X, (int)point.Y));
-                    ready = target.IsMouseOver && WindowFromPoint(new NativePoint((int)point.X, (int)point.Y)) == expected;
+                    ready = GetCursorPos(out var cursor) && cursor == point && WindowFromPoint(cursor) == expected
+                        && target.IsMouseOver && HitsTrash();
                     if (ready || readyWatch.Elapsed >= TimeSpan.FromSeconds(3)) readyFrame.Continue = false;
                 }
                 readyTimer.Tick += CheckReady; readyTimer.Start();
                 try { Dispatcher.PushFrame(readyFrame); }
                 finally { readyTimer.Stop(); readyTimer.Tick -= CheckReady; }
-                log.Add($"Readiness: ready={ready}; elapsed={readyWatch.Elapsed}; expected={DescribeWindow(expected)}; hit={DescribeWindow(WindowFromPoint(new NativePoint((int)point.X, (int)point.Y)))}; mouseOver={target.IsMouseOver}");
+                log.Add($"Readiness: ready={ready}; elapsed={readyWatch.Elapsed}; point={point}; expected={DescribeWindow(expected)}; hit={DescribeWindow(WindowFromPoint(point))}; mouseOver={target.IsMouseOver}");
                 Assert.True(ready, "Trash must be mouse-over and own its screen point before input.");
                 Assert.Equal(MouseButtonState.Released, Mouse.LeftButton);
-                data.OnList = async (query, _) => { entered.TrySetResult(); await release.Task; return data.Page(query); };
-                InputManager.Current.PostProcessInput += Input;
-                SendMouse(0x0002); pressed = true;
+                data.OnList = async (query, _) => { entered.TrySetResult(query.Scope); await release.Task; return data.Page(query); };
+
+                // Observe the handled press after ListBox selection, before WPF processes the release.
+                // Keep the read pending, not the global mouse button, while waiting for the worker.
+                var presses = new List<(MouseButtonState Button, NotebookScope? Scope, bool Loading, bool Hit)>();
+                view.AddHandler(Mouse.MouseDownEvent, new MouseButtonEventHandler((_, e) =>
+                {
+                    if (e.ChangedButton != MouseButton.Left) return;
+                    view.UpdateLayout();
+                    presses.Add((e.ButtonState, vm.Scope?.Scope, vm.IsWorkspaceBusy && !vm.LoadTask.IsCompleted, HitsTrash()));
+                }), handledEventsToo: true);
+                view.AddHandler(Mouse.MouseUpEvent, new MouseButtonEventHandler((_, e) =>
+                {
+                    if (e.ChangedButton == MouseButton.Left && presses.Count > 0) up.TrySetResult();
+                }), handledEventsToo: true);
+
+                // One native input batch prevents intervening pointer moves from turning a click into a drag.
+                uint sent = SendInput(2, [
+                    new() { Mouse = new() { Flags = 0x0002 } },
+                    new() { Mouse = new() { Flags = 0x0004 } }
+                ], Marshal.SizeOf<NativeInput>());
+                releaseMouse = sent == 1;
+                Assert.Equal(2u, sent);
+                Pump(up.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+                var press = Assert.Single(presses);
+                log.Add($"Press: button={press.Button}; accepted={press.Scope}; loading={press.Loading}; hitTrash={press.Hit}");
+                Assert.Equal(MouseButtonState.Pressed, press.Button);
+                Assert.Equal(NotebookScope.Trash, press.Scope);
+                Assert.True(press.Loading);
+                Assert.True(press.Hit);
+
                 Pump(entered.Task.WaitAsync(TimeSpan.FromSeconds(10))); Layout();
-                Assert.Equal(MouseButtonState.Pressed, Mouse.LeftButton);
-                var local = view.PointFromScreen(point); var element = view.InputHitTest(local) as DependencyObject;
-                while (element is not null && element is not ListBoxItem) element = VisualTreeHelper.GetParent(element);
-                var underPointer = (element as ListBoxItem)?.DataContext as NotebookScopeOption;
-                log.Add($"During held read: hitScope={underPointer?.Scope}; accepted={vm.Scope?.Scope}; capture={Mouse.Captured}; queries={string.Join(',', data.Queries.Select(q => q.Scope))}; targetPoint={target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2))}");
-                SendMouse(0x0004); pressed = false; Pump(up.Task.WaitAsync(TimeSpan.FromSeconds(3))); Layout();
+                Assert.Equal(NotebookScope.Trash, entered.Task.GetAwaiter().GetResult());
+                Assert.True(((DockPanel)view.FindName("ActiveNotebookOperation")).IsVisible);
+                Assert.True(HitsTrash(), "The original press point must still hit Trash while loading.");
+                Assert.Equal(NotebookScope.Trash, vm.Scope!.Scope);
                 release.TrySetResult(); Pump(vm.CompletionTask.WaitAsync(TimeSpan.FromSeconds(10))); Layout();
-                Assert.Equal(NotebookScope.Trash, underPointer?.Scope);
                 Assert.Equal(NotebookScope.Trash, vm.Scope!.Scope); Assert.Equal("Trash", vm.ScopeName);
                 Assert.Same(vm.Scope, list.SelectedItem); Assert.Equal(trash.Id, Assert.Single(vm.Notes).Id);
                 Assert.Equal(new[] { NotebookScope.AllNotes, NotebookScope.Trash }, data.Queries.Select(q => q.Scope));
@@ -262,9 +283,8 @@ public sealed partial class NotebookHeaderViewTests
             finally
             {
                 // Cleanup is outside the assertions and cannot make a failed press pass.
-                if (pressed) SendMouse(0x0004);
+                if (releaseMouse) SendMouse(0x0004);
                 release.TrySetResult(); Pump(vm.CompletionTask.WaitAsync(TimeSpan.FromSeconds(10)));
-                InputManager.Current.PostProcessInput -= Input;
                 File.WriteAllLines(Path.Combine(Environment.GetEnvironmentVariable("PTJ_TEST_RESULTS_DIRECTORY")!, "native-scope-input.log"), log);
                 window.Close(); vm.Deactivate(); Pump(vm.DeactivationTask); app.Shutdown(); SynchronizationContext.SetSynchronizationContext(previous);
             }
