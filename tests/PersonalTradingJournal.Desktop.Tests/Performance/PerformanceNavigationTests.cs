@@ -56,8 +56,7 @@ public sealed class PerformanceNavigationTests
                     };
                     var refresh = vm.ActivateAsync();
                     var view = new PerformanceView { DataContext = vm };
-                    window.Content = view;
-                    Idle();
+                    ShowReturningView(window, view);
                     var target = (Button)view.FindName(previous ? "PreviousButton" : "CurrentButton");
                     Assert.False(target.IsEnabled);
                     var currency = (TextBox)view.FindName("CurrencyPicker");
@@ -69,11 +68,8 @@ public sealed class PerformanceNavigationTests
                             { RoutedEvent = Keyboard.PreviewKeyDownEvent });
                         Assert.Equal(0, ((ScrollViewer)view.FindName("PageScroll")).ScrollableWidth);
                     }
-                    release.SetResult();
-                    Pump(refresh);
-                    Idle();
+                    CompleteReturn(view, release, refresh, newInput ? currency : target, newInput);
                     Assert.True(target.IsEnabled);
-                    Assert.Same(newInput ? (IInputElement)currency : target, FocusManager.GetFocusedElement(view));
                     window.Content = null;
                     Idle();
                 }
@@ -282,14 +278,10 @@ public sealed class PerformanceNavigationTests
             };
             var refresh = vm.ActivateAsync();
             var view = new PerformanceView { DataContext = vm };
-            window.Content = view;
-            Idle();
+            ShowReturningView(window, view);
             var target = (FrameworkElement)view.FindName(name);
             Assert.NotSame(target, FocusManager.GetFocusedElement(view));
-            release.SetResult();
-            Pump(refresh);
-            Idle();
-            Assert.Same(target, FocusManager.GetFocusedElement(view));
+            CompleteReturn(view, release, refresh, target);
             var episodes = (ComboBox)view.FindName("EpisodePicker");
             Assert.NotNull(vm.SelectedEpisode);
             Assert.Same(vm.SelectedEpisode, episodes.SelectedItem);
@@ -412,6 +404,47 @@ public sealed class PerformanceNavigationTests
         Assert.Contains("#1000", vm.SelectedEpisode!.Label);
         window.Content = null;
         Idle();
+    }
+
+    private static void ShowReturningView(Window window, PerformanceView view)
+    {
+        // The view registers the return request in Loaded while the report is still busy.
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoaded(object sender, RoutedEventArgs args) => loaded.TrySetResult();
+        view.Loaded += OnLoaded;
+        try
+        {
+            window.Content = view;
+            Pump(loaded.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally { view.Loaded -= OnLoaded; }
+        Idle();
+        Assert.False(((FrameworkElement)view.FindName("PeriodActions")).IsEnabled);
+    }
+
+    private static void CompleteReturn(PerformanceView view, TaskCompletionSource release, Task refresh,
+        FrameworkElement expected, bool newInput = false)
+    {
+        // Idle can precede WPF's deferred focus transfer. Observe the first logical focus
+        // change, even if it is the wrong one. New input must keep its existing focus.
+        var firstFocus = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler onFocus = (_, args) => firstFocus.TrySetResult(args.OriginalSource);
+        view.AddHandler(FocusManager.GotFocusEvent, onFocus, handledEventsToo: true);
+        try
+        {
+            release.SetResult();
+            Pump(refresh);
+            if (!newInput)
+            {
+                using var phase = CalendarStaTest.Phase($"Waiting for logical focus on {expected.Name}");
+                Pump(firstFocus.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Same(expected, firstFocus.Task.GetAwaiter().GetResult());
+            }
+            Idle();
+            if (newInput) Assert.False(firstFocus.Task.IsCompleted, "Refresh moved focus after newer input.");
+            Assert.Same(expected, FocusManager.GetFocusedElement(view));
+        }
+        finally { view.RemoveHandler(FocusManager.GotFocusEvent, onFocus); }
     }
 
     private static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
