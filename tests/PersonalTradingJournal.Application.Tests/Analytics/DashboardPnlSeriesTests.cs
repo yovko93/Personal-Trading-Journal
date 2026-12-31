@@ -67,10 +67,10 @@ public sealed class DashboardPnlSeriesTests
     }
 
     [Fact]
-    public void MondayUtcBeforeLocalMidnightBelongsToPreviousNewYorkWeek()
+    public void SundayBeforeNewYorkRolloverBelongsToPreviousTradingWeek()
     {
         TradeAnalyticsFact trade = Fact("2026-09-07", 1m) with
-        { ClosedAtUtc = new DateTimeOffset(2026, 9, 7, 3, 59, 59, TimeSpan.Zero) };
+        { ClosedAtUtc = new DateTimeOffset(2026, 9, 6, 21, 59, 59, TimeSpan.Zero) };
         CurrencyTradeMetrics result = Single(trade);
         Assert.Equal(Day("2026-09-06"), Assert.Single(result.Days).NewYorkDate);
         Assert.Equal(Day("2026-08-31"), Assert.Single(result.Weeks).WeekStartingMonday);

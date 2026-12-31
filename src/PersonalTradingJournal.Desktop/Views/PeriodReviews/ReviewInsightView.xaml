@@ -1,0 +1,87 @@
+<UserControl x:Class="PersonalTradingJournal.Desktop.Views.PeriodReviews.ReviewInsightView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Foreground="{DynamicResource PtjTextPrimaryBrush}" FontSize="16">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style x:Key="Switch" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Foreground" Value="{DynamicResource PtjTextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PtjAccentBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource PtjOnAccentBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource PtjAccentBrush}"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="15"/>
+        </Style>
+    </UserControl.Resources>
+    <Border Padding="20,12" CornerRadius="10" BorderThickness="1"
+            Background="{DynamicResource PtjJournalReviewSurfaceBrush}" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}"
+            Visibility="{Binding HasContent, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+        <StackPanel>
+            <Grid SizeChanged="OnHeaderSizeChanged">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Padding="3" Margin="0,0,8,0" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource PtjBorderBrush}"
+                        Background="{DynamicResource PtjSurfaceBrush}" Visibility="{Binding CanSwitch, Converter={StaticResource Visible}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Command="{Binding AnalysisCommand}" Tag="{Binding ShowAnalysis}" Style="{StaticResource Switch}" AutomationProperties.Name="AI analysis">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="AI analysis"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding JournalCommand}" Tag="{Binding ShowJournal}" Style="{StaticResource Switch}" AutomationProperties.Name="From your journal">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource PtjIconJournal}" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                                      Margin="0,0,8,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text="From your journal"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CanSwitch}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <WrapPanel Name="SourceLinks" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PreparedLabel}" Foreground="{DynamicResource PtjTextSecondaryBrush}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Margin="6,0" Visibility="{Binding ShowAnalysis, Converter={StaticResource Visible}}"/>
+                    <Button Command="{Binding FullReportCommand}" Visibility="{Binding ShowAnalysis, Converter={StaticResource Visible}}"
+                            Style="{StaticResource Link}" Content="Full report  ›" AutomationProperties.Name="Full report"/>
+                    <Button Command="{Binding OpenJournalCommand}" CommandParameter="{Binding Journal}" Visibility="{Binding ShowJournal, Converter={StaticResource Visible}}"
+                            Style="{StaticResource Link}" AutomationProperties.Name="{Binding JournalLabel, StringFormat=Open journal for {0}}">
+                        <TextBlock Text="{Binding JournalLabel, StringFormat={}{0}  ›}" TextWrapping="Wrap"/>
+                    </Button>
+                </WrapPanel>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Lines}" Margin="0,6,0,0" AutomationProperties.Name="{Binding Title}" AutomationProperties.LiveSetting="Polite">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Heading}" TextWrapping="Wrap" Foreground="{DynamicResource PtjAccentBrush}" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" LineHeight="22"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

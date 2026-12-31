@@ -99,6 +99,43 @@ public sealed class PerformanceViewTests
                         using var file = File.Create(Path.Combine(folder, $"{theme}-{width}-{dpi}-{page}.png"));
                         encoder.Save(file);
                     }
+                    scroll.ScrollToTop();
+                    vm.ToggleRangeCommand.Execute(null);
+                    view.UpdateLayout();
+                    Assert.Equal(Visibility.Visible, view.RangePanel.Visibility);
+                    Assert.Equal(Visibility.Collapsed, view.ApplyFiltersButton.Visibility);
+                    Assert.Equal(vm.StartDate, view.StartCalendar.SelectedDate);
+                    Assert.Equal(vm.EndDate, view.EndCalendar.SelectedDate);
+                    Assert.Equal(vm.StartDate!.Value.Month, view.StartCalendar.DisplayDate.Month);
+                    foreach (var calendar in new[] { view.StartCalendar, view.EndCalendar })
+                    {
+                        var item = (Control)calendar.Template.FindName("PART_CalendarItem", calendar);
+                        var month = (Grid)item.Template.FindName("PART_MonthView", item);
+                        var headings = month.Children.OfType<TextBlock>().Where(t => Grid.GetRow(t) == 0).ToArray();
+                        Assert.Equal(7, headings.Length);
+                        Assert.All(headings, title => Assert.False(string.IsNullOrWhiteSpace(title.Text)));
+                    }
+                    Assert.Equal(vm.RangeLabel, view.PeriodLabel.Text);
+                    Assert.Equal(0, scroll.ScrollableWidth);
+                    foreach (var control in new FrameworkElement[] { view.DateRangeControl, view.StartCalendar,
+                        view.EndCalendar, view.PickLastMonth, view.ApplyRangeButton })
+                    {
+                        var bounds = control.TransformToAncestor(view).TransformBounds(new Rect(control.RenderSize));
+                        Assert.True(bounds.Left >= 0 && bounds.Right <= width && bounds.Width > 0, control.Name);
+                    }
+                    if (width == 1280)
+                    {
+                        var bitmap = new RenderTargetBitmap(width, 480, dpi, dpi, PixelFormats.Pbgra32);
+                        bitmap.Render(view);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var file = File.Create(Path.Combine(folder, $"{theme}-range.png"));
+                        encoder.Save(file);
+                    }
+                    vm.CancelRange();
+                    view.UpdateLayout();
+                    Assert.Equal(Visibility.Collapsed, view.RangePanel.Visibility);
+                    Assert.Equal(Visibility.Visible, view.ApplyFiltersButton.Visibility);
                     if (width == 1280)
                     {
                         // Switch the palette on the same visual tree, including already generated rows.

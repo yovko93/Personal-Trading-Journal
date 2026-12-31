@@ -24,7 +24,7 @@ public sealed class ReviewPreparationViewTests
     private static readonly Lazy<Task> Suite = new(() => IsolatedTestProcess.RunSuiteAsync(typeof(ReviewPreparationViewTests),
         "review-preparation", Host, TimeSpan.FromSeconds(90), caseHangTimeout: TimeSpan.FromSeconds(30)));
     [Theory] [InlineData(980, 96)] [InlineData(460, 240)]
-    public async Task BoundDailyAndPeriodPreparationMissingRetrospectiveAndSavedCitationsWrapAndNavigate(int width, int dpi)
+    public async Task PreparationIsAvailableInTheOverviewAndKeptOutOfSavedPeriodCards(int width, int dpi)
     {
         if (Environment.GetEnvironmentVariable(Host) != "1") { await Suite.Value; return; }
         await using var f = await TradingPlanWorkspaceTests.Fixture.CreateAsync(true);
@@ -66,22 +66,41 @@ public sealed class ReviewPreparationViewTests
 
                 var period = new PeriodFixture(); period.Vm.SelectedDate = date.ToDateTime(TimeOnly.MinValue); period.Vm.SelectedAccount = new(ready.Key.AccountId, ready.Account.Name);
                 var q = period.Vm.Query!; var pair = PeriodFixture.Pair(q, true);
-                pair = pair with { Current = pair.Current with { ClosedTrades = [trade], Preparation = ReviewPlanEvidence.Build(q.FirstDate, q.LastDate, ready.Key.AccountId, prep.Days, [ready], [trade]) } };
+                var days = Enumerable.Range(0, 7).Select(i => q.FirstDate.AddDays(i))
+                    .Select(day => day == date ? prep.Days.Single() :
+                        new ReviewPlanDay(new(ready.Key.AccountId, day), null, ReviewPlanState.NoPlan, null, null, ready.Account.Name))
+                    .ToArray();
+                pair = pair with { Current = pair.Current with { ClosedTrades = [trade], Preparation = ReviewPlanEvidence.Build(q.FirstDate, q.LastDate, ready.Key.AccountId, days, [ready], [trade]) } };
                 period.Reader.Handler = (_, _) => Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready, pair, null));
                 var packet = PeriodCoachingPacketBuilder.Build(pair).Packet!;
                 period.Store.Items.Add(PeriodReviewSnapshot.Create(new(PeriodCoachingStatus.Success,
                     PeriodCoachingResponseValidator.Validate(PeriodFixture.ProviderFake.Json(packet), packet).Response, packet, new("external-paste", "unverified", "synthetic"), ""), ready.ReadyAtUtc).Review);
                 Pump(period.Vm.ActivateAsync()); Pump(period.Vm.OpenCommand.ExecuteAsync(period.Vm.History.Single()));
-                Assert.Equal(ready.Id, Assert.Single(period.Vm.Report!.Preparation.Revisions).Source.Id);
-                Assert.Contains("not captured", period.Vm.Report.PreviousPreparation.Coverage);
                 var citation = period.Vm.Report!.Cards.SelectMany(c => c.Findings).SelectMany(x => x.Citations).First(c => c.HasPreparation);
-                period.Vm.OpenCitationCommand.Execute(citation);
+                Assert.Equal(ready.Id, citation.Preparation!.Id);
                 var page = new PeriodReviewView { DataContext = period.Vm }; Layout(page, width, dpi);
-                var detail = (ContentControl)page.FindName("CitationDetail");
-                var button = Descendants(detail).OfType<Button>().Single(b => b.Content?.ToString() == "Open exact Ready revision");
-                Assert.Same(period.Vm.OpenPreparationCommand, button.Command); Assert.Equal(ready.Id, ((ReviewPlanRevision)button.CommandParameter).Id);
-                var ps = Descendants(page).OfType<ScrollViewer>().First(); ps.ScrollToVerticalOffset(detail.TranslatePoint(new Point(), ps).Y); Layout(page, width, dpi);
-                Assert.Equal(0, ps.ScrollableWidth); Assert.True(button.ActualWidth <= width); Render(page, theme, width, dpi, "period-saved-citation");
+                var report = (ContentControl)page.FindName("SavedReport");
+                Assert.Single(Descendants(report).OfType<ReviewCardsPanel>());
+                Assert.Empty(Descendants(report).OfType<PeriodPlanTableView>());
+                Assert.Empty(Descendants(report).OfType<Expander>());
+                Assert.Empty(Descendants(report).OfType<Button>());
+                var ps = (ScrollViewer)page.FindName("PeriodScroll");
+                Assert.Equal(0, ps.ScrollableWidth);
+                Render(page, theme, width, dpi, "period-saved-report");
+
+                period.Vm.BackCommand.Execute(null);
+                ((Expander)page.FindName("Details")).IsExpanded = true;
+                period.Vm.Topic = 2; Layout(page, width, dpi);
+                var table = Descendants(page).OfType<PeriodPlanTableView>().Single(t => t.Table == period.Vm.Current!.Preparation);
+                var openVersion = Descendants(table).OfType<Button>().Single(b => b.CommandParameter is ReviewPlanRevision);
+                Assert.Same(period.Vm.OpenPreparationCommand, openVersion.Command);
+                Assert.Equal(ready.Id, ((ReviewPlanRevision)openVersion.CommandParameter).Id);
+                Assert.Equal("Ready by entry · 0 of 1 closed trade · 1 ready later", table.Table!.EntrySummary);
+                Assert.Single(table.Table.Rows);
+                Assert.Equal("1 ready · 6 without a plan", table.Table.Summary);
+                ps.ScrollToEnd(); Layout(page, width, dpi);
+                Render(page, theme, width, dpi, "period-plans");
+                Assert.Equal(0, ps.ScrollableWidth);
                 Assert.Equal(0, period.Provider.Calls); Assert.Equal(0, period.Store.Saves); period.Vm.Deactivate();
             }
         }, shutdownDispatcher: false);

@@ -95,6 +95,8 @@ public sealed record TradeListQuery
     public TradeOutcomeFilter Outcome { get; }
     public int PageNumber { get; }
     public Guid? TradingAccountId { get; }
+    /// <summary>For aggregate statistics such as Dashboard recent trades. Ordinary browsing keeps full history.</summary>
+    public bool ExcludeInactiveAccounts { get; init; }
     public TradeIdCohort? Cohort { get; }
 
     public int PageSize { get; }

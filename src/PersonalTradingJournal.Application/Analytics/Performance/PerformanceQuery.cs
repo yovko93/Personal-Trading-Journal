@@ -24,7 +24,7 @@ public sealed record PerformanceQuery
             _ => throw new ArgumentException("Select a period and both custom dates.")
         };
 
-        // The same historical currency validation and civil-midnight closure bounds as Breakdown.
+        // The same historical currency validation and session closure bounds as Breakdown.
         Currency = DashboardAnalyticsQuery.NormalizeHistoricalCurrency(currency);
         Current = new(accountId, instrumentId, from, to);
         if (!compare) return;

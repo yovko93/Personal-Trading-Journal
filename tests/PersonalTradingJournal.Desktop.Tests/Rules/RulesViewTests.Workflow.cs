@@ -5,8 +5,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalTradingJournal.Application.Accounts;
-using PersonalTradingJournal.Application.DailyReview;
-using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.PeriodReviews;
 using PersonalTradingJournal.Application.Rules;
@@ -16,9 +14,7 @@ using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.Journals;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.Tests.Trades;
-using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.ViewModels.Rules;
-using PersonalTradingJournal.Desktop.Views.DailyReview;
 using PersonalTradingJournal.Desktop.Views.Rules;
 using PersonalTradingJournal.Desktop.Views.Trades;
 using PersonalTradingJournal.Domain.Accounts;
@@ -120,36 +116,13 @@ public sealed partial class RulesViewTests
             Assert.Equal(2, vm.History.Count);
             Assert.Equal(TradingRuleAssessmentSource.Manual, vm.Latest!.Details.Assessment.Source);
             vm.Deactivate();
-
-            var daily = new DailyReviewViewModel(services.GetRequiredService<IDailyReviewEvidenceReader>(),
-                services.GetRequiredService<ICoachingAnalysisRepository>(), services.GetRequiredService<ITradingAccountReader>(),
-                dialogs, TimeProvider.System, ruleAssessments: route) { SelectedDate = day.ToDateTime(TimeOnly.MinValue) };
-            Await(daily.ActivateAsync());
-            var dailyView = new DailyReviewView { DataContext = daily };
-            InvokeButton(dailyView, "AssessDay");
-            Assert.Equal(TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.AllAccounts), route.Target);
-            daily.SelectedAccount = daily.Accounts.Single(a => a.Id == account.Id);
-            Await(daily.LoadTask);
-            InvokeButton(dailyView, "AssessDay");
-            Assert.Equal(TradingRuleAssessmentTarget.ForNewYorkDay(day, TradingRuleAccountScope.ForAccount(account.Id)), route.Target);
-            var dayVm = Create();
-            Await(dayVm.OpenAsync(route.Target));
-            dayVm.EditCheckCommand.Execute(null);
-            dayVm.CheckMetric = RuleCheckCapability.ClosedDayLoss;
-            dayVm.CheckBasis = RuleProfitBasis.StrictNet;
-            Await(dayVm.SaveCheckCommand.ExecuteAsync(null));
-            Await(dayVm.RunChecksCommand.ExecuteAsync(null));
-            Assert.Equal(TradingRuleAssessmentOutcome.CannotEvaluate, Assert.Single(dayVm.History).Details.Assessment.Outcome);
-            dayVm.Deactivate();
-            daily.Deactivate(false);
         }, shutdownDispatcher: false);
 
         var snapshot = await services.GetRequiredService<IPeriodReviewEvidenceReader>().ReadAsync(new(ReviewPeriodKind.Week, day, account.Id));
         var summaries = PeriodReviewPatternsCalculator.Calculate(snapshot.Evidence!).Patterns!.Rules;
         Assert.Contains(summaries, s => s.Rule.RuleId == ruleId && s.TargetKind == TradingRuleTargetKind.Trade &&
             s.LatestManual == 1 && s.CannotEvaluate == 1 && s.Scope.AccountId == account.Id);
-        Assert.Contains(summaries, s => s.Rule.RuleId == ruleId && s.TargetKind == TradingRuleTargetKind.NewYorkDay &&
-            s.LatestAutomatic == 1 && s.CannotEvaluate == 1 && s.Scope.AccountId == account.Id);
+        Assert.DoesNotContain(summaries, s => s.TargetKind == TradingRuleTargetKind.NewYorkDay);
     }
 
     private static void InvokeButton(FrameworkElement view, string name)

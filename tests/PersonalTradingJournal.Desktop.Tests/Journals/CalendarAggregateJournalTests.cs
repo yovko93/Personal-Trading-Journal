@@ -16,10 +16,11 @@ public sealed class CalendarAggregateJournalTests
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var date = new DateOnly(2026, 10, 7);
         var p21 = new TradingAccount("P 21", TradingAccountType.Personal, null, null, "USD", 0m, DateTimeOffset.UtcNow);
-        var other = new TradingAccount("Inactive", TradingAccountType.Personal, null, null, "EUR", 0m, DateTimeOffset.UtcNow);
-        other.Deactivate(DateTimeOffset.UtcNow);
+        var p22 = new TradingAccount("P 22", TradingAccountType.Personal, null, null, "USD", 0m, DateTimeOffset.UtcNow);
+        var inactive = new TradingAccount("Inactive", TradingAccountType.Personal, null, null, "EUR", 0m, DateTimeOffset.UtcNow);
+        inactive.Deactivate(DateTimeOffset.UtcNow);
         var store = db.Provider.GetRequiredService<ITradingAccountStore>();
-        await store.AddAsync(p21); await store.AddAsync(other);
+        await store.AddAsync(p21); await store.AddAsync(p22); await store.AddAsync(inactive);
         var p21Entry = (await db.Repository.CreateAsync(new(date, p21.Id, "P21 completed", false))).Journal!.Entry;
         var calendar = new CalendarViewModel(db.Provider.GetRequiredService<ITradingCalendarReader>(), new Clock(),
             db.Provider.GetRequiredService<ITradingCalendarDayReader>(), db.Provider.GetRequiredService<ITradingAccountReader>(),
@@ -39,8 +40,15 @@ public sealed class CalendarAggregateJournalTests
             Assert.False(calendar.InlineJournal.IsExisting);
             calendar.CloseInlineJournalCommand.Execute(null);
 
-            var another = (await db.Repository.CreateAsync(new(date, other.Id, "Other draft"))).Journal!.Entry;
+            var inactiveDraft = (await db.Repository.CreateAsync(new(date, inactive.Id, "Inactive draft"))).Journal!.Entry;
             var all = (await db.Repository.CreateAsync(new(date, null, "All completed", false))).Journal!.Entry;
+            calendar.OnJournalCommitted(); await calendar.JournalLoadTask;
+            Assert.Equal(2, Cell().JournalCount);
+            Assert.Equal("✓", Cell().JournalIndicatorText);
+            Assert.Contains("0 Draft, 2 Completed", Cell().JournalAccessibleDescription);
+            Assert.DoesNotContain(calendar.DayJournals, row => row.Id == inactiveDraft.Id);
+
+            var activeDraft = (await db.Repository.CreateAsync(new(date, p22.Id, "P22 draft"))).Journal!.Entry;
             calendar.OnJournalCommitted(); await calendar.JournalLoadTask;
             Assert.Equal(3, Cell().JournalCount);
             Assert.Equal("Draft", Cell().JournalIndicatorText);
@@ -70,13 +78,20 @@ public sealed class CalendarAggregateJournalTests
             await calendar.LoadTask;
             Assert.Equal(2, Cell().JournalCount);
             Assert.Contains("1 Draft, 1 Completed", Cell().JournalAccessibleDescription);
-            await db.Repository.DeleteAsync(new(another.Id, another.Revision));
+            await db.Repository.DeleteAsync(new(activeDraft.Id, activeDraft.Revision));
             calendar.OnJournalCommitted(); await calendar.JournalLoadTask;
             Assert.Equal("✓", Cell().JournalIndicatorText);
             await db.Repository.DeleteAsync(new(all.Id, all.Revision));
             calendar.OnJournalCommitted(); await calendar.JournalLoadTask;
             Assert.False(Cell().HasJournal);
+            Assert.Empty(calendar.DayJournals);
             Assert.Empty(calendar.MonthlySummaries);
+
+            calendar.SelectedAccount = calendar.Accounts.Single(a => a.Id == inactive.Id);
+            await calendar.LoadTask;
+            Assert.Equal("Draft", Cell().JournalIndicatorText);
+            Assert.Equal(inactiveDraft.Id, calendar.SelectedDayJournalStatus!.JournalId);
+            Assert.Equal(inactiveDraft.Id, Assert.Single(calendar.DayJournals).Id);
         }
         finally { calendar.Deactivate(); }
     }

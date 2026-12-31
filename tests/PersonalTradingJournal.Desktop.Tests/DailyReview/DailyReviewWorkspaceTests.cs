@@ -124,10 +124,10 @@ public sealed class DailyReviewWorkspaceTests
     }
 
     [Theory]
-    [InlineData("2026-03-08T04:59:00Z", "2026-03-07")]
+    [InlineData("2026-03-07T22:59:00Z", "2026-03-07")]
     [InlineData("2026-03-08T07:00:00Z", "2026-03-08")]
     [InlineData("2026-11-01T06:30:00Z", "2026-11-01")]
-    public async Task DefaultsUseNewYorkDateAndDoNotGenerate(string instant, string day)
+    public async Task DefaultsUseTradingDateAndDoNotGenerate(string instant, string day)
     {
         var f = new ReviewFixture(DateTimeOffset.Parse(instant));
         Assert.Null(f.Vm.SelectedAccount.Id);
@@ -380,7 +380,7 @@ public sealed class DailyReviewWorkspaceTests
         f.Vm.SelectedDate = null;
         await f.Vm.ActivateAsync();
         Assert.Null(f.Vm.Current);
-        Assert.Contains("valid New York date", f.Vm.CurrentError);
+        Assert.Contains("valid trading date", f.Vm.CurrentError);
     }
 }
 
@@ -390,9 +390,11 @@ internal sealed class ReviewFixture
     internal static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     internal static readonly Guid OtherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     internal static readonly DateTimeOffset Now = new(2026, 10, 8, 15, 0, 0, TimeSpan.Zero);
-    internal ReviewFixture(DateTimeOffset? now = null, ICoachingProvider? provider = null, TimeProvider? generationClock = null) =>
+    internal ReviewFixture(DateTimeOffset? now = null, ICoachingProvider? provider = null, TimeProvider? generationClock = null,
+        IManualReviewService? manual = null) =>
         Vm = new(Reader, History, Accounts, Dialogs, new Clock(now ?? Now), provider is null ? null :
-            new GenerateAndSaveCoachingService(new(provider, new(), generationClock ?? TimeProvider.System), History, new Clock(now ?? Now)));
+            new GenerateAndSaveCoachingService(new(provider, new(), generationClock ?? TimeProvider.System), History, new Clock(now ?? Now)),
+            manualReviews: manual, clipboard: new ManualReviewWorkspaceTests.Clip());
     internal EvidenceReaderFake Reader { get; } = new();
     internal HistoryFake History { get; } = new();
     internal AccountsFake Accounts { get; } = new();

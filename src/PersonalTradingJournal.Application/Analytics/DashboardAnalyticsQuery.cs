@@ -3,51 +3,41 @@ using PersonalTradingJournal.Application.Common.Time;
 namespace PersonalTradingJournal.Application.Analytics;
 
 /// <summary>
-/// Explicit, stateless filters over closed Trades. Null means unrestricted, never a retained selection.
-/// New York dates are inclusive; UTC bounds are [start, next-day start).
+/// A null Account excludes inactive accounts. An exact Account includes its full history.
+/// Trading dates are inclusive. UTC bounds run from the prior New York evening to the exclusive session end.
 /// Invalid filters throw parameter-specific argument exceptions before any database access.
 /// </summary>
 public sealed record DashboardAnalyticsQuery
 {
-    private static readonly TimeOnly CalendarCutoff = new(18, 0);
-    private readonly bool _useCalendarTradingDays;
-
     public DashboardAnalyticsQuery(
         Guid? tradingAccountId = null,
         Guid? instrumentId = null,
         DateOnly? closedFromNewYork = null,
         DateOnly? closedThroughNewYork = null)
-        : this(tradingAccountId, instrumentId, closedFromNewYork, closedThroughNewYork, useCalendarTradingDays: false)
-    {
-    }
-
-    internal static DashboardAnalyticsQuery ForCalendarTradingDays(Guid? tradingAccountId, DateOnly first, DateOnly last) =>
-        new(tradingAccountId, null, first, last, useCalendarTradingDays: true);
-
-    private DashboardAnalyticsQuery(Guid? tradingAccountId, Guid? instrumentId,
-        DateOnly? closedFromNewYork, DateOnly? closedThroughNewYork, bool useCalendarTradingDays)
     {
         if (tradingAccountId == Guid.Empty)
             throw new ArgumentException("Select a valid Account ID or omit the Account filter.", nameof(tradingAccountId));
         if (instrumentId == Guid.Empty)
             throw new ArgumentException("Select a valid Instrument ID or omit the Instrument filter.", nameof(instrumentId));
         if (closedFromNewYork > closedThroughNewYork)
-            throw new ArgumentException("The last New York closure date must not precede the first.", nameof(closedThroughNewYork));
+            throw new ArgumentException("The last trading date must not precede the first.", nameof(closedThroughNewYork));
         if (closedThroughNewYork == DateOnly.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(closedThroughNewYork),
                 "The last closure date must be before 9999-12-31 so its exclusive UTC boundary is representable.");
 
         TradingAccountId = tradingAccountId;
-        _useCalendarTradingDays = useCalendarTradingDays;
         InstrumentId = instrumentId;
         ClosedFromNewYork = closedFromNewYork;
         ClosedThroughNewYork = closedThroughNewYork;
-        ClosedFromUtc = closedFromNewYork is { } first ? StartUtc(first, nameof(closedFromNewYork)) : null;
-        ClosedBeforeUtc = closedThroughNewYork is { } last ? StartUtc(last.AddDays(1), nameof(closedThroughNewYork)) : null;
+        ClosedFromUtc = closedFromNewYork is { } first ? TradingTimePolicy.TradingDayStartUtc(first) : null;
+        ClosedBeforeUtc = closedThroughNewYork is { } last ? TradingTimePolicy.TradingDayStartUtc(last.AddDays(1)) : null;
     }
 
     /// <summary>The Calendar date grid consumes aggregate metrics only.</summary>
-    public bool IncludeRankedTradeDetails => !_useCalendarTradingDays;
+    internal static DashboardAnalyticsQuery ForCalendarTradingDays(Guid? tradingAccountId, DateOnly first, DateOnly last) =>
+        new(tradingAccountId, null, first, last) { IncludeRankedTradeDetails = false };
+
+    public bool IncludeRankedTradeDetails { get; private init; } = true;
 
     public Guid? TradingAccountId { get; }
     public Guid? InstrumentId { get; }
@@ -69,26 +59,5 @@ public sealed record DashboardAnalyticsQuery
         return normalized;
     }
 
-    public DateOnly GetCloseDate(DateTimeOffset closedAtUtc)
-    {
-        DateTimeOffset local = TradingTimePolicy.ConvertUtcToTradingTime(closedAtUtc);
-        var date = DateOnly.FromDateTime(local.DateTime);
-        return _useCalendarTradingDays && TimeOnly.FromDateTime(local.DateTime) >= CalendarCutoff
-            ? date.AddDays(1) : date;
-    }
-
-    private DateTimeOffset StartUtc(DateOnly date, string parameterName)
-    {
-        // The earliest representable date has no previous evening to convert.
-        if (_useCalendarTradingDays && date == DateOnly.MinValue)
-            return DateTimeOffset.MinValue;
-
-        DateOnly boundaryDate = _useCalendarTradingDays ? date.AddDays(-1) : date;
-        TimeOnly boundaryTime = _useCalendarTradingDays ? CalendarCutoff : TimeOnly.MinValue;
-        LocalTimeConversionResult result = TradingTimePolicy.ConvertTradingLocalToUtc(
-            boundaryDate.ToDateTime(boundaryTime, DateTimeKind.Unspecified));
-        if (!result.IsSuccess)
-            throw new ArgumentException("The New York date boundary cannot be resolved unambiguously to UTC.", parameterName);
-        return result.UtcTimestamp!.Value;
-    }
+    public DateOnly GetCloseDate(DateTimeOffset closedAtUtc) => TradingTimePolicy.TradingDate(closedAtUtc);
 }

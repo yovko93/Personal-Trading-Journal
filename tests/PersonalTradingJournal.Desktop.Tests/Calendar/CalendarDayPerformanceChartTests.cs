@@ -19,19 +19,20 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 public sealed class CalendarDayPerformanceChartTests
 {
     [Theory]
-    [InlineData("Light", 9, 9, "05:10:34", "UTC-4", 96)]
-    [InlineData("Dark", 9, 9, "05:10:34", "UTC-4", 240)]
-    [InlineData("Light", 12, 10, "05:10:34", "UTC-5", 240)]
-    [InlineData("Dark", 12, 10, "05:10:34", "UTC-5", 96)]
-    [InlineData("Light", 9, 8, "04:00:00", "UTC-4", 96)]
-    [InlineData("Dark", 12, 9, "04:00:00", "UTC-5", 240)]
+    [InlineData("Light", 9, 9, false, 96)]
+    [InlineData("Dark", 9, 9, false, 240)]
+    [InlineData("Light", 12, 10, false, 240)]
+    [InlineData("Dark", 12, 10, false, 96)]
+    [InlineData("Light", 9, 8, true, 96)]
+    [InlineData("Dark", 12, 9, true, 240)]
     public async Task AxisShowsClockSecondsWhilePointDetailsRetainExplicitOffset(string theme, int month,
-        int utcHour, string expected, string offset, int dpi)
+        int utcHour, bool wholeHour, int dpi)
     {
         await CalendarDayModalTests.OnSta(() =>
         {
             var instant = new DateTimeOffset(2026, month, 5, utcHour,
-                expected == "04:00:00" ? 0 : 10, expected == "04:00:00" ? 0 : 34, TimeSpan.Zero).AddTicks(1234567);
+                wholeHour ? 0 : 10, wholeHour ? 0 : 34, TimeSpan.Zero).AddTicks(1234567);
+            var expected = LocalClock.Text(instant, "HH:mm:ss");
             var point = new CalendarDayPerformancePoint(instant, 100m, false, 2, "USD");
             var chart = Chart(theme, 960, new("USD", [point]));
             Draw(chart, dpi);
@@ -41,7 +42,7 @@ public sealed class CalendarDayPerformanceChartTests
             Assert.DoesNotContain(labels, text => text.Contains("UTC", StringComparison.Ordinal) || text.Contains("-04:00", StringComparison.Ordinal) || text.Contains("-05:00", StringComparison.Ordinal));
             var target = Assert.Single(Targets(chart));
             Assert.Equal(instant, ((CalendarDayPerformancePoint)target.Tag).ClosedAtUtc);
-            Assert.Contains($"2026-{month:00}-05 {expected}.1234567 {offset} New York", AutomationProperties.GetName(target));
+            Assert.Contains(LocalClock.Stamp(instant), AutomationProperties.GetName(target));
             Assert.Equal(point.Description, ((ToolTip)Assert.Single(Regions(chart)).ToolTip).Content);
             Assert.Equal(100m, point.Value);
             Assert.Equal(2, point.TradeCount);
@@ -50,10 +51,10 @@ public sealed class CalendarDayPerformanceChartTests
     }
 
     [Theory]
-    [InlineData("th-TH", 2026, 9, "2026-09-24 21:34:56.1234567 UTC-4")]
-    [InlineData("ar-SA", 2026, 1, "2026-01-24 20:34:56.1234567 UTC-5")]
-    [InlineData("ar-SA", 1890, 1, "1890-01-24 20:34:56.1234567 UTC-5")]
-    public async Task ChartTooltipAndAccessibleNameUseGregorianNewYorkDate(string region, int year, int month, string expected)
+    [InlineData("th-TH", 2026, 9)]
+    [InlineData("ar-SA", 2026, 1)]
+    [InlineData("ar-SA", 1890, 1)]
+    public async Task ChartTooltipAndAccessibleNameUseGregorianLocalDate(string region, int year, int month)
     {
         await CalendarDayModalTests.OnSta(() =>
         {
@@ -69,7 +70,7 @@ public sealed class CalendarDayPerformanceChartTests
                 var tooltip = (ToolTip)Assert.Single(Regions(chart)).ToolTip;
                 string description = AutomationProperties.GetName(Assert.Single(Targets(chart)));
                 var row = new CalendarTradePresentation(trade);
-                Assert.Equal(expected + " New York", row.ClosingTimeDescription);
+                Assert.Equal(LocalClock.Stamp(instant), row.ClosingTimeDescription);
                 Assert.StartsWith(row.ClosingTimeDescription, description);
                 Assert.StartsWith(row.ClosingTimeDescription, row.AccessibleName);
                 Assert.Equal(description, tooltip.Content);
@@ -79,11 +80,11 @@ public sealed class CalendarDayPerformanceChartTests
     }
 
     [Fact]
-    public void PointTooltipIncludesPreviousCivilDateForEveningSession()
+    public void PointTooltipIncludesLocalCivilDateForEveningSession()
     {
         var instant = new DateTimeOffset(2026, 9, 6, 0, 15, 0, TimeSpan.Zero).AddTicks(1234567);
         var point = new CalendarDayPerformancePoint(instant, 10m, false, 1, "USD");
-        Assert.Contains("2026-09-05 20:15:00.1234567 UTC-4 New York", point.Description);
+        Assert.Contains(LocalClock.Stamp(instant), point.Description);
     }
 
     [Theory]
@@ -256,7 +257,7 @@ public sealed class CalendarDayPerformanceChartTests
             Assert.Equal(2, ((CalendarDayPerformancePoint)target.Tag).TradeCount);
             Assert.Equal(20m, ((CalendarDayPerformancePoint)target.Tag).Value);
             Assert.Contains("20 USD", (string)((ToolTip)region.ToolTip).Content);
-            Assert.Contains("12:00:00.1234567 UTC-4 New York", (string)((ToolTip)region.ToolTip).Content);
+            Assert.Contains(LocalClock.Stamp(a.ClosedAtUtc!.Value), (string)((ToolTip)region.ToolTip).Content);
             Enter(region); AssertGuideAt(usd, target);
             Assert.Equal(Visibility.Collapsed, Guide(eur).Visibility);
             Leave(region);

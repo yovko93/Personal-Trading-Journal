@@ -12,3 +12,6 @@ public interface IAnalyticsTradeContext
 
 public sealed record PerformanceTradeContext(Guid NavigationId, TradeIdCohort Cohort, string AppliedContext,
     string FinancialSource, string Selection) : IAnalyticsTradeContext;
+
+public sealed record ReviewTradeContext(Guid NavigationId, TradeIdCohort Cohort, string AppliedContext,
+    string FinancialSource, string Selection) : IAnalyticsTradeContext;

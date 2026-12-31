@@ -78,9 +78,11 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
                         <DatePickerTextBox x:Name="PART_TextBox" Style="{DynamicResource JournalTextBox}"
                                            AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
-                        <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="4,0,0,0"
+                        <Button x:Name="PART_Button" Grid.Column="1" Margin="4,0,0,0"
                                 Style="{DynamicResource JournalButton}" Padding="4"
-                                AutomationProperties.Name="Open journal date calendar" ToolTip="Choose date (Alt+Down)" />
+                                AutomationProperties.Name="Open journal date calendar" ToolTip="Choose date (Alt+Down)">
+                            <Path Style="{StaticResource PtjDateChevron}" />
+                        </Button>
                         <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" />
                     </Grid>
                 </ControlTemplate>

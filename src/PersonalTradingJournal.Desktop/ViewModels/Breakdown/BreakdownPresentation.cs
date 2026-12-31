@@ -95,7 +95,7 @@ public sealed record BreakdownPresentation(BreakdownAnalyticsSnapshot Source)
         }).ToArray();
     }
     public string GroupingNote => Source.Query.Grouping is BreakdownGrouping.EntryWeekday or BreakdownGrouping.EntryHour
-        ? "Grouped by entry time in New York; period membership still uses closure dates." : "";
+        ? "Entry weekdays follow trading sessions. Entry hours use New York time. Filters use the closing session." : "";
     public string SetupCoverage => Source.Query.Grouping == BreakdownGrouping.TradingSetup
         ? $"Setup assigned: {Source.Summary.Data.SetupClassification.KnownTradeCount}/{Source.Summary.EligibleTradeCount} · " +
           $"Unclassified: {Source.Summary.Data.UnclassifiedTradeCount} · Missing Setup metadata: {Source.Summary.Data.UnavailableSetupMetadataCount}." : "";

@@ -45,24 +45,25 @@ public sealed class PeriodReviewPatternsCalculatorTests
         if (exact) e = e with { Query = new(ReviewPeriodKind.Week, Day, Account) };
         var result = Calculate(e);
         var days = result.Rules.Where(r => r.TargetKind == TradingRuleTargetKind.NewYorkDay).ToArray();
-        var opportunities = days.Single(r => r.Denominator == PeriodRuleDenominator.CurrentAssessmentOpportunities);
-        Assert.Equal(7, opportunities.TargetCount); Assert.Equal(1, opportunities.ConfirmedViolation); Assert.Equal(6, opportunities.NotAssessed);
-        Assert.All(opportunities.Targets, t => Assert.False(t.HasAutomaticCapability)); // Manual-only opportunity, not auto evaluation.
-        if (!exact)
+        Assert.Equal(exact ? 1 : 2, days.Length);
+        Assert.Contains(days, row => row.Scope.AccountId == Account);
+        if (!exact) Assert.Contains(days, row => row.Scope == TradingRuleAccountScope.AllAccounts);
+        Assert.All(days, row =>
         {
-            var observed = days.Single(r => r.Denominator == PeriodRuleDenominator.RecordedTargetsOnly);
-            Assert.Equal(Account, observed.Scope.AccountId); Assert.Equal(1, observed.TargetCount); Assert.Equal(0, observed.NotAssessed);
-        }
+            Assert.Equal(PeriodRuleDenominator.RecordedTargetsOnly, row.Denominator);
+            Assert.Equal(1, row.TargetCount);
+            Assert.Equal(1, row.ConfirmedViolation);
+            Assert.Equal(0, row.NotAssessed);
+        });
         Assert.Equal(exact ? 1 : 2, result.Rules.Where(r => r.TargetKind == TradingRuleTargetKind.Trade).Sum(r => r.NotAssessed));
     }
 
     [Theory]
-    [InlineData(2026, 3, 8, 31)] [InlineData(2026, 11, 1, 30)] [InlineData(2028, 2, 29, 29)]
-    public void EmptyCalendarDaysAreManualOpportunitiesNotAutomaticPasses(int year, int month, int day, int days)
+    [InlineData(2026, 3, 8)] [InlineData(2026, 11, 1)] [InlineData(2028, 2, 29)]
+    public void EmptyCalendarDaysDoNotCreateAssessmentOpportunities(int year, int month, int day)
     {
         var result = Calculate(Evidence([], [Rule()], []) with { Query = new(ReviewPeriodKind.Month, new(year, month, day)) });
-        var rule = Assert.Single(result.Rules);
-        Assert.Equal(days, rule.NotAssessed); Assert.Equal(0, rule.Assessed);
+        Assert.Empty(result.Rules);
         Assert.Empty(result.Mistakes);
     }
 
@@ -73,7 +74,7 @@ public sealed class PeriodReviewPatternsCalculatorTests
             new(RuleProfitBasis.StrictNet, 100, "USD", capability: RuleCheckCapability.ClosedDayLoss)), Audit);
         var result = Calculate(Evidence([Trade()], [rule], []));
         Assert.All(result.Rules.SelectMany(r => r.Targets), t => Assert.Equal(RuleCoverageOutcome.NotAssessed, t.Outcome));
-        Assert.True(result.Rules.Single(r => r.TargetKind == TradingRuleTargetKind.NewYorkDay).Targets.All(t => t.HasAutomaticCapability));
+        Assert.DoesNotContain(result.Rules, r => r.TargetKind == TradingRuleTargetKind.NewYorkDay);
         Assert.False(result.Rules.Single(r => r.TargetKind == TradingRuleTargetKind.Trade).Targets[0].HasAutomaticCapability);
     }
 
@@ -129,7 +130,7 @@ public sealed class PeriodReviewPatternsCalculatorTests
         var one = Calculate(e); var two = Calculate(e with { ClosedTrades = [b, a], ApplicableRules = [second, first], Assessments = e.Assessments.Reverse().ToArray() });
         Assert.Equal(JsonSerializer.Serialize(one.Rules), JsonSerializer.Serialize(two.Rules));
         Assert.Equal(before, JsonSerializer.Serialize(e));
-        var limited = PeriodReviewPatternsCalculator.Calculate(e, maxTargets: 17);
+        var limited = PeriodReviewPatternsCalculator.Calculate(e, maxTargets: 3);
         Assert.Equal(PeriodPatternsStatus.LimitExceeded, limited.Status); Assert.Null(limited.Patterns);
         Assert.Equal("rule-targets", limited.LimitCode);
         Assert.Throws<OperationCanceledException>(() => PeriodReviewPatternsCalculator.Calculate(e, new(true)));
@@ -157,7 +158,7 @@ public sealed class PeriodReviewPatternsCalculatorTests
     public void RecordedOnlyExpansionAndInputLimitsRejectRatherThanTruncate()
     {
         var rule = Rule(); var assessment = Assessment(rule, Target(Trade()), 1);
-        var result = PeriodReviewPatternsCalculator.Calculate(Evidence([], [rule], [assessment]), maxTargets: 7);
+        var result = PeriodReviewPatternsCalculator.Calculate(Evidence([Trade()], [rule], [assessment]), maxTargets: 1);
         Assert.Equal(PeriodPatternsStatus.LimitExceeded, result.Status); Assert.Null(result.Patterns);
         var oversized = Evidence([], [], Enumerable.Repeat(assessment, 5_001).ToArray());
         Assert.Equal("source-rows", PeriodReviewPatternsCalculator.Calculate(oversized).LimitCode);

@@ -26,7 +26,7 @@
         <tradeViews:TradeInitialRiskEditor Margin="0,4" />
         <tradeViews:TradeSetupClassificationView Margin="0,12" />
         <TextBlock Text="{Binding TradingSetupSaveErrorMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PtjWarningBrush}" AutomationProperties.LiveSetting="Assertive" />
-        <TextBlock Text="Executions (New York)" FontWeight="SemiBold" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
+        <TextBlock Text="Executions (local time)" FontWeight="SemiBold" Foreground="{DynamicResource PtjTextPrimaryBrush}" />
         <ItemsControl ItemsSource="{Binding SelectedTradeDetail.Executions}">
             <ItemsControl.ItemTemplate><DataTemplate>
                 <WrapPanel Margin="0,4">

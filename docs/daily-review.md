@@ -1,16 +1,40 @@
-# Daily Review with AI Coaching — M15
+# Day review in Journal
+
+Open **Journal**, choose the date and account, and expand **Day review** below the closed trades. The row is available even when the day has no trades or Journal entry. The separate [Review workspace](period-reviews.md) covers weeks and months.
+
+| Action | What opens |
+| --- | --- |
+| **Day details** | Calculated results, saved preparation and Journal observations. |
+| **Saved reports** | Local reports for this day and account. When there are reports for unavailable accounts, choose their original IDs here. This changes only the list of reports. |
+| **ChatGPT…** | A local prompt prepared from saved evidence. Check the date, account, coverage and exact text before copying it. Paste the response, validate it, check the highlights and select **Save Review**. |
+
+The preview and saved report show net P&L and trade counts by currency. Green and red indicate gains and losses. If any net result is missing, the report shows coverage instead of a partial total.
+
+The AI cards show one takeaway, one observation, one next step and one uncertainty when available. Older reports show short excerpts. In saved reports, **Key details** lists up to four linked sources per page. It stays hidden when the report only cites calculations.
+
+**Resume** identifies a pending daily prompt by its original date and account. Keep or discard an unsaved response before closing the section or switching days. Saving opens the exact report if its scope still matches the Journal. Otherwise, open **Saved reports** for the original date and account. A report keeps the evidence used when it was prepared, even if a trade or entry later changes.
+
+**Day review** in Trading Plan opens this row for the plan's date and account. A preparation link opens the exact Ready revision. Return to the review to resume the selected report.
+
+## Groq input limit
+
+The default Groq profile allows 6,800 estimated input tokens and 1,000 output tokens. The input estimate covers the instructions, response schema, full evidence and request framing, plus a 10% margin and a 512-token reserve. If the estimate exceeds the limit, no request is sent. The amount of evidence varies even for days with the same trade count.
+
+The offline `GroqInputBudgetTests` example with two trades and four executions now estimates 6,715 tokens. The shorter daily instructions leave the evidence and safety margin intact. This estimate does not measure live provider usage.
 
 ## Journal entries in Daily Review
 
-**All accounts** includes the **General journal** and each Account's own entry for the selected New York date. Selecting one Account includes only that Account's entry. The summary counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers.
+**All accounts** includes the **General journal** and each active account's entry for the selected trading date. Selecting one account includes only that account's entry. **Day details** counts [saved drafts and completed entries](daily-journal.md#journal-17), including entries with only reflection answers. During an edit the form account determines the day review scope. Changing the top filter while editing affects Journal history only.
 
-Preparing a daily prompt reads the saved data again. **In this prompt** uses the evidence saved with that prompt, so changing the date, Account or Journal cannot change its counts. Saved reviews also use their own snapshots. If an older or damaged prompt lacks readable status flags, check **Exact prompt preview**. Preparation is local and sends nothing automatically.
+Day review uses the [trading session](daily-journal.md#journal-16) starting at 18:00 New York time on the previous date. Switching the trades table to **NY calendar day** leaves the review unchanged. Timestamps use the Windows time zone.
+
+Preparing a daily prompt reads the saved data again. **In this prompt** uses the evidence saved with that prompt, so changing the date, Account or Journal cannot change its counts. Saved reviews also use their own snapshots. If an older or damaged prompt lacks readable status flags, check the exact prompt. Preparation is local and sends nothing automatically.
 
 ## Shared preparation — packet v4
 
 Local verification: **404 focused feature tests passed**; the final complete Release gate passed **4,876/4,876**, zero failures/skips, after the documented migration/schema corrections. Build/EF/whitespace pass. Automated renders and synthetic restarts do not establish human keyboard/Narrator, live-app or matching-CI acceptance; those remain pending. M21.10 remains paused.
 
-New `daily-coaching.v4` / `review-preparation.v2` evidence supports one shared All Accounts Plan per New York date. For each Trade, the same consistent reader chooses an entry-eligible exact Account Ready revision first, otherwise an eligible shared revision. Draft-only or retrospective exact preparation does not suppress that fallback. Global evidence is not duplicated per Account. Frozen explicit plan currency describes trader-wide planned limits, not converted or per-Account budgets. Blank scenario fields are unspecified observations, not evidence of completed conditions. Snapshot identity/timing/citation validation remains strict.
+New `daily-coaching.v4` / `review-preparation.v2` evidence supports one shared All Accounts Plan per trading date. For each Trade, the same consistent reader chooses an entry-eligible exact Account Ready revision first, otherwise an eligible shared revision. Draft-only or retrospective exact preparation does not suppress that fallback. Global evidence is not duplicated per Account. Frozen explicit plan currency describes trader-wide planned limits, not converted or per-Account budgets. Blank scenario fields are unspecified observations, not evidence of completed conditions. Snapshot identity/timing/citation validation remains strict.
 
 Plan screenshots stay local: no binaries, filenames or storage keys enter the coaching projection, and the handling notes say charts were not inspected. Saved v1/v2/v3 packets and supported pending v2/v3 responses remain readable unchanged; new packet versioning does not rewrite them. The manual ChatGPT workflow is unchanged and no live provider request is authorized or used. [Verification and remaining live/CI checks](trading-plan.md#shared-preparation-and-timeframe-screenshots-before-m2110).
 
@@ -18,7 +42,7 @@ Plan screenshots stay local: no binaries, filenames or storage keys enter the co
 
 The existing explicit **Prepare ChatGPT Prompt → copy/paste → validate → Save Review** workflow now captures saved Ready preparation alongside Trades and Journals in the same SQLite read snapshot. An expandable preparation section distinguishes No Plan, Draft only, Ready and Ready with newer Draft changes. Draft prose is excluded. A Ready-only day can supply user-authored preparation without inventing a trading outcome; Draft-only/no usable evidence still cannot prepare a prompt.
 
-Eligibility uses the Trade's canonical UTC opening timestamp and its **New York entry date**, not its closure date or the date label on a later Plan. Latest Ready timestamp at/before entry wins; equal timestamps use highest revision. Equality means the same recorded instant, not proof of event ordering. Latest Ready may be displayed as context but cannot retroactively apply to earlier Trades. Entry-day dependencies can precede the selected closure-date range. Unknown opening data, missing Ready, retrospective-only preparation, unclassified Setup, currency mismatch and unknown actual initial risk remain explicit.
+Eligibility uses the Trade's canonical UTC opening timestamp and its **trading date at entry**, independent of its closure date or the date label on a later Plan. Latest Ready timestamp at/before entry wins; equal timestamps use highest revision. Equality means the same recorded instant, not proof of event ordering. Latest Ready may be displayed as context but cannot retroactively apply to earlier Trades. Entry-day dependencies can precede the selected closure-date range. Unknown opening data, missing Ready, retrospective-only preparation, unclassified Setup, currency mismatch and unknown actual initial risk remain explicit.
 
 `daily-coaching.v3` adds exact `plan:…:ready:…` sources, a calculated preparation-comparison source and `UserWrittenPreparation`. Intention sources cannot masquerade as calculated facts. Prompt instructions treat all Plan prose as untrusted source data. Existing finding/action/citation bounds remain unchanged. Source selection compares recorded Instrument/Setup identities and Stand Aside intention only; it does **not** check price action, initial risk, trade-count/loss-limit compliance or create Rule violations. Existing Gross/Net and cost coverage are untouched.
 
@@ -129,6 +153,8 @@ Paste one JSON object, optionally wrapped in a single Markdown `json` fence, wit
 ### Durable pending work and safety
 
 One pending slot per Daily/Weekly/Monthly workspace is retained under `pending-review-prompts` in the selected app data root. Atomic file replacement, corruption hashes, an exclusive slot lease and expected pending revisions protect against partial or concurrent edits. Files are bounded at 16 MiB before deserialization. Changing the browsing scope does not replace the pending prompt. Explicit **Keep response draft** preserves pasted text, including invalid JSON, across restart; unsaved text blocks navigation/window closing until kept or discarded. Discard confirms the frozen scope and never deletes saved analyses. A corrupt working file fails closed, not silently replaced.
+
+After saving a report, select **Clear local copy…** to remove the unencrypted evidence, prompt and response from the working folder while keeping the report. Confirming deletion from report history also clears the matching saved copy. Other drafts remain available.
 
 The pending ID is also the saved analysis ID. Repeating Save or recovering after database commit cannot create a second review. A different response cannot overwrite the committed row. Local cancellation before commit saves nothing; if cancellation coincides with a completed commit, history remains authoritative. Save failures retain text/preview and permit explicit retry. Clipboard failures leave all prepared evidence intact.
 
@@ -325,7 +351,7 @@ This presentation-only M15.7 refinement **does not start M15.8 acceptance**. Rem
 
 The page keeps one concise calculated summary per Account and currency, applicable coverage/missing-cost warnings and strict **Unavailable** Net states, user-written Journal observations, AI interpretation, and paged saved analysis history. Empty and Journal-only days still explicitly say **No closed trades**. Current evidence and historical snapshots remain visually distinct.
 
-Each saved AI statement retains readable citations resolved solely from its saved packet: day/currency/account calculations, instrument/account/closure or execution time for Trades, and date/account/status/revision for Journals. **Open current Trade** and **Open current Journal** links appear directly at relevant citations and reuse existing navigation commands/unsaved-edit guards. These open current records, not a restored snapshot. A missing Trade follows the existing not-found view; Journal navigation opens the exact saved date/account scope (which may now have no entry). Source edits/deletion never replace the displayed saved evidence. Calculated citations identify the saved summaries, without implying a navigable Trade or Journal.
+**Key details** groups fills by trade and shows the saved net result. Trades are sorted by absolute net result within each currency. Select a row to open the current trade or journal, the exact Ready plan revision or the saved Playbook context. Editing a current record leaves the saved report unchanged.
 
 Nothing is removed from the underlying evidence: complete Trade/execution facts, Trade/Journal identities, original accounts and currencies, Journal status/revision/text, statistics/coverage/contributing IDs, uncertainty markers and source references remain in the immutable packet and saved snapshot. Queries, calculations, persistence/schema, response validation, provider requests and Trade/Journal writes are unchanged.
 
@@ -579,7 +605,7 @@ The Daily Review menu opens local current evidence and saved history, initially 
 
 - Current evidence uses `IDailyReviewEvidenceReader` and `DailyReviewStatisticsCalculator` unchanged. Fully closed Trades use their New York closure day; cross-midnight Trades are not split, and DST uses the established boundaries. Open/partial and unavailable-lifecycle activity are separately counted as excluded context.
 - Currency-level and per-account rows show closed count, Gross, strict Net, known Gross wins/losses/break-even, cost completeness and contributing IDs. Total/coverage use M15.2 populations; no partial subtotal is presented as a total, no Gross-as-Net estimate is substituted, and no currency conversion or cross-currency money total exists. Display rounds amounts to two decimals only; complete Trade facts and saved evidence retain the exact decimal values.
-- All accounts current evidence includes each account's records plus the distinct null-scoped Journal. Exact account selection retains only its records. Inactive accounts remain selectable. A selected account that disappears remains explicitly unavailable, never silently changes to All accounts, and can still read its saved history. The selector also discovers historical/deleted Account identities with analyses on the selected date, including after restart; see the follow-up below.
+- All accounts current evidence includes active accounts' records plus the distinct null-scoped Journal. Exact account selection retains only its records. Inactive accounts remain selectable. A selected account that disappears remains explicitly unavailable, never silently changes to All accounts, and can still read its saved history. The selector also discovers historical/deleted Account identities with analyses on the selected date, including after restart; see the follow-up below.
 - Current Trade and Journal sections keep IDs, original Account, timestamps, Journal state/revision, exact text and answers. No Journal entry is distinct from an existing empty field. Trade detail navigation reads the chosen ID independently of list paging. Journal navigation uses the exact date/account with the existing unsaved-editor guard. These actions say **Open current**; saved sources have no misleading live-source navigation button.
 - History is ten analyses per page, filtered by date and **analysis scope**, ordered by stored generation UTC descending then ID. All accounts history contains aggregate analyses only, not a relabeled mixture of exact-account analyses. Page changes do not change current date/account evidence. A page emptied by deletion is reconciled to the last valid page.
 - Opening a row loads its saved record once, not once per cited source. The version-aware Desktop decoder renders stored statistics, Trades, Journal content, response sections and citation catalog without rebuilding calculations or querying today's sources. A complete saved-evidence expander retains execution details, source identifiers and missing-data markers. Unsupported/damaged snapshots show an actionable error rather than substitute current data. Citation membership/labels do not prove the AI's wording correct.
@@ -670,9 +696,9 @@ Changed files (7 existing, 8 new):
 | Scope | Trades | Journals |
 | --- | --- | --- |
 | Exact Account ID | Only that original Account ID | Only that original Account ID; excludes null-scoped entries |
-| All accounts (`null` query filter) | Every Account | Every Account **plus** the distinct null-scoped All accounts entry |
+| All accounts (`null` query filter) | Active accounts | Active accounts **plus** the distinct null-scoped All accounts entry |
 
-The returned query echoes the requested scope. An unavailable filter never falls back to All accounts. Inactive Accounts are included; historical dangling references retain their original IDs with unavailable metadata. A valid ID with no matching records returns empty lists. Journal write uniqueness and null-scoped editing retain their existing meaning; aggregation here does not move, merge or retarget entries.
+The returned query echoes the requested scope. An unavailable filter never falls back to All accounts. Select an inactive account explicitly to include its history. Missing references retain their original IDs with unavailable metadata. A valid ID with no matching records returns empty lists. Journal write uniqueness and null-scoped editing retain their existing meaning; aggregation here does not move, merge or retarget entries.
 
 ## Trade day attribution and ordering
 
@@ -774,7 +800,7 @@ The initial version is **daily-coaching.v1**, shared by packet and response. JSO
 
 Content has clearly separated sections:
 
-- **Query:** the exact New York date, requested Account scope and existing DST-safe UTC bounds. Exact Account accepts only matching Trades/Journals. All accounts retains all original Account IDs and the distinct null-scoped Journals; no monetary currencies are merged.
+- **Query:** the exact New York date, requested Account scope and existing DST-safe UTC bounds. Exact Account accepts only matching Trades/Journals. All accounts excludes inactive accounts and keeps the distinct general journals. Currencies remain separate.
 - **CalculatedFacts:** the complete M15.2 result, including Gross/strict-Net basis, denominators, coverage, known versus unavailable sets, Account/currency groups, excluded open/partial activity and contributing Trade IDs. Unknown Net is never estimated here.
 - **RecordedTradeFacts:** full supplied M15.1 Trade facts, source/execution IDs, historical pricing currency, nullable costs and economics, classifications, audit instants, inclusion reasons and quality flags. These are recorded facts, not AI instructions or independently verified market data.
 - **UntrustedJournalObservations:** current exact Journal text and three answers, saved Account identity, Journal ID, durable revision, Draft/Completed state and audit timestamps. User-written explanations are observations, not verified trading facts. No Journal is an absent item, not an empty synthetic Journal.

@@ -156,7 +156,7 @@ public sealed class TradingRuleUseCaseTests
     }
 
     [Fact]
-    public async Task ManualAggregateDayAndExactDayHaveIndependentCorrectionChainsAndCancelledAppendIsAbsent()
+    public async Task DailyAssessmentsAndNewDailyLimitsAreRejectedWithoutWriting()
     {
         var store = new Store(); var id = Guid.NewGuid();
         var definition = new TradingRuleDefinition("Review day", "Evaluate recorded observations", "Daily facts");
@@ -165,14 +165,19 @@ public sealed class TradingRuleUseCaseTests
         var date = new DateOnly(2026, 11, 1);
         var aggregate = TradingRuleAssessmentTarget.ForNewYorkDay(date, TradingRuleAccountScope.AllAccounts);
         var exact = TradingRuleAssessmentTarget.ForNewYorkDay(date, TradingRuleAccountScope.ForAccount(Account));
-        var first = await writer.ExecuteAsync(AssessmentCommand(id, 1, aggregate));
-        var separate = await writer.ExecuteAsync(AssessmentCommand(id, 1, exact));
-        Assert.Equal(TradingRuleWriteStatus.Saved, separate.Status); Assert.Null(separate.Value!.SupersedesAssessmentId);
-        Assert.Equal(TradingRuleWriteStatus.Conflict, (await writer.ExecuteAsync(AssessmentCommand(id, 1, exact, previous: first.Value!.Id))).Status);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.ExecuteAsync(AssessmentCommand(id, 1, aggregate, previous: first.Value.Id), new(true)));
-        Assert.Equal(2, store.Assessments.Count);
-        Assert.All(store.Assessments, a => Assert.Equal(TradingRuleAssessmentSource.Manual, a.Source));
-        Assert.Equal(TradingRuleAccountScopeKind.AllAccounts, first.Value.Target.AccountScope.Kind);
+        Assert.Equal(TradingRuleWriteStatus.InvalidState, (await writer.ExecuteAsync(AssessmentCommand(id, 1, aggregate))).Status);
+        Assert.Equal(TradingRuleWriteStatus.InvalidState, (await writer.ExecuteAsync(AssessmentCommand(id, 1, exact))).Status);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.ExecuteAsync(AssessmentCommand(id, 1, aggregate), new(true)));
+        Assert.Empty(store.Assessments);
+
+        var rules = new WriteTradingRuleUseCase(store, new Clock());
+        var daily = new TradingRuleDefinition("Daily", automaticCriterion:
+            new(RuleProfitBasis.Gross, 25, "USD", capability: RuleCheckCapability.ClosedDayLoss));
+        Assert.Equal(TradingRuleWriteStatus.InvalidState,
+            (await rules.ExecuteAsync(new(Guid.NewGuid(), 0, TradingRuleAuthoringAction.Create, daily))).Status);
+        Assert.Equal(TradingRuleWriteStatus.InvalidState,
+            (await rules.ExecuteAsync(new(id, 1, TradingRuleAuthoringAction.Revise, daily))).Status);
+        Assert.Single(store.Revisions);
     }
 
     [Fact]

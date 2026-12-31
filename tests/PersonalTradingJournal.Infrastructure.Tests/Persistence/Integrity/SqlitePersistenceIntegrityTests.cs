@@ -78,6 +78,7 @@ public sealed class SqlitePersistenceIntegrityTests
             typeof(DailyJournalRecord),
             typeof(CoachingAnalysisRecord),
             typeof(PeriodReviewRecord),
+            typeof(PeriodGoalRecord),
             typeof(TradingPlanRecord),
             typeof(TradingPlanReadyRecord),
             typeof(TradingPlanAssetRecord),
@@ -297,7 +298,11 @@ public sealed class SqlitePersistenceIntegrityTests
                 }))
             .ToList();
 
-        Assert.Equal(19, uniqueIndexes.Count);
+        Assert.Equal(21, uniqueIndexes.Count);
+        Assert.Contains(uniqueIndexes, index => index.EntityType == typeof(PeriodGoalRecord) &&
+            index.Properties.SequenceEqual(["Kind", "FirstDate", "AccountId"]) && index.Filter == "\"AccountId\" IS NOT NULL");
+        Assert.Contains(uniqueIndexes, index => index.EntityType == typeof(PeriodGoalRecord) &&
+            index.Properties.SequenceEqual(["Kind", "FirstDate"]) && index.Filter == "\"AccountId\" IS NULL");
         Assert.Contains(uniqueIndexes, index => index.EntityType == typeof(RuleTitleRecord) && index.Properties.SequenceEqual(["Position"]) && index.Filter is null);
         Assert.Contains(uniqueIndexes, index => index.EntityType == typeof(NotebookOwnedImageRecord) && index.Properties.SequenceEqual(["StorageKey"]) && index.Filter is null);
         Assert.Contains(uniqueIndexes, index => index.EntityType == typeof(NotebookFolderRecord) && index.Properties.SequenceEqual(["NameKey"]) && index.Filter is null);

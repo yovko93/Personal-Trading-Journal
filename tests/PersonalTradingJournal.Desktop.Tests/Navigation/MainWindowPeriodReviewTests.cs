@@ -12,6 +12,33 @@ namespace PersonalTradingJournal.Desktop.Tests.Navigation;
 public sealed partial class MainWindowViewModelTests
 {
     [Fact]
+    public async Task ReviewTabsAndPreviousMonthMistakesRoundTripThroughExactTradeCohort()
+    {
+        var week = new PeriodFixture();
+        var month = new PeriodFixture(ReviewPeriodKind.Month, new DateTimeOffset(2026, 12, 24, 15, 0, 0, TimeSpan.Zero));
+        month.Reader.Handler = (q, _) => Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready,
+            PeriodOverviewTests.Example(q), null));
+        var f = CreateFixture(periods: new(week.Vm, month.Vm));
+        using var shell = f.Main;
+        shell.NavigateCommand.Execute(NavigationDestination.WeeklyReview); await week.Vm.LoadTask;
+        week.Vm.MonthCommand.Execute(null); await month.Vm.LoadTask;
+        month.Vm.SelectedDate = new(2026, 11, 12); await month.Vm.LoadTask;
+        var selected = month.Vm.Query;
+        var group = month.Vm.Mistakes[0].Previous!;
+        await month.Vm.OpenTradesCommand.ExecuteAsync(group);
+        Assert.Equal(NavigationDestination.Trades, shell.CurrentDestination);
+        Assert.Equal(group.Ids, f.TradeListReader.RequestedQueries.Last().Cohort!.TradeIds);
+        Assert.Equal("Back to Review", f.Trades.ReturnLabel);
+        Assert.Contains(group.Query.FirstDate.ToString("dd MMM yyyy"), f.Trades.AnalyticsScopeSummary);
+        await f.Trades.BackToBreakdownCommand.ExecuteAsync(null);
+        Assert.Same(month.Vm, shell.CurrentContentViewModel);
+        Assert.Equal(selected, month.Vm.Query);
+        Assert.False(f.Trades.HasAnalyticsScope);
+        month.Vm.WeekCommand.Execute(null); await week.Vm.LoadTask;
+        Assert.Same(week.Vm, shell.CurrentContentViewModel);
+    }
+
+    [Fact]
     public async Task PeriodJournalCitationRejectsReplacementBetweenLinkCheckAndEditorLoad()
     {
         var week = new PeriodFixture(); var month = new PeriodFixture(ReviewPeriodKind.Month);
@@ -28,6 +55,10 @@ public sealed partial class MainWindowViewModelTests
         f.JournalRepository.Read = (_, _, _) => Task.FromResult<DailyJournalDetails?>(null);
         f.Journal.SelectedDate = source.TradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue); await f.Journal.LoadTask;
         Assert.Null(f.Journal.ErrorMessage); Assert.Null(f.Journal.JournalId);
+        Assert.True(f.Main.CanReturnToReview);
+        await f.Main.ReturnToReviewCommand.ExecuteAsync(null);
+        Assert.Same(week.Vm, f.Main.CurrentContentViewModel);
+        Assert.False(f.Main.CanReturnToReview);
         f.Main.Dispose();
     }
     [Fact]

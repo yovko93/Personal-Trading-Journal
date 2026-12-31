@@ -22,7 +22,9 @@
        Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
        AutomationProperties.Name="New York plan date" AutomationProperties.HelpText="{Binding DateError}"
        validation:FormValidation.IsInvalid="{Binding HasDateError}" KeyDown="OnDateKey" />
-     <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Style="{StaticResource PlanAction}" Padding="0" Margin="0" AutomationProperties.Name="Choose New York date" />
+     <Button x:Name="PART_Button" Grid.Column="1" Style="{StaticResource PlanAction}" Padding="0" Margin="0" AutomationProperties.Name="Choose New York date">
+         <Path Style="{StaticResource PtjDateChevron}" />
+     </Button>
      <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" />
     </Grid>
    </ControlTemplate></Setter.Value></Setter>
@@ -45,7 +47,11 @@
     <Button x:Name="StartDraft" Content="Edit" Command="{Binding StartDraftCommand}" Style="{StaticResource PtjEditButtonStyle}" FontSize="13" MinHeight="32" Padding="12,4" Margin="0,2,6,2"
             Visibility="{Binding Editor.IsReadOnly, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed, TargetNullValue=Collapsed}"
             AutomationProperties.Name="Edit ready plan" ToolTip="Edit this plan in a working draft" />
-    <Button x:Name="More" Content="More  ▾" Style="{StaticResource PlanAction}" interactions:EntityActionMenu.OpensContextMenu="True" AutomationProperties.Name="More plan actions">
+    <Button x:Name="More" Style="{StaticResource PlanAction}" interactions:EntityActionMenu.OpensContextMenu="True" AutomationProperties.Name="More plan actions">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock Text="More" VerticalAlignment="Center" />
+      <Path Style="{StaticResource PtjMenuChevron}" Margin="6,0,0,0" />
+     </StackPanel>
      <Button.ContextMenu>
       <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Style="{StaticResource PtjEntityActionMenuStyle}">
        <MenuItem Header="Reload" Command="{Binding ReloadCommand}">
@@ -250,7 +256,8 @@
   </ScrollViewer>
   <StackPanel Grid.Row="3">
    <WrapPanel>
-    <Button Content="Daily Review →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
+    <Button Content="Day review →" Command="{Binding OpenDailyReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding HasEditor, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}"
+            ToolTip="Open Day review in Journal for this date and account." />
     <Button Content="Return to Review" Command="{Binding ReturnToReviewCommand}" Style="{StaticResource Action}" Visibility="{Binding CanReturnToReview, Converter={StaticResource VisibleIf}, FallbackValue=Collapsed}" />
     <TextBlock Text="{Binding Editor.PreservedReadyLabel}" Style="{StaticResource Body}" VerticalAlignment="Center" />
    </WrapPanel>

@@ -90,6 +90,7 @@ public sealed class AccountBalanceLayoutTests
             {
                 Assert.Equal(((SolidColorBrush)app.Resources[colors[i]]).Color, ((SolidColorBrush)values[i].Foreground).Color);
                 Assert.True(values[i].Focusable);
+                Assert.Null(values[i].ToolTip);
                 Assert.Contains("Not a broker balance", AutomationProperties.GetName(values[i]));
                 if (i < 2) Assert.StartsWith("Estimated", values[i].Text);
                 double headerCenter = header.TranslatePoint(new(0, 0), scroll).X;

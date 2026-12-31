@@ -11,16 +11,16 @@ namespace PersonalTradingJournal.Desktop.Tests.CalendarPage;
 public sealed partial class CalendarDayModalTests
 {
     [Theory]
-    [InlineData("Light", 9, 9, "UTC-4", 1100, 96)]
-    [InlineData("Dark", 9, 9, "UTC-4", 1100, 96)]
-    [InlineData("Light", 12, 10, "UTC-5", 1100, 96)]
-    [InlineData("Dark", 12, 10, "UTC-5", 1100, 96)]
-    [InlineData("Light", 9, 9, "UTC-4", 480, 240)]
-    [InlineData("Dark", 9, 9, "UTC-4", 480, 240)]
-    [InlineData("Light", 12, 10, "UTC-5", 480, 240)]
-    [InlineData("Dark", 12, 10, "UTC-5", 480, 240)]
+    [InlineData("Light", 9, 9, 1100, 96)]
+    [InlineData("Dark", 9, 9, 1100, 96)]
+    [InlineData("Light", 12, 10, 1100, 96)]
+    [InlineData("Dark", 12, 10, 1100, 96)]
+    [InlineData("Light", 9, 9, 480, 240)]
+    [InlineData("Dark", 9, 9, 480, 240)]
+    [InlineData("Light", 12, 10, 480, 240)]
+    [InlineData("Dark", 12, 10, 480, 240)]
     public async Task InlineExecutionBindingRendersExplicitOffsetInBothThemes(string theme, int month,
-        int utcHour, string offset, int width, int dpi)
+        int utcHour, int width, int dpi)
     {
         var instant = new DateTimeOffset(2026, month, 28, utcHour, 10, 3, TimeSpan.Zero).AddTicks(1234567);
         var row = CalendarDayDetailsTests.Row(new(2026, month, 28), 200, 197) with { OpenedAtUtc = instant, ClosedAtUtc = instant.AddHours(1) };
@@ -43,7 +43,7 @@ public sealed partial class CalendarDayModalTests
                 for (int i = 0; i < timestamps.Length; i++)
                 {
                     Assert.IsType<TradingTimestampConverter>(timestamps[i].GetBindingExpression(TextBlock.TextProperty)!.ParentBinding.Converter);
-                    Assert.Equal($"2026-{month:00}-28 {5 + i:00}:10:03.1234567 {offset}", timestamps[i].Text);
+                    Assert.Equal(LocalClock.Stamp(instant.AddHours(i)), timestamps[i].Text);
                     Assert.Equal(timestamps[i].Text, AutomationProperties.GetName(timestamps[i]));
                     Assert.True(timestamps[i].IsVisible);
                     Assert.True(timestamps[i].DesiredSize.Width <= width - 32);

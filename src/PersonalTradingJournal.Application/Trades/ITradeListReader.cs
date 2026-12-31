@@ -4,8 +4,8 @@ namespace PersonalTradingJournal.Application.Trades;
 /// Reads an authoritative, server-paged projection of persisted trades.
 /// </summary>
 /// <remarks>
-/// Results include open and closed trades regardless of the current activation state of
-/// their referenced account or instrument. Ordering is selected explicitly by the caller,
+/// Ordinary browsing includes open and closed trades regardless of reference status.
+/// Dashboard can exclude inactive accounts before paging. Ordering is selected explicitly by the caller,
 /// with Trade ID used as the deterministic final tie-breaker.
 /// </remarks>
 public interface ITradeListReader

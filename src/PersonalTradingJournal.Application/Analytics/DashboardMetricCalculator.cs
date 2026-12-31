@@ -123,9 +123,9 @@ public static class DashboardMetricCalculator
         return new(selected.Count, selected.Count(t => t.Status == TradeStatus.Open), currencies.AsReadOnly());
     }
 
-    /// <summary>New York civil date of closure, not broker TradeDay or a futures-session rollover.</summary>
+    /// <summary>Trading date of closure, with the same 18:00 New York rollover as Calendar.</summary>
     public static DateOnly GetNewYorkCloseDate(DateTimeOffset closedAtUtc) =>
-        DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(closedAtUtc).DateTime);
+        TradingTimePolicy.TradingDate(closedAtUtc);
 
     public static DateOnly GetWeekStartingMonday(DateOnly newYorkDate) =>
         newYorkDate.AddDays(-(((int)newYorkDate.DayOfWeek + 6) % 7));

@@ -1,12 +1,76 @@
-# Weekly and Monthly Review — M19.1–M19.7
+# Weekly and monthly review
+
+Open **Analysis → Review** and select **Week** or **Month**, a date and an account. Weeks run Monday through Sunday by trading date. Each day starts at 18:00 New York time on the previous date. Saved report timestamps use the Windows time zone. Each tab keeps its own selection. Daily evidence and saved day reports are in **Journal → Day review**.
+
+## Reading the overview
+
+On first load and refresh, placeholders cover the report until the selected period is ready. You can change the selection or choose **Cancel loading**. Refresh keeps unsaved edits to your focus.
+
+Select anywhere on **Closed trades** to open the trades for that period and account. Net P&L stays separate by currency. Incomplete costs or P&L prevent a complete Net total. Open the affected trades from that currency’s row. Trading days count distinct trading dates with a closure. Journal counts distinguish completed entries from drafts.
+
+**Week** highlights up to two mistakes marked on at least two distinct closed trades. **Month** ranks mistakes by absolute change in the share of closed trades since the preceding month. A comparison waits for a finished month, closed trades on both sides and matching account and currency groups. The app counts each tag once per trade. A trade can have multiple tags.
+
+Select a count to open the exact original trade IDs in Trades. The list shows their current records. **Back to Review** returns to the selected period. **All mistakes** expands the list when there are more tags.
+
+Expand **Details** for three tabs. Each table shows up to ten rows per page.
+
+- **Results** shows closed trades, net win rate, Net P&L and the change in Net P&L from the prior week or month by account and currency. A dash means the value or comparison is unavailable.
+- **Rules** shows assessed versions and scopes, with confirmed violations first. Only trades count toward new assessment opportunities. Earlier daily assessments are read-only and count only on dates with a recorded result. Hover over a row for manual and calculated counts.
+- **Plans** counts ready, draft-only and missing plans. The table lists existing plans and links to Ready versions. The entry summary counts closed trades that had a plan ready by entry.
+
+## AI analysis in Review
+
+Trades alone are enough to request an analysis. Journal entries, trading plans and previous analyses are optional. The app prepares a prompt on this computer. You decide whether to share it with ChatGPT. No API key is required.
+
+1. Select **New AI analysis…**. Check the original account and dates for the selected and previous period, then open **Exact prompt preview**. Totals include all closed trades by account and currency. Open activity is counted separately. The prompt includes details for up to two trade examples per period. Check the journal counts for both periods, including drafts. These counts cover only the entries included in the prompt. It may also contain private journal, plan and rule data. Chart images and trade notes are excluded.
+2. Select **Copy Prompt**, paste it into ChatGPT, then select **Continue** in Review. Paste the single JSON reply into the response field or use **Paste ChatGPT Response**. The app accesses the clipboard only when you choose to copy or paste.
+3. Select **Validate response** and read the preview. Validation checks the structure, packet identity and evidence references. Review the claims yourself. **Save Review** opens the saved report for the dates and account shown in the preview, even if you resumed it from another period.
+
+The preview and saved report show up to two highlights each for strengths, areas for improvement, mistakes and progress. A short supporting sentence can add a figure or comparison. The report ends with the action plan. The full response and its evidence remain in the saved record. To check current results or trading plans, open **Details** on the Review overview.
+
+### Find a saved report
+
+Open **Saved reports → All reports** to browse weekly and monthly reports across dates and accounts. Select a row by its review dates and account. Reports are ordered by when the app prepared the analysis, newest first. **This selection** shows only the original period and account selected in Review. **All accounts** in the account picker refers to aggregate reports. When a selection has no reports, **Saved reports** opens the full list automatically.
+
+To remove a report, open its three-dot menu, select **Delete review** and confirm.
+
+**Back to Review** keeps your selected dates, account and unsaved focus. The **AI analysis** panel shows an observation from the saved report’s mistakes section for Week or progress section for Month, plus the first action. It flags insufficient evidence. **Full report** opens that snapshot. Later changes to trades and journals leave it intact.
+
+**From your journal** shows up to two answers from the most recent completed entry with a filled answer. Select its date and account to open the entry. When both sources are available, use the two buttons to switch between them.
+
+### Resume or start over
+
+Week and Month each retain one working copy. Choose **Keep response draft** before leaving with unvalidated edits. **Resume** uses the original dates and account even after a restart or a change of selection. **More actions** lets you reload or discard pending work. Starting another analysis after saving asks you to replace only the local working copy. The saved report remains in history.
+
+After saving, choose **Clear local copy…** to remove the evidence, prompt and response from the working folder without starting a new analysis. Deleting the saved report also removes its matching working copy. Other drafts are preserved. If the file is in use, close the other editor and retry. If saving was interrupted, resume and finish saving or discard the pending work before deleting the report.
+
+Pending prompts and responses are stored unencrypted on this computer and excluded from backups and exports. Saved reports are included. A prompt can contain up to 300,000 UTF-8 bytes and a reply up to 65,536. ChatGPT may accept less.
+
+When preparing a manual analysis, Review compresses large local evidence lists without dropping trades or changing the examples shared in the prompt. Existing uncompressed reports still open. The local limits are 32 MiB for the expanded list and 8 MiB for the stored report evidence. The portion prepared for ChatGPT has a separate 256 KiB limit before instructions and response format. If a limit is reached, try a single account or a week instead of a month.
 
 From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses use only the current entry for each date and Account. Existing saved analyses keep their original evidence.
+
+## Personal goals
+
+Use **Save focus** to set a goal of up to 500 characters for the next week or month. Open that period with the same account selected to see **This week’s focus** or **This month’s focus** above the results, even before your first trade. **All accounts** has its own focus.
+
+The card appears only for that period. To edit or clear it, return to the review where you set it and save the updated or empty field.
+
+Opening a Ready revision under **Details → Plans** keeps your unsaved focus. Return to Review to continue editing the same week or month. Leaving for another workspace or closing the window still asks before discarding changes.
+
+After deleting an account, select its original week or month and historical account to read its saved focus. Choose **Clear focus…** and confirm to remove it. Historical accounts cannot accept a new or edited focus.
+
+Goals are stored locally and kept separate from AI prompts, saved analyses and journal entries. Deleting a saved analysis leaves the goal intact. If another editor changed or cleared the goal, reload the selected period before saving again. See [backup and export behavior](backup-restore.md#weekly-and-monthly-goals).
+
+## Implementation history
+
+The entries below describe earlier releases and their verification. For current controls, follow [AI analysis in Review](#ai-analysis-in-review).
 
 ## Shared preparation — packet v4
 
 Local verification: **404 focused feature tests passed**; the final complete Release gate passed **4,876/4,876**, zero failures/skips, after the documented migration/schema corrections. Build/EF/whitespace pass. Automated renders and synthetic restarts do not establish human keyboard/Narrator, live-app or matching-CI acceptance; those remain pending. M21.10 remains paused.
 
-New `period-coaching.v4` uses the shared/exact Account preparation semantics in `review-preparation.v2`, preserving complete immutable local evidence and the existing bounded, coverage-explicit provider projection. A shared Plan is included once, not once per Account; each Trade uses eligible exact Ready preparation before eligible shared fallback, based on UTC entry/New York entry date. Draft-only/retrospective exact preparation cannot suppress eligible global preparation. Trader-wide currency/limits remain explicit without FX or multiplied budgets. Blank scenario text is unspecified, not compliance.
+New `period-coaching.v4` uses the shared/exact Account preparation semantics in `review-preparation.v2`, preserving complete immutable local evidence and the existing bounded, coverage-explicit provider projection. A shared Plan is included once, not once per Account; each Trade uses eligible exact Ready preparation before eligible shared fallback, based on the UTC entry instant and its trading date. Draft-only/retrospective exact preparation cannot suppress eligible global preparation. Trader-wide currency/limits remain explicit without FX or multiplied budgets. Blank scenario text is unspecified, not compliance.
 
 Screenshot bytes, storage keys and filenames are excluded from coaching evidence; handling notes explicitly deny chart inspection. Existing saved period v1/v2/v3 and supported pending v2/v3 packets remain readable with their original interpretation. Export version **11** is a separate contract from packet **v4**. Manual-only generation, calculated economics and supplied-source citation restrictions are unchanged. [Synthetic verification, exact files and remaining live/CI checks](trading-plan.md#shared-preparation-and-timeframe-screenshots-before-m2110).
 
@@ -73,7 +137,7 @@ GitHub returned **no run for exact HEAD**, and no open `develop` PR was found. C
 
 ## Manual ChatGPT workflow — 15 October 2026
 
-This supersedes visible direct Generate/API actions without rewriting saved v1/v2 reviews. **Prepare ChatGPT Prompt** reads one fresh selected/prior-period snapshot and freezes its exact New York boundaries and Account scope. `manual-review-prompt.v1` carries the existing strict response schema and compact `period-coaching.v2` projection. Complete aggregates cover all included Trades and preserve Account/currency, strict Net, missing data, Rule outcome/provenance and comparison boundaries. Bounded individual examples and omitted details remain explicitly identified. Only supplied sources may be cited; the full immutable local evidence is retained.
+The October release replaced visible Generate/API actions with manual preparation. **Prepare ChatGPT Prompt** captured a fresh selected/prior-period snapshot with fixed New York boundaries and account scope. At that time, `manual-review-prompt.v1` used the `period-coaching.v2` projection. Current prompts use [packet v4](#shared-preparation--packet-v4). Complete aggregates preserve account, currency, strict Net, missing data, rule outcome and comparison boundaries. Only supplied sources may be cited. The full local evidence is retained.
 
 **Copy Prompt** and **Paste ChatGPT Response** touch the clipboard only on explicit clicks. The prompt may contain sensitive Trade/Journal information; PTJ performs no upload and needs no API key. Inspect its exact preview and byte count first. A single JSON response or optional Markdown `json` fence is accepted. The original identity/version, five required sections, citation/basis rules, three-action maximum and response bounds still apply. Validation displays Strengths, Areas for Improvement, Mistakes, Progress and Action Plan cards without creating history. **Save Review** revalidates and atomically saves the frozen evidence/response. Provenance is **Pasted external AI response**; originating service/model, token usage, cost and truth of claims are unverified. The timestamp records local preparation, not claimed external generation.
 
@@ -441,7 +505,7 @@ M19.1 supplies evidence only through `IPeriodReviewEvidenceReader.ReadAsync(Peri
 
 `ReviewPeriodKind.Week` means the complete **Monday–Sunday** week containing an explicit New York `DateOnly`; `Month` means its complete calendar month. The request exposes inclusive `FirstDate`/`LastDate` and half-open `[FromUtc, BeforeUtc)` instants. Bounds reuse `DashboardAnalyticsQuery` and the established New York time policy, never the machine timezone or a fixed UTC offset. A DST week can contain 167 or 169 hours; weeks can cross a year boundary. Dates whose complete period cannot be represented are rejected.
 
-An exact Account includes only records with that original Account ID. All accounts aggregates all Account identities, including inactive/unavailable references and the distinct null-scoped Journals. It does not copy aggregate day assessments into every Account or merge currencies. Global Rules have no Account owner; the same active global catalog is available for either request scope. Typed capability remains on the Rule definition; returning a Rule does not run it or make it applicable to an unsupported check target.
+An exact Account includes only records with that original Account ID. All accounts excludes currently inactive accounts from both periods and includes general journals and shared plans. Select an inactive account to review its history. Saved reports retain their original data. It does not copy aggregate day assessments into every Account or merge currencies. Global Rules have no Account owner; the same active global catalog is available for either request scope. Typed capability remains on the Rule definition; returning a Rule does not run it or make it applicable to an unsupported check target.
 
 ## Evidence contract
 
@@ -682,8 +746,8 @@ A coverage target is the tuple **Rule ID + exact revision + target kind + exact 
 
 No combined adherence percentage is provided. Every `PeriodRuleSummary` is one Rule revision, one Trade/day target kind, one Account scope and one explicitly labeled denominator:
 
-- **CurrentAssessmentOpportunities:** for each active current global Rule, one target per selected Trade (both closure-attributed Trades and separate open/partial activity), grouped by that Trade's exact Account; and one target per calendar date in the requested week/month at the **request's exact scope**. Zero-Trade dates remain possible manual review targets. These are current-catalog assessment opportunities, **not required checks, automatic eligibility, available-evidence guarantees, or historical as-of obligations**. A Rule created/revised after the period is not claimed to have existed during it. Current Rules are manually assessable against either kind of target under the existing assessment contract.
-- **RecordedTargetsOnly:** retained old revisions, legacy Rules, absent-current Rules, targets outside the current selected Trade population (including deleted Trades), and exact-account day records returned within an All-accounts query. Only distinct recorded targets are counted; no missing assessments are invented for these cohorts. This denominator is not comparable to complete coverage of all possible Account/day combinations.
+- **CurrentAssessmentOpportunities** counts one target per selected Trade for each active global Rule, grouped by the Trade's Account. This includes closed Trades and separate open or partial activity. A Rule created after the period may appear in the current catalog.
+- **RecordedTargetsOnly** counts distinct recorded targets for all historical day assessments, old revisions, legacy Rules, absent-current Rules and Trades outside the current population. Days without a recorded assessment add nothing to **Not assessed**.
 
 For each group, `TargetCount = Compliant + ConfirmedViolation + CannotEvaluate + NotAssessed`, and `Assessed = TargetCount - NotAssessed`. Corrections count once, not once per history row. A day assessment counts once regardless of its number of Trades. An All-accounts day and a P 21 day are different targets; their results are **not merged or multiplied**. Aggregate queries include each Trade once under its original Account. Exact queries exclude other Account and All-accounts day records.
 

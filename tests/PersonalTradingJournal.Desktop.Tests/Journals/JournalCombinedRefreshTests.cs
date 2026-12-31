@@ -39,12 +39,12 @@ public sealed class JournalCombinedRefreshTests
             await history.RefreshCommand.ExecuteAsync(null);
             Assert.Equal("Latest", vm.Text); Assert.True(vm.IsCompleted); Assert.False(vm.IsEditorOpen);
             Assert.Equal(date.ToDateTime(TimeOnly.MinValue), vm.SelectedDate); Assert.Null(vm.SelectedAccount.Id);
-            Assert.Equal("Page 2 · 11 reviews", history.PageText);
+            Assert.Equal("Page 2 · 11 entries", history.PageText);
             Assert.Equal(opened, history.SelectedEntry!.Item.Id);
             Assert.Equal("Fresh preview", Assert.Single(history.Previews).Text);
             await db.Repository.DeleteAsync(new(old.Id, old.Revision + 1));
             await history.RefreshCommand.ExecuteAsync(null);
-            Assert.Equal("Page 1 · 10 reviews", history.PageText);
+            Assert.Equal("Page 1 · 10 entries", history.PageText);
             Assert.Null(history.SelectedEntry);
             Assert.Equal(2, (await db.Repository.GetAsync(date))!.Entry.Revision); // Refresh never writes.
         }

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.Calendar;
-using PersonalTradingJournal.Application.Common.Time;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Converters;
@@ -17,6 +16,16 @@ public sealed partial class CalendarDayCell(DateOnly date, bool isInDisplayedMon
     public DateOnly Date { get; } = date;
     public bool IsInDisplayedMonth { get; } = isInDisplayedMonth;
     public bool IsToday { get; private set; } = isToday;
+
+    internal void UpdateToday(DateOnly localDate)
+    {
+        bool today = Date == localDate;
+        if (IsToday == today) return;
+        IsToday = today;
+        OnPropertyChanged(nameof(IsToday));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
+
     public bool IsSaturday { get; } = isSaturday;
     private bool _isSelected;
     public bool IsSelected
@@ -108,6 +117,7 @@ public sealed partial class CalendarViewModel : ObservableObject
     internal static readonly DateOnly MinimumMonth = DateOnly.MinValue;
     internal static readonly DateOnly MaximumMonth = new(9999, 11, 1);
     private DateOnly _month;
+    private DateOnly _markedDate;
     private DateOnly? _pendingMonth, _failedMonth;
     private bool _visibleFinancialsInvalidated;
     private DateOnly NavigationMonth => _pendingMonth ?? _month;
@@ -134,18 +144,10 @@ public sealed partial class CalendarViewModel : ObservableObject
         IDailyJournalRepository? journalRepository = null,
         PersonalTradingJournal.Desktop.Dialogs.IDialogService? journalDialogs = null,
         IDailyJournalDayReader? journalDayReader = null,
-        PersonalTradingJournal.Desktop.Dialogs.IRuleAssessmentDialog? ruleAssessments = null,
         PersonalTradingJournal.Desktop.ViewModels.Journals.JournalPreferences? journalPreferences = null,
         PersonalTradingJournal.Desktop.ViewModels.Journals.JournalRecoveryStore? journalRecovery = null)
     {
         _reader = reader;
-        AssessDayRulesCommand = new RelayCommand(() =>
-        {
-            if (SelectedDate is DateOnly date)
-                ruleAssessments?.ShowTarget(PersonalTradingJournal.Domain.Rules.TradingRuleAssessmentTarget.ForNewYorkDay(date,
-                    SelectedAccount.Id is Guid id ? PersonalTradingJournal.Domain.Rules.TradingRuleAccountScope.ForAccount(id)
-                        : PersonalTradingJournal.Domain.Rules.TradingRuleAccountScope.AllAccounts));
-        }, () => ruleAssessments is not null);
         _dayReader = dayReader;
         _accountReader = accountReader;
         _timeProvider = timeProvider;
@@ -153,12 +155,12 @@ public sealed partial class CalendarViewModel : ObservableObject
         _journalStatusReader = journalStatusReader;
         _dayJournalReader = journalDayReader ?? journalRepository as IDailyJournalDayReader;
         InitializeDayJournal(journalRepository, journalDialogs, journalPreferences, journalRecovery);
-        DateOnly today = Today;
+        DateOnly today = LocalToday;
         _month = new(today.Year, today.Month, 1);
         SetGrid(new TradingCalendarQuery(_month.Year, _month.Month));
         PreviousCommand = new RelayCommand(() => Move(-1), () => NavigationMonth > MinimumMonth);
         NextCommand = new RelayCommand(() => Move(1), () => NavigationMonth < MaximumMonth);
-        TodayCommand = new RelayCommand(() => NavigateToMonth(Today));
+        TodayCommand = new RelayCommand(() => NavigateToMonth(LocalToday));
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         CancelCommand = new RelayCommand(CancelRefresh, () => IsBusy);
         SelectDayCommand = new AsyncRelayCommand<CalendarDayCell>(SelectDayAsync,
@@ -249,9 +251,10 @@ public sealed partial class CalendarViewModel : ObservableObject
     public IRelayCommand CancelDayCommand { get; }
     public IAsyncRelayCommand<TradeListItem> ViewTradeCommand { get; }
     public Task DayLoadTask { get; private set; } = Task.CompletedTask;
-    public IRelayCommand AssessDayRulesCommand { get; }
     public DateOnly? SelectedDate => _selectedDate;
     public bool HasSelectedDate => SelectedDate.HasValue;
+    public string SelectedSession => SelectedDate is { } date && date != DateOnly.MaxValue
+        ? CalendarDateFormat.SessionRange(new(date)) : "";
     public string SelectedDateLabel => SelectedDate?.ToString("dddd, MMMM d, yyyy", CalendarDateFormat.Current) ?? "";
     public TradingCalendarDayDetails? DayDetails { get => _dayDetails; private set => SetProperty(ref _dayDetails, value); }
     public IReadOnlyList<CalendarDayPerformance> DayPerformance { get => _dayPerformance; private set => SetProperty(ref _dayPerformance, value); }
@@ -344,8 +347,18 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private static string UnavailableAccountMessage => "The selected account is no longer available. Choose another account or All accounts.";
 
-    private DateOnly Today => DateOnly.FromDateTime(
-        TradingTimePolicy.ConvertUtcToTradingTime(_timeProvider.GetUtcNow()).DateTime);
+    // The marker follows the device calendar. Trade attribution stays with the trading session.
+    private DateOnly LocalToday => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+
+    internal void RefreshTodayMarker()
+    {
+        var today = LocalToday;
+        if (_markedDate == today) return;
+        _markedDate = today;
+        foreach (var week in Weeks)
+            foreach (var day in week.Days)
+                day.UpdateToday(today);
+    }
 
     private void Move(int months)
     {
@@ -402,7 +415,8 @@ public sealed partial class CalendarViewModel : ObservableObject
     private void SetGrid(TradingCalendarQuery query, TradingCalendarMonth? data = null)
     {
         EnsureJournalGrid(query);
-        DateOnly today = Today;
+        DateOnly today = LocalToday;
+        _markedDate = today;
         var existing = Weeks.SelectMany(w => w.Days).ToDictionary(d => d.Date);
         var daily = data?.Currencies.SelectMany(c => c.Weeks.SelectMany(w => w.Days)
             .Where(d => d.Metrics is not null)
@@ -708,6 +722,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedDate));
         OnPropertyChanged(nameof(HasSelectedDate));
         OnPropertyChanged(nameof(SelectedDateLabel));
+        OnPropertyChanged(nameof(SelectedSession));
         RetryDayCommand.NotifyCanExecuteChanged();
         NotifyJournalDay();
     }

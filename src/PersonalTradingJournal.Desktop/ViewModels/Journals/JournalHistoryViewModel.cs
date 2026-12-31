@@ -32,8 +32,8 @@ public sealed class JournalHistoryRow : ObservableObject
     }
 
     public JournalHistoryItem Item { get; }
-    public string UpdatedText => "Updated " + TradingTimePolicy.ConvertUtcToTradingTime(Item.UpdatedAtUtc)
-        .ToString("dd MMM yyyy, HH:mm", CultureInfo.CurrentCulture) + " NY";
+    public string UpdatedText => "Updated " + Item.UpdatedAtUtc.ToLocalTime()
+        .ToString("dd MMM yyyy, HH:mm zzz", CultureInfo.CurrentCulture);
     public bool HasExcerpt => Item.Excerpt is not null;
     public string ExcerptLabel { get; } = "";
     public string BeforeMatch { get; } = "";
@@ -52,7 +52,7 @@ public sealed class JournalHistoryRow : ObservableObject
         }
     }
     public bool IsExpanded => Review is not null;
-    public string ActionLabel => IsExpanded ? "Close review" : "Open review";
+    public string ActionLabel => IsExpanded ? "Close entry" : "Open entry";
     public string DateText => Item.TradingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public string DisplayDate => Item.TradingDate.ToString("dd MMM yyyy", CultureInfo.CurrentCulture);
     public string StateText => Item.IsDraft ? "Draft" : "Completed";
@@ -69,6 +69,15 @@ public sealed class JournalHistoryRow : ObservableObject
 
 public sealed record JournalFieldPreview(string Label, string Text)
 {
+    public string CompactLabel => Label switch
+    {
+        "Journal text" => "",
+        "What went well?" => "What went well",
+        "What needs improvement?" => "Needs improvement",
+        "What will I do differently next trading day?" => "Next trading day",
+        _ => Label,
+    };
+
     public static IEnumerable<JournalFieldPreview> NonEmpty(string text, DailyReviewAnswers review) =>
         new[]
         {
@@ -223,17 +232,17 @@ public sealed class JournalHistoryViewModel : ObservableObject
     public IReadOnlyList<JournalFieldPreview> Previews => _preview is null ? [] :
         JournalFieldPreview.NonEmpty(_preview.Entry.Text, _preview.Entry.Review)
             .Select(p => p with { Text = JournalFieldPreview.Excerpt(p.Text) }).ToArray();
-    public string? PreviewStatus => _previewLoading ? "Loading current review…" : _previewError
+    public string? PreviewStatus => _previewLoading ? "Loading entry…" : _previewError
         ?? (_preview is null ? null : "Current content");
-    private string ReviewCount => _total == 1 ? "1 review" : $"{_total} reviews";
+    private string ReviewCount => _total == 1 ? "1 entry" : $"{_total} entries";
     public string PageText => $"Page {_page} · {ReviewCount}";
-    public string Heading => $"Review History · {ReviewCount}";
+    public string Heading => $"Journal history · {ReviewCount}";
     public string StatusText => From > Through ? "Choose a start date on or before the end date."
-        : IsLoading ? "Loading reviews…" : _error ?? (InputFilter != _filter
+        : IsLoading ? "Loading entries…" : _error ?? (InputFilter != _filter
         ? "Select Search to apply your changes."
         : _entries.Count == 0
-        ? _filter != new JournalHistoryFilter() ? "No reviews match these filters."
-        : _accountId is null ? "No saved reviews in any Account scope." : "No saved reviews in this Account scope."
+        ? _filter != new JournalHistoryFilter() ? "No entries match these filters."
+        : _accountId is null ? "No saved entries in any Account scope." : "No saved entries in this Account scope."
         : "");
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public Task PreviewLoadTask { get; private set; } = Task.CompletedTask;
@@ -335,7 +344,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         using var request = new CancellationTokenSource();
         _activityCancellation = request;
         var account = _accountId;
-        var through = DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_clock.GetUtcNow()).Date).AddDays(-1);
+        var through = TradingTimePolicy.TradingDate(_clock.GetUtcNow()).AddDays(-1);
         Activity = "Checking the last 30 days…";
         try
         {
@@ -386,7 +395,7 @@ public sealed class JournalHistoryViewModel : ObservableObject
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
         {
-            if (generation == _listGeneration && _active) _error = "Review history could not be loaded. Refresh to retry; your editor is unchanged.";
+            if (generation == _listGeneration && _active) _error = "Journal history could not be loaded. Refresh to retry; your editor is unchanged.";
         }
         finally
         {

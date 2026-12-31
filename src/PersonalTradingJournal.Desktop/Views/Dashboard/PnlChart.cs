@@ -304,7 +304,7 @@ public sealed class PnlChart : UserControl
         label.TextAlignment = TextAlignment.Center;
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(label, dates.LabelLeft(index, label.DesiredSize.Width));
-        AutomationProperties.SetName(label, $"{(origin ? "Period start" : "New York closure date")} {text}");
+        AutomationProperties.SetName(label, $"{(origin ? "Period start" : "Trading date")} {text}");
     }
 
     private void AddPointTarget(DashboardChartRow row, double x, double y, double plotBottom, double slotWidth, bool origin)

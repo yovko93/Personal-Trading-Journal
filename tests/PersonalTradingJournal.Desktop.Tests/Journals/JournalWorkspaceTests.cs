@@ -56,7 +56,7 @@ public sealed partial class JournalViewModelTests
     }
 
     [Fact]
-    public async Task TodayUsesNewYorkDateAndDoesNotDiscardTheSameDay()
+    public async Task TodayUsesTradingDateAndDoesNotDiscardTheSameDay()
     {
         var repository = new Repository();
         var dialogs = new Dialogs();
@@ -68,7 +68,7 @@ public sealed partial class JournalViewModelTests
         await vm.ActivateAsync();
         vm.TodayCommand.Execute(null);
         await vm.LoadTask;
-        Assert.Equal(new DateTime(2026, 12, 31), vm.SelectedDate);
+        Assert.Equal(new DateTime(2027, 1, 1), vm.SelectedDate);
         vm.OpenEditorCommand.Execute(null);
         vm.Text = "Still here";
         vm.TodayCommand.Execute(null);

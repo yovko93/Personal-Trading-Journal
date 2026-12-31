@@ -82,17 +82,17 @@ public sealed class BreakdownGroupKeyTests
     }
 
     [Fact]
-    public void ClosurePeriodMembershipDoesNotRetargetEntryGroupingAcrossMidnight()
+    public void ClosurePeriodMembershipDoesNotRetargetEntryGroupingAcrossRollover()
     {
-        // Monday 23:30 EDT entry, Tuesday 00:15 EDT closure.
-        var entry = new DateTimeOffset(2026, 10, 6, 3, 30, 0, TimeSpan.Zero);
+        // Monday 17:30 EDT entry, 18:15 EDT closure in Tuesday’s session.
+        var entry = new DateTimeOffset(2026, 10, 5, 21, 30, 0, TimeSpan.Zero);
         var close = entry.AddMinutes(45);
         var query = new BreakdownQuery("USD", closedFromNewYork: new(2026, 10, 6), closedThroughNewYork: new(2026, 10, 6),
             grouping: BreakdownGrouping.EntryWeekday);
         Assert.True(close >= query.TradeFilter.ClosedFromUtc && close < query.TradeFilter.ClosedBeforeUtc);
         Assert.True(entry < query.TradeFilter.ClosedFromUtc);
         Assert.Equal(BreakdownGroupKey.ForEntryWeekday(DayOfWeek.Monday), BreakdownGroupKey.FromNewYorkEntryWeekday(entry));
-        Assert.Equal(BreakdownGroupKey.ForEntryHour(23), BreakdownGroupKey.FromNewYorkEntryHour(entry));
+        Assert.Equal(BreakdownGroupKey.ForEntryHour(17), BreakdownGroupKey.FromNewYorkEntryHour(entry));
     }
 
     [Fact]

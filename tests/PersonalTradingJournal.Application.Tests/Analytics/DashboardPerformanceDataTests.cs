@@ -105,11 +105,11 @@ public sealed class DashboardPerformanceDataTests
     }
 
     [Theory]
-    [InlineData("2026-03-08T04:59:59Z", "2026-03-07")]
-    [InlineData("2026-03-08T05:00:00Z", "2026-03-08")]
+    [InlineData("2026-03-07T22:59:59Z", "2026-03-07")]
+    [InlineData("2026-03-07T23:00:00Z", "2026-03-08")]
     [InlineData("2026-11-01T05:30:00Z", "2026-11-01")]
     [InlineData("2026-11-01T06:30:00Z", "2026-11-01")]
-    public void ChartDatesRemainNewYorkClosureDatesAcrossDst(string utc, string expected)
+    public void ChartDatesFollowTradingSessionsAcrossDst(string utc, string expected)
     {
         var instant = DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture);
         var point = Assert.Single(Single(Fact(1m) with { ClosedAtUtc = instant }).DailyPnl);

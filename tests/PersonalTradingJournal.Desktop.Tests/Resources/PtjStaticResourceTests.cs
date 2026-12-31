@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using PersonalTradingJournal.Desktop.Navigation;
 
 namespace PersonalTradingJournal.Desktop.Tests.Resources;
 
@@ -100,7 +101,10 @@ public sealed class PtjStaticResourceTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(18, iconKeys.Count);
+        // Day review is inside Journal and Month uses the same Review sidebar item as Week.
+        var sidebarDestinations = Enum.GetValues<NavigationDestination>()
+            .Except([NavigationDestination.DailyReview, NavigationDestination.MonthlyReview]);
+        Assert.Equal(sidebarDestinations.Count(), iconKeys.Count);
         Assert.True(
             missing.Length == 0,
             $"Undefined navigation icon key(s): {string.Join(", ", missing)}");

@@ -241,7 +241,10 @@ public sealed class DashboardViewModel : ObservableObject
                 DashboardAnalyticsSnapshot analytics = await _reader.GetAsync(query, cancellation.Token);
                 // Account-scoped but independent of period/currency; filtering precedes SQL paging.
                 TradeListPage recent = await _tradeReader.GetPageAsync(
-                    new(1, 10, TradeListSortColumn.OpenedAtUtc, TradeListSortDirection.Descending, query.TradingAccountId), cancellation.Token);
+                    new(1, 10, TradeListSortColumn.OpenedAtUtc, TradeListSortDirection.Descending, query.TradingAccountId)
+                    {
+                        ExcludeInactiveAccounts = query.TradingAccountId is null
+                    }, cancellation.Token);
                 return (accounts, analytics: (DashboardAnalyticsSnapshot?)analytics, recent: (TradeListPage?)recent);
             }, cancellation.Token);
             if (generation != _generation || cancellation.IsCancellationRequested) return;
@@ -378,7 +381,7 @@ public sealed class DashboardViewModel : ObservableObject
         OpenSetupBreakdownCommand.NotifyCanExecuteChanged();
         StatusMessage = "Loading cancelled. Select Refresh to retry.";
     }
-    private DateOnly Today => DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(_time.GetUtcNow()).DateTime);
+    private DateOnly Today => TradingTimePolicy.TradingDate(_time.GetUtcNow());
     private DateOnly Start(DateOnly date) => Period switch
     {
         DashboardPeriod.Week => DashboardMetricCalculator.GetWeekStartingMonday(date),

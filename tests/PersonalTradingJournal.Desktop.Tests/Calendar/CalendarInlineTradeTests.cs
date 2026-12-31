@@ -24,16 +24,17 @@ public sealed class CalendarInlineTradeTests
     }
 
     [Theory]
-    [InlineData(2026, 3, 8, 6, 59, "01:59:00", "UTC-5")]
-    [InlineData(2026, 3, 8, 7, 0, "03:00:00", "UTC-4")]
-    [InlineData(2026, 9, 5, 8, 0, "04:00:00", "UTC-4")]
-    [InlineData(2026, 9, 5, 16, 35, "12:35:00", "UTC-4")]
-    public void ClockTimeIsAuthoritativeAndOffsetIsClearlyLabelled(int year, int month, int day, int hour, int minute, string expected, string offset)
+    [InlineData(2026, 3, 8, 6, 59)]
+    [InlineData(2026, 3, 8, 7, 0)]
+    [InlineData(2026, 9, 5, 8, 0)]
+    [InlineData(2026, 9, 5, 16, 35)]
+    public void ClockTimeIsAuthoritativeAndOffsetIsClearlyLabelled(int year, int month, int day, int hour, int minute)
     {
         var trade = CalendarDayDetailsTests.Row(new(year, month, day), 5, 5) with { ClosedAtUtc = new(year, month, day, hour, minute, 0, TimeSpan.Zero) };
         var row = new CalendarTradePresentation(trade);
+        var expected = LocalClock.Text(trade.ClosedAtUtc!.Value, "HH:mm:ss");
         Assert.Equal(expected, row.ClosingTime);
-        Assert.Contains(offset, row.ClosingTimeDescription);
+        Assert.Equal(LocalClock.Stamp(trade.ClosedAtUtc.Value), row.ClosingTimeDescription);
         var point = Assert.Single(Assert.Single(CalendarDayPerformance.From([trade])).Points);
         Assert.StartsWith(expected, point.TimeText);
         var missing = new CalendarTradePresentation(trade with { ClosedAtUtc = null });

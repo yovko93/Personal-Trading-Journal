@@ -10,15 +10,15 @@ public sealed class TradingPlanContractTests
     private static readonly TradingPlanKey Key = new(Account, new DateOnly(2026, 10, 17));
 
     [Theory]
-    [InlineData("2026-01-01T04:59:59Z", "2025-12-31")]
-    [InlineData("2026-01-01T05:00:00Z", "2026-01-01")]
+    [InlineData("2025-12-31T22:59:59Z", "2025-12-31")]
+    [InlineData("2025-12-31T23:00:00Z", "2026-01-01")]
     [InlineData("2026-03-08T06:59:59Z", "2026-03-08")]
     [InlineData("2026-03-08T07:00:00Z", "2026-03-08")]
-    [InlineData("2026-07-01T03:59:59Z", "2026-06-30")]
-    [InlineData("2026-07-01T04:00:00Z", "2026-07-01")]
+    [InlineData("2026-06-30T21:59:59Z", "2026-06-30")]
+    [InlineData("2026-06-30T22:00:00Z", "2026-07-01")]
     [InlineData("2026-11-01T05:30:00Z", "2026-11-01")]
     [InlineData("2026-11-01T06:30:00Z", "2026-11-01")]
-    public void TodayUsesCanonicalNewYorkClockAcrossMidnightYearAndDst(string utc, string expectedDate)
+    public void TodayUsesCanonicalNewYorkClockAcrossRolloverYearAndDst(string utc, string expectedDate)
     {
         var clock = new FixedClock(DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture));
         var key = TradingPlanDatePolicy.Today(Account, clock);

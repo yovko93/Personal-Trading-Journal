@@ -186,6 +186,7 @@ public sealed class BreakdownAccessibilityViewTests
                 // Exercise the real shared button template via routed keyboard input,
                 // not setters that pretend a hover/press occurred. More filters is UI-only.
                 var moreAction = (Button)view.FindName("MoreFiltersButton");
+                var filtersChevron = Assert.Single(Descendants<System.Windows.Shapes.Path>(moreAction));
                 foreach (string stateTheme in new[] { "Light", "Dark" })
                 {
                     AssertLiveApplication(app);
@@ -203,7 +204,9 @@ public sealed class BreakdownAccessibilityViewTests
                     Idle(); UiKeyboardProbe.Observe(moreAction, $"{stateTheme}: existing ContextIdle completed / release assertion");
                     Assert.False(moreAction.IsPressed);
                     Assert.True(((Expander)view.FindName("MoreFilters")).IsExpanded);
+                    Assert.Equal(90, Assert.IsType<RotateTransform>(filtersChevron.RenderTransform).Angle);
                     ((Expander)view.FindName("MoreFilters")).IsExpanded = false; Idle();
+                    Assert.True(filtersChevron.RenderTransform.Value.IsIdentity);
                     moreAction.IsEnabled = false; Idle();
                     Assert.False(new ButtonAutomationPeer(moreAction).IsEnabled());
                     Assert.False(normal.SequenceEqual(CaptureAction("disabled")));
@@ -275,6 +278,9 @@ public sealed class BreakdownAccessibilityViewTests
                 f.Vm.Period = PersonalTradingJournal.Desktop.ViewModels.Dashboard.DashboardPeriod.Custom; Idle();
                 int dateReads = f.Reader.Calls.Count;
                 var datePicker = (DatePicker)view.FindName("FromDate");
+                var dateButton = (Button)datePicker.Template.FindName("PART_Button", datePicker);
+                var dateChevron = Assert.IsType<System.Windows.Shapes.Path>(dateButton.Content);
+                Assert.True(dateChevron.RenderTransform.Value.IsIdentity);
                 var dateText = (TextBox)datePicker.Template.FindName("DraftDateText", datePicker);
                 dateText.Text = "2026-";
                 PressSpace(apply); Idle();
@@ -285,11 +291,13 @@ public sealed class BreakdownAccessibilityViewTests
                 dateText.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dateText), 0, Key.F4)
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent }); Idle();
                 Assert.True(datePicker.IsDropDownOpen);
+                Assert.Equal(90, Assert.IsType<RotateTransform>(dateChevron.RenderTransform).Angle);
                 var popup = (Popup)datePicker.Template.FindName("PART_Popup", datePicker);
                 var calendar = popup.Child as System.Windows.Controls.Calendar ?? Descendants<System.Windows.Controls.Calendar>(popup.Child).Single();
                 calendar.SelectedDate = new DateTime(2026, 3, 8); Idle();
                 Assert.Equal("2026-03-08", f.Vm.StartDateText);
                 datePicker.IsDropDownOpen = false; Idle();
+                Assert.True(dateChevron.RenderTransform.Value.IsIdentity);
                 Assert.Same(dateText, FocusManager.GetFocusedElement(view));
                 Assert.Equal(dateReads, f.Reader.Calls.Count);
                 f.Vm.Period = PersonalTradingJournal.Desktop.ViewModels.Dashboard.DashboardPeriod.All; Idle();

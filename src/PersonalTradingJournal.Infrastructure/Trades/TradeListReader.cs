@@ -57,6 +57,7 @@ public sealed class TradeListReader : ITradeListReader
                 on tradeRecord.TradingAccountId equals accountRecord.Id
             join instrumentRecord in context.Instruments.AsNoTracking()
                 on tradeRecord.InstrumentId equals instrumentRecord.Id
+            where !query.ExcludeInactiveAccounts || accountRecord.IsActive
             select new
             {
                 Trade = tradeRecord,

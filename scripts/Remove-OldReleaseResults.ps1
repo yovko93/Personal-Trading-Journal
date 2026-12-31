@@ -130,7 +130,8 @@ function Test-GeneratedOutput([IO.FileInfo]$File, [string]$Root, [bool]$Artifact
 }
 
 $timingFiles = 'process-samples.jsonl', 'calendar-timings.jsonl', 'synthetic-fixture-timings.jsonl', 'playbook-save-diagnostics.jsonl'
-$cutoff = [DateTime]::UtcNow.AddDays(-7)
+$retentionDays = 3
+$cutoff = [DateTime]::UtcNow.AddDays(-$retentionDays)
 $buildTypes = '.dll', '.so', '.dylib', '.pdb', '.exe', '.a', '.cache', '.up2date'
 $protected = '^(release-.*|\.git|backups?|screenshots?|\.ptj-restore|PersonalTradingJournal|isolated|profile|native-profile|publish|assets|imports?|exports?|settings|secrets|attachments|tools|manual)$'
 $artifactProtected = '^(pre-m[0-9]+.*|.*-tools|runtime|\.store|outputs|isolated.*|live-data.*|live-isolated|publish[-.].*|backups?[-.].*)$'
@@ -199,7 +200,7 @@ function Remove-ExpiredOutput {
             if ($item.LastWriteTimeUtc -ge $cutoff -or $item.CreationTimeUtc -ge $cutoff) { continue }
             try {
                 if (!(Test-GeneratedOutput $item $root $artifacts $NestedRun.IsPresent)) { continue }
-                if ($PSCmdlet.ShouldProcess($item.FullName, 'Remove generated output older than seven days')) {
+                if ($PSCmdlet.ShouldProcess($item.FullName, "Remove generated output older than $retentionDays days")) {
                     $item.Refresh()
                     if ($item.Exists -and !($item.Attributes -band $link) -and
                         $item.LastWriteTimeUtc -lt $cutoff -and $item.CreationTimeUtc -lt $cutoff) {

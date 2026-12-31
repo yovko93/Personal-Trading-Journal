@@ -152,8 +152,7 @@ public static class TradingPlanDatePolicy
     public static TradingPlanKey Today(Guid accountId, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return new(accountId, DateOnly.FromDateTime(
-            TradingTimePolicy.ConvertUtcToTradingTime(timeProvider.GetUtcNow()).DateTime));
+        return new(accountId, TradingTimePolicy.TradingDate(timeProvider.GetUtcNow()));
     }
 
     /// <summary>A Ready timestamp strictly before entry proves only that this record existed.

@@ -1,11 +1,10 @@
 using System.Globalization;
 using System.Windows.Data;
-using PersonalTradingJournal.Application.Common.Time;
 
 namespace PersonalTradingJournal.Desktop.Converters;
 
 /// <summary>
-/// Projects canonical UTC Trade timestamps into the fixed New York trading timezone.
+/// Projects canonical UTC Trade timestamps into the device time zone.
 /// </summary>
 public sealed class UtcToTradingTimeConverter : IValueConverter
 {
@@ -15,7 +14,7 @@ public sealed class UtcToTradingTimeConverter : IValueConverter
         object? parameter,
         CultureInfo culture) => value switch
         {
-            DateTimeOffset timestamp => TradingTimePolicy.ConvertUtcToTradingTime(timestamp),
+            DateTimeOffset timestamp => timestamp.ToLocalTime(),
             null => "—",
             _ => throw new ArgumentException(
                 "A UTC DateTimeOffset value is required.",

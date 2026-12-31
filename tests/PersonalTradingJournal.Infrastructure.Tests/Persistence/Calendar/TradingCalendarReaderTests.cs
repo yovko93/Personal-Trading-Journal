@@ -35,6 +35,12 @@ public sealed class TradingCalendarReaderTests
             Closed(other, instrument, saturday, 999m));
         var monthReader = db.ServiceProvider.GetRequiredService<ITradingCalendarReader>();
         var dayReader = db.ServiceProvider.GetRequiredService<ITradingCalendarDayReader>();
+        var all = await monthReader.GetAsync(new(2026, 9));
+        var allDay = await dayReader.GetAsync(TradingCalendarDayQuery.ForTradingDate(new(2026, 9, 5)));
+        Assert.Equal(other, Assert.Single(allDay.Trades).TradingAccountId);
+        Assert.Equal(999m, Assert.Single(TradingCalendarMonthlyPnl.From(all)).Total);
+        Assert.Equal(Assert.Single(allDay.Currencies).Metrics, Assert.Single(all.Currencies).Weeks[0].Days[5].Metrics);
+        Assert.Equal(1, all.Currencies[0].Weeks[0].ClosedTradeCount);
         var month = await monthReader.GetAsync(new(2026, 9, account));
         var day = await dayReader.GetAsync(TradingCalendarDayQuery.ForTradingDate(new(2026, 9, 5), account));
         Assert.Equal(3, day.ClosedTradeCount);
@@ -179,14 +185,17 @@ public sealed class TradingCalendarReaderTests
                 Assert.Equal(nextTotal, Assert.Single(TradingCalendarMonthlyPnl.From(second)).Total);
         }
 
-        // Other callers of the same readers still request New York civil dates.
-        var civilDay = await days.GetAsync(new(date, account));
+        // The optional civil-day comparison is explicit. Dashboard follows the default session.
+        var civilDay = await days.GetAsync(TradingCalendarDayQuery.ForNewYorkCalendarDate(date, account));
         Assert.Equal(new[] { after.Id, at.Id, before.Id }, civilDay.Trades.Select(t => t.Id));
         var dashboard = await db.ServiceProvider.GetRequiredService<IDashboardAnalyticsReader>()
             .GetAsync(new(account, closedFromNewYork: date, closedThroughNewYork: date));
         var dashboardDay = Assert.Single(Assert.Single(dashboard.Currencies).Days);
         Assert.Equal(date, dashboardDay.NewYorkDate);
-        Assert.Equal(Assert.Single(civilDay.Currencies).Metrics, dashboardDay.Metrics);
+        var session = await days.GetAsync(new(date, account));
+        Assert.Equal(before.Id, Assert.Single(session.Trades).Id);
+        Assert.Equal(Assert.Single(session.Currencies).Metrics, dashboardDay.Metrics);
+        Assert.Equal(1m, dashboardDay.Metrics.EffectiveNet.Total);
     }
 
     private static TradingCalendarDay Cell(TradingCalendarMonth month, DateOnly date) =>

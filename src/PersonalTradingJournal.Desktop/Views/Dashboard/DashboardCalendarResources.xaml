@@ -77,12 +77,13 @@
     <Style x:Key="RangeCalendarItem" TargetType="CalendarItem">
         <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="CalendarItem">
+                <ControlTemplate.Resources>
+                    <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
+                        <TextBlock Text="{Binding}" Foreground="{DynamicResource PtjTextSecondaryBrush}" HorizontalAlignment="Center"
+                                   FontSize="11" FontWeight="SemiBold" Margin="0,4" />
+                    </DataTemplate>
+                </ControlTemplate.Resources>
                 <Grid x:Name="PART_Root" Background="{DynamicResource PtjSurfaceBrush}">
-                    <Grid.Resources>
-                        <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
-                            <TextBlock Text="{Binding}" Foreground="{DynamicResource PtjTextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,5" />
-                        </DataTemplate>
-                    </Grid.Resources>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>

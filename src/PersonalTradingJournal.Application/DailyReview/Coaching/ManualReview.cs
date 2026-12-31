@@ -18,7 +18,7 @@ public sealed record ManualReviewDraft(Guid Id, long Revision, ManualReviewReque
     public const int MaximumResponseBytes = 65_536;
     public override string ToString() => $"ManualReviewDraft: {KindLabel}, revision {Revision}";
     [JsonIgnore] public string KindLabel => Request.Kind.ToString();
-    [JsonIgnore] public string ScopeLabel => $"{Request.Kind} · {Request.Date:dd MMM yyyy} · New York · {Request.AccountLabel}";
+    [JsonIgnore] public string ScopeLabel => $"{Request.Kind} · {Request.Date:dd MMM yyyy} · {Request.AccountLabel}";
 }
 
 public sealed record ManualReviewValidation(bool Valid, string Message, SavedCoachingAnalysis? Daily = null, SavedPeriodReview? Period = null);
@@ -80,7 +80,7 @@ public static class ManualReviewContract
                 selected.GetProperty("scope").GetProperty("accountId").Deserialize<Guid?>() != query.Scope.AccountId ||
                 selected.GetProperty("kind").GetString() != query.Kind.ToString()) return Invalid("Prepared period or Account scope does not match.");
             var packet2 = new PeriodCoachingPacket(query, id, draft.EvidenceJson, Encoding.UTF8.GetByteCount(draft.EvidenceJson),
-                root.GetProperty("content").GetProperty("sources").Deserialize<PeriodCoachingSource[]>(ReadOptions)!, periodVersion)
+                PeriodSnapshotSources.Read(root.GetProperty("content").GetProperty("sources"), token), periodVersion)
             {
                 ProviderJson = projection.GetRawText(),
                 SuppliedSources = projection.GetProperty("sources").Deserialize<PeriodCoachingSource[]>(ReadOptions)!,

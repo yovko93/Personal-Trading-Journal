@@ -224,11 +224,12 @@ public sealed class CalendarDayJournalsTests
             Assert.DoesNotContain("No Journal", vm.DayJournalStatusMessage);
             Assert.True(vm.IsSelectedDayEmpty);
             await db.Repository.CreateAsync(new(Date, null, "Global saved text", false));
-            await db.Repository.CreateAsync(new(Date, other, "Other saved text"));
+            var inactiveDraft = (await db.Repository.CreateAsync(new(Date, other, "Other saved text"))).Journal!.Entry;
             vm.OnJournalCommitted(); await vm.JournalLoadTask;
-            Assert.Equal(3, vm.DayJournals.Count); Assert.Equal(3, Cell(vm).JournalCount);
-            Assert.Equal(new[] { "General journal", "Other (inactive)", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
-            Assert.Equal(new[] { "Global saved text", "Other saved text", "P21 saved text" }, vm.DayJournals.Select(r => r.Text));
+            Assert.Equal(2, Cell(vm).JournalCount);
+            Assert.Equal(0, Cell(vm).DraftJournalCount);
+            Assert.Equal(new[] { "General journal", "P 21" }, vm.DayJournals.Select(r => r.AccountLabel));
+            Assert.Equal(new[] { "Global saved text", "P21 saved text" }, vm.DayJournals.Select(r => r.Text));
             await vm.OpenDayJournalCommand.ExecuteAsync(vm.DayJournals.Single(r => r.Id == first.Id));
             var editor = vm.InlineJournal!;
             Assert.Equal(first.Id, editor.JournalId); Assert.Equal(p21, editor.EditorAccount.Id);
@@ -241,14 +242,21 @@ public sealed class CalendarDayJournalsTests
             await editor.ReopenReviewCommand.ExecuteAsync(null); editor.WentWell = "Draft answer";
             await editor.SaveDraftAndCloseCommand.ExecuteAsync(null); await vm.JournalLoadTask;
             Assert.Equal("Draft", vm.DayJournals.Single(r => r.Id == first.Id).StateLabel);
-            Assert.Equal(2, Cell(vm).DraftJournalCount);
+            Assert.Equal(1, Cell(vm).DraftJournalCount);
+            Assert.Equal("Draft", Cell(vm).JournalIndicatorText);
             await editor.DeleteCommand.ExecuteAsync(null); await vm.JournalLoadTask;
-            Assert.DoesNotContain(vm.DayJournals, r => r.Id == first.Id);
-            Assert.Equal(2, Cell(vm).JournalCount);
+            Assert.Null(Assert.Single(vm.DayJournals).AccountId);
+            Assert.Equal(1, Cell(vm).JournalCount);
+            Assert.Equal("✓", Cell(vm).JournalIndicatorText);
             vm.CloseInlineJournalCommand.Execute(null);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id == other); await vm.LoadTask;
-            Assert.Equal(other, Assert.Single(vm.DayJournals).AccountId);
+            var row = Assert.Single(vm.DayJournals);
+            Assert.Equal(other, row.AccountId);
+            Assert.Equal(inactiveDraft.Id, row.Id);
+            Assert.Equal("Other (inactive)", row.AccountLabel);
+            Assert.Equal("Other saved text", row.Text);
             Assert.Equal(1, Cell(vm).JournalCount);
+            Assert.Equal("Draft", Cell(vm).JournalIndicatorText);
         }
         finally { vm.Deactivate(); }
     }

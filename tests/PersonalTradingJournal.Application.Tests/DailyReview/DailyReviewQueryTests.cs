@@ -6,11 +6,11 @@ namespace PersonalTradingJournal.Application.Tests.DailyReview;
 public sealed class DailyReviewQueryTests
 {
     [Theory]
-    [InlineData(2026, 3, 8, 23, 5)]
-    [InlineData(2026, 11, 1, 25, 4)]
-    [InlineData(2026, 7, 1, 24, 4)]
-    [InlineData(2026, 1, 1, 24, 5)]
-    public void RequestReusesCalendarMidnightsRatherThanMachineTime(int year, int month, int day, int hours, int utcHour)
+    [InlineData(2026, 3, 8, 23, 23)]
+    [InlineData(2026, 11, 1, 25, 22)]
+    [InlineData(2026, 7, 1, 24, 22)]
+    [InlineData(2026, 1, 1, 24, 23)]
+    public void RequestUsesTheSameTradingSessionAsCalendar(int year, int month, int day, int hours, int utcHour)
     {
         Guid account = Guid.NewGuid();
         var query = new DailyReviewQuery(new(year, month, day), account);

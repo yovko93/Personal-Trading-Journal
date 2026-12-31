@@ -16,7 +16,7 @@ public sealed class TradingCalendarDayReader(IDbContextFactory<JournalDbContext>
         ArgumentNullException.ThrowIfNull(query);
         cancellationToken.ThrowIfCancellationRequested();
         await using JournalDbContext context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var rows = from trade in context.Trades.AsNoTracking()
+        var rows = from trade in context.TradesForStatistics(query.TradingAccountId)
                    join browse in context.TradeBrowse.AsNoTracking() on trade.Id equals browse.TradeId
                    join account in context.TradingAccounts.AsNoTracking() on trade.TradingAccountId equals account.Id into accounts
                    from account in accounts.DefaultIfEmpty()
@@ -25,8 +25,6 @@ public sealed class TradingCalendarDayReader(IDbContextFactory<JournalDbContext>
                    where browse.Status == TradeStatus.Closed && browse.ClosedAtUtc >= query.ClosedFromUtc &&
                        browse.ClosedAtUtc < query.ClosedBeforeUtc
                    select new { Trade = trade, Browse = browse, Account = account, Instrument = instrument };
-        if (query.TradingAccountId is { } accountId)
-            rows = rows.Where(row => row.Trade.TradingAccountId == accountId);
         var selected = await rows.OrderByDescending(row => row.Browse.ClosedAtUtc).ThenBy(row => row.Trade.Id)
             .Select(row => new { Trade = new TradeListItem(row.Trade.Id, row.Trade.TradingAccountId,
                 row.Account == null ? "Unavailable Account" : row.Account.Name, row.Trade.InstrumentId,

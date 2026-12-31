@@ -1,6 +1,6 @@
 namespace PersonalTradingJournal.Infrastructure.Backups;
 
-// Deliberate version-26 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
+// Deliberate version-27 allowlist, not reflection over future DB columns. Any field/semantic change requires contract review.
 internal enum ExportValueKind { Text, Id, Decimal, Integer, Boolean, Utc, NewYorkDate }
 internal sealed record ExportColumn(string Column, ExportValueKind Kind, string? Alias = null)
 {
@@ -52,6 +52,8 @@ internal static class PortableExportSchema
              T("DraftJson"), T("ReferenceStateJson"), U("CreatedAtUtc"), U("UpdatedAtUtc"), U("DeletedAtUtc")]),
         new("tradingPlanReadyRevisions", "TradingPlanReadyRevisions", "PlanId,Revision", false,
             [I("PlanId"), N("Revision"), T("SnapshotJson"), U("ReadyAtUtc")]),
+        new("periodGoals", "PeriodGoals", "Kind,FirstDate,AccountId", false,
+            [I("Id"), N("Kind"), Y("FirstDate", "firstDateNewYork"), I("AccountId"), T("AccountDisplayName"), T("Text"), N("Revision")]),
         new("periodReviews", "PeriodReviews", "Kind,FirstDate,LastDate,GeneratedAtUtc,Id", false,
             [I("Id"), N("Kind"), Y("FirstDate", "firstDateNewYork"), Y("LastDate", "lastDateNewYork"), U("FromUtc"), U("BeforeUtc"),
              N("ScopeKind"), I("AccountId"), T("AccountDisplayName"), U("GeneratedAtUtc"), T("Provider"), T("Model"),

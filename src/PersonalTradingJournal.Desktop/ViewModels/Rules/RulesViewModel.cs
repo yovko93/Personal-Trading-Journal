@@ -55,10 +55,14 @@ public sealed class RuleRow(TradingRuleDetails details, int displayNumber = 0) :
     public string Version => $"Revision {Details.Revision.Revision} · {State}";
     public bool HasAutomaticCondition => Details.Revision.IsActive && Details.Revision.Definition.AutomaticCriterion is not null;
     public string AutomaticCondition => Details.Revision.Definition.AutomaticCriterion is { } c
-        ? $"Automatic check: {(c.Capability == RuleCheckCapability.ClosedTradeLoss ? "closed Trade" : "New York closed-day")} {(c.Basis == RuleProfitBasis.Gross ? "Gross" : "strict Net (all costs known)")} loss > {c.MaximumLoss} {c.Currency}. Equality passes."
+        ? c.Capability == RuleCheckCapability.ClosedDayLoss
+            ? $"Retired New York closed-day limit · {c.Basis} {c.MaximumLoss} {c.Currency}"
+            : $"Automatic check: closed Trade {(c.Basis == RuleProfitBasis.Gross ? "Gross" : "strict Net (all costs known)")} loss > {c.MaximumLoss} {c.Currency}. Equality passes."
         : "";
     public string CheckSummary => Details.Revision.Definition.AutomaticCriterion is { } c
-        ? $"Typed check: {((Details.Revision.Definition.IsGlobal ? c.Capability == RuleCheckCapability.ClosedTradeLoss : Details.Revision.Definition.Applicability == TradingRuleApplicability.Trade) ? "one closed Trade" : "New York closed-day sum")}, {c.Basis} loss greater than {c.MaximumLoss} {c.Currency}. Equality passes; incomplete required evidence cannot pass."
+        ? c.Capability == RuleCheckCapability.ClosedDayLoss
+            ? AutomaticCondition
+            : $"Typed check: one closed Trade, {c.Basis} loss greater than {c.MaximumLoss} {c.Currency}. Equality passes; incomplete required evidence cannot pass."
         : "No typed criterion. Run checks does not assess this rule.";
 }
 

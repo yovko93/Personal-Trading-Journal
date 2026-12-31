@@ -64,7 +64,13 @@ public sealed class DashboardSqliteTests(ITestOutputHelper output)
             var vm = new DashboardViewModel(provider.GetRequiredService<IDashboardAnalyticsReader>(), new FixedTime(after),
                 provider.GetRequiredService<ITradeListReader>(), provider.GetRequiredService<ITradingAccountReader>());
             await vm.ActivateAsync();
-            Assert.Equal(8, vm.Selected!.Source!.Metrics.ClosedTradeCount);
+            Assert.Equal(4, vm.Selected!.Source!.Metrics.ClosedTradeCount);
+            Assert.Equal(400m, vm.Selected.Source.Metrics.Net.Total);
+            Assert.Equal(4, vm.RecentTrades.Count);
+            Assert.All(vm.RecentTrades, t => Assert.Equal(other.Id, t.TradingAccountId));
+            var history = await provider.GetRequiredService<ITradeListReader>().GetPageAsync(
+                new(1, 10, TradeListSortColumn.OpenedAtUtc, TradeListSortDirection.Descending));
+            Assert.Equal(9, history.Items.Count);
             vm.SelectedAccount = vm.Accounts.Single(a => a.Id == archive.Id);
             await vm.LoadTask;
             Assert.Contains("inactive", vm.SelectedAccount.Name);

@@ -32,7 +32,10 @@ public sealed class ReviewPreparationNavigationTests
         using var shell = MainWindowViewModelTests.CreatePlanShell(f.Vm, dailyReview: daily);
         shell.NavigateCommand.Execute(NavigationDestination.TradingPlan);
         await f.Vm.OpenDailyReviewCommand.ExecuteAsync(null); await daily.LoadTask;
-        Assert.Equal(NavigationDestination.DailyReview, shell.CurrentDestination);
+        Assert.Equal(NavigationDestination.Journal, shell.CurrentDestination);
+        var journal = Assert.IsType<Desktop.ViewModels.Journals.JournalViewModel>(shell.CurrentContentViewModel);
+        Assert.True(journal.IsDayReviewExpanded);
+        Assert.Same(daily, journal.DayReview);
         Assert.Equal(first.Key.AccountId, daily.SelectedAccount.Id); Assert.Equal(first.Key.NewYorkDate, DateOnly.FromDateTime(daily.SelectedDate!.Value));
         await daily.OpenAnalysisCommand.ExecuteAsync(daily.Analyses.Single(x => x.Source.Id == saved.Summary.Id));
         var snapshot = daily.Snapshot!; Assert.Single(snapshot.Evidence.Preparation.Revisions);
@@ -51,13 +54,13 @@ public sealed class ReviewPreparationNavigationTests
         Assert.False(f.Vm.IsReviewSource);
         Assert.False(f.Vm.HasHistoricalViewer);
         Assert.True(f.Vm.IsBriefSelected);
-        Assert.Equal(NavigationDestination.DailyReview, shell.CurrentDestination); Assert.Same(snapshot, daily.Snapshot);
+        Assert.Equal(NavigationDestination.Journal, shell.CurrentDestination); Assert.Same(snapshot, daily.Snapshot);
         f.Store.ReadyRead = (_, _) => Task.FromResult<Domain.TradingPlans.TradingPlanReadyRevision?>(null);
         await daily.OpenPreparationCommand.ExecuteAsync(reference);
-        Assert.Equal(NavigationDestination.DailyReview, shell.CurrentDestination); Assert.Same(snapshot, daily.Snapshot);
+        Assert.Equal(NavigationDestination.Journal, shell.CurrentDestination); Assert.Same(snapshot, daily.Snapshot);
         Assert.Contains("could not be opened", daily.CurrentError); Assert.Same(editor, f.Vm.Editor); Assert.Equal(writes, f.Store.Writes);
         shell.NavigateCommand.Execute(NavigationDestination.Dashboard); await shell.PlanNavigationTask;
-        Assert.Equal(NavigationDestination.DailyReview, shell.CurrentDestination); Assert.True(f.Interaction.Prompts > 0);
+        Assert.Equal(NavigationDestination.Journal, shell.CurrentDestination); Assert.True(f.Interaction.Prompts > 0);
         daily.Deactivate();
     }
 

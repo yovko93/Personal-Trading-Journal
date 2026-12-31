@@ -17,6 +17,7 @@ public sealed class AssessmentEvidenceRow(RuleEvidenceOption option, Action chan
 }
 public sealed record AssessmentRow(TradingRuleAssessmentDetails Details)
 {
+    public bool CanCorrect => Details.Assessment.Target.Kind == TradingRuleTargetKind.Trade;
     public string Outcome => RuleAssessmentViewModel.OutcomeLabel(Details.Assessment.Outcome);
     public string Heading => $"{Outcome} · assessment {Details.Sequence} · rule revision {Details.Assessment.RuleRevision.Revision}";
     public string Target => Details.Assessment.Target.TradeId is Guid id
@@ -60,7 +61,6 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
     private string _label = "Recorded assessments", _explanation = "", _message = "", _validation = "";
     private TradingRuleAssessmentOutcome _outcome = TradingRuleAssessmentOutcome.CannotEvaluate;
     private TradingRuleEvidenceSufficiency _gap = TradingRuleEvidenceSufficiency.Missing;
-    private TradingRuleEvidenceKind _kind = TradingRuleEvidenceKind.Trade;
     private IReadOnlyList<RuleRow> _rows = [];
     private IReadOnlyList<AssessmentRow> _history = [];
     private IReadOnlyList<AssessmentEvidenceRow> _evidence = [];
@@ -92,15 +92,13 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
         NewerCommand = new AsyncRelayCommand(() => ChangeHistory(-1), () => !IsBusy && _historyPage > 1);
         NextEvidenceCommand = new AsyncRelayCommand(() => ChangeEvidence(1), () => !IsBusy && _olderEvidence);
         PreviousEvidenceCommand = new AsyncRelayCommand(() => ChangeEvidence(-1), () => !IsBusy && _evidencePage > 1);
-        EvidenceKindCommand = new AsyncRelayCommand<RuleChoice<TradingRuleEvidenceKind>>(async choice =>
-        { if (choice is null || IsBusy) return; CaptureEvidence(); _kind = choice.Value; _evidencePage = 1; await LoadAsync(); });
         OpenTargetCommand = new AsyncRelayCommand<AssessmentRow>(async row =>
         {
-            if (row is null || IsBusy || !TryLeave()) return;
+            if (row?.CanCorrect != true || IsBusy || !TryLeave()) return;
             ResetDraft(); _target = row.Details.Assessment.Target; _historyRule = null; _rulePage = 1;
             _selected = new(new(row.Details.Assessment.RuleRevision, row.Details.AccountNameAtAssessment, true));
             ResetHistory(); await LoadAsync();
-        });
+        }, row => row?.CanCorrect == true);
     }
     public event Action? CloseRequested;
     public IReadOnlyList<RuleRow> Rules { get => _rows; private set => SetProperty(ref _rows, value); }
@@ -129,7 +127,6 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
     public Task LoadTask { get; private set; } = Task.CompletedTask;
     public IReadOnlyList<RuleChoice<TradingRuleAssessmentOutcome>> Outcomes { get; } = [new(TradingRuleAssessmentOutcome.ConfirmedViolation, "Confirmed violation"), new(TradingRuleAssessmentOutcome.NoViolation, "No violation"), new(TradingRuleAssessmentOutcome.CannotEvaluate, "Cannot evaluate")];
     public IReadOnlyList<RuleChoice<TradingRuleEvidenceSufficiency>> Gaps { get; } = [new(TradingRuleEvidenceSufficiency.Missing, "Required evidence is missing"), new(TradingRuleEvidenceSufficiency.Ambiguous, "Recorded evidence is ambiguous")];
-    public IReadOnlyList<RuleChoice<TradingRuleEvidenceKind>> Kinds { get; } = [new(TradingRuleEvidenceKind.Trade, "Trade sources"), new(TradingRuleEvidenceKind.Journal, "Journal sources")];
     public IAsyncRelayCommand SaveCommand { get; }
     public IAsyncRelayCommand RefreshCommand { get; }
     public IRelayCommand CancelCommand { get; }
@@ -141,11 +138,12 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
     public IAsyncRelayCommand NewerCommand { get; }
     public IAsyncRelayCommand NextEvidenceCommand { get; }
     public IAsyncRelayCommand PreviousEvidenceCommand { get; }
-    public IAsyncRelayCommand<RuleChoice<TradingRuleEvidenceKind>> EvidenceKindCommand { get; }
     public IAsyncRelayCommand<AssessmentRow> OpenTargetCommand { get; }
 
     public Task OpenAsync(TradingRuleAssessmentTarget? target, Guid? ruleId = null)
     {
+        if (target is { Kind: not TradingRuleTargetKind.Trade })
+            throw new ArgumentException("Only a trade can be opened for assessment.", nameof(target));
         _target = target; _historyRule = target is null ? ruleId ?? throw new ArgumentException("A rule or target is required") : null;
         return LoadTask = LoadAsync();
     }
@@ -265,13 +263,13 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
                 else history = await _discovery.ReadRuleHistoryAsync(selected.Id, _historyPage, 10, token);
             }
             IReadOnlyList<RuleEvidenceOption> evidence = _target is not null
-                ? await _discovery.ReadEvidenceAsync(_target, _kind, _evidencePage, 20, token) : [];
+                ? await _discovery.ReadEvidenceAsync(_target, TradingRuleEvidenceKind.Trade, _evidencePage, 20, token) : [];
             var latestDetails = latest is null ? null : await _reader.ReadAssessmentAsync(latest.Id, token) ?? throw new InvalidDataException();
             token.ThrowIfCancellationRequested(); if (generation != _generation) return;
             // Reads triggered solely by paging must not advance the optimistic write baseline.
             if (!HasUnsavedChanges) { _selected = selected; _expectedLatest = latest?.Id; }
             Rules = rules; _ruleTotal = total; _available = info?.Available == true;
-            _label = info?.Label ?? "Recorded assessments across targets — open a target explicitly to append a correction";
+            _label = info?.Label ?? "Assessment history · Daily assessments are read-only.";
             History = history.Take(10).Select(a => new AssessmentRow(a)).ToArray();
             _latest = latestDetails is null ? null : new(latestDetails);
             _olderHistory = history.Count > 10;
@@ -279,6 +277,7 @@ public sealed partial class RuleAssessmentViewModel : ObservableObject
             CaptureEvidence(); Evidence = evidence.Take(20).Select(e => new AssessmentEvidenceRow(e, CaptureEvidence) { Selected = _chosen.ContainsKey(e.Reference) }).ToArray();
             _olderEvidence = evidence.Count > 20;
             Message = selected is null ? "No applicable Rules. Create a matching rule in Planning → Rules." :
+                _target is null ? "Open a trade to record a correction." :
                 _target is not null && !(_available && Applies(selected.Details.Revision, _target)) ? "Historical records remain readable. This target or current Rule is unavailable, archived, or no longer applicable; new assessments are blocked." :
                 "Run checks applies every matching loss limit to the saved data for this target. You can also record a manual assessment.";
         }

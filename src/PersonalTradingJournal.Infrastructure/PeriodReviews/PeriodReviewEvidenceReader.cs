@@ -54,7 +54,10 @@ public sealed class PeriodReviewEvidenceReader(IDbContextFactory<JournalDbContex
         try
         {
             Guid? account = query.Scope.AccountId;
-            var assessmentsQuery = db.TradingRuleAssessments.AsNoTracking().Where(a => account == null || a.AccountId == account);
+            var inactive = db.InactiveAccountIds();
+            var assessmentsQuery = db.TradingRuleAssessments.AsNoTracking().Where(a => account != null
+                ? a.AccountId == account
+                : a.AccountId == null || !inactive.Contains(a.AccountId.Value));
             // Scope history is bounded before decoding provenance. Old records did not persist
             // the target Trade's date independently; do not guess from assessment recording time.
             await budget.Check(assessmentsQuery.Select(a => (long)a.Explanation.Length + a.EvidenceJson.Length +
@@ -64,8 +67,8 @@ public sealed class PeriodReviewEvidenceReader(IDbContextFactory<JournalDbContex
             var sources = assessmentRows.SelectMany(TradingRuleRepository.Sources).ToArray();
             budget.Count(sources.Length, "assessment-sources");
             var ids = DailyReviewEvidenceReader.CandidateTradeIds(db, account, query.FromUtc, query.BeforeUtc);
-            var journalIds = db.DailyJournals.Where(j => j.TradingDate >= query.FirstDate && j.TradingDate <= query.LastDate &&
-                (account == null || j.TradingAccountId == account)).Select(j => j.Id);
+            var journalIds = db.JournalsForStatistics(account)
+                .Where(j => j.TradingDate >= query.FirstDate && j.TradingDate <= query.LastDate).Select(j => j.Id);
             var referencedTrades = sources.Where(s => s.TradeId.HasValue).Select(s => s.TradeId!.Value)
                 .Concat(assessmentRows.Where(a => a.TradeId.HasValue).Select(a => a.TradeId!.Value)).Distinct().ToArray();
             var referencedJournals = sources.Where(s => s.Kind == TradingRuleEvidenceKind.Journal).Select(s => s.SourceId).Distinct().ToArray();

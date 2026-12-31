@@ -11,7 +11,7 @@
     <StackPanel x:Name="OpenedReview" Margin="10,10,10,8" Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolVisibility}}">
         <Button x:Name="OpenInEditor" Content="{Binding EntryActionLabel}" Command="{Binding OpenInEditorCommand}" HorizontalAlignment="Left"
                 Style="{DynamicResource JournalEditorButton}" Margin="0,0,0,8"
-                ToolTip="Open the original entry. Completed reviews stay read-only until you choose Reopen review." />
+                ToolTip="Open the original entry. Completed reviews stay read-only until you choose Edit entry." />
         <TextBlock Text="{Binding PreviewStatus}" Style="{DynamicResource JournalCaption}" AutomationProperties.LiveSetting="Polite" />
         <ItemsControl x:Name="CurrentPreviews" ItemsSource="{Binding Previews}" MaxWidth="760" HorizontalAlignment="Left" Margin="0,4,0,8">
             <ItemsControl.ItemTemplate>

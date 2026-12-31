@@ -9,6 +9,7 @@ using PersonalTradingJournal.Desktop.Tests.CalendarPage;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
 using PersonalTradingJournal.Desktop.ViewModels.DailyReview;
 using PersonalTradingJournal.Desktop.Views.DailyReview;
+using PersonalTradingJournal.Desktop.Views.PeriodReviews;
 
 namespace PersonalTradingJournal.Desktop.Tests.DailyReview;
 
@@ -46,18 +47,66 @@ public sealed class ManualReviewViewTests
         if (kind == ManualReviewKind.Daily)
             Assert.Contains("In this prompt · 3 Journal entries · 1 Draft · 2 Completed", frozen.Text);
         else
+        {
             Assert.DoesNotContain("In this prompt", frozen.Text);
+            var journalNotice = Assert.Single(Descendants(view).OfType<TextBlock>(), t => t.Text == vm.JournalCoverage);
+            Assert.Equal(TextWrapping.Wrap, journalNotice.TextWrapping);
+            Assert.Equal(vm.JournalCoverage, AutomationProperties.GetHelpText(journalNotice));
+            Assert.Contains("Previous · 0 entries", journalNotice.Text);
+        }
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PrepareStep")).Visibility);
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
+        Render(root, theme, width, dpi, kind, "prepare");
         var preview = Assert.Single(Descendants(view).OfType<Expander>(), e => Equals(e.Header, "Exact prompt preview"));
         preview.IsExpanded = true; Layout();
         Assert.Equal(vm.Prompt, Assert.Single(Descendants(view).OfType<TextBox>(), t => t.IsReadOnly).Text);
         clip.Fail = true; Button("Copy Prompt").Command!.Execute(null); Assert.Contains("Clipboard unavailable", vm.Message); clip.Fail = false;
         Button("Copy Prompt").Command!.Execute(null); Assert.Equal(vm.Prompt, clip.Text);
+        Button("Continue").Command!.Execute(null); Layout();
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("PrepareStep")).Visibility);
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("ResponseStep")).Visibility);
+        Render(root, theme, width, dpi, kind, "response");
         var response = (TextBox)view.FindName("Response"); response.SetCurrentValue(TextBox.TextProperty, "bad JSON");
         response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource(); Assert.False(vm.TryLeave());
-        vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.Null(vm.Preview); Assert.Equal("bad JSON", response.Text);
+        Validate(); Layout(); Assert.Null(vm.Preview); Assert.Equal("bad JSON", response.Text);
         response.SetCurrentValue(TextBox.TextProperty, ManualReviewWorkspaceTests.Response(store.Draft!)); response.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
-        vm.ValidateCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Layout(); Assert.NotNull(vm.Preview); Assert.True(Button("Save Review").IsEnabled);
+        Validate(); Layout(); Assert.NotNull(vm.Preview); Assert.True(Button("Save Review").IsEnabled);
+
+        void Validate()
+        {
+            // Validation finishes on the UI dispatcher after reading the snapshot on a worker.
+            var task = vm.ValidateCommand.ExecuteAsync(null);
+            if (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                task.GetAwaiter().OnCompleted(() => frame.Continue = false);
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+        }
+        Assert.Equal(Visibility.Visible, ((StackPanel)view.FindName("PreviewStep")).Visibility);
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)view.FindName("ResponseStep")).Visibility);
         Assert.Equal(kind == ManualReviewKind.Daily ? 1 : 5, vm.PreviewCards.Count);
+        if (kind == ManualReviewKind.Daily)
+        {
+            var cards = Assert.Single(Descendants(view).OfType<ReviewCardsPanel>());
+            Assert.Equal(4, VisualTreeHelper.GetChildrenCount(cards));
+            Assert.DoesNotContain("In this prompt", frozen.Text);
+            Assert.Contains("All accounts", frozen.Text);
+            Assert.Empty(Descendants(cards).OfType<Button>());
+            var text = Descendants(cards).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Costs increased the EUR loss from 10 to 12.", text);
+            Assert.Contains("Next step", text);
+            Assert.DoesNotContain(text, t => t.Contains("Extra detail") || t.Contains("Saved calculation"));
+        }
+        else
+        {
+            var cards = Assert.Single(Descendants(view).OfType<ReviewCardsPanel>());
+            Assert.Equal(5, VisualTreeHelper.GetChildrenCount(cards));
+            Assert.Empty(Descendants(cards).OfType<Expander>());
+            Assert.Empty(Descendants(cards).OfType<Button>());
+            Assert.DoesNotContain(Descendants(cards).OfType<TextBlock>(), t => t.Text.Contains("Saved calculated statistics"));
+        }
         foreach (var b in Descendants(view).OfType<Button>().Where(b => b.ActualWidth > 0 && b.Visibility == Visibility.Visible))
         { Assert.True(b.Focusable && b.IsTabStop); Assert.InRange(b.TranslatePoint(new(b.ActualWidth, 0), root).X, 0, width + 1); }
         Assert.Equal(0, scroll.ScrollableWidth);

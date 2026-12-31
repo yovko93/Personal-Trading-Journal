@@ -31,11 +31,13 @@ public sealed class TradingTimePresentationTests
     [InlineData(12, 10, "2026-12-28 05:10:03 UTC-5")]
     public void ExplicitConverterUsesActualNewYorkOffsetAndOptionalClockPrecision(int month, int utcHour, string expected)
     {
-        var converter = new TradingTimestampConverter();
+        var converter = new TradingTimestampConverter { UseNewYork = true };
         var utc = new DateTimeOffset(2026, month, 28, utcHour, 10, 3, TimeSpan.Zero).AddTicks(1234567);
         Assert.Equal(expected, converter.Convert(utc, typeof(string), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
         Assert.Equal(expected.Replace("03 UTC", "03.1234567 UTC", StringComparison.Ordinal),
             converter.Convert(utc, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.Equal(LocalClock.Stamp(utc),
+            new TradingTimestampConverter().Convert(utc, typeof(string), null, CultureInfo.InvariantCulture));
         Assert.Equal(TimeSpan.Zero, utc.Offset);
     }
 
@@ -57,7 +59,7 @@ public sealed class TradingTimePresentationTests
     public void OffsetBearingPreviewTimestampsRetainTheirInstant(string source, string expected)
     {
         var timestamp = DateTimeOffset.Parse(source, CultureInfo.InvariantCulture);
-        var converter = new TradingTimestampConverter();
+        var converter = new TradingTimestampConverter { UseNewYork = true };
         Assert.Equal(expected, converter.Convert(timestamp, typeof(string), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
         Assert.Equal(converter.Convert(timestamp.ToUniversalTime(), typeof(string), null, CultureInfo.InvariantCulture),
             converter.Convert(timestamp, typeof(string), null, CultureInfo.InvariantCulture));
@@ -81,21 +83,20 @@ public sealed class TradingTimePresentationTests
             .Where(text => text?.Contains("Binding PreviewSummary.Period", StringComparison.Ordinal) == true).ToArray();
         Assert.Equal(2, period.Length);
         Assert.All(period, text => Assert.Contains("Converter={StaticResource TradingTimestamp}", text));
-        Assert.Contains("TradingTimestampConverter", import.ToString());
+        Assert.Contains("UseNewYork=\"True\"", import.ToString());
         foreach (string file in Directory.EnumerateFiles(views, "*.xaml", SearchOption.AllDirectories))
             Assert.DoesNotContain("zzz", File.ReadAllText(file), StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(2026, 1, 15, 14, 30, -5)]
-    [InlineData(2026, 9, 10, 13, 30, -4)]
-    public void ConverterProjectsCanonicalUtcToNewYork(
+    [InlineData(2026, 1, 15, 14, 30)]
+    [InlineData(2026, 9, 10, 13, 30)]
+    public void ConverterProjectsCanonicalUtcToDeviceTime(
         int year,
         int month,
         int day,
         int utcHour,
-        int utcMinute,
-        int expectedOffsetHours)
+        int utcMinute)
     {
         var converter = new UtcToTradingTimeConverter();
         var utc = new DateTimeOffset(
@@ -107,12 +108,12 @@ public sealed class TradingTimePresentationTests
             parameter: null,
             CultureInfo.InvariantCulture));
 
-        Assert.Equal(new DateTime(year, month, day, 9, 30, 0), result.DateTime);
-        Assert.Equal(TimeSpan.FromHours(expectedOffsetHours), result.Offset);
+        Assert.Equal(utc.ToLocalTime().DateTime, result.DateTime);
+        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(utc), result.Offset);
     }
 
     [Fact]
-    public void TradesXamlLabelsAndBindingsUseNewYorkPresentation()
+    public void TradesDisplayLocalTimeAndRetainExplicitNewYorkInput()
     {
         string view = File.ReadAllText(Path.Combine(
             FindRepositoryRoot(),
@@ -125,9 +126,9 @@ public sealed class TradingTimePresentationTests
         string form = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src/PersonalTradingJournal.Desktop/Views/Trades/TradeEntryForm.xaml"));
         Assert.Contains("Entry time (New York)", form, StringComparison.Ordinal);
         Assert.Contains("Exit time (New York)", form, StringComparison.Ordinal);
-        Assert.Contains("Opened (New York)", view, StringComparison.Ordinal);
-        Assert.Contains("Closed (New York)", view, StringComparison.Ordinal);
-        Assert.Contains("Executed (New York)", view, StringComparison.Ordinal);
+        Assert.Contains("Opened (local)", view, StringComparison.Ordinal);
+        Assert.Contains("Closed (local)", view, StringComparison.Ordinal);
+        Assert.Contains("Executed (local)", view, StringComparison.Ordinal);
         Assert.Contains("UtcToTradingTimeConverter", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Entry time (UTC)", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Exit time (UTC)", view, StringComparison.Ordinal);

@@ -49,14 +49,14 @@ public sealed partial class JournalViewModelTests
     }
 
     [Theory]
-    [InlineData("2026-10-01T01:00:00Z", "2026-09-30")]
-    [InlineData("2026-03-08T04:59:00Z", "2026-03-07")]
-    [InlineData("2026-03-08T05:00:00Z", "2026-03-08")]
+    [InlineData("2026-10-01T01:00:00Z", "2026-10-01")]
+    [InlineData("2026-03-07T22:59:00Z", "2026-03-07")]
+    [InlineData("2026-03-07T23:00:00Z", "2026-03-08")]
     [InlineData("2026-03-08T07:00:00Z", "2026-03-08")]
-    [InlineData("2026-11-01T03:59:00Z", "2026-10-31")]
-    [InlineData("2026-11-01T04:00:00Z", "2026-11-01")]
+    [InlineData("2026-10-31T21:59:00Z", "2026-10-31")]
+    [InlineData("2026-10-31T22:00:00Z", "2026-11-01")]
     [InlineData("2026-11-01T06:00:00Z", "2026-11-01")]
-    public async Task DefaultDateUsesNewYorkCalendarIncludingDst(string instant, string date)
+    public async Task DefaultDateUsesTradingSessionIncludingDst(string instant, string date)
     {
         var repository = new Repository();
         var vm = new JournalViewModel(repository, new AccountsReader(), new Dialogs(),

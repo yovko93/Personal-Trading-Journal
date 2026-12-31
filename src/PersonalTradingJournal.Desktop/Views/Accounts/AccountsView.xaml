@@ -711,8 +711,7 @@
                                         <StackPanel Grid.Column="5" Margin="12,0,12,0" VerticalAlignment="Center"
                                                     DataContext="{Binding Converter={StaticResource AccountBalanceDisplayConverter}}">
                                             <TextBlock x:Name="CurrentBalanceValue" Text="{Binding ValueText}" TextWrapping="Wrap" TextAlignment="Left"
-                                                       Focusable="True" AutomationProperties.Name="{Binding Description}"
-                                                       ToolTip="{Binding Description}">
+                                                       Focusable="True" AutomationProperties.Name="{Binding Description}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource PtjBodyTextStyle}">
                                                         <Setter Property="Foreground" Value="{DynamicResource PtjTextPrimaryBrush}" />

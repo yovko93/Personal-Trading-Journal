@@ -56,8 +56,7 @@ public sealed class PerformanceNavigationTests
                     };
                     var refresh = vm.ActivateAsync();
                     var view = new PerformanceView { DataContext = vm };
-                    window.Content = view;
-                    Idle();
+                    ShowReturningView(window, view);
                     var target = (Button)view.FindName(previous ? "PreviousButton" : "CurrentButton");
                     Assert.False(target.IsEnabled);
                     var currency = (TextBox)view.FindName("CurrencyPicker");
@@ -69,21 +68,63 @@ public sealed class PerformanceNavigationTests
                             { RoutedEvent = Keyboard.PreviewKeyDownEvent });
                         Assert.Equal(0, ((ScrollViewer)view.FindName("PageScroll")).ScrollableWidth);
                     }
-                    release.SetResult();
-                    Pump(refresh);
-                    Idle();
+                    CompleteReturn(view, release, refresh, newInput ? currency : target, newInput);
                     Assert.True(target.IsEnabled);
-                    Assert.Same(newInput ? (IInputElement)currency : target, FocusManager.GetFocusedElement(view));
                     window.Content = null;
                     Idle();
                 }
                 VerifyChartAndEpisodeFocus(window);
                 VerifyPointerSelection(window);
                 VerifyCurrencyToggle(window);
+                VerifyPeriodPicker(window);
                 VerifyOverviewStates(window);
             }
             finally { window.Close(); }
         });
+    }
+
+    private static void VerifyPeriodPicker(Window window)
+    {
+        var fixture = new PerformanceFixture();
+        using var vm = fixture.Create();
+        var view = new PerformanceView { DataContext = vm };
+        window.Content = view;
+        Pump(vm.ActivateAsync());
+        Idle();
+        static void Click(Button button)
+        {
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+            Idle();
+        }
+        Click(view.DateRangeControl);
+        Assert.True(view.RangePanel.IsVisible);
+        view.FromDate.SetCurrentValue(TextBox.TextProperty, "2026-02-31");
+        Assert.NotEmpty(vm.Validation);
+        view.FromDate.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view)!, 0, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.False(vm.HasUnappliedChanges);
+        Assert.Single(fixture.Calls);
+        Click(view.DateRangeControl);
+        Click(view.PickLastWeek);
+        Pump(vm.LoadTask);
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.Equal(PerformancePreset.Week, vm.Applied!.Report.Query.Preset);
+        Click(view.DateRangeControl);
+        view.StartCalendar.SetCurrentValue(Calendar.SelectedDateProperty, new DateTime(2026, 11, 28));
+        view.EndCalendar.SetCurrentValue(Calendar.SelectedDateProperty, new DateTime(2026, 12, 4));
+        Assert.Equal("2026-11-28", view.FromDate.Text);
+        Assert.Equal("2026-12-04", view.ToDate.Text);
+        Click(view.ApplyRangeButton);
+        Pump(vm.LoadTask);
+        Idle();
+        Assert.False(view.RangePanel.IsVisible);
+        Assert.Equal(new DateOnly(2026, 11, 28), vm.Applied.Report.Query.Current.ClosedFromNewYork);
+        Assert.Equal(new DateOnly(2026, 12, 4), vm.Applied.Report.Query.Current.ClosedThroughNewYork);
+        Assert.Equal(3, fixture.Calls.Count);
+        window.Content = null;
     }
 
     private static void VerifyCurrencyToggle(Window window)
@@ -99,15 +140,19 @@ public sealed class PerformanceNavigationTests
         Idle();
         field.SetCurrentValue(TextBox.TextProperty, "EUR");
         Assert.Equal("EUR", vm.Currency);
+        var chevron = Assert.IsType<System.Windows.Shapes.Path>(button.Content);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         var toggle = Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke));
         toggle.Invoke();
         Idle();
         var menu = Assert.IsType<ContextMenu>(button.ContextMenu);
         Assert.True(EntityActionMenu.GetOpensContextMenu(button));
         Assert.True(menu.IsOpen);
+        Assert.Equal(90, Assert.IsType<RotateTransform>(chevron.RenderTransform).Angle);
         toggle.Invoke();
         Idle();
         Assert.False(menu.IsOpen);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         Assert.Equal("EUR", vm.Currency);
         toggle.Invoke();
         Idle();
@@ -116,6 +161,7 @@ public sealed class PerformanceNavigationTests
         Assert.IsAssignableFrom<IInvokeProvider>(new MenuItemAutomationPeer(usd).GetPattern(PatternInterface.Invoke)).Invoke();
         Idle();
         Assert.False(menu.IsOpen);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         Assert.Equal("USD", field.Text);
         Assert.Single(fixture.Calls);
         field.SetCurrentValue(TextBox.TextProperty, "EUR");
@@ -277,14 +323,10 @@ public sealed class PerformanceNavigationTests
             };
             var refresh = vm.ActivateAsync();
             var view = new PerformanceView { DataContext = vm };
-            window.Content = view;
-            Idle();
+            ShowReturningView(window, view);
             var target = (FrameworkElement)view.FindName(name);
             Assert.NotSame(target, FocusManager.GetFocusedElement(view));
-            release.SetResult();
-            Pump(refresh);
-            Idle();
-            Assert.Same(target, FocusManager.GetFocusedElement(view));
+            CompleteReturn(view, release, refresh, target);
             var episodes = (ComboBox)view.FindName("EpisodePicker");
             Assert.NotNull(vm.SelectedEpisode);
             Assert.Same(vm.SelectedEpisode, episodes.SelectedItem);
@@ -391,18 +433,63 @@ public sealed class PerformanceNavigationTests
         var picker = (ComboBox)view.FindName("EpisodePicker");
         picker.BringIntoView();
         Idle();
+        var chevron = (System.Windows.Shapes.Path)picker.Template.FindName("Chevron", picker);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         picker.IsDropDownOpen = true;
         Idle();
+        Assert.Equal(90, Assert.IsType<RotateTransform>(chevron.RenderTransform).Angle);
         Assert.Equal(1000, picker.Items.Count);
         Assert.NotNull(picker.ItemContainerGenerator.ContainerFromIndex(0));
         Assert.Null(picker.ItemContainerGenerator.ContainerFromIndex(999));
         picker.SelectedIndex = 999;
         picker.IsDropDownOpen = false;
         Idle();
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         Assert.Same(vm.Applied!.Episodes[^1], vm.SelectedEpisode);
         Assert.Contains("#1000", vm.SelectedEpisode!.Label);
         window.Content = null;
         Idle();
+    }
+
+    private static void ShowReturningView(Window window, PerformanceView view)
+    {
+        // The view registers the return request in Loaded while the report is still busy.
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoaded(object sender, RoutedEventArgs args) => loaded.TrySetResult();
+        view.Loaded += OnLoaded;
+        try
+        {
+            window.Content = view;
+            Pump(loaded.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally { view.Loaded -= OnLoaded; }
+        Idle();
+        Assert.False(((FrameworkElement)view.FindName("PeriodActions")).IsEnabled);
+    }
+
+    private static void CompleteReturn(PerformanceView view, TaskCompletionSource release, Task refresh,
+        FrameworkElement expected, bool newInput = false)
+    {
+        // Idle can precede WPF's deferred focus transfer. Observe the first logical focus
+        // change, even if it is the wrong one. New input must keep its existing focus.
+        var firstFocus = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler onFocus = (_, args) => firstFocus.TrySetResult(args.OriginalSource);
+        view.AddHandler(FocusManager.GotFocusEvent, onFocus, handledEventsToo: true);
+        try
+        {
+            release.SetResult();
+            Pump(refresh);
+            if (!newInput)
+            {
+                using var phase = CalendarStaTest.Phase($"Waiting for logical focus on {expected.Name}");
+                Pump(firstFocus.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Same(expected, firstFocus.Task.GetAwaiter().GetResult());
+            }
+            Idle();
+            if (newInput) Assert.False(firstFocus.Task.IsCompleted, "Refresh moved focus after newer input.");
+            Assert.Same(expected, FocusManager.GetFocusedElement(view));
+        }
+        finally { view.RemoveHandler(FocusManager.GotFocusEvent, onFocus); }
     }
 
     private static void Idle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);

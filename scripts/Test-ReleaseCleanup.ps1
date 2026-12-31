@@ -1,7 +1,9 @@
 # Windows / PowerShell 7 regression test. The cleanup script only sees the temporary fixture.
 $ErrorActionPreference = 'Stop'
 $fixture = [IO.Directory]::CreateTempSubdirectory('ptj-cleanup-')
-$old = [DateTime]::UtcNow.AddDays(-9)
+$now = [DateTime]::UtcNow
+$old = $now.AddHours(-73)
+$recent = $now.AddHours(-71)
 $complete = @'
 [
   {"Stage":"exclusive-wpf","Project":"personaltradingjournal.desktop.tests"},
@@ -62,8 +64,9 @@ try {
     $remove = 'case/calendar-timings.jsonl', 'testhost_1_hangdump.dmp'
     $keep = 'journal.db', 'archive.zip', 'notes.png', 'manual/keep.log', 'new.log', 'copied.log'
     foreach ($file in $remove + $keep) { New-FixtureFile "$first/parallel/$file" }
-    [IO.File]::SetLastWriteTimeUtc("$first/parallel/new.log", [DateTime]::UtcNow)
-    [IO.File]::SetCreationTimeUtc("$first/parallel/copied.log", [DateTime]::UtcNow)
+    [IO.File]::SetLastWriteTimeUtc("$first/parallel/new.log", $recent)
+    [IO.File]::SetCreationTimeUtc("$first/parallel/copied.log", $recent)
+    New-FixtureFile "$base/artifacts/standalone.log"
     New-FixtureFile "$base/custom/sentinel.log"
     New-Item -ItemType Junction -Path "$first/parallel/link" -Target "$base/custom" | Out-Null
 
@@ -73,6 +76,7 @@ try {
     foreach ($run in $runs) { Assert-FixtureFile "$run/exclusive-wpf/test-output.log" $true }
 
     & $cleanup -TriggerDirectory "$base/TestResults/review/gate"
+    Assert-FixtureFile "$base/artifacts/standalone.log" $false
     Assert-FixtureFile "$partial/parallel/test-output.log" $true
     for ($i = 0; $i -lt $direct.Count; $i++) {
         Assert-FixtureFile "$($direct[$i])/parallel/test-output.log" ($i -ge 1)

@@ -25,6 +25,21 @@ public static class TradingTimePolicy
     public static DateTimeOffset ConvertUtcToTradingTime(DateTimeOffset utcTimestamp) =>
         ConvertUtcToLocal(utcTimestamp, TradingTimeZone.Value);
 
+    private static readonly TimeOnly SessionStart = new(18, 0);
+
+    /// <summary>A session is named for the date on which it ends in New York.</summary>
+    public static DateOnly TradingDate(DateTimeOffset utcTimestamp)
+    {
+        var local = ConvertUtcToTradingTime(utcTimestamp).DateTime;
+        var date = DateOnly.FromDateTime(local);
+        return date != DateOnly.MaxValue && TimeOnly.FromDateTime(local) >= SessionStart ? date.AddDays(1) : date;
+    }
+
+    /// <summary>Resolve each boundary separately so sessions spanning a DST change can last 23 or 25 hours.</summary>
+    public static DateTimeOffset TradingDayStartUtc(DateOnly tradingDate) =>
+        tradingDate == DateOnly.MinValue ? DateTimeOffset.MinValue :
+            ConvertTradingLocalToUtc(tradingDate.AddDays(-1).ToDateTime(SessionStart)).UtcTimestamp!.Value;
+
     public static LocalTimeConversionResult ConvertLocalToUtc(
         DateTime localTimestamp,
         string timeZoneId)

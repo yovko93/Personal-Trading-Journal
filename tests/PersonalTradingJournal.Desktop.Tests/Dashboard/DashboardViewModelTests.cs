@@ -157,9 +157,9 @@ public sealed class DashboardViewModelTests
     [Theory]
     [InlineData(DashboardPeriod.Week, "2026-03-08T12:00:00Z", "2026-03-02", "2026-03-08", 167)]
     [InlineData(DashboardPeriod.Week, "2026-11-01T12:00:00Z", "2026-10-26", "2026-11-01", 169)]
-    [InlineData(DashboardPeriod.Month, "2026-01-01T03:00:00Z", "2025-12-01", "2025-12-31", 744)]
-    [InlineData(DashboardPeriod.Year, "2026-01-01T03:00:00Z", "2025-01-01", "2025-12-31", 8760)]
-    public async Task CurrentPeriodsUseNewYorkCalendarAndDst(DashboardPeriod period, string now, string first, string last, int hours)
+    [InlineData(DashboardPeriod.Month, "2026-01-01T03:00:00Z", "2026-01-01", "2026-01-31", 744)]
+    [InlineData(DashboardPeriod.Year, "2026-01-01T03:00:00Z", "2026-01-01", "2026-12-31", 8760)]
+    public async Task CurrentPeriodsUseTradingDateAndDst(DashboardPeriod period, string now, string first, string last, int hours)
     {
         var vm = new DashboardViewModel(Reader(), Clock(now), new FakeTradeListReader(), new FakeTradingAccountReader()) { Period = period };
         await vm.LoadTask;

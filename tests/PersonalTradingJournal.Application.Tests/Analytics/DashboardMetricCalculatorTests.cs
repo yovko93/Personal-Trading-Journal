@@ -268,8 +268,8 @@ public sealed class DashboardMetricCalculatorTests
     [Fact]
     public void DailyBucketsUseClosureNotOpeningAndCarryTheirOwnCoverage()
     {
-        TradeAnalyticsFact first = Fact(10m) with { ClosedAtUtc = new(2026, 1, 15, 4, 59, 59, TimeSpan.Zero) };
-        TradeAnalyticsFact second = Fact(5m, null) with { ClosedAtUtc = new(2026, 1, 15, 5, 0, 0, TimeSpan.Zero) };
+        TradeAnalyticsFact first = Fact(10m) with { ClosedAtUtc = new(2026, 1, 14, 22, 59, 59, TimeSpan.Zero) };
+        TradeAnalyticsFact second = Fact(5m, null) with { ClosedAtUtc = new(2026, 1, 14, 23, 0, 0, TimeSpan.Zero) };
         CurrencyTradeMetrics result = Single(second, first);
         Assert.Equal(new DateOnly(2026, 1, 14), result.Days[0].NewYorkDate);
         Assert.Equal(10m, result.Days[0].Metrics.Net.Total);
@@ -279,15 +279,15 @@ public sealed class DashboardMetricCalculatorTests
     }
 
     [Theory]
-    [InlineData("2026-01-15T04:59:59Z", "2026-01-14")]
-    [InlineData("2026-01-15T05:00:00Z", "2026-01-15")]
-    [InlineData("2026-07-15T03:59:59Z", "2026-07-14")]
-    [InlineData("2026-07-15T04:00:00Z", "2026-07-15")]
+    [InlineData("2026-01-14T22:59:59Z", "2026-01-14")]
+    [InlineData("2026-01-14T23:00:00Z", "2026-01-15")]
+    [InlineData("2026-07-14T21:59:59Z", "2026-07-14")]
+    [InlineData("2026-07-14T22:00:00Z", "2026-07-15")]
     [InlineData("2026-03-08T06:59:59Z", "2026-03-08")]
     [InlineData("2026-03-08T07:00:00Z", "2026-03-08")]
     [InlineData("2026-11-01T05:30:00Z", "2026-11-01")]
     [InlineData("2026-11-01T06:30:00Z", "2026-11-01")]
-    public void NewYorkDateHandlesMidnightAndBothDstTransitions(string instant, string expectedDate)
+    public void TradingDateHandlesRolloverAndBothDstTransitions(string instant, string expectedDate)
     {
         DateTimeOffset utc = DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(DateOnly.Parse(expectedDate, System.Globalization.CultureInfo.InvariantCulture),

@@ -140,7 +140,7 @@ public static class PeriodReviewComparisonCalculator
             : trade.Setup is not null
                 ? new(PeriodBreakdownKind.Setup, PeriodBreakdownContext.LegacyClassification, trade.Setup.Id)
                 : new(PeriodBreakdownKind.Setup, PeriodBreakdownContext.NoAssociation);
-        // NY civil closure dates exist; a defensible persisted trading-session definition does not.
+        // A trading date alone does not identify a named market session.
         yield return new(PeriodBreakdownKind.Session, PeriodBreakdownContext.UnknownSession);
         if (trade.AssignedMistakes.Count == 0)
             yield return new(PeriodBreakdownKind.RecordedMistake, PeriodBreakdownContext.NoRecordedMistake);

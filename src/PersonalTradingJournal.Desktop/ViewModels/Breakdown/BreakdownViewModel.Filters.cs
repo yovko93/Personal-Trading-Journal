@@ -57,7 +57,7 @@ public sealed partial class BreakdownViewModel
         options.FirstOrDefault(option => option.Id == id)?.Name ?? $"Unavailable · {id:D}";
 
     public string RetryScope => !CanRetry || _submitted is not { } query ? "" :
-        $"{Range(query)} · New York · {OptionName(Accounts, query.TradeFilter.TradingAccountId)} · " +
+        $"{Range(query)} · Trading dates · {OptionName(Accounts, query.TradeFilter.TradingAccountId)} · " +
         $"{OptionName(Instruments, query.TradeFilter.InstrumentId)} · " +
         $"{(_initializeCurrencyOnRetry ? "Initial currency" : query.Currency)} · {GroupingName(query)} · {ModeName(query)}" +
         (_submittedSetup is { } target ? $" · {target.Name} · {target.Id:D}" : "");

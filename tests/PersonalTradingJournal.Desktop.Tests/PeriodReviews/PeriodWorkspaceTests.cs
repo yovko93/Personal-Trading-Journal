@@ -58,7 +58,7 @@ public sealed class PeriodWorkspaceTests
         f.Reader.Handler = (_, _) => Task.FromResult(new PeriodComparisonEvidenceResult(PeriodEvidenceStatus.Ready, pair, null));
         await f.Vm.ActivateAsync();
         var coverage = f.Vm.Current!.Rules.Single(r => r.Heading.Contains("New York-day"));
-        Assert.Contains("Cannot evaluate: 1", coverage.Text); Assert.Contains("Not assessed: 6", coverage.Text); Assert.Contains("compliant: 0", coverage.Text);
+        Assert.Contains("Cannot evaluate: 1", coverage.Text); Assert.Contains("Not assessed: 0", coverage.Text); Assert.Contains("compliant: 0", coverage.Text);
         await f.Vm.GenerateCommand.ExecuteAsync(null); Assert.NotNull(f.Vm.Report);
         var citations = f.Vm.Report.Cards[0].Findings[0].Citations;
         Assert.Contains(citations, c => c.Detail.Contains("Manual user assessment") && c.Detail.Contains("Unavailable") && c.Detail.Contains("All accounts"));
@@ -71,8 +71,9 @@ public sealed class PeriodWorkspaceTests
     {
         var f = new PeriodFixture(); var saved = PeriodFixture.Saved(f.Vm.Query!); f.Store.Items.Add(saved);
         var started = new TaskCompletionSource(); var pending = new TaskCompletionSource<SavedPeriodReview?>();
+        await f.Vm.ActivateAsync();
         f.Store.Detail = (_, _) => { started.TrySetResult(); return pending.Task; };
-        await f.Vm.ActivateAsync(); var open = f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var open = f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(f.Vm.CancelLoadCommand.CanExecute(null)); f.Vm.CancelLoadCommand.Execute(null);
         f.Vm.SelectedDate = new(2027, 1, 1); await f.Vm.LoadTask; pending.SetResult(saved); await open;
         Assert.Null(f.Vm.Report); Assert.False(f.Vm.IsLoading); Assert.Empty(f.Vm.History); f.Vm.Deactivate();
@@ -94,7 +95,10 @@ public sealed class PeriodWorkspaceTests
     {
         var f = new PeriodFixture(kind); await f.Vm.ActivateAsync(); await f.Vm.RefreshCommand.ExecuteAsync(null);
         f.Vm.Deactivate(); await f.Vm.ActivateAsync(); Assert.Equal(0, f.Provider.Calls);
-        Assert.Contains("Net is unavailable", f.Vm.Current!.Coverage); Assert.Equal(2, f.Vm.Current.Metrics.Count);
+        Assert.Contains("Net is unavailable", f.Vm.Current!.Coverage);
+        Assert.Equal(2, f.Vm.Current.Results.Rows.Count);
+        var incomplete = f.Vm.Current.Results.Rows.Single(r => r.Currency == "USD");
+        Assert.Equal(("—", "—", "—"), (incomplete.NetLabel, incomplete.RateLabel, incomplete.ChangeLabel));
         await f.Vm.GenerateCommand.ExecuteAsync(null);
         Assert.Equal(1, f.Provider.Calls); Assert.Equal(1, f.Store.Saves); Assert.NotNull(f.Vm.Report);
         Assert.Equal(new[] { "Strengths", "Areas for Improvement", "Mistakes Observed", "Progress", "Action Plan" }, f.Vm.Report.Cards.Select(c => c.Heading));
@@ -168,8 +172,11 @@ public sealed class PeriodWorkspaceTests
         await f.Vm.OpenCommand.ExecuteAsync(f.Vm.History.Single()); Assert.NotNull(f.Vm.Report); Assert.Equal(deleted, f.Vm.Query!.Scope.AccountId);
         f.Vm.CloseCommand.Execute(null); Assert.Equal(deleted, f.Vm.SelectedAccount.Id); f.Vm.Deactivate();
     }
-    [Theory] [InlineData("2026-03-09T03:30:00Z", "2026-03-02", "2026-03-01")] [InlineData("2026-11-01T03:30:00Z", "2026-10-26", "2026-10-01")]
-    public void DefaultUsesNewYorkDateAndSeparateWeekMonth(string utc, string week, string month)
+    [Theory]
+    [InlineData("2026-03-08T21:59:59Z", "2026-03-02", "2026-03-01")]
+    [InlineData("2026-03-09T03:30:00Z", "2026-03-09", "2026-03-01")]
+    [InlineData("2026-11-01T03:30:00Z", "2026-10-26", "2026-11-01")]
+    public void DefaultUsesTradingDateAndSeparateWeekMonth(string utc, string week, string month)
     {
         var w = new PeriodFixture(ReviewPeriodKind.Week, DateTimeOffset.Parse(utc)); var m = new PeriodFixture(ReviewPeriodKind.Month, DateTimeOffset.Parse(utc));
         Assert.Equal(DateOnly.Parse(week), w.Vm.Query!.FirstDate); Assert.Equal(DateOnly.Parse(month), m.Vm.Query!.FirstDate);
@@ -179,10 +186,12 @@ public sealed class PeriodWorkspaceTests
 
 internal sealed class PeriodFixture
 {
-    internal PeriodFixture(ReviewPeriodKind kind = ReviewPeriodKind.Week, DateTimeOffset? now = null)
+    internal PeriodFixture(ReviewPeriodKind kind = ReviewPeriodKind.Week, DateTimeOffset? now = null,
+        IPeriodGoalRepository? goals = null, IManualReviewService? manual = null)
     {
         var service = new GenerateAndSavePeriodReviewService(new(Reader, Provider, new(), TimeProvider.System), Store, TimeProvider.System);
-        Vm = new(kind, Reader, Store, Accounts, Dialogs, new Clock(now ?? ReviewFixture.Now), service.GenerateAsync, Credentials);
+        Vm = new(kind, Reader, Store, Accounts, Dialogs, new Clock(now ?? ReviewFixture.Now), service.GenerateAsync, Credentials,
+            manualReviews: manual, clipboard: new ManualReviewWorkspaceTests.Clip(), goals: goals);
     }
     internal PeriodReviewViewModel Vm { get; }
     internal ReaderFake Reader { get; } = new();
@@ -235,7 +244,7 @@ internal sealed class PeriodFixture
         public Task<SavedPeriodReview?> GetAsync(Guid id, CancellationToken cancellationToken = default) => Detail?.Invoke(id, cancellationToken) ?? Task.FromResult(Items.SingleOrDefault(s => s.Summary.Id == id));
         public Task<PeriodReviewHistoryPage> BrowseAsync(PeriodReviewHistoryQuery q, CancellationToken cancellationToken = default)
         {
-            var all = Items.Where(s => PeriodReport.Matches(s.Summary, q.Period)).OrderByDescending(s => s.Summary.GeneratedAtUtc).ThenBy(s => s.Summary.Id).ToArray();
+            var all = Items.Where(s => q.AllReports || PeriodReport.Matches(s.Summary, q.Period)).OrderByDescending(s => s.Summary.GeneratedAtUtc).ThenBy(s => s.Summary.Id).ToArray();
             return Task.FromResult(new PeriodReviewHistoryPage(all.Skip(q.Offset).Take(q.PageSize).Select(s => s.Summary).ToArray(), all.Length, q.Page, q.PageSize));
         }
         public Task<SavedPeriodScopePage> BrowseScopesAsync(PeriodReviewHistoryQuery q, CancellationToken cancellationToken = default)

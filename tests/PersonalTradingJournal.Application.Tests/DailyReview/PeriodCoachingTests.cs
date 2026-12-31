@@ -98,7 +98,8 @@ public sealed class PeriodCoachingTests
         pair = pair with { Current = pair.Current with { ApplicableRules = [rule], Assessments = [details] } };
         var packet = Packet(pair); var patterns = packet.Sources.Single(s => s.Id == "current:patterns").Content;
         var day = Assert.Single(patterns.GetProperty("rules").EnumerateArray());
-        Assert.Equal(1, day.GetProperty("cannotEvaluate").GetInt32()); Assert.Equal(6, day.GetProperty("notAssessed").GetInt32());
+        Assert.Equal(1, day.GetProperty("cannotEvaluate").GetInt32());
+        Assert.Equal(0, day.GetProperty("notAssessed").GetInt32());
         Assert.Equal(0, day.GetProperty("compliant").GetInt32());
         var recorded = Assert.Single(packet.Sources, s => s.Kind == PeriodCoachingSourceKind.Assessment);
         Assert.Equal("Unavailable", recorded.Content.GetProperty("targetState").GetString());

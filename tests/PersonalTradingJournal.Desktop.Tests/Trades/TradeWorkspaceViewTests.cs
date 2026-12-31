@@ -540,8 +540,8 @@ public sealed class TradeWorkspaceViewTests
         }
         foreach ((string name, string caption, string timestamp) in new[]
         {
-            ("TradeOpenedTimestamp", "Opened (New York)", "2026-09-10 09:30:00"),
-            ("TradeClosedTimestamp", "Closed (New York)", "2026-09-10 10:30:00")
+            ("TradeOpenedTimestamp", "Opened (local)", LocalClock.Text(new(2026, 9, 10, 13, 30, 0, TimeSpan.Zero))),
+            ("TradeClosedTimestamp", "Closed (local)", LocalClock.Text(new(2026, 9, 10, 14, 30, 0, TimeSpan.Zero)))
         })
         {
             var value = (TextBlock)page.FindName(name);

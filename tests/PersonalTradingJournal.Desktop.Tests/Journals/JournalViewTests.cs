@@ -164,11 +164,15 @@ public sealed class JournalViewTests
         editor.Select(8, 4);
         var context = (JournalTradeContextView)view.FindName("DayTrades");
         var period = (ComboBox)context.FindName("TradePeriod");
+        Assert.Equal(1, period.SelectedIndex);
+        period.SelectedIndex = 0;
+        trace.Pump(() => vm.TradeContext.LoadTask);
         Assert.True(vm.TradeContext.IsEmpty);
         period.SelectedIndex = 1;
         trace.Pump(() => vm.TradeContext.LoadTask);
         Assert.Equal(JournalTradePeriod.TradingSession, vm.TradeContext.Period);
-        Assert.Equal("2026-09-08\n18:00:00", Assert.Single(vm.TradeContext.Rows).ClosingTime);
+        var instant = new DateTimeOffset(2026, 9, 8, 22, 0, 0, TimeSpan.Zero);
+        Assert.Equal(LocalClock.Text(instant, "yyyy-MM-dd\nHH:mm:ss"), Assert.Single(vm.TradeContext.Rows).ClosingTime);
         var expander = (Expander)context.FindName("TradeDetailsTable");
         expander.IsExpanded = true;
         Flush();
@@ -201,10 +205,10 @@ public sealed class JournalViewTests
             var labels = Descendants(details).OfType<TextBlock>().Select(t => t.Text).ToArray();
             Assert.Contains("Test description", labels);
             Assert.Contains(labels, t => t.Contains("Estimated Net"));
-            Assert.Contains("Opened 2026-09-08 17:55:00 UTC-4", labels);
-            Assert.Contains("Closed 2026-09-08 18:00:00 UTC-4", labels);
-            Assert.Contains("2026-09-08 17:55:00 UTC-4", labels);
-            Assert.Contains("2026-09-08 18:00:00 UTC-4", labels);
+            Assert.Contains("Opened " + LocalClock.Stamp(instant.AddMinutes(-5)), labels);
+            Assert.Contains("Closed " + LocalClock.Stamp(instant), labels);
+            Assert.Contains(LocalClock.Stamp(instant.AddMinutes(-5)), labels);
+            Assert.Contains(LocalClock.Stamp(instant), labels);
             Assert.Contains("Average entry 100", labels);
             Assert.Contains("Average exit 110", labels);
             Assert.Contains("Price 100.9876", labels);
@@ -493,7 +497,7 @@ public sealed class JournalViewTests
             Assert.Equal(0, editor.MaxLength); // Oversize input is validated, never silently truncated.
             Assert.True(editor.Focusable && date.Focusable && account.Focusable && save.Focusable && reload.Focusable);
             Assert.Equal("Daily journal text", AutomationProperties.GetName(editor));
-            Assert.Equal("Journal date in New York", AutomationProperties.GetName(date));
+            Assert.Equal("Journal trading date", AutomationProperties.GetName(date));
             Assert.Equal("Journal Account scope", AutomationProperties.GetName(account));
             Assert.Same(vm.SaveCommand, save.Command);
             Assert.Same(vm.ReloadCommand, reload.Command);

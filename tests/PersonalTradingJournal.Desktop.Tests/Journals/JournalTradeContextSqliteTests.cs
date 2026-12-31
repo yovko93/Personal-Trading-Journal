@@ -7,6 +7,7 @@ using PersonalTradingJournal.Application.Instruments;
 using PersonalTradingJournal.Application.Journals;
 using PersonalTradingJournal.Application.Trades;
 using PersonalTradingJournal.Desktop.Tests.TestDoubles;
+using PersonalTradingJournal.Desktop.ViewModels.Calendar;
 using PersonalTradingJournal.Desktop.ViewModels.Journals;
 using PersonalTradingJournal.Domain.Accounts;
 using PersonalTradingJournal.Domain.Instruments;
@@ -142,14 +143,21 @@ public sealed class JournalTradeContextSqliteTests
         await db.Repository.CreateAsync(new(TradingDate, account.Id, "Today", false));
         await db.Repository.CreateAsync(new(TradingDate.AddDays(-2), account.Id, "Draft", true));
         await db.Repository.CreateAsync(new(TradingDate.AddDays(-2), null, "All", false));
+        var (archive, archivedInstrument) = await SeedReferencesAsync(db, "Archive", "OLD", inactive: true);
+        await db.Provider.GetRequiredService<ITradeStore>().AddAsync(
+            ClosedTrade(archive.Id, archivedInstrument.Id, ClosingTime.AddDays(-3), 9m));
+        await db.Repository.CreateAsync(new(TradingDate.AddDays(-5), archive.Id, "Archive", false));
         var reader = Assert.IsAssignableFrom<IJournalActivityReader>(db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
         var activity = await reader.ReadActivityAsync(account.Id, TradingDate, default);
         Assert.Equal(3, activity.TradingDays);
         Assert.Equal(1, activity.Streak);
         Assert.Equal(new[] { TradingDate.AddDays(-2), TradingDate.AddDays(-5) }, activity.Missing);
         var all = await reader.ReadActivityAsync(null, TradingDate, default);
+        Assert.Equal(3, all.TradingDays);
         Assert.Equal(2, all.Streak);
         Assert.Equal(TradingDate.AddDays(-5), Assert.Single(all.Missing));
+        var historical = await reader.ReadActivityAsync(archive.Id, TradingDate, default);
+        Assert.Equal(TradingDate.AddDays(-3), Assert.Single(historical.Missing));
     }
 
     [Fact]
@@ -253,27 +261,22 @@ public sealed class JournalTradeContextSqliteTests
 
             Assert.Null(tradeContext.ErrorMessage);
             Assert.False(tradeContext.IsEmpty);
-            Assert.Equal(25, tradeContext.ClosedTradeCount);
-            Assert.Equal(all.OrderByDescending(trade => trade.ClosedAtUtc).ThenBy(trade => trade.Id).Select(trade => trade.Id),
+            Assert.Equal(24, tradeContext.ClosedTradeCount);
+            Assert.Equal(all.Where(t => t.TradingAccountId == account.Id)
+                .OrderByDescending(trade => trade.ClosedAtUtc).ThenBy(trade => trade.Id).Select(trade => trade.Id),
                 tradeContext.Rows.Select(row => row.Trade.Id));
-            Assert.Equal(2, tradeContext.Summaries.Count);
-            var dollars = tradeContext.Summaries.Single(summary => summary.Currency == "USD");
+            var dollars = Assert.Single(tradeContext.Summaries);
+            Assert.Equal("USD", dollars.Currency);
             Assert.Equal(24, dollars.Metrics.ClosedTradeCount);
             Assert.Equal(46m, dollars.Amount);
             Assert.True(dollars.Metrics.EffectiveNet.IsEstimated);
             Assert.Null(dollars.Metrics.Net.Total);
-            Assert.Equal(12m, tradeContext.Summaries.Single(summary => summary.Currency == "EUR").Amount);
             var scaledRow = tradeContext.Rows.Single(row => row.Trade.Id == scaled.Id);
             Assert.Equal(3m, scaledRow.Trade.Size);
             Assert.Equal("Historical setup", scaledRow.SetupText);
             Assert.Equal("Historical mistake", scaledRow.MistakesText);
             Assert.Equal("Journal account", scaledRow.AccountText);
             Assert.Equal("JCTX", scaledRow.InstrumentText);
-            var archiveRow = tradeContext.Rows.Single(row => row.Trade.Id == euros.Id);
-            Assert.Equal("Archive (inactive)", archiveRow.AccountText);
-            Assert.Equal("OLD (inactive)", archiveRow.InstrumentText);
-            Assert.Equal("None assigned", archiveRow.SetupText);
-            Assert.Equal("None assigned", archiveRow.MistakesText);
             Assert.Null(tradeContext.Rows.Single(row => row.Trade.Id == estimated.Id).Trade.NetPnL);
             Assert.True(tradeContext.Rows.Single(row => row.Trade.Id == estimated.Id).IsEstimated);
             Assert.Equal(0m, tradeContext.Rows.Single(row => row.Trade.Id == zero.Id).Amount);
@@ -286,7 +289,12 @@ public sealed class JournalTradeContextSqliteTests
             Assert.All(tradeContext.Rows, row => Assert.Equal(account.Id, row.Trade.TradingAccountId));
             await tradeContext.SetScopeAsync(TradingDate, archive.Id);
             Assert.Null(tradeContext.ErrorMessage);
-            Assert.Equal(euros.Id, Assert.Single(tradeContext.Rows).Trade.Id);
+            var archiveRow = Assert.Single(tradeContext.Rows);
+            Assert.Equal(euros.Id, archiveRow.Trade.Id);
+            Assert.Equal("Archive (inactive)", archiveRow.AccountText);
+            Assert.Equal("OLD (inactive)", archiveRow.InstrumentText);
+            Assert.Equal("None assigned", archiveRow.SetupText);
+            Assert.Equal("None assigned", archiveRow.MistakesText);
             Assert.Equal(12m, Assert.Single(tradeContext.Summaries).Amount);
             await tradeContext.RefreshCommand.ExecuteAsync(null);
             Assert.Null(tradeContext.ErrorMessage);
@@ -325,15 +333,18 @@ public sealed class JournalTradeContextSqliteTests
         var snapshot = await ReadAllAsync(db);
         var context = db.CreateTradeContext();
         await context.ActivateAsync(date, account.Id);
-        Assert.Equal(JournalTradePeriod.CalendarDay, context.Period);
+        Assert.Equal(JournalTradePeriod.TradingSession, context.Period);
+        Assert.Equal(new[] { last.Id, first.Id }, context.Rows.Select(r => r.Trade.Id));
+        context.Period = JournalTradePeriod.CalendarDay;
+        await context.LoadTask;
         Assert.Equal(new[] { next.Id, last.Id }, context.Rows.Select(r => r.Trade.Id));
 
         context.Period = JournalTradePeriod.TradingSession;
         await context.LoadTask;
         Assert.Equal(new[] { last.Id, first.Id }, context.Rows.Select(r => r.Trade.Id));
-        Assert.Contains($"{date.AddDays(-1):yyyy-MM-dd} 18:00", context.ScopeLabel);
-        Assert.Contains($"{date:yyyy-MM-dd} 18:00", context.ScopeLabel);
-        Assert.Contains("18:00:00", context.Rows[1].ClosingTime);
+        Assert.Contains(from.ToLocalTime().ToString("dd MMM HH:mm", CalendarDateFormat.Current), context.ScopeLabel);
+        Assert.Contains(until.ToLocalTime().ToString("dd MMM HH:mm", CalendarDateFormat.Current), context.ScopeLabel);
+        Assert.Equal(LocalClock.Text(from, "yyyy-MM-dd\nHH:mm:ss"), context.Rows[1].ClosingTime);
         Assert.Equal(5m, Assert.Single(context.Summaries).Amount);
         var calendar = await db.Provider.GetRequiredService<ITradingCalendarDayReader>()
             .GetAsync(TradingCalendarDayQuery.ForTradingDate(date, account.Id));
@@ -345,8 +356,13 @@ public sealed class JournalTradeContextSqliteTests
         Assert.Equivalent(snapshot, await ReadAllAsync(db), strict: true);
     }
 
+    private sealed class TuesdayClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => ClosingTime.AddDays(2);
+    }
+
     [Fact]
-    public async Task ViewingAnEveningTradeKeepsTheNextDaysDraftAndHistoryOnTheirCivilDates()
+    public async Task SundayEveningTradeAndMissingJournalBothBelongToMonday()
     {
         await using var db = await JournalTestDatabase.CreateAsync();
         var (account, instrument) = await SeedReferencesAsync(db);
@@ -354,7 +370,7 @@ public sealed class JournalTradeContextSqliteTests
         await AddTradesAsync(db, trade);
         await AssignHistoricalClassificationsAsync(db, trade.Id);
         var vm = new JournalViewModel(db.Repository, db.Provider.GetRequiredService<ITradingAccountReader>(),
-            new FakeDialogService(), db.CreateTradeContext(), new JournalHistoryViewModelTests.Clock(),
+            new FakeDialogService(), db.CreateTradeContext(), new TuesdayClock(),
             db.Provider.GetRequiredService<IDailyJournalHistoryReader>());
         try
         {
@@ -364,6 +380,9 @@ public sealed class JournalTradeContextSqliteTests
             vm.OpenEditorCommand.Execute(null);
             await vm.FocusTask;
             vm.Text = "Unsaved notes";
+            await vm.TradeContext.LoadTask;
+            Assert.Single(vm.TradeContext.Rows);
+            vm.TradeContext.Period = JournalTradePeriod.CalendarDay;
             await vm.TradeContext.LoadTask;
             Assert.True(vm.TradeContext.IsEmpty);
             var before = await ReadAllAsync(db);
@@ -380,7 +399,7 @@ public sealed class JournalTradeContextSqliteTests
             vm.TradeContext.CloseTradeCommand.Execute(null);
             Assert.Same(row, Assert.Single(vm.TradeContext.Rows));
             await vm.History!.ActivityCommand.ExecuteAsync(null);
-            Assert.Equal(TradingDate, Assert.Single(vm.History.MissingDays).Date);
+            Assert.Equal(TradingDate.AddDays(1), Assert.Single(vm.History.MissingDays).Date);
             Assert.Equal(TradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue), vm.SelectedDate);
             Assert.Equal("Unsaved notes", vm.Text);
             Assert.True(vm.IsDirty && vm.IsEditorOpen);
@@ -446,8 +465,11 @@ public sealed class JournalTradeContextSqliteTests
         var (setupId, mistakeId) = await AssignHistoricalClassificationsAsync(database, trade.Id);
         JournalTradeContextViewModel tradeContext = database.CreateTradeContext();
         await tradeContext.ActivateAsync(TradingDate, null);
+        Assert.Empty(tradeContext.Rows);
+        await tradeContext.SetScopeAsync(TradingDate, account.Id);
         Assert.Equal("Journal account (inactive)", Assert.Single(tradeContext.Rows).AccountText);
         Assert.Equal("JCTX (inactive)", tradeContext.Rows[0].InstrumentText);
+        await tradeContext.SetScopeAsync(TradingDate, null);
 
         // Simulate damaged historical references only inside this isolated synthetic database.
         await using (JournalDbContext context = await database.ContextFactory.CreateDbContextAsync())

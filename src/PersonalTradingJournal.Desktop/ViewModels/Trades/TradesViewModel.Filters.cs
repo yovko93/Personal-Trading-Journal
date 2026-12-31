@@ -139,12 +139,8 @@ public sealed partial class TradesViewModel
           " · Trading dates start at 18:00 New York on the preceding day."
         : string.Empty;
 
-    private static DateTime CurrentTradingDate(DateTimeOffset now)
-    {
-        var local = DateOnly.FromDateTime(TradingTimePolicy.ConvertUtcToTradingTime(now).Date);
-        return (now >= TradingCalendarDayQuery.ForTradingDate(local).ClosedBeforeUtc ? local.AddDays(1) : local)
-            .ToDateTime(TimeOnly.MinValue);
-    }
+    private static DateTime CurrentTradingDate(DateTimeOffset now) =>
+        TradingTimePolicy.TradingDate(now).ToDateTime(TimeOnly.MinValue);
 
     private void ClearFilters()
     {

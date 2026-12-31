@@ -1,13 +1,14 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
 using PersonalTradingJournal.Infrastructure.Persistence;
 using PersonalTradingJournal.Infrastructure.Persistence.Records;
 
 namespace PersonalTradingJournal.Infrastructure.DailyReview.Coaching;
 
-public sealed class CoachingAnalysisRepository(IDbContextFactory<JournalDbContext> factory) : ICoachingAnalysisRepository
+public sealed class CoachingAnalysisRepository(IDbContextFactory<JournalDbContext> factory, IApplicationPaths paths) : ICoachingAnalysisRepository
 {
     public async Task<HistoricalCoachingAccountPage> BrowseHistoricalAccountsAsync(HistoricalCoachingAccountQuery query,
         CancellationToken cancellationToken = default)
@@ -86,7 +87,15 @@ public sealed class CoachingAnalysisRepository(IDbContextFactory<JournalDbContex
     {
         ValidateId(id);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        return await db.CoachingAnalyses.Where(r => r.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var row = db.CoachingAnalyses.Where(r => r.Id == id);
+        bool manual = await row.AnyAsync(r => r.Provider == ManualReviewContract.ProviderId, cancellationToken);
+        bool deleted = await row.ExecuteDeleteAsync(cancellationToken) == 1;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (deleted && manual)
+            await new ManualReviewFiles(paths).RemoveSavedCopyAsync(ManualReviewKind.Daily, id, cancellationToken);
+        await transaction.CommitAsync(CancellationToken.None);
+        return deleted;
     }
 
     private static CoachingAnalysisSummary Summary(CoachingAnalysisRecord row) => new(row.Id, row.ReviewDate,

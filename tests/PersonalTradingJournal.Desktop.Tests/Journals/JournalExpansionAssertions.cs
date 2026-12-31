@@ -21,7 +21,7 @@ internal static class JournalExpansionAssertions
         string name = AutomationProperties.GetName(button);
         string expected = button.CommandParameter is CalendarJournalEntry card
             ? expanded ? "Close Journal" : card.Details.Entry.IsDraft ? "Continue Journal" : "Open Journal"
-            : expanded ? "Close review" : "Open review";
+            : expanded ? "Close entry" : "Open entry";
         Assert.Equal(expected, button.Content);
         Assert.StartsWith(expected + ": ", name, StringComparison.Ordinal);
         if (expanded)

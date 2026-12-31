@@ -33,8 +33,8 @@ public sealed partial class DashboardRenderTests
 
     private static void CheckSpotlightValues(DashboardView view, DashboardCurrencyPresentation report, double progress)
     {
-        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "EURUSD", 1.0831m, 1.0839m, "2026-09-10 08:00 UTC-4 New York", "PtjSuccessBrush");
-        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, "2026-09-09 08:00 UTC-4 New York", "PtjDangerBrush");
+        Check("BestTradeSpotlight", report.BestTrade, 123m, "Long", 4m, "EURUSD", 1.0831m, 1.0839m, LocalClock.Stamp(new(2026, 9, 10, 12, 0, 0, TimeSpan.Zero), "yyyy-MM-dd HH:mm"), "PtjSuccessBrush");
+        Check("WorstTradeSpotlight", report.WorstTrade, -92m, "Short", 2m, "MNQZ6", 18500.25m, 18522.75m, LocalClock.Stamp(new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero), "yyyy-MM-dd HH:mm"), "PtjDangerBrush");
 
         void Check(string name, DashboardTradeHighlight expected, decimal pnl, string side, decimal size,
             string instrument, decimal entry, decimal exit, string closedAt, string colorResource)

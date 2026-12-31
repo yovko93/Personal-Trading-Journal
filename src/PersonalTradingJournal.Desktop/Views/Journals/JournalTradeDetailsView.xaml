@@ -48,7 +48,7 @@
                                             <Run Text="{Binding InstrumentSymbol, Mode=OneWay}" /> · <Run Text="{Binding Direction, Mode=OneWay}" /> · <Run Text="{Binding TradingAccountName, Mode=OneWay}" />
                                         </TextBlock>
                                         <TextBlock Text="{Binding InstrumentDisplayName}" Style="{StaticResource JournalCaption}" Margin="0,0,0,12" />
-                                        <TextBlock Style="{StaticResource JournalLabel}" Text="New York time" />
+                                        <TextBlock Style="{StaticResource JournalLabel}" Text="Local time" />
                                         <WrapPanel>
                                             <TextBlock Style="{StaticResource Fact}" Text="{Binding OpenedAtUtc, Converter={StaticResource TradingTime}, StringFormat=Opened {0}}" />
                                             <TextBlock Style="{StaticResource Fact}" Text="{Binding ClosedAtUtc, Converter={StaticResource TradingTime}, StringFormat=Closed {0}}" />
@@ -77,7 +77,7 @@
                                         <TextBlock Text="{Binding Description, TargetNullValue=—}" Style="{StaticResource JournalBody}" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Text="{Binding Executions.Count, StringFormat=Executions ({0}) · New York time}"
+                                <TextBlock Text="{Binding Executions.Count, StringFormat=Executions ({0}) · Local time}"
                                            Style="{StaticResource JournalLabel}" Margin="0,16,0,8" />
                                 <ItemsControl ItemsSource="{Binding Executions}">
                                     <ItemsControl.ItemTemplate>

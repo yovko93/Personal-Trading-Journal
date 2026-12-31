@@ -8,7 +8,7 @@ public interface IDailyJournalStatusReader
 
     /// <summary>
     /// Returns only entries in the inclusive range, sorted by trading date.
-    /// Null Account ID aggregates all scopes, including explicit All accounts journals.
+    /// Null Account ID excludes inactive accounts and includes explicit All accounts journals.
     /// Each result retains its exact Account ID; journal reads/writes still use exact scope.
     /// A reversed range, a range exceeding 42 days, or an empty Account ID is invalid.
     /// </summary>

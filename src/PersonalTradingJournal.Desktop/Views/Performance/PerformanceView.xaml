@@ -1,6 +1,7 @@
 <UserControl x:Class="PersonalTradingJournal.Desktop.Views.Performance.PerformanceView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:PersonalTradingJournal.Desktop.ViewModels.Performance"
              xmlns:local="clr-namespace:PersonalTradingJournal.Desktop.Views.Performance"
              xmlns:dashboard="clr-namespace:PersonalTradingJournal.Desktop.Views.Dashboard"
              dashboard:DashboardReveal.MotionEnabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
@@ -25,7 +26,7 @@
                 <Setter Property="FontSize" Value="13"/>
             </Style>
             <Style x:Key="Filter" TargetType="StackPanel">
-                <Setter Property="Width" Value="188"/>
+                <Setter Property="Width" Value="166"/>
                 <Setter Property="Margin" Value="0,0,10,8"/>
             </Style>
             <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -106,25 +107,18 @@
                     </Grid>
                 </StackPanel>
             </DataTemplate>
-            <Style x:Key="DraftDate" TargetType="DatePicker">
-                <Setter Property="CalendarStyle" Value="{StaticResource RangeCalendar}"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="DatePicker">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
-                                <!-- Keep invalid ISO text on blur, as in Breakdown. -->
-                                <TextBox x:Name="DraftDateText" Style="{StaticResource PtjTextBoxStyle}" Padding="8,5"
-                                         Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
-                                         AutomationProperties.HelpText="Enter yyyy-MM-dd, or press F4 or Alt+Down for the calendar."/>
-                                <Button x:Name="PART_Button" Grid.Column="1" Content="▾" Margin="3,0,0,0" Padding="3"
-                                        AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}, StringFormat=Open calendar for {0}}"/>
-                                <Popup x:Name="PART_Popup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"/>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
+            <Style x:Key="PeriodButton" TargetType="Button" BasedOn="{StaticResource PtjButtonStyle}">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="5,2"/>
+                <Setter Property="MinWidth" Value="34"/>
+                <Setter Property="MinHeight" Value="34"/>
+            </Style>
+            <Style x:Key="DateShortcut" TargetType="Button" BasedOn="{StaticResource PtjSecondaryButtonStyle}">
+                <Setter Property="Command" Value="{Binding ShortcutCommand}"/>
+                <Setter Property="Margin" Value="0,0,6,6"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Padding" Value="5,6"/>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -143,19 +137,49 @@
                     <ComboBox x:Name="InstrumentPicker" ItemsSource="{Binding Instruments}" SelectedItem="{Binding Instrument}"
                               DisplayMemberPath="Name" ToolTip="{Binding Instrument.Name}" AutomationProperties.Name="Instrument" AutomationProperties.HelpText="{Binding Instrument.Name}"/>
                 </StackPanel>
-                <StackPanel Style="{StaticResource Filter}">
-                    <Label Content="Closed date (New York)" Target="{Binding ElementName=PeriodPicker}"/>
-                    <ComboBox x:Name="PeriodPicker" ItemsSource="{Binding Presets}" SelectedValuePath="Value"
-                              ToolTip="Performance days start at midnight in New York. Calendar and standard Trades filters start the next day at 18:00."
-                              AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
-                              SelectedValue="{Binding Preset}" DisplayMemberPath="Name" AutomationProperties.Name="Closed date (New York)"/>
+                <StackPanel Style="{StaticResource Filter}" Width="296">
+                    <Label Content="Period" Target="{Binding ElementName=DateRangeControl}"/>
+                    <Border Background="{DynamicResource PtjSurfaceBrush}" BorderBrush="{DynamicResource PtjBorderBrush}"
+                            BorderThickness="1" CornerRadius="6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="EarlierPeriod" Command="{Binding EarlierCommand}" Style="{StaticResource PeriodButton}"
+                                    AutomationProperties.Name="Previous period" ToolTip="Previous period">
+                                <Path Style="{StaticResource PtjDisclosureChevron}" RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform><RotateTransform Angle="180"/></Path.RenderTransform>
+                                </Path>
+                            </Button>
+                            <Button x:Name="DateRangeControl" Grid.Column="1" Command="{Binding ToggleRangeCommand}" Style="{StaticResource PeriodButton}"
+                                    BorderThickness="1,0" Padding="10,2"
+                                    HorizontalContentAlignment="Stretch" PreviewKeyDown="OnRangeKeyDown"
+                                    AutomationProperties.Name="{Binding RangeLabel, StringFormat=Select period {0}}"
+                                    ToolTip="Select trading dates. Each day starts at 18:00 New York time on the previous date."
+                                    AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}">
+                                <DockPanel>
+                                    <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource PtjAccentBrush}"
+                                               VerticalAlignment="Center" FontSize="16" Margin="0,0,6,0"/>
+                                    <Path DockPanel.Dock="Right" Style="{StaticResource PtjDisclosureChevron}" Tag="{Binding IsDateRangeOpen}" Margin="6,0,0,0"
+                                          Stroke="{DynamicResource PtjTextSecondaryBrush}" Data="M 6,4 L 10,8 6,12" StrokeThickness="1.7"/>
+                                    <TextBlock x:Name="PeriodLabel" Text="{Binding RangeLabel}" FontWeight="SemiBold" TextAlignment="Center"
+                                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                                </DockPanel>
+                            </Button>
+                            <Button x:Name="LaterPeriod" Grid.Column="2" Command="{Binding LaterCommand}" Style="{StaticResource PeriodButton}"
+                                    AutomationProperties.Name="Next period" ToolTip="Next period">
+                                <Path Style="{StaticResource PtjDisclosureChevron}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
                 </StackPanel>
-                <StackPanel Style="{StaticResource Filter}" Width="134">
+                <StackPanel Style="{StaticResource Filter}" Width="114">
                     <Label Content="Currency" Target="{Binding ElementName=CurrencyPicker}"/>
                     <DockPanel>
-                        <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Content="▾" Width="32" Padding="2" Margin="3,0,0,0"
+                        <Button x:Name="CurrencyOptions" DockPanel.Dock="Right" Width="32" Padding="2" Margin="3,0,0,0"
                                 AutomationProperties.Name="Choose a currency" ToolTip="Choose a currency"
                                 interactions:EntityActionMenu.OpensContextMenu="True">
+                            <Path Style="{StaticResource PtjMenuChevron}" />
                             <Button.ContextMenu>
                                 <ContextMenu Style="{StaticResource PtjEntityActionMenuStyle}"
                                              ItemsSource="{Binding PlacementTarget.DataContext.Currencies, RelativeSource={RelativeSource Self}}"
@@ -168,42 +192,86 @@
                     </DockPanel>
                 </StackPanel>
                 <WrapPanel Margin="0,20,0,0">
-                    <Button Content="Apply" Command="{Binding ApplyCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}" Margin="0,0,8,8"/>
+                    <Button x:Name="ApplyFiltersButton" Content="Apply" Command="{Binding ApplyCommand}" Margin="0,0,8,8">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PtjWorkspaceCreateButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDateRangeOpen}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button x:Name="ClearFiltersButton" Content="Clear Filters" Command="{Binding ClearFiltersCommand}"
                             Style="{StaticResource PtjSecondaryButtonStyle}" FontSize="16" Margin="0,0,8,8"
                             ToolTip="Apply all accounts and instruments, USD and this month to date with comparison enabled."
                             AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
                     <Button x:Name="RefreshButton" Content="Refresh" Command="{Binding RefreshCommand}" Style="{DynamicResource PtjWorkspaceRefreshButtonStyle}" FontSize="16"
-                            ToolTip="Reload the applied report and keep draft changes." Margin="0,0,8,8"/>
+                            ToolTip="Refresh the report without applying pending changes." Margin="0,0,8,8"/>
                     <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource PtjCancelButtonStyle}" Margin="0,0,0,8"
                             Visibility="{Binding IsLoading, Converter={StaticResource Visible}}"/>
                 </WrapPanel>
             </WrapPanel>
-            <WrapPanel Visibility="{Binding IsCustom, Converter={StaticResource Visible}}">
-                <StackPanel Style="{StaticResource Filter}">
-                    <Label Content="From (yyyy-MM-dd)" Target="{Binding ElementName=FromDate}"/>
-                    <DatePicker x:Name="FromDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="From date in New York"
-                                Tag="{Binding StartText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding StartDate}"/>
-                </StackPanel>
-                <StackPanel Style="{StaticResource Filter}">
-                    <Label Content="To (yyyy-MM-dd)" Target="{Binding ElementName=ToDate}"/>
-                    <DatePicker x:Name="ToDate" Style="{StaticResource DraftDate}" AutomationProperties.Name="To date in New York"
-                                Tag="{Binding EndText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDate="{Binding EndDate}"/>
-                </StackPanel>
-            </WrapPanel>
-            <WrapPanel>
-                <WrapPanel Margin="0,0,14,6" Visibility="{Binding CanNavigate, Converter={StaticResource Visible}}">
-                    <Button Content="‹" Command="{Binding EarlierCommand}" AutomationProperties.Name="Previous draft period"/>
-                    <Button Content="›" Command="{Binding LaterCommand}" AutomationProperties.Name="Next draft period"/>
+            <Border x:Name="RangePanel" Style="{StaticResource PtjCardStyle}" Padding="12" Margin="0,2,0,10"
+                    HorizontalAlignment="Left" Visibility="{Binding IsDateRangeOpen, Converter={StaticResource Visible}}"
+                    PreviewKeyDown="OnRangeKeyDown" IsVisibleChanged="OnRangeVisibilityChanged">
+                <WrapPanel>
+                    <StackPanel Width="240" Margin="0,0,14,6">
+                        <DockPanel Margin="0,0,0,6">
+                            <Label Content="From" Target="{Binding ElementName=FromDate}" VerticalAlignment="Center" Width="48" Padding="0"/>
+                            <TextBox x:Name="FromDate" Text="{Binding StartText, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource PtjTextBoxStyle}" Padding="8,4" ToolTip="yyyy-MM-dd"
+                                     AutomationProperties.Name="From trading date" AutomationProperties.HelpText="Enter yyyy-MM-dd or select a date below."/>
+                        </DockPanel>
+                        <Calendar x:Name="StartCalendar" SelectedDate="{Binding StartDate}" DisplayDate="{Binding StartDate, Mode=OneWay}"
+                                  Style="{StaticResource RangeCalendar}" Width="240" AutomationProperties.Name="From calendar"
+                                  dashboard:CalendarRange.Start="{Binding StartDate}" dashboard:CalendarRange.End="{Binding EndDate}"
+                                  dashboard:CalendarRange.IsDraft="{Binding HasUnappliedChanges}"/>
+                    </StackPanel>
+                    <StackPanel Width="240" Margin="0,0,14,6">
+                        <DockPanel Margin="0,0,0,6">
+                            <Label Content="To" Target="{Binding ElementName=ToDate}" VerticalAlignment="Center" Width="48" Padding="0"/>
+                            <TextBox x:Name="ToDate" Text="{Binding EndText, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource PtjTextBoxStyle}" Padding="8,4" ToolTip="yyyy-MM-dd"
+                                     AutomationProperties.Name="To trading date" AutomationProperties.HelpText="Enter yyyy-MM-dd or select a date below."/>
+                        </DockPanel>
+                        <Calendar x:Name="EndCalendar" SelectedDate="{Binding EndDate}" DisplayDate="{Binding EndDate, Mode=OneWay}"
+                                  Style="{StaticResource RangeCalendar}" Width="240" AutomationProperties.Name="To calendar"
+                                  dashboard:CalendarRange.Start="{Binding StartDate}" dashboard:CalendarRange.End="{Binding EndDate}"
+                                  dashboard:CalendarRange.IsDraft="{Binding HasUnappliedChanges}"/>
+                    </StackPanel>
+                    <StackPanel Width="240">
+                        <TextBlock Text="Quick dates" FontWeight="SemiBold" Margin="0,6,0,12"/>
+                        <UniformGrid Columns="2" Margin="0,0,-6,0">
+                            <Button x:Name="PickToday" Content="Today" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.Today}"/>
+                            <Button x:Name="PickLast30Days" Content="Last 30 days" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.Last30Days}"/>
+                            <Button x:Name="PickWeekToDate" Content="Week to date" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.WeekToDate}"/>
+                            <Button x:Name="PickMonthToDate" Content="Month to date" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.MonthToDate}"/>
+                            <Button x:Name="PickThisWeek" Content="This week" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.ThisWeek}"/>
+                            <Button x:Name="PickThisMonth" Content="This month" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.ThisMonth}"/>
+                            <Button x:Name="PickLastWeek" Content="Last week" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.LastWeek}"/>
+                            <Button x:Name="PickLastMonth" Content="Last month" Style="{StaticResource DateShortcut}" CommandParameter="{x:Static vm:PerformanceShortcut.LastMonth}"/>
+                        </UniformGrid>
+                        <UniformGrid Columns="2" Margin="0,16,0,0">
+                            <Button Content="Cancel" Command="{Binding ToggleRangeCommand}" Style="{StaticResource PtjCancelButtonStyle}" Margin="0,0,6,0"/>
+                            <Button x:Name="ApplyRangeButton" Content="Apply" Command="{Binding ApplyCommand}" Style="{StaticResource PtjWorkspaceCreateButtonStyle}"/>
+                        </UniformGrid>
+                    </StackPanel>
                 </WrapPanel>
-                <CheckBox Content="Compare with previous period" Foreground="{DynamicResource PtjTextPrimaryBrush}"
-                          IsChecked="{Binding Compare}" VerticalAlignment="Center" Margin="0,3,14,6"/>
-                <Button x:Name="ResetDraftButton" Content="Reset draft" Command="{Binding ResetDraftCommand}" Padding="10,4" Margin="0,0,0,6"
-                        Visibility="{Binding HasUnappliedChanges, Converter={StaticResource Visible}}"/>
+            </Border>
+            <WrapPanel Margin="0,1,0,0">
+                <CheckBox x:Name="ComparePeriods" Content="{Binding CompareLabel}" Foreground="{DynamicResource PtjTextPrimaryBrush}"
+                          IsChecked="{Binding Compare}" VerticalAlignment="Center" Margin="0,3,20,3" FontSize="13"/>
+                <TextBlock x:Name="PeriodSample" Text="{Binding Applied.CurrentSample}" Style="{StaticResource Caption}"
+                           VerticalAlignment="Center" ToolTip="{Binding Applied.Samples}" AutomationProperties.HelpText="{Binding Applied.Samples}"
+                           Visibility="{Binding ReportReady, Converter={StaticResource Visible}}"/>
             </WrapPanel>
-            <TextBlock x:Name="DraftPreview" Text="{Binding DraftDates}" Style="{StaticResource Caption}"
-                       Foreground="{DynamicResource PtjAccentBrush}" AutomationProperties.LiveSetting="Polite"
-                       interactions:LiveAnnouncement.Text="{Binding DraftDates}"/>
+            <DockPanel x:Name="DraftPreview" Margin="0,6,0,0" Visibility="{Binding ShowPendingFilters, Converter={StaticResource Visible}}">
+                <Button x:Name="ResetDraftButton" Content="Reset draft" Command="{Binding ResetDraftCommand}" Padding="10,4" Margin="0,0,10,0"/>
+                <TextBlock Text="{Binding Applied.Scope, StringFormat=Showing {0}}" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                           ToolTip="{Binding DraftDates}" AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding DraftDates}"/>
+            </DockPanel>
             <TextBlock Text="{Binding Validation}" Foreground="{DynamicResource PtjDangerBrush}" Style="{StaticResource Caption}"
                        AutomationProperties.LiveSetting="Polite" interactions:LiveAnnouncement.Text="{Binding Validation}"/>
             <TextBlock Text="{Binding Error}" Foreground="{DynamicResource PtjDangerBrush}" Style="{StaticResource Caption}"
@@ -243,9 +311,6 @@
                         </Style>
                     </StackPanel.Style>
                     <StackPanel dashboard:DashboardReveal.Order="0" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
-                        <TextBlock Text="{Binding Applied.Scope}" FontWeight="SemiBold" Margin="0,6,0,3"
-                                   Style="{StaticResource ReportAnnouncement}" FontSize="14" Foreground="{DynamicResource PtjTextPrimaryBrush}"/>
-                        <TextBlock Text="{Binding Applied.Samples}" Style="{StaticResource Caption}"/>
                         <TextBlock x:Name="EmptyMessage" Text="{Binding Applied.EmptyMessage}" Style="{StaticResource ReportAnnouncement}" Margin="0,8,0,0"/>
                     </StackPanel>
                     <StackPanel x:Name="ReportDetails" Visibility="{Binding Applied.HasData, Converter={StaticResource Visible}, FallbackValue=Collapsed}">

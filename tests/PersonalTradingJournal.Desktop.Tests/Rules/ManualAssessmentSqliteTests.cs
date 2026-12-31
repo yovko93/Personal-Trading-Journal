@@ -17,7 +17,7 @@ public sealed class ManualAssessmentSqliteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RealDayWorkflowSavesAllOutcomesCorrectionsExactScopeAndRestart(bool aggregate)
+    public async Task HistoricalDayAssessmentsKeepTheirExactScopeAndAreReadOnlyAfterRestart(bool aggregate)
     {
         await using var db = await JournalSqliteTests.JournalTestDatabase.CreateAsync();
         var account = new TradingAccount("Synthetic assessment account", TradingAccountType.Personal, null, null, "USD", 0, DateTimeOffset.UtcNow.AddDays(-2));
@@ -30,27 +30,40 @@ public sealed class ManualAssessmentSqliteTests
         RuleAssessmentViewModel Create(IServiceProvider services) => new(services.GetRequiredService<IManualRuleAssessmentReader>(), services.GetRequiredService<ITradingRuleReader>(),
             services.GetRequiredService<ITradingRuleStore>(), services.GetRequiredService<ITradingRuleAssessmentStore>(),
             new(services.GetRequiredService<ITradingRuleStore>(), services.GetRequiredService<ITradingRuleAssessmentStore>(), TimeProvider.System), new FakeDialogService { ConfirmationResult = true });
-        var target = TradingRuleAssessmentTarget.ForNewYorkDay(date, scope); var vm = Create(db.Provider); await vm.OpenAsync(target);
-        Assert.True(vm.CanRecord); Assert.Contains(aggregate ? "aggregate" : account.Name, vm.TargetLabel);
-        await vm.EvidenceKindCommand.ExecuteAsync(vm.Kinds.Single(k => k.Value == TradingRuleEvidenceKind.Journal));
-        Assert.Equal(journal.Id, Assert.Single(vm.Evidence).Option.Reference.SourceId);
+        // Seed the stored format from earlier releases, including an amendment.
+        var target = TradingRuleAssessmentTarget.ForNewYorkDay(date, scope);
+        var store = db.Provider.GetRequiredService<ITradingRuleAssessmentStore>();
+        var recordedAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+        Guid? prior = null;
         foreach (var outcome in new[] { TradingRuleAssessmentOutcome.CannotEvaluate, TradingRuleAssessmentOutcome.NoViolation, TradingRuleAssessmentOutcome.ConfirmedViolation })
         {
-            vm.Explanation = "Synthetic evaluation of recorded reflection"; vm.Outcome = outcome;
-            vm.Evidence[0].Selected = true; vm.Sufficient = outcome != TradingRuleAssessmentOutcome.CannotEvaluate;
-            await vm.SaveCommand.ExecuteAsync(null); Assert.Contains("saved and verified", vm.Message);
+            var entry = TradingRuleAssessment.Record(Guid.NewGuid(), rule, target, outcome, TradingRuleAssessmentSource.Manual,
+                TradingRuleAssessmentBasis.RecordedEvidence, outcome == TradingRuleAssessmentOutcome.CannotEvaluate
+                    ? TradingRuleEvidenceSufficiency.Missing : TradingRuleEvidenceSufficiency.Sufficient,
+                "Recorded reflection", [new(TradingRuleEvidenceKind.Journal, journal.Id, journal.Revision)], prior, recordedAt);
+            Assert.True(await store.TryAppendAsync(entry, 1, prior));
+            prior = entry.Id;
+            recordedAt = recordedAt.AddMinutes(1);
         }
-        Assert.Equal(3, vm.History.Count); Assert.Equal(1, vm.History[0].Details.Assessment.RuleRevision.Revision);
-        var stale = Create(db.Provider); await stale.OpenAsync(target); stale.Explanation = "Retain local correction";
-        vm.Explanation = "Newer correction"; await vm.SaveCommand.ExecuteAsync(null); await stale.SaveCommand.ExecuteAsync(null);
-        Assert.Equal("Retain local correction", stale.Explanation); Assert.Contains("changed", stale.Message);
-        await using var context = await db.ContextFactory.CreateDbContextAsync(); Assert.Equal(4, await context.TradingRuleAssessments.CountAsync());
+        await using var context = await db.ContextFactory.CreateDbContextAsync();
         var root = Path.GetDirectoryName(Path.GetDirectoryName(context.Database.GetDbConnection().DataSource))!;
         await using var restart = new ServiceCollection().AddPersistence(new LocalApplicationPaths(root)).BuildServiceProvider();
         var fresh = Create(restart); await fresh.OpenAsync(null, rule.RuleId);
-        Assert.Equal(4, fresh.History.Count); Assert.False(fresh.HasTarget);
-        await fresh.OpenTargetCommand.ExecuteAsync(fresh.History[0]); Assert.Equal(target, fresh.Target);
-        Assert.Equal(scope.Kind, fresh.Target!.AccountScope.Kind); Assert.Equal("Newer correction", fresh.History[0].Details.Assessment.Explanation);
-        vm.Deactivate(); stale.Deactivate(); fresh.Deactivate();
+        Assert.Equal(3, fresh.History.Count);
+        Assert.Equal(prior, fresh.History[0].Details.Assessment.Id);
+        Assert.All(fresh.History, row =>
+        {
+            Assert.Equal(target, row.Details.Assessment.Target);
+            Assert.Equal(journal.Id, Assert.Single(row.Details.Evidence).Reference.SourceId);
+            Assert.False(row.CanCorrect);
+            Assert.False(fresh.OpenTargetCommand.CanExecute(row));
+        });
+        await fresh.OpenTargetCommand.ExecuteAsync(fresh.History[0]);
+        Assert.False(fresh.HasTarget);
+        Assert.False(fresh.CanRecord);
+        Assert.False(fresh.RunChecksCommand.CanExecute(null));
+        await Assert.ThrowsAsync<ArgumentException>(() => fresh.OpenAsync(target));
+        Assert.Equal(3, await context.TradingRuleAssessments.CountAsync());
+        fresh.Deactivate();
     }
 }

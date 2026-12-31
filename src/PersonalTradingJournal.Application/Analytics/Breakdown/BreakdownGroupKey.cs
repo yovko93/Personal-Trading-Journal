@@ -79,7 +79,7 @@ public sealed record BreakdownGroupKey : IComparable<BreakdownGroupKey>
 
     /// <summary>Uses the original opening instant, independently of closure-date membership.</summary>
     public static BreakdownGroupKey FromNewYorkEntryWeekday(DateTimeOffset openedAtUtc) =>
-        ForEntryWeekday(TradingTimePolicy.ConvertUtcToTradingTime(openedAtUtc).DayOfWeek);
+        ForEntryWeekday(TradingTimePolicy.TradingDate(openedAtUtc).DayOfWeek);
 
     /// <summary>Both occurrences of a repeated autumn hour belong to the same 00–23 group.</summary>
     public static BreakdownGroupKey FromNewYorkEntryHour(DateTimeOffset openedAtUtc) =>

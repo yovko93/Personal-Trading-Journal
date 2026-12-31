@@ -681,6 +681,52 @@ namespace PersonalTradingJournal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PeriodGoalRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AccountDisplayName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("FirstDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "FirstDate")
+                        .IsUnique()
+                        .HasFilter("\"AccountId\" IS NULL");
+
+                    b.HasIndex("Kind", "FirstDate", "AccountId")
+                        .IsUnique()
+                        .HasFilter("\"AccountId\" IS NOT NULL");
+
+                    b.ToTable("PeriodGoals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PeriodGoals_Kind", "Kind IN (0,1)");
+
+                            t.HasCheckConstraint("CK_PeriodGoals_Revision", "Revision >= 1");
+
+                            t.HasCheckConstraint("CK_PeriodGoals_Text", "length(Text) <= 500");
+                        });
+                });
+
             modelBuilder.Entity("PersonalTradingJournal.Infrastructure.Persistence.Records.PeriodReviewRecord", b =>
                 {
                     b.Property<Guid>("Id")

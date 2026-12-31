@@ -45,9 +45,8 @@ public static class PeriodReviewPatternsCalculator
 
         var current = evidence.ApplicableRules.Where(r => r.IsActive && r.Definition.IsGlobal).ToDictionary(r => r.RuleId);
         var liveTargets = trades.Select(t => TradingRuleAssessmentTarget.ForTrade(t.TradeId, t.Account.Id)).ToHashSet();
-        int days = evidence.Query.LastDate.DayNumber - evidence.Query.FirstDate.DayNumber + 1;
-        // Reject before allocating a potentially enormous Rule × target population. No partial summary.
-        if (checked((long)current.Count * (liveTargets.Count + days)) > maxTargets) return Limit("rule-targets");
+        // Only trades can receive new assessments. Historical day results are added below from saved records.
+        if (checked((long)current.Count * liveTargets.Count) > maxTargets) return Limit("rule-targets");
         var histories = evidence.Assessments.GroupBy(a => new TargetKey(a.Assessment.RuleRevision.RuleId,
             a.Assessment.RuleRevision.Revision, a.Assessment.Target)).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Sequence).ToArray());
         foreach (var family in allAssessments.GroupBy(a => (a.Assessment.RuleRevision.RuleId, a.Assessment.Target)))
@@ -57,9 +56,6 @@ public static class PeriodReviewPatternsCalculator
         {
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var target in liveTargets) Add(rule, target, PeriodRuleDenominator.CurrentAssessmentOpportunities);
-            for (int d = 0; d < days; d++)
-                Add(rule, TradingRuleAssessmentTarget.ForNewYorkDay(evidence.Query.FirstDate.AddDays(d), evidence.Query.Scope),
-                    PeriodRuleDenominator.CurrentAssessmentOpportunities);
         }
         foreach (var history in histories.Values)
         {
@@ -108,8 +104,8 @@ public static class PeriodReviewPatternsCalculator
             var state = !rule.Definition.IsGlobal ? PeriodRuleVersionState.LegacyScoped :
                 !current.TryGetValue(rule.RuleId, out var active) ? PeriodRuleVersionState.NotInActiveGlobalCatalog :
                 active.Revision == rule.Revision ? PeriodRuleVersionState.CurrentGlobal : PeriodRuleVersionState.SupersededGlobal;
-            bool automatic = state == PeriodRuleVersionState.CurrentGlobal && rule.Definition.AutomaticCriterion is { } criterion &&
-                (target.Kind == TradingRuleTargetKind.Trade ? criterion.Capability == RuleCheckCapability.ClosedTradeLoss : criterion.Capability == RuleCheckCapability.ClosedDayLoss);
+            bool automatic = state == PeriodRuleVersionState.CurrentGlobal && target.Kind == TradingRuleTargetKind.Trade &&
+                rule.Definition.AutomaticCriterion?.Capability == RuleCheckCapability.ClosedTradeLoss;
             var outcome = history.LastOrDefault()?.Assessment.Outcome switch
             {
                 null => RuleCoverageOutcome.NotAssessed,

@@ -45,7 +45,7 @@ public sealed partial class JournalViewModel
 
     public string? RecoveryMessage => _offered is not { } copy ? null :
         !MatchesLoadedEntry(copy) ? "The Journal or Account has changed. You can copy the unsaved fields below before discarding them." :
-        IsCompleted && !IsEditorOpen ? "Unsaved changes found. Choose Reopen review before restoring them." :
+        IsCompleted && !IsEditorOpen ? "Unsaved changes found. Choose Edit entry before restoring them." :
         $"Unsaved fields found for {SelectedTradingDate:dd MMM yyyy} · {AccountOption(copy.TargetAccount).JournalName}. " +
         "Restore them in the editor or discard the temporary copy. Your saved Journal stays unchanged.";
 

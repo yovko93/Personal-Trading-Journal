@@ -54,7 +54,7 @@ public sealed class CalendarSqliteRefreshTests
             await vm.ActivateAsync();
             await vm.SelectDayCommand.ExecuteAsync(CalendarDayDetailsTests.Cell(vm, new(2026, 9, 5)));
             await vm.ViewTradeCommand.ExecuteAsync(vm.DayTrades[0].Trade);
-            Assert.Equal("12:35:00", vm.DayTrades[0].ClosingTime);
+            Assert.Equal(LocalClock.Text(vm.DayTrades[0].Trade.ClosedAtUtc!.Value, "HH:mm:ss"), vm.DayTrades[0].ClosingTime);
             await editor.ShowSelectedTradeEditCommand.ExecuteAsync(null);
             editor.ExitPriceText = "110";
             await editor.SaveTradeEditCommand.ExecuteAsync(null);

@@ -21,7 +21,7 @@ public sealed partial class TradesViewModel
     public BreakdownTradeContext? BreakdownScope => _analyticsScope as BreakdownTradeContext;
     public bool HasBreakdownScope => BreakdownScope is not null;
     public bool HasAnalyticsScope => _analyticsScope is not null || SetupScope is not null || MistakeScope is not null;
-    private string SourceName => MistakeScope is not null ? "Mistakes" : SetupScope is not null ? "Trading Setups" : _analyticsScope is PerformanceTradeContext ? "Performance" : "Breakdown";
+    private string SourceName => MistakeScope is not null ? "Mistakes" : SetupScope is not null ? "Trading Setups" : _analyticsScope is PerformanceTradeContext ? "Performance" : _analyticsScope is ReviewTradeContext ? "Review" : "Breakdown";
     public string ReturnLabel => $"Back to {SourceName}";
     private static string Contributors(int count) =>
         count == 1 ? "1 original contributor" : $"{count} original contributors";
@@ -36,6 +36,8 @@ public sealed partial class TradesViewModel
             // scope here without reading a transient count of zero available Trades.
             if (_analyticsScope is BreakdownTradeContext breakdown)
                 return $"{breakdown.GroupingLabel}: {breakdown.GroupLabel}. {Contributors(breakdown.OriginalCount)}. {breakdown.AppliedContext}. {action}";
+            if (_analyticsScope is ReviewTradeContext review)
+                return $"{review.Selection}. {Contributors(review.Cohort.TradeIds.Count)}. {review.AppliedContext}. Return to Review.";
             if (_analyticsScope is not PerformanceTradeContext scope) return action;
             return $"{scope.Selection}. {Contributors(scope.Cohort.TradeIds.Count)}. {scope.AppliedContext}. {action}";
         }
@@ -65,12 +67,15 @@ public sealed partial class TradesViewModel
                 string period = breakdown.PeriodLabel.Length > 0 ? $" · {breakdown.PeriodLabel}" : "";
                 return $"{count}{period} · {breakdown.Selection.Query.Currency} · {breakdown.FinancialSource} · List filters paused";
             }
+            if (scope is ReviewTradeContext review)
+                return $"Review · {review.Selection}\n{review.AppliedContext}\n{TotalCount} of {review.Cohort.TradeIds.Count} available · Current records · List filters paused";
             if (scope is not PerformanceTradeContext performance) throw new InvalidOperationException("Unknown analysis scope.");
             string title = performance.Selection;
             string contributors = Contributors(scope.Cohort.TradeIds.Count);
             return $"{SourceName} · {title}\n{scope.AppliedContext}\n{TotalCount} currently available of {contributors} · {scope.FinancialSource}. Current records, not historical values. New matching Trades are excluded. Your Trades list filters are paused until you exit {SourceName} scope.";
         }
     }
+    public Func<Task>? ReturnToReviewAsync { get; set; }
     public Func<Task>? ReturnToPerformanceAsync { get; set; }
     public Func<Task>? ReturnToBreakdownAsync { get; set; }
     public IAsyncRelayCommand BackToBreakdownCommand { get; private set; } = null!;
@@ -79,7 +84,8 @@ public sealed partial class TradesViewModel
     {
         BackToBreakdownCommand = new AsyncRelayCommand(async () =>
         {
-            var back = MistakeScope is not null ? ReturnToMistakesAsync : SetupScope is not null ? ReturnToSetupsAsync : HasBreakdownScope ? ReturnToBreakdownAsync : ReturnToPerformanceAsync;
+            var back = MistakeScope is not null ? ReturnToMistakesAsync : SetupScope is not null ? ReturnToSetupsAsync : HasBreakdownScope ? ReturnToBreakdownAsync
+                : _analyticsScope is ReviewTradeContext ? ReturnToReviewAsync : ReturnToPerformanceAsync;
             if (HasAnalyticsScope && TryLeaveBreakdownScope() && back is not null) await back();
         });
         ExitBreakdownScopeCommand = new AsyncRelayCommand(ExitBreakdownScopeAsync);
@@ -119,7 +125,7 @@ public sealed partial class TradesViewModel
         _browseActive = false; InvalidateBrowse(IsTradeListLoading || HasAnalyticsScope);
         // Performance is an excursion. Release its membership without issuing a read
         // while the list is inactive. Breakdown retains its established Back behavior.
-        if (MistakeScope is not null || SetupScope is not null || _analyticsScope is PerformanceTradeContext) RestoreOrdinaryQuery();
+        if (MistakeScope is not null || SetupScope is not null || _analyticsScope is PerformanceTradeContext or ReviewTradeContext) RestoreOrdinaryQuery();
         ClearTradingSetupSuccess();
         ShowTradeDetailCommand.Cancel(); ShowTradeEditCommand.Cancel(); ShowSelectedTradeEditCommand.Cancel();
         IsTradeDetailLoading = false;

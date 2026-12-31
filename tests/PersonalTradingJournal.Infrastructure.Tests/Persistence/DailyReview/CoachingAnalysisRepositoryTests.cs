@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using PersonalTradingJournal.Application.Common.Storage;
 using PersonalTradingJournal.Application.Accounts;
 using PersonalTradingJournal.Application.DailyReview;
 using PersonalTradingJournal.Application.DailyReview.Coaching;
@@ -45,7 +46,7 @@ public sealed class CoachingAnalysisRepositoryTests
             await context.TradingAccounts.Where(a => a.Id == named.Id).ExecuteDeleteAsync();
 
         var commands = new ReadCommands();
-        var readOnly = new CoachingAnalysisRepository(await Factory.Create(db, commands, readOnly: true));
+        var readOnly = new CoachingAnalysisRepository(await Factory.Create(db, commands, readOnly: true), db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         var first = await readOnly.BrowseHistoricalAccountsAsync(new(Day));
         var second = await readOnly.BrowseHistoricalAccountsAsync(new(Day, 2));
         Assert.Equal(28, first.TotalCount);
@@ -213,7 +214,7 @@ public sealed class CoachingAnalysisRepositoryTests
         using var cts = new CancellationTokenSource();
         var interceptor = new AfterInsert(cts, cancel);
         var factory = await Factory.Create(db, interceptor);
-        var repository = new CoachingAnalysisRepository(factory);
+        var repository = new CoachingAnalysisRepository(factory, db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         var snapshot = Snapshot(EmptyPacket());
         await Assert.ThrowsAnyAsync<Exception>(() => repository.SaveAsync(snapshot, cts.Token));
         Assert.True(interceptor.Inserted);
@@ -235,7 +236,7 @@ public sealed class CoachingAnalysisRepositoryTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.GetAsync(saved.Summary.Id, cancelled));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.BrowseAsync(new(Day, new()), cancelled));
         var commands = new ReadCommands();
-        var readOnly = new CoachingAnalysisRepository(await Factory.Create(db, commands, readOnly: true));
+        var readOnly = new CoachingAnalysisRepository(await Factory.Create(db, commands, readOnly: true), db.ServiceProvider.GetRequiredService<IApplicationPaths>());
         Assert.Equal(saved, await readOnly.GetAsync(saved.Summary.Id));
         commands.Sql.Clear();
         Assert.Single((await readOnly.BrowseAsync(new(Day, new()))).Items);

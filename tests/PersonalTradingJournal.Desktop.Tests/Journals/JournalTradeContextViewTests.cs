@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -66,7 +68,8 @@ public sealed class JournalTradeContextViewTests
             Assert.Equal(Visibility.Visible, ((TextBlock)emptyView.FindName("ContextEmpty")).Visibility);
             Assert.True(((ComboBox)emptyView.FindName("TradePeriod")).IsEnabled);
             Assert.Empty(((ItemsControl)emptyView.FindName("ContextRows")).Items);
-            Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
+            Assert.Equal("No closed trades", ((TextBlock)emptyView.FindName("ContextEmpty")).Text);
+            Assert.Contains("still save", ((TextBlock)emptyView.FindName("ContextEmpty")).ToolTip!.ToString());
             foreach (var name in new[] { "ContextCount", "ContextStatus", "ContextSummaries", "ContextScroller", "TradeDetailsTable" })
                 Assert.Equal(Visibility.Collapsed, ((FrameworkElement)emptyView.FindName(name)).Visibility);
             var (errorView, _) = Layout(failed, "Dark", 480);
@@ -85,15 +88,31 @@ public sealed class JournalTradeContextViewTests
         using var phase = CalendarStaTest.Phase($"Journal context {theme} {width} DIP / {dpi} DPI");
         var (view, outer) = Layout(vm, theme, width);
         var expander = (Expander)view.FindName("TradeDetailsTable");
+        var toggle = (ToggleButton)view.FindName("ClosedTradesToggle");
+        var togglePeer = (IToggleProvider)new ToggleButtonAutomationPeer(toggle);
+        var chevron = (System.Windows.Shapes.Path)toggle.Template.FindName("Chevron", toggle);
+        var indicator = (Border)toggle.Template.FindName("Indicator", toggle);
+        Assert.NotNull(toggle.FocusVisualStyle);
+        Assert.True(toggle.Focusable && toggle.IsTabStop);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
+        Assert.Same(toggle.FindResource("PtjJournalReviewSurfaceBrush"), indicator.Background);
         Assert.False(expander.IsExpanded);
         Assert.Equal(Visibility.Visible, expander.Visibility);
-        Assert.Contains("00:00–00:00", vm.ScopeLabel);
+        Assert.Contains("Local time", vm.ScopeLabel);
         var picker = (ComboBox)view.FindName("TradePeriod");
-        Assert.Equal(JournalTradePeriod.CalendarDay, picker.SelectedValue);
-        Assert.Equal(new[] { "Calendar day", "Trading session" }, picker.Items.Cast<ComboBoxItem>().Select(item => item.Content));
+        Assert.Equal(JournalTradePeriod.TradingSession, picker.SelectedValue);
+        Assert.Equal(new[] { "NY calendar day", "Trading session" }, picker.Items.Cast<ComboBoxItem>().Select(item => item.Content));
         Assert.Equal(Visibility.Visible, ((ItemsControl)view.FindName("ContextSummaries")).Visibility);
+        togglePeer.Toggle(); Flush(); outer.UpdateLayout();
+        Assert.True(expander.IsExpanded);
+        Assert.Equal(90, Assert.IsType<RotateTransform>(chevron.RenderTransform).Angle);
+        Assert.Same(toggle.FindResource("PtjAccentBrush"), indicator.Background);
+        togglePeer.Toggle(); Flush(); outer.UpdateLayout();
+        Assert.False(expander.IsExpanded);
+        Assert.True(chevron.RenderTransform.Value.IsIdentity);
         expander.IsExpanded = true;
-        outer.UpdateLayout();
+        Flush(); outer.UpdateLayout();
+        Assert.True(toggle.IsChecked);
         var rows = (ItemsControl)view.FindName("ContextRows");
         var header = (Grid)view.FindName("ContextHeader");
         var table = (StackPanel)view.FindName("ContextTable");
@@ -102,7 +121,7 @@ public sealed class JournalTradeContextViewTests
         Assert.Equal(2, ((ItemsControl)view.FindName("ContextSummaries")).Items.Count);
         Assert.Equal(vm.CountText, ((TextBlock)view.FindName("ContextCount")).Text);
         Assert.Equal(Visibility.Collapsed, ((TextBlock)view.FindName("ContextEmpty")).Visibility);
-        Assert.Equal(new[] { "Details", "Time (New York)", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
+        Assert.Equal(new[] { "Details", "Local time", "Instrument", "Account", "Net P&L", "Size", "Direction", "Setup", "Trading Mistakes" },
             header.Children.OfType<TextBlock>().OrderBy(Grid.GetColumn).Select(t => t.Text));
         Assert.True(NestedTableWheelRouting.GetForwardVerticalWheel(scroller));
         foreach (var heading in header.Children.OfType<TextBlock>())
@@ -129,8 +148,9 @@ public sealed class JournalTradeContextViewTests
             Assert.True(viewTrade.IsEnabled && viewTrade.IsTabStop);
             Assert.Contains(row.AccessibleName, AutomationProperties.GetName(viewTrade));
             var time = Assert.Single(grid.Children.OfType<TextBlock>(), t => Grid.GetColumn(t) == 1);
-            Assert.Matches(@"^12:0[0-4]:59$", time.Text);
-            string description = $"2026-09-09 {time.Text} UTC-4 New York";
+            var instant = row.Trade.ClosedAtUtc!.Value;
+            Assert.Equal(LocalClock.Text(instant, "yyyy-MM-dd\nHH:mm:ss"), time.Text);
+            string description = LocalClock.Stamp(instant, "yyyy-MM-dd HH:mm:ss");
             Assert.Equal(description, time.ToolTip);
             Assert.Equal(description, AutomationProperties.GetName(time));
             Assert.StartsWith(description, row.AccessibleName);

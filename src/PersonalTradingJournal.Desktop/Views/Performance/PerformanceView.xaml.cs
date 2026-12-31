@@ -15,18 +15,6 @@ public partial class PerformanceView : UserControl
         LoadingSkeleton.ReportView = this;
         _focus = new(this);
         FocusManager.SetIsFocusScope(this, true);
-        foreach (var picker in new[] { FromDate, ToDate })
-        {
-            picker.PreviewKeyDown += (_, e) =>
-            {
-                if (e.Key != Key.F4 && !((e.Key == Key.System ? e.SystemKey : e.Key) == Key.Down &&
-                    Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))) return;
-                picker.IsDropDownOpen = !picker.IsDropDownOpen;
-                e.Handled = true;
-            };
-            picker.CalendarClosed += (_, _) =>
-                _focus.Request(() => picker.Template.FindName("DraftDateText", picker) as FrameworkElement);
-        }
         Loaded += (_, _) =>
         {
             if (DataContext is not PerformanceViewModel { ReturnFocus: not null } vm)
@@ -46,6 +34,29 @@ public partial class PerformanceView : UserControl
         };
         DataContextChanged += (_, _) => ResetInteractions();
         Unloaded += (_, _) => ResetInteractions();
+    }
+
+    private void OnRangeKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not PerformanceViewModel vm) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == Key.F4 || (key == Key.Down && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)))
+            vm.ToggleRangeCommand.Execute(null);
+        else if (key == Key.Escape && vm.IsDateRangeOpen)
+            vm.CancelRange();
+        else if (key == Key.Enter && e.OriginalSource is TextBox)
+            vm.ApplyCommand.Execute(null);
+        else return;
+        e.Handled = true;
+    }
+
+    private void OnRangeVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsLoaded || !IsVisible) return;
+        if (RangePanel.IsVisible)
+            _focus.Request(() => FromDate);
+        else if (RangePanel.IsKeyboardFocusWithin || Keyboard.FocusedElement is null)
+            _focus.Request(() => DateRangeControl);
     }
 
     private void ResetInteractions()
