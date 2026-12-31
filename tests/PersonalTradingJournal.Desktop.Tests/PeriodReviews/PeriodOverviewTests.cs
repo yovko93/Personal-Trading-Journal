@@ -100,6 +100,46 @@ public sealed class PeriodOverviewTests
         vm.Deactivate();
     }
 
+    [Theory]
+    [InlineData(ReviewPeriodKind.Week, 4)]
+    [InlineData(ReviewPeriodKind.Month, 1)]
+    public async Task SavedFocusAppearsOnlyInTheFollowingPeriodForTheSameAccount(ReviewPeriodKind kind, int januaryStart)
+    {
+        var fixture = new PeriodFixture(kind, new DateTimeOffset(2026, 12, 30, 15, 0, 0, TimeSpan.Zero), new Goals());
+        fixture.Reader.Handler = (q, _) => Task.FromResult(new PeriodComparisonEvidenceResult(
+            PeriodEvidenceStatus.Ready, PeriodFixture.Pair(q, empty: true), null));
+        var vm = fixture.Vm;
+        await vm.ActivateAsync();
+        var originalDate = vm.SelectedDate;
+        vm.GoalText = "Check planned entries";
+        await vm.SaveGoalCommand.ExecuteAsync(null);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id.HasValue); await vm.LoadTask;
+        vm.GoalText = "Review every exit";
+        await vm.SaveGoalCommand.ExecuteAsync(null);
+        Assert.Null(vm.CurrentFocus);
+
+        vm.NextPeriodCommand.Execute(null); await vm.LoadTask;
+        Assert.Equal(new DateOnly(2027, 1, januaryStart), vm.Query!.FirstDate);
+        Assert.Equal("Review every exit", vm.CurrentFocus);
+        Assert.Empty(vm.GoalText);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id is null); await vm.LoadTask;
+        Assert.Equal("Check planned entries", vm.CurrentFocus);
+        vm.GoalText = "New draft";
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Check planned entries", vm.CurrentFocus);
+        Assert.Equal("New draft", vm.GoalText);
+        await vm.UndoGoalCommand.ExecuteAsync(null);
+        vm.NextPeriodCommand.Execute(null); await vm.LoadTask;
+        Assert.Null(vm.CurrentFocus);
+
+        vm.SelectedDate = originalDate; await vm.LoadTask;
+        vm.GoalText = "";
+        await vm.SaveGoalCommand.ExecuteAsync(null);
+        vm.NextPeriodCommand.Execute(null); await vm.LoadTask;
+        Assert.Null(vm.CurrentFocus);
+        vm.Deactivate();
+    }
+
     [Fact]
     public async Task InlineAnalysisUsesTheSavedIdThenLatestOnRefreshAndNeverLeaksAcrossPeriods()
     {

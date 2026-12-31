@@ -152,6 +152,10 @@ public sealed partial class PeriodReviewViewModel
             }), OpenEntryCommand);
     }
 
+    public string CurrentFocusHeading => IsWeek ? "This week’s focus" : "This month’s focus";
+    public string? CurrentFocus { get; private set; }
+    public bool HasCurrentFocus => CurrentFocus is not null;
+    public string? CurrentFocusError { get; private set; }
     public string GoalHeading => IsMonth && Query is { } q && q.LastDate < DateOnly.MaxValue
         ? $"My focus for {q.LastDate.AddDays(1):MMMM}" : IsWeek ? "My focus for next week" : "My focus for next month";
     public bool HasManual => Manual is not null;
@@ -182,9 +186,27 @@ public sealed partial class PeriodReviewViewModel
     private bool CanChangeScope() => CanSelect && (!GoalDirty || _dialogs.Confirm(new("Discard unsaved focus?",
         "Your changes to this period’s focus have not been saved.", "Discard changes", isDestructive: true)));
 
-    private void ResetGoal()
+    private void ResetGoal(bool keepDraft = false)
     {
+        CurrentFocus = CurrentFocusError = null;
+        if (keepDraft) return;
         _goal = null; _goalText = ""; GoalMessage = null; _goalConflict = false;
+    }
+
+    private async Task LoadCurrentFocusAsync(PeriodReviewQuery q, Func<bool> valid, CancellationToken token)
+    {
+        if (_goals is null) return;
+        // A focus is edited in the review immediately before the period it applies to.
+        PeriodReviewQuery previous;
+        try { previous = PeriodComparisonEvidence.PreviousQuery(q); }
+        catch (ArgumentOutOfRangeException) { return; }
+        try
+        {
+            var focus = await Task.Run(() => _goals.GetAsync(previous, token), token);
+            if (valid() && !string.IsNullOrWhiteSpace(focus.Text)) CurrentFocus = focus.Text;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { if (valid()) CurrentFocusError = $"{CurrentFocusHeading} unavailable. Refresh to retry."; }
     }
 
     private async Task LoadGoalAsync(PeriodReviewQuery q, Func<bool> valid, CancellationToken token)

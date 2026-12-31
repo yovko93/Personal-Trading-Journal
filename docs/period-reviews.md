@@ -52,7 +52,9 @@ From [Journal 1.1](daily-journal.md#journal-11), new weekly and monthly analyses
 
 ## Personal goals
 
-Use **Save focus** to record an optional goal for the following week or month. Return to the reviewed period and account to edit it. All accounts has its own goal. The field accepts up to 500 characters. Clearing the text and saving clears only that goal.
+Use **Save focus** to set a goal of up to 500 characters for the next week or month. Open that period with the same account selected to see **This week’s focus** or **This month’s focus** above the results, even before your first trade. **All accounts** has its own focus.
+
+The card appears only for that period. To edit or clear it, return to the review where you set it and save the updated or empty field.
 
 Opening a Ready revision under **Details → Plans** keeps your unsaved focus. Return to Review to continue editing the same week or month. Leaving for another workspace or closing the window still asks before discarding changes.
 

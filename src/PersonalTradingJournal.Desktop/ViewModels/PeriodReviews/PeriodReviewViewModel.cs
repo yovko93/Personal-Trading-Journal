@@ -235,7 +235,7 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         CancelLoad(); Current = null; History = []; _historyPage = null; Insight = null;
         CurrentError = HistoryError = ScopeError = InsightError = null;
         if (!generated) Message = null;
-        if (!GoalDirty) ResetGoal();
+        ResetGoal(keepDraft: GoalDirty);
         if (!_active || Query is not { } q) { Notify(); return; }
         long version = _version; using var cts = new CancellationTokenSource(); _load = cts; _loading = true; Notify();
         bool Valid() => _active && version == _version && !cts.IsCancellationRequested;
@@ -290,7 +290,8 @@ public sealed partial class PeriodReviewViewModel : ObservableObject
         }
         try
         {
-            await Task.WhenAll(Evidence(), HistoryRead(), Scopes(), LoadGoalAsync(q, Valid, cts.Token));
+            await Task.WhenAll(Evidence(), HistoryRead(), Scopes(),
+                LoadCurrentFocusAsync(q, Valid, cts.Token), LoadGoalAsync(q, Valid, cts.Token));
             if (!Valid()) return;
             ShowInsight(null, "");
             if (Valid()) await LoadInsightAsync(q, preferredId, version);

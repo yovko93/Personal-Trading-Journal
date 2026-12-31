@@ -295,6 +295,18 @@
      <TextBlock Text="{Binding ScopeError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
      <TextBlock Text="{Binding CurrentError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjDangerBrush}"/>
      <TextBlock Text="{Binding InsightError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}"/>
+     <TextBlock Text="{Binding CurrentFocusError}" Style="{StaticResource Message}" Foreground="{DynamicResource PtjWarningBrush}"/>
+     <Border x:Name="CurrentFocusCard" Style="{StaticResource Frame}" Padding="16,10"
+             Background="{DynamicResource PtjJournalReviewSurfaceBrush}" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}"
+             Visibility="{Binding HasCurrentFocus, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+      <DockPanel>
+       <TextBlock Text="&#xE7C1;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource PtjAccentBrush}" Margin="0,4,8,0"/>
+       <TextBlock Text="{Binding CurrentFocusHeading}" Style="{StaticResource Heading}" FontSize="16" Margin="0,0,14,0"/>
+       <Border BorderThickness="1,0,0,0" BorderBrush="{DynamicResource PtjJournalReviewBorderBrush}" Padding="14,0,0,0">
+        <TextBlock Text="{Binding CurrentFocus}" Style="{StaticResource Body}" Margin="0" FontWeight="SemiBold"/>
+       </Border>
+      </DockPanel>
+     </Border>
      <Border Style="{StaticResource Frame}" Padding="18,0" Visibility="{Binding HasCurrent, Converter={StaticResource Visible}}">
       <Grid DataContext="{Binding Current.Overview}">
        <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
